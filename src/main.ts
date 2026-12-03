@@ -35,7 +35,10 @@ import {
 } from './progress';
 import { CARDS, CARD_TOTAL, collectionRate, newCards, ownedCards, type Card } from './cards';
 import { createTransition, fadeFor, fxSetting } from './transition';
-import { ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, SLOTS, SELL_PRICE, buyPack, buySlot, sellItems, slotPrice, useItem, fallWithInsurance, type ItemId, type ItemTiming } from './items';
+import {
+  ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, SLOTS, SELL_PRICE, buyPack, buySlot, sellItems, slotPrice, useItem, fallWithInsurance,
+  startArrange, moveCard, arrangeDone, finishArrange, type Arrange, type Spot, type Zone, type ItemId, type ItemTiming,
+} from './items';
 import { BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { SYLLABUS_LOS } from './syllabus-los';
 
@@ -46,6 +49,7 @@ const UI_IMAGES = {
   '--img-corner-tr': 'ui_corner_tr.png',
   '--img-corner-bl': 'ui_corner_bl.png',
   '--img-corner-br': 'ui_corner_br.png',
+  '--img-wanted': 'wanted_paper.webp',
 };
 for (const [name, file] of Object.entries(UI_IMAGES)) document.documentElement.style.setProperty(name, `url("${asset(file)}")`);
 
@@ -767,7 +771,7 @@ function ending() {
 const TIMING_LABEL: Record<ItemTiming, string> = { battle: '戦闘中に使う', between: '敵を倒したあと', home: '帰るときに使う', passive: '持つだけで効く' };
 /** 道具のカード1枚の見た目 */
 const itemCard = (id: ItemId, attrs = '', tag: 'div' | 'button' = 'div', cls = '') =>
-  `<${tag} class="m-item t-${ITEMS[id].timing} ${cls}" ${attrs}><img src="${asset(ITEMS[id].image)}" alt=""><b>${ITEMS[id].name}</b><small>${TIMING_LABEL[ITEMS[id].timing]}</small></${tag}>`;
+  `<${tag} class="m-item t-${ITEMS[id].timing} ${cls}" title="${esc(ITEMS[id].effect)}" ${attrs}><img src="${asset(ITEMS[id].image)}" alt=""><b>${ITEMS[id].name}</b><small>${TIMING_LABEL[ITEMS[id].timing]}</small></${tag}>`;
 
 /** 連戦の前に見せる手札（持ち枠のカード） */
 const handStrip = () => `
@@ -806,7 +810,7 @@ function shop(line = pick(SHOP_LINES)) {
       const r = buyPack(save);
       if (!r) return;
       persist(r.save);
-      packOpen(r.drawn);
+      packOpen(startArrange(save, r.drawn.length), true);
     },
     slot: () => {
       const s = buySlot(save);
@@ -817,42 +821,82 @@ function shop(line = pick(SHOP_LINES)) {
   });
 }
 
-/** 束を開けて、出たカードを見せる。持ち枠があふれたら手放すカードを選びに行く */
-function packOpen(drawn: ItemId[]) {
-  const over = save.items.length - save.slots;
+/**
+ * 束を開けたあと：出たカード（置き場）を、持ち枠か捨てる枠へドラッグして入れる。
+ * 埋まっている枠へ入れると入れ替わる。置き場が空になったら決められる（捨てたカードは売る）
+ */
+function packOpen(a: Arrange, first = false) {
+  const done = arrangeDone(a);
+  const spot = (zone: 'slot' | 'tray', i: number, id: ItemId | null, attrs = '') =>
+    `<div class="m-spot ${zone}" data-drop="${zone}" data-index="${i}" ${attrs}>${id ? itemCard(id, `data-drag="${zone}" data-index="${i}"`) : ''}</div>`;
   render('pack', `
     ${dimBg('bg_guild.png')}
-    ${center(`<div class="window m-card m-open">
+    ${center(`<div class="window m-card m-arrange">
       <h2>束を開けた！</h2>
-      <div class="m-open-cards">${drawn.map((id, i) => `<div class="m-open-card" style="--i:${i}">${itemCard(id)}<p>${esc(ITEMS[id].effect)}</p></div>`).join('')}</div>
-      ${over > 0 ? `<p class="m-warn">持ち枠があふれた！ ${over}枚 手放すカードを選んでね</p>` : ''}
-      <div class="m-accept-buttons">${btn('ok', over > 0 ? '手放すカードを選ぶ' : '受け取る', 'big-button', 'data-focus')}</div>
+      <p class="m-note">新しいカードを<b>持ち枠</b>か<b>捨てる枠</b>へドラッグして入れてね。埋まっている枠へ入れると入れ替わる</p>
+      <div class="m-arr-label">新しいカード</div>
+      <div class="m-arr-row m-arr-tray${first ? ' fresh' : ''}">${a.tray.map((id, i) => spot('tray', i, id, `style="--i:${i}"`)).join('')}</div>
+      <div class="m-arr-label">持ち枠 ${a.slots.filter(Boolean).length} / ${a.slots.length}</div>
+      <div class="m-arr-row m-arr-slots">${a.slots.map((id, i) => spot('slot', i, id)).join('')}${
+        Array.from({ length: SLOTS.max - a.slots.length }, () => '<div class="m-spot locked">🔒</div>').join('')}</div>
+      <div class="m-arr-trash" data-drop="trash" data-index="0">
+        <span class="m-arr-trash-label">🗑 捨てる枠<small>1枚につき賞金 +${SELL_PRICE}</small></span>
+        <div class="m-arr-trash-cards">${a.trash.map((id, i) => itemCard(id, `data-drag="trash" data-index="${i}"`)).join('') || '<small>ここへ入れたカードは売る</small>'}</div>
+      </div>
+      <div class="m-accept-buttons">${btn('ok', done ? `これで決める${a.trash.length ? `（賞金 +${a.trash.length * SELL_PRICE}）` : ''}` : '新しいカードを入れてね', 'big-button', done ? 'data-focus' : 'disabled')}</div>
     </div>`)}`, {
-    ok: () => (over > 0 ? release() : shop('いいカードは出ましたか？ 持ち物から、いつでも効き目を見られますよ。')),
-  });
+    ok: () => {
+      const s = finishArrange(save, a);
+      if (!s) return;
+      persist(s);
+      shop(a.trash.length ? `${a.trash.length}枚、引き取りました。賞金 ${a.trash.length * SELL_PRICE} をどうぞ。` : 'いいカードは出ましたか？ 持ち物から、いつでも効き目を見られますよ。');
+    },
+  }, () => enableDrag((from, to) => packOpen(moveCard(a, from, to))));
 }
 
-/** 持ち枠があふれたとき：手放すカードを選んで売る（選び終わるまで戻れない） */
-function release(picked: number[] = []) {
-  const over = save.items.length - save.slots;
-  if (over <= 0) return shop();
-  render('release', `
-    ${dimBg('bg_guild.png')}
-    ${center(`<div class="window m-card m-release">
-      <h2>持ち枠があふれた！</h2>
-      <p class="m-note">持てるのは ${save.slots}枚まで。手放すカードを <b>${over}枚以上</b> 選んでね（1枚につき賞金 +${SELL_PRICE}）</p>
-      <div class="m-item-grid">${save.items.map((id, i) => itemCard(id, `data-act="pick" data-i="${i}"`, 'button', picked.includes(i) ? 'picked' : '')).join('')}</div>
-      <div class="m-accept-buttons">${btn('ok', `${picked.length}枚を手放す（賞金 +${picked.length * SELL_PRICE}）`, 'big-button', picked.length >= over ? 'data-focus' : 'disabled')}</div>
-    </div>`)}`, {
-    pick: el => {
-      const i = Number(el.dataset.i);
-      release(picked.includes(i) ? picked.filter(x => x !== i) : [...picked, i]);
-    },
-    ok: () => {
-      persist(sellItems(save, picked));
-      shop(`${picked.length}枚、引き取りました。賞金 ${picked.length * SELL_PRICE} をどうぞ。`);
-    },
-  });
+/**
+ * 画面の [data-drag] のカードをつかんで、[data-drop] の場所へ落とせるようにする（マウスでも指でも）。
+ * 落としたら onDrop(どこから, どこへ) を呼ぶ
+ */
+function enableDrag(onDrop: (from: Spot, to: Spot) => void) {
+  const spotOf = (el: HTMLElement, attr: 'drag' | 'drop'): Spot => ({ zone: el.dataset[attr] as Zone, index: Number(el.dataset.index) });
+  screen.querySelectorAll<HTMLElement>('[data-drag]').forEach(card =>
+    card.addEventListener('pointerdown', down => {
+      if (down.button !== 0 || transition.busy) return;
+      down.preventDefault();
+      const box = card.getBoundingClientRect();
+      const dx = down.clientX - box.left, dy = down.clientY - box.top;
+      // つかんだカードの写しを指の下に出して動かす（元のカードは薄くしておく）
+      const ghost = card.cloneNode(true) as HTMLElement;
+      ghost.classList.add('m-ghost');
+      Object.assign(ghost.style, { width: `${box.width}px`, height: `${box.height}px`, fontSize: getComputedStyle(card).fontSize });
+      document.body.append(ghost);
+      card.classList.add('dragging');
+      let over: HTMLElement | null = null;
+      const move = (e: PointerEvent) => {
+        ghost.style.transform = `translate(${e.clientX - dx}px, ${e.clientY - dy}px) rotate(-4deg)`;
+        const target = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-drop]') ?? null;
+        if (target !== over) {
+          over?.classList.remove('over');
+          target?.classList.add('over');
+          over = target;
+        }
+      };
+      const up = () => {
+        removeEventListener('pointermove', move);
+        removeEventListener('pointerup', up);
+        removeEventListener('pointercancel', up);
+        ghost.remove();
+        card.classList.remove('dragging');
+        over?.classList.remove('over');
+        if (over) onDrop(spotOf(card, 'drag'), spotOf(over, 'drop'));
+      };
+      move(down);
+      addEventListener('pointermove', move);
+      addEventListener('pointerup', up);
+      addEventListener('pointercancel', up);
+    }),
+  );
 }
 
 /** 持ち物：持ち枠に入っている道具のカード。押すと効き目を見て、売ることもできる */
@@ -894,16 +938,20 @@ function wantedBoard() {
   persist(refillGuildWanted(save));
   const guildIds = save.guildWanted.filter(id => questionOf(id));
   const own = ownPosters();
+  // 西部劇の手配書のつくり：大きな WANTED、真ん中に似顔絵、罪状、いちばん下に大きく賞金、発行元の印。紙ごと押すと討伐に行く
   const poster = (id: string) => {
     const r = regionOf(questionOf(id)!.genre);
-    return `<div class="m-poster">
-      <div class="m-poster-head">WANTED</div>
-      <img src="${asset('enemy_shiyou.png')}" alt="" style="filter:${r.tint === 'none' ? 'none' : r.tint} brightness(.7)">
-      <div class="m-poster-genre"><i class="m-lv lv-${LEVEL_CLASS[r.level]}">${r.level}</i>${r.label}</div>
-      <div class="m-poster-k">難しさ ${levelOf(id) ?? '？'}</div>
-      <div class="m-poster-bounty">賞金 <b>${BOUNTY.guild}</b></div>
-      ${btn('hunt', '討伐に行く', 'big-button', `data-id="${id}"`)}
-    </div>`;
+    return `<button class="m-poster" data-act="hunt" data-id="${id}">
+      <span class="m-poster-head">WANTED</span>
+      <span class="m-poster-sub">― 指名手配 ―</span>
+      <span class="m-poster-pic"><img src="${asset('enemy_shiyou.png')}" alt="" style="filter:${r.tint === 'none' ? '' : r.tint} sepia(.85) contrast(1.15) brightness(.85)"></span>
+      <span class="m-poster-crime">罪状：<b>${r.label}</b>の難問</span>
+      <span class="m-poster-k">危険度 ${levelOf(id) ?? '？'}</span>
+      <span class="m-poster-reward"><small>REWARD</small>賞金 <b>${BOUNTY.guild}</b></span>
+      <span class="m-poster-foot">冒険者ギルド</span>
+      <span class="m-poster-stamp">未討伐</span>
+      <span class="m-poster-go">討伐に行く ▶</span>
+    </button>`;
   };
   const row = (id: string) => {
     const q = questionOf(id)!;

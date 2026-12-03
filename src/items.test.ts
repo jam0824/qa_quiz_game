@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ITEMS, ITEM_IDS, PACK, SELL_PRICE, SLOTS, buyPack, buySlot, drawItem, sellItems, slotPrice, useItem, fallWithInsurance } from './items';
+import { ITEMS, ITEM_IDS, PACK, SELL_PRICE, SLOTS, buyPack, buySlot, drawItem, sellItems, slotPrice, useItem, fallWithInsurance, startArrange, moveCard, arrangeDone, finishArrange } from './items';
 import { newSave, startRun, winStage, MAX_HP, type Save } from './progress';
 import { cardOf } from './cards';
 
@@ -110,5 +110,75 @@ describe('保険（倒れたとき）', () => {
     const r = fallWithInsurance(rich({ items: ['insurance'] }), startRun('basic'));
     expect(r.kept).toBeUndefined();
     expect(r.save.items).toEqual(['insurance']);
+  });
+});
+
+describe('束を開けたあと：持ち枠・置き場・捨てる枠へ入れる', () => {
+  // 持ち物2枚（切り分け・リトライ）に、束の3枚（デバッガ・保険・応急手当）が足された記録
+  const opened = (over: Partial<Save> = {}) => rich({ money: 0, items: ['cut', 'retry', 'debugger', 'insurance', 'firstaid'], ...over });
+
+  it('今の持ち物は持ち枠に、束の3枚は置き場に並ぶ。空いた枠は空のまま', () => {
+    const a = startArrange(opened(), 3);
+    expect(a.slots).toEqual(['cut', 'retry', null, null, null]);
+    expect(a.tray).toEqual(['debugger', 'insurance', 'firstaid']);
+    expect(a.trash).toEqual([]);
+  });
+
+  it('置き場のカードを空いた枠へ入れると、置き場のその場所は空く', () => {
+    const a = moveCard(startArrange(opened(), 3), { zone: 'tray', index: 1 }, { zone: 'slot', index: 4 });
+    expect(a.slots).toEqual(['cut', 'retry', null, null, 'insurance']);
+    expect(a.tray).toEqual(['debugger', null, 'firstaid']);
+  });
+
+  it('埋まっている枠へ入れると、入っていたカードと入れ替わる', () => {
+    const a = moveCard(startArrange(opened(), 3), { zone: 'tray', index: 0 }, { zone: 'slot', index: 0 });
+    expect(a.slots[0]).toBe('debugger');
+    expect(a.tray[0]).toBe('cut');
+  });
+
+  it('枠どうしでも入れ替えられる', () => {
+    const a = moveCard(startArrange(opened(), 3), { zone: 'slot', index: 0 }, { zone: 'slot', index: 1 });
+    expect(a.slots.slice(0, 2)).toEqual(['retry', 'cut']);
+  });
+
+  it('捨てる枠へ入れられ、捨てる枠から空いた場所へ戻すこともできる', () => {
+    let a = moveCard(startArrange(opened(), 3), { zone: 'slot', index: 0 }, { zone: 'trash', index: 0 });
+    expect(a.slots[0]).toBeNull();
+    expect(a.trash).toEqual(['cut']);
+    a = moveCard(a, { zone: 'trash', index: 0 }, { zone: 'slot', index: 3 });
+    expect(a.slots[3]).toBe('cut');
+    expect(a.trash).toEqual([]);
+  });
+
+  it('捨てる枠のカードを埋まっている枠へ戻すと、入っていたカードが捨てる枠へ行く', () => {
+    let a = moveCard(startArrange(opened(), 3), { zone: 'tray', index: 0 }, { zone: 'trash', index: 0 });
+    a = moveCard(a, { zone: 'trash', index: 0 }, { zone: 'slot', index: 1 });
+    expect(a.slots[1]).toBe('debugger');
+    expect(a.trash).toEqual(['retry']);
+  });
+
+  it('空の場所から動かしても、同じ場所へ動かしても何も変わらない', () => {
+    const a = startArrange(opened(), 3);
+    expect(moveCard(a, { zone: 'slot', index: 4 }, { zone: 'slot', index: 0 })).toBe(a);
+    expect(moveCard(a, { zone: 'slot', index: 0 }, { zone: 'slot', index: 0 })).toBe(a);
+  });
+
+  it('置き場にカードが残っているうちは決められない', () => {
+    const a = startArrange(opened(), 3);
+    expect(arrangeDone(a)).toBe(false);
+    expect(finishArrange(opened(), a)).toBeNull();
+  });
+
+  it('決めると、枠のカードが並べた順に持ち物になり、捨てたカード1枚につき賞金が入る', () => {
+    let a = startArrange(opened({ items: ['cut', 'retry', 'cut', 'retry', 'cut', 'debugger', 'insurance', 'firstaid'] }), 3);
+    expect(a.slots).toEqual(['cut', 'retry', 'cut', 'retry', 'cut']);
+    a = moveCard(a, { zone: 'tray', index: 0 }, { zone: 'slot', index: 0 }); // デバッガを入れ、切り分けが置き場へ
+    a = moveCard(a, { zone: 'tray', index: 0 }, { zone: 'trash', index: 0 });
+    a = moveCard(a, { zone: 'tray', index: 1 }, { zone: 'trash', index: 0 });
+    a = moveCard(a, { zone: 'tray', index: 2 }, { zone: 'trash', index: 0 });
+    expect(arrangeDone(a)).toBe(true);
+    const s = finishArrange(opened(), a)!;
+    expect(s.items).toEqual(['debugger', 'retry', 'cut', 'retry', 'cut']);
+    expect(s.money).toBe(SELL_PRICE * 3);
   });
 });

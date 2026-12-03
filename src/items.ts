@@ -110,3 +110,60 @@ export function fallWithInsurance(s: Save, run: Run): { save: Save; kept?: Card 
   const kept = pending.reduce((best, c) => (c.rarity >= best.rarity ? c : best));
   return { save: bankRun(useItem(s, 'insurance'), { ...run, loot: [kept.source!] }), kept };
 }
+
+// ===== 束を開けたあと：出たカードを持ち枠か捨てる枠へ入れる =====
+// 持ち枠（いまの持ち物）・置き場（束から出たカード）・捨てる枠の3か所のあいだで、カードをドラッグして動かす。
+// 置き場が空になったら決められる。持ち枠のカードが持ち物になり、捨てる枠のカードは売る
+
+export type Zone = 'slot' | 'tray' | 'trash';
+export type Spot = { zone: Zone; index: number };
+export type Arrange = {
+  /** 持ち枠（枠の数だけ。空いた枠は null） */
+  slots: (ItemId | null)[];
+  /** 置き場（束から出たカード。動かしたあとの場所は null） */
+  tray: (ItemId | null)[];
+  /** 捨てる枠（何枚でも入る） */
+  trash: ItemId[];
+};
+
+/** 束を開けた直後の並び。buyPack で持ち物の後ろに足された drawn 枚が置き場に出る */
+export function startArrange(s: Save, drawn: number): Arrange {
+  const old = s.items.slice(0, s.items.length - drawn);
+  const slots: (ItemId | null)[] = Array.from({ length: s.slots }, (_, i) => old[i] ?? null);
+  return { slots, tray: [...old.slice(s.slots), ...s.items.slice(s.items.length - drawn)], trash: [] };
+}
+
+/** 持ち枠・置き場の場所の名前から、並びの中の配列の名前へ */
+const LIST = { slot: 'slots', tray: 'tray' } as const;
+const cardAt = (a: Arrange, p: Spot): ItemId | null => (p.zone === 'trash' ? a.trash[p.index] : a[LIST[p.zone]][p.index]) ?? null;
+
+/**
+ * from のカードを to へ動かす。to にカードがあれば入れ替える（from が捨てる枠なら、入っていたカードは捨てる枠へ）。
+ * 捨てる枠へは何枚でも入る
+ */
+export function moveCard(a: Arrange, from: Spot, to: Spot): Arrange {
+  const card = cardAt(a, from);
+  if (!card || (from.zone === to.zone && (from.index === to.index || to.zone === 'trash'))) return a;
+  const next: Arrange = { slots: [...a.slots], tray: [...a.tray], trash: [...a.trash] };
+  if (from.zone === 'trash') next.trash.splice(from.index, 1);
+  if (to.zone === 'trash') {
+    if (from.zone !== 'trash') next[LIST[from.zone]][from.index] = null;
+    next.trash.push(card);
+    return next;
+  }
+  const occupant = next[LIST[to.zone]][to.index];
+  next[LIST[to.zone]][to.index] = card;
+  if (from.zone === 'trash') {
+    if (occupant) next.trash.push(occupant);
+  } else next[LIST[from.zone]][from.index] = occupant;
+  return next;
+}
+
+/** 置き場が空になったか（決められるか） */
+export const arrangeDone = (a: Arrange) => a.tray.every(c => c === null);
+
+/** 並びを決める：持ち枠のカードが（並べた順に）持ち物になり、捨てたカードは1枚につき少しの賞金になる。置き場にカードが残っていれば null */
+export function finishArrange(s: Save, a: Arrange): Save | null {
+  if (!arrangeDone(a)) return null;
+  return { ...s, items: a.slots.filter((c): c is ItemId => c !== null), money: s.money + a.trash.length * SELL_PRICE };
+}

@@ -503,21 +503,38 @@ button.m-item:hover { filter: brightness(1.06); transform: translateY(-2px); }
 .m-shop-item .m-item { font-size: .8em; }
 .m-shop-item p { margin: 0; font-size: .82em; font-weight: 700; line-height: 1.5; }
 
-/* 束を開けた */
-.m-open { width: min(94%, 40em); }
-.m-open-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1em; margin: .6em 0; }
-.m-open-card { animation: m-flip .5s cubic-bezier(.2, .9, .3, 1.25) both; animation-delay: calc(var(--i) * .22s); }
-.m-open-card p { margin: .4em 0 0; font-size: .78em; font-weight: 700; line-height: 1.45; text-align: left; }
-@keyframes m-flip { from { transform: rotateY(90deg) scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
-.m-warn { font-weight: 900; color: #b8342d; margin: .4em 0; }
-.m-release { width: min(94%, 40em); }
-.m-release .m-item-grid { margin: .6em 0; }
-.m-release .m-item { position: relative; }
-.m-release .m-item.picked img { filter: grayscale(.8) brightness(.8); }
-.m-release .m-item.picked::before {
-  content: "手放す"; position: absolute; top: 38%; left: 50%; transform: translate(-50%, -50%) rotate(-12deg); z-index: 1;
-  padding: .1em .5em; font-size: 1.2em; font-weight: 900; color: #fff; background: #b8342d; border: 2px solid #fff; border-radius: 4px;
+/* 束を開けた：新しいカード・持ち枠・捨てる枠のあいだでドラッグして入れる */
+.m-arrange { width: min(96%, 46em); padding: .8em 1.4em 1.1em; }
+.m-arrange h2 { margin: 0; }
+.m-arrange .m-note { margin: .2em 0 .4em; }
+.m-arr-label { margin: .4em 0 .2em; text-align: left; font-weight: 900; color: #1f5a4c; font-size: .9em; }
+.m-arr-row { display: grid; gap: .5em; }
+.m-arr-tray { grid-template-columns: repeat(3, 6.2em); justify-content: center; }
+.m-arr-slots { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.m-spot {
+  position: relative; display: grid; place-items: stretch; aspect-ratio: 3 / 4; border-radius: 8px;
+  border: 2px dashed #b07e25; background: rgba(255, 243, 168, .35); transition: background .1s, box-shadow .1s;
 }
+.m-spot.tray { border-color: #2f7f6c; background: rgba(47, 127, 108, .1); }
+.m-spot.locked { place-items: center; border-color: #8a7a62; background: rgba(60, 50, 40, .2); font-size: .8em; }
+.m-spot.over, .m-arr-trash.over { background: #fff3a8; box-shadow: 0 0 0 3px #ffd86b, 0 0 1em #ffd86b; }
+.m-spot .m-item, .m-arr-trash .m-item { cursor: grab; touch-action: none; user-select: none; font-size: .78em; }
+.m-spot .m-item img, .m-arr-trash .m-item img { pointer-events: none; }
+.m-item.dragging { opacity: .25; }
+/* つかんでいるカードの写し（指の下について動く） */
+.m-ghost { position: fixed; left: 0; top: 0; z-index: 50; pointer-events: none; margin: 0; cursor: grabbing; box-shadow: 0 10px 20px rgba(0, 0, 0, .4); }
+.m-arr-tray.fresh .m-item { animation: m-flip .5s cubic-bezier(.2, .9, .3, 1.25) both; animation-delay: calc(var(--i) * .22s); }
+@keyframes m-flip { from { transform: rotateY(90deg) scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
+.m-arr-trash {
+  display: grid; grid-template-columns: auto 1fr; gap: .8em; align-items: center; margin-top: .6em; padding: .4em .7em; min-height: 4.6em;
+  border: 2px dashed #b8342d; border-radius: 8px; background: rgba(184, 52, 45, .08); text-align: left;
+}
+.m-arr-trash-label { display: grid; font-weight: 900; color: #b8342d; }
+.m-arr-trash-label small { font-size: .75em; color: #6b5a44; }
+.m-arr-trash-cards { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; }
+.m-arr-trash-cards > small { color: #8a7a62; font-weight: 700; }
+.m-arr-trash .m-item { width: 4.6em; font-size: .7em; }
+.m-arr-trash .m-item small { display: none; }
 
 /* 持ち物 */
 .m-items { width: min(94%, 46em); display: grid; grid-template-columns: 1.6fr 1fr; gap: 1.2em; text-align: left; align-items: start; }
@@ -544,19 +561,38 @@ button.m-item:hover { filter: brightness(1.06); transform: translateY(-2px); }
 .m-wanted { left: 50%; top: 13%; bottom: 4%; transform: translateX(-50%); width: min(94%, 50em); padding: .9em 1.1em; display: grid; align-content: start; gap: .5em; overflow: auto; }
 .m-wanted::after { inset: 0; }
 .m-wanted .m-license-label small { font-weight: 700; color: #6b5a44; margin-left: .5em; }
-.m-posters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8em; }
+.m-posters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2em; padding: .4em .6em 0; margin-bottom: 1.6em; }
+/* 手配書1枚：古い紙の絵の上に文字を重ねる。文字の大きさは紙の幅に合わせる */
 .m-poster {
-  display: grid; justify-items: center; gap: .2em; padding: .5em .6em .7em; text-align: center;
-  background: #f3e2b6; border: 2px solid #8a6220; box-shadow: 0 4px 0 rgba(0, 0, 0, .25), inset 0 0 1.2em rgba(138, 98, 32, .35); transform: rotate(-1deg);
+  container-type: inline-size; position: relative; display: grid; justify-items: center; align-content: start;
+  aspect-ratio: 559 / 840; padding: 0; border: 0; cursor: pointer; font: inherit; color: #3a2410;
+  background: var(--img-wanted) center / 100% 100% no-repeat;
+  transform: rotate(-1.5deg); transition: transform .15s; /* 影の filter を付けると、文字が欠けて描かれることがあるので付けない */
 }
 .m-poster:nth-child(2) { transform: rotate(1.2deg); }
-.m-poster-head { font-family: Georgia, "Times New Roman", serif; font-weight: 900; font-size: 1.5em; letter-spacing: .1em; color: #5a1606; }
-.m-poster img { width: 60%; aspect-ratio: 1; object-fit: contain; }
-.m-poster-genre { font-weight: 900; }
-.m-poster-k { font-size: .85em; font-weight: 800; color: #6b5a44; }
-.m-poster-bounty { font-weight: 900; color: #7a1f16; }
-.m-poster-bounty b { font-size: 1.4em; }
-.m-poster .big-button { padding: .35em 1em; font-size: .95em; }
+.m-poster:nth-child(3) { transform: rotate(-.6deg); }
+.m-poster:hover { transform: rotate(0) translateY(-4px) scale(1.03); }
+.m-poster > span { display: block; text-align: center; }
+.m-poster-head { margin-top: 12cqw; font-family: Georgia, "Times New Roman", serif; font-weight: 900; font-size: 17cqw; line-height: 1; letter-spacing: .04em; color: #4a1c08; transform: scaleY(1.2); }
+.m-poster-sub { margin-top: 2cqw; font-size: 6cqw; font-weight: 900; letter-spacing: .3em; }
+.m-poster-pic { width: 44cqw; aspect-ratio: 1; margin-top: 2cqw; border: 1.2cqw double #4a2a12; background: rgba(120, 80, 30, .12); }
+.m-poster-pic img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
+.m-poster-crime { margin-top: 2.5cqw; padding: 1cqw 3cqw; font-size: 6.2cqw; font-weight: 800; border-top: .6cqw solid #4a2a12; border-bottom: .6cqw solid #4a2a12; }
+.m-poster-k { margin-top: 1cqw; font-size: 5.6cqw; font-weight: 800; color: #6b3a14; }
+.m-poster-reward { margin-top: 2cqw; font-size: 7.5cqw; font-weight: 900; color: #7a1f16; line-height: 1.1; }
+.m-poster-reward small { display: block; font-family: Georgia, "Times New Roman", serif; font-size: 7cqw; letter-spacing: .2em; color: #4a1c08; }
+.m-poster-reward b { font-family: Georgia, "Times New Roman", serif; font-size: 12cqw; }
+.m-poster-foot { margin-top: 1.5cqw; font-size: 4.6cqw; font-weight: 800; letter-spacing: .2em; color: #5a3a1a; }
+/* 発行元の赤い印 */
+.m-poster-stamp {
+  position: absolute; right: 14cqw; top: 50%; padding: .6cqw 2cqw; font-size: 5.6cqw; font-weight: 900; color: rgba(180, 30, 20, .8);
+  border: .9cqw solid rgba(180, 30, 20, .75); border-radius: 1.5cqw; transform: rotate(-14deg); mix-blend-mode: multiply;
+}
+.m-poster-go {
+  position: absolute; left: 50%; bottom: -1.4em; transform: translateX(-50%); white-space: nowrap; padding: .2em .9em;
+  font-weight: 900; font-size: .85em; color: #fff8e0; background: linear-gradient(#2f7f6c, #1f5a4c); border: 2px solid #dcb04e; border-radius: 999px;
+}
+.m-poster:hover .m-poster-go { filter: brightness(1.15); }
 .m-own { display: grid; gap: .35em; }
 .m-own-row { display: grid; grid-template-columns: auto 1fr auto auto; gap: .6em; align-items: center; padding: .35em .5em; background: rgba(255, 250, 240, .7); border-radius: 6px; }
 .m-own-row span { font-weight: 700; font-size: .9em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -569,16 +605,17 @@ button.m-item:hover { filter: brightness(1.06); transform: translateY(-2px); }
   .m-shop-row .big-button { grid-column: 1 / -1; justify-self: end; }
   .m-shop-list { grid-template-columns: 1fr; }
   .m-items { grid-template-columns: 1fr; }
-  .m-open-card p { display: none; }
+  .m-arrange { padding: .6em .8em .9em; }
+  .m-arr-slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .m-arr-tray { grid-template-columns: repeat(3, 5em); }
   .m-wanted { top: 10%; }
-  .m-posters { grid-template-columns: 1fr 1fr 1fr; gap: .4em; font-size: .8em; }
+  .m-posters { gap: .5em; padding: .2em 0 0; font-size: .8em; }
   .m-own-row { grid-template-columns: 1fr auto; }
   .m-own-row span { grid-column: 1 / -1; white-space: normal; }
   .hand-card span { display: none; }
   .m-wanted { overflow-x: hidden; }
-  .m-poster { min-width: 0; padding: .4em .3em .5em; }
-  .m-poster-head { font-size: 1.15em; letter-spacing: 0; }
-  .m-poster .big-button { padding: .3em .5em; font-size: .85em; white-space: nowrap; }
+  .m-poster { min-width: 0; }
+  .m-poster-go { font-size: .8em; padding: .15em .5em; }
   .m-item b { font-size: .78em; }
   .m-item small { font-size: .55em; padding: 0 .25em; }
 }
