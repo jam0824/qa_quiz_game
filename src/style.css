@@ -167,6 +167,8 @@ button { font: inherit; color: inherit; }
 .message .verdict.good { color: var(--good); }
 .message .verdict.bad { color: var(--bad); }
 .message .source { margin-top: .35em; font-size: .78em; color: #6b5a44; }
+.message .source a { color: inherit; text-decoration: underline; text-underline-offset: .15em; }
+.message .source a:hover { color: #3d6fa8; }
 
 /* 答えの欄は枠を細くして、ボタンを主役にする */
 .answers.window {

@@ -15,6 +15,7 @@ import {
 import type { GenreId, QuizQuestion } from './questions';
 import { ITEMS, type ItemId } from './items';
 import { enemyArt, type Pose } from './enemyArt';
+import { syllabusPdf } from './syllabusPdf';
 import { ParticleLayer, impact, popText, reducedMotion, screenFlash, shake, shockwave, slamText, slash, speedLines, typewriter, wait } from './effects';
 
 // ===== 素材 =====
@@ -677,6 +678,12 @@ function willEnd() {
   return next === 'won' || next === 'lost';
 }
 
+/** 出典：シラバスのPDFが分かれば、別のタブで開くリンクにする */
+function sourceLink(source: string) {
+  const url = syllabusPdf(source);
+  return url ? `<a href="${url}" target="_blank" rel="noopener noreferrer" title="シラバスのPDFを別のタブで開く">${esc(source)}</a>` : esc(source);
+}
+
 function showFeedback() {
   if (!state?.lastResult || !opts) return;
   const r = state.lastResult;
@@ -686,7 +693,7 @@ function showFeedback() {
     : `<span class="verdict bad">${r.timedOut ? '時間切れ…' : '不正解…'}</span>`;
   setMessage(`<div class="answer-line">${verdict}${answerLines()}</div>
     <div class="explain">${esc(q.explain)}</div>
-    <div class="source">出典：${esc(q.source)}</div>`);
+    <div class="source">出典：${sourceLink(q.source)}</div>`);
   if (opts.kind === 'check') showHint(r.correct ? '答えたあとは、解説と出典が出るよ' : 'まちがえても大丈夫。解説で覚えよう');
   else showHint(null);
   const next = document.createElement('button');
