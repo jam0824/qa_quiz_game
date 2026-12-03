@@ -26,6 +26,15 @@ export const questionsFor = (genre: GenreId) => ALL_QUESTIONS.filter(q => q.genr
 export type Seen = Record<string, { n: number; ok: boolean }>;
 
 /**
+ * 習得率：問題のうち、最後に答えたとき正解だった問題の数。分母はそのジャンル（指定が無ければ全部）の問題の数。
+ * まちがえた問題も、あとで正解し直せば数に戻る
+ */
+export function mastery(seen: Seen, genre?: GenreId): { mastered: number; total: number } {
+  const questions = genre ? questionsFor(genre) : ALL_QUESTIONS;
+  return { mastered: questions.filter(q => seen[q.id]?.ok).length, total: questions.length };
+}
+
+/**
  * 同じ問題ばかり出ないよう並べる：まだ答えたことのない問題（混ぜる）→ 前回まちがえた問題 → 正解した問題。
  * 答えた問題どうしは、答えたのが古い順
  */

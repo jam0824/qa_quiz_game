@@ -233,9 +233,10 @@
 .m-bosses .got { background: #fff3a8; box-shadow: 0 0 0 2px #dcb04e; }
 .m-bosses .final { background: rgba(60, 10, 50, .8); color: #f1b6ea; }
 .m-license-right { display: grid; align-content: start; gap: .35em; }
-.m-acc { display: grid; grid-template-columns: 7.5em 1fr 3em; align-items: center; gap: .6em; font-weight: 800; font-size: .92em; }
+.m-acc { display: grid; grid-template-columns: 7.5em 1fr 4.2em; align-items: center; gap: .6em; font-weight: 800; font-size: .92em; }
 .m-acc .bar { height: .85em; }
-.m-acc b { text-align: right; }
+.m-acc b { text-align: right; line-height: 1.1; }
+.m-acc b small { display: block; font-size: .7em; color: #6b5a44; font-weight: 700; white-space: nowrap; }
 .m-acc-fill { background: linear-gradient(#3fc6a8, #1f7f6c); }
 
 /* 18 ボス登場 */
@@ -368,3 +369,51 @@
 .m-lv.lv-easy { background: #3f9d52; }
 .m-lv.lv-mid { background: #c98a1b; }
 .m-lv.lv-hard { background: #c0473b; }
+
+/* 21 コレクションブック（レア度で枠の色を変える：1銅・2銀・3金・4ボス紫・5最後のルートコーズ） */
+.m-book {
+  left: 50%; top: 13%; max-height: 83%; transform: translateX(-50%); width: min(96%, 64em); padding: .9em 1em;
+  display: grid; grid-template-columns: repeat(10, 1fr); gap: .45em; overflow: auto; align-content: start;
+}
+.m-book::after { inset: 0; }
+.m-slot {
+  --rare: #a7784a; display: grid; grid-template-rows: auto auto auto; justify-items: center; gap: .1em; padding: .3em .2em .35em;
+  font: inherit; color: #3a1c08; text-align: center; cursor: pointer; min-width: 0;
+  background: rgba(255, 250, 235, .85); border: 3px solid var(--rare); border-radius: 8px;
+}
+.m-slot img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; }
+.m-slot b { font-size: .68em; color: #6b5a44; font-family: Georgia, "Times New Roman", serif; }
+.m-slot span { font-size: .62em; font-weight: 900; line-height: 1.25; overflow-wrap: anywhere; }
+.m-slot.empty { cursor: default; background: rgba(60, 46, 30, .35); border: 2px dashed rgba(107, 90, 68, .55); align-content: center; aspect-ratio: 3 / 4; }
+.m-slot.empty b { color: rgba(58, 28, 8, .6); }
+.m-slot.empty span { font-size: 1.1em; color: rgba(58, 28, 8, .45); }
+.m-slot-guild { width: 100%; aspect-ratio: 1; display: grid; place-content: center; justify-items: center; line-height: 1; background: linear-gradient(#2f7f6c, #1f5a4c); border-radius: 4px; color: #fff3a8; }
+.m-slot-guild b { font-size: 2em; font-family: Georgia, "Times New Roman", serif; color: #fff3a8; -webkit-text-stroke: 2px #5a2a10; paint-order: stroke fill; }
+.m-slot .m-slot-guild small { font-size: .6em; font-weight: 900; }
+.r2 { --rare: #9aa6b4; }
+.r3 { --rare: #dcb04e; }
+.r4 { --rare: #b44bd1; }
+.r5 { --rare: #e04fd0; }
+.m-slot.r3, .m-slot.r4, .m-slot.r5 { box-shadow: 0 0 .5em color-mix(in srgb, var(--rare) 70%, transparent); }
+.m-slot:not(.empty):hover, .m-slot:focus-visible { outline: 3px solid #33d1b0; outline-offset: 1px; }
+.m-card-no { font-size: .55em; -webkit-text-stroke: 2px #3a1c08; }
+
+/* カードを1枚ひらいた画面 */
+.m-cardview { --rare: #a7784a; width: min(92%, 46em); display: grid; grid-template-columns: 17em 1fr; gap: 1.3em; padding: 1.2em 1.4em; text-align: left; }
+.m-cardview-pic { border: .35em solid var(--rare); border-radius: 10px; overflow: hidden; box-shadow: 0 0 1em color-mix(in srgb, var(--rare) 60%, transparent); align-self: start; }
+.m-cardview-pic img { display: block; width: 100%; aspect-ratio: 1; }
+.m-cardview-no { font-weight: 900; color: #6b5a44; font-family: Georgia, "Times New Roman", serif; }
+.m-cardview h2 { margin: .1em 0 .4em; font-size: 1.7em; }
+.m-lore { margin: 0 0 .6em; font-weight: 700; line-height: 1.8; color: #4a3420; }
+.m-lesson { margin: 0 0 .8em; padding: .5em .8em; font-weight: 900; line-height: 1.7; background: #d8f3ec; border-left: .3em solid #1f7f6c; border-radius: 4px; }
+.m-cardview .m-accept-buttons { justify-content: flex-start; }
+
+/* 結果画面の「カードを手に入れた」 */
+.m-got-card { display: flex; align-items: center; gap: .7em; text-align: left; }
+.m-got-card img { width: 3.6em; height: 3.6em; border-radius: 6px; border: 3px solid var(--rare, #a7784a); }
+
+@media (max-aspect-ratio: 4/5) {
+  .m-book { top: 15%; max-height: 82%; grid-template-columns: repeat(5, 1fr); gap: .35em; padding: .6em; }
+  .m-cardview { grid-template-columns: 1fr; justify-items: center; text-align: left; max-height: 80vh; overflow: auto; margin-top: 3em; }
+  .m-cardview-pic { width: 11em; }
+}

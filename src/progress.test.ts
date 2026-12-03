@@ -59,7 +59,7 @@ describe('クエストの結果', () => {
     expect(s.points).toBe(180);
   });
 
-  it('ジャンルごとに答えた数と正解数を数える（冒険者カードの正解率に使う）', () => {
+  it('ジャンルごとに答えた数と正解数を数える（昇格試験に出すジャンルを決めるのに使う）', () => {
     const s = applyQuest(applyQuest(newSave('a'), quest()), quest({ answered: 4, correct: 1 }));
     expect(s.stats.basic).toEqual({ answered: 12, correct: 7 });
     expect(s.stats.mgmt).toEqual({ answered: 0, correct: 0 });
@@ -90,7 +90,7 @@ describe('答えた問題の記録（同じ問題ばかり出さないため）'
     expect(s.seen.q1).toEqual({ n: 3, ok: true });
   });
 
-  it('昇格試験の回答も、ジャンルごとの答えた数と正解数に数える（冒険者カードの正解率に使う）', () => {
+  it('昇格試験の回答も、ジャンルごとの答えた数と正解数に数える（昇格試験に出すジャンルを決めるのに使う）', () => {
     const s = countAnswers(newSave('a'), [{ genre: 'ai', correct: true }, { genre: 'ai', correct: false }, { genre: 'basic', correct: true }]);
     expect(s.stats.ai).toEqual({ answered: 2, correct: 1 });
     expect(s.stats.basic).toEqual({ answered: 1, correct: 1 });

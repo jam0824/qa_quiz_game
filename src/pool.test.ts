@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst } from './pool';
+import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst, mastery } from './pool';
 import { REGIONS, battleConfigFor } from './content';
 
 describe('ジャンルごとの問題の山', () => {
@@ -78,5 +78,40 @@ describe('戦闘の強さ', () => {
   it('地域のボスはどのクエストより硬く、最後のボスはさらに硬い', () => {
     expect(battleConfigFor('boss').enemyMaxHp).toBeGreaterThan(battleConfigFor('quest', 4).enemyMaxHp);
     expect(battleConfigFor('final').enemyMaxHp).toBeGreaterThan(battleConfigFor('boss').enemyMaxHp);
+  });
+});
+
+describe('習得率', () => {
+  const [a, b, c] = questionsFor('basic');
+  const other = questionsFor('mgmt')[0];
+
+  it('何も答えていなければ0で、分母はそのジャンルの問題の数', () => {
+    expect(mastery({}, 'basic')).toEqual({ mastered: 0, total: questionsFor('basic').length });
+  });
+
+  it('最後に答えたとき正解だった問題だけを数える', () => {
+    const seen = { [a.id]: { n: 1, ok: true }, [b.id]: { n: 2, ok: false } };
+    expect(mastery(seen, 'basic').mastered).toBe(1);
+  });
+
+  it('まちがえた問題も、あとで正解し直せば数に戻る（減点が残らない）', () => {
+    const before = { [a.id]: { n: 1, ok: false } };
+    const after = { [a.id]: { n: 2, ok: true } };
+    expect(mastery(before, 'basic').mastered).toBe(0);
+    expect(mastery(after, 'basic').mastered).toBe(1);
+  });
+
+  it('ほかのジャンルの問題は数えない', () => {
+    const seen = { [a.id]: { n: 1, ok: true }, [other.id]: { n: 2, ok: true } };
+    expect(mastery(seen, 'basic').mastered).toBe(1);
+  });
+
+  it('ジャンルを指定しなければ、全部の問題で数える', () => {
+    const seen = { [a.id]: { n: 1, ok: true }, [c.id]: { n: 2, ok: true }, [other.id]: { n: 3, ok: true } };
+    expect(mastery(seen)).toEqual({ mastered: 3, total: ALL_QUESTIONS.length });
+  });
+
+  it('今はもう無い問題の記録は数えない', () => {
+    expect(mastery({ 'no-such-question': { n: 1, ok: true } }).mastered).toBe(0);
   });
 });

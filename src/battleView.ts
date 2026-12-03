@@ -47,7 +47,7 @@ export type BattleOutcome = {
   won: boolean;
   state: BattleState;
   points: number;
-  /** 答えた問題とそのジャンル・正誤（冒険者カードの正解率と、同じ問題を続けて出さないために使う） */
+  /** 答えた問題とそのジャンル・正誤（昇格試験に出すジャンルと、同じ問題を続けて出さないため・習得率に使う） */
   answers: { id: string; genre: GenreId; correct: boolean }[];
 };
 

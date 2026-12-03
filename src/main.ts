@@ -2,7 +2,7 @@
 import { DEFAULT_CONFIG } from './battle';
 import { runBattle, asset, esc, BATTLE_IMAGES, type BattleOptions, type BattleOutcome } from './battleView';
 import { REGIONS, FINAL_BOSS, battleConfigFor, regionOf, type Quest, type Region } from './content';
-import { ALL_QUESTIONS, freshOrder, pickQuestions, questFirst, questionsFor } from './pool';
+import { ALL_QUESTIONS, freshOrder, mastery, pickQuestions, questFirst, questionsFor } from './pool';
 import { FL_QUESTIONS } from './questions-fl';
 import type { GenreId, QuizQuestion } from './questions';
 import {
@@ -25,6 +25,7 @@ import {
   storeSave,
   type Save,
 } from './progress';
+import { CARDS, CARD_TOTAL, collectionRate, newCards, ownedCards, type Card } from './cards';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
 const UI_IMAGES = {
@@ -262,14 +263,16 @@ function guild(line = guildLine()) {
         ${canTakeExam(save) && next ? `<button class="m-menu-btn exam" data-act="exam"><span>${next}ランク昇格試験</span><small>受けられるようになった！</small></button>` : ''}
         <button class="m-menu-btn main" data-act="map" data-focus><span>クエストへ</span><small>世界地図で地域を選ぶ</small></button>
         <button class="m-menu-btn" data-act="roster"><span>ギルド名簿</span><small>ほかの転生者と比べる</small></button>
-        <button class="m-menu-btn" data-act="card"><span>冒険者カード</span><small>自分の記録を見る</small></button>
+        <button class="m-menu-btn" data-act="book"><span>コレクションブック</span><small>集めたカード ${collectionRate(save).owned} / ${CARD_TOTAL}</small></button>
+        <button class="m-menu-btn" data-act="card"><span>ギルドカード</span><small>自分の記録を見る</small></button>
       </div>
     </div>
     ${clerk(line)}`, {
     exam: examConfirm,
     map: () => worldMap(),
     roster,
-    card,
+    book: () => book(),
+    card: () => card(),
   });
 }
 
@@ -385,6 +388,7 @@ async function questBattle(r: Region, q: Quest, first = false) {
   const next = nextRank(save.rank);
   if (!canTakeExam(before) && canTakeExam(save) && next) notes.push(`貢献度が ${EXAM_POINTS[save.rank]} に届いた！<br>${rankBadge(next, 'sm')} 昇格試験を<br>受けられるようになった`);
   if (!bossUnlocked(before, r.genre) && bossUnlocked(save, r.genre)) notes.push(`${r.place}に<br>ルートコーズが現れた！`);
+  notes.unshift(...newCards(before, save).map(cardNote));
   const toGuild = () => guild(first ? (out.won
     ? '初依頼の達成、おつかれさまでした！ ほかの依頼は「クエストへ」から、地図で選べますよ。'
     : 'おかえりなさい。依頼は何度でも受け直せますから、気を落とさずに。') : undefined);
@@ -524,6 +528,7 @@ async function bossBattle(r: Region) {
   });
   persist(applyQuest(save, outcomeOf(out, r.boss.id, r.genre, true)));
   const notes: string[] = [];
+  notes.push(...newCards(before, save).map(cardNote));
   if (out.won && !before.bosses.includes(r.genre)) notes.push(`${r.place}の<br>バグが止まった！`);
   if (!finalUnlocked(before) && finalUnlocked(save)) notes.push('世界の中心への<br>道が開いた！');
   if (!canTakeExam(before) && canTakeExam(save)) notes.push(`${rankBadge(nextRank(save.rank)!, 'sm')} 昇格試験を<br>受けられるようになった`);
@@ -599,31 +604,89 @@ function roster() {
     </div>`, { back: () => guild() });
 }
 
-// ===== 17 冒険者カード =====
-function card() {
-  const total = REGIONS.reduce((a, r) => ({ answered: a.answered + save.stats[r.genre].answered, correct: a.correct + save.stats[r.genre].correct }), { answered: 0, correct: 0 });
-  const rate = (s: { answered: number; correct: number }) => (s.answered ? Math.round((s.correct / s.answered) * 100) : null);
-  const all = rate(total);
+// ===== 17 ギルドカード（コレクションの No.001 を開いた画面） =====
+function card(back: () => void = () => guild()) {
+  // 習得率：最後に答えたとき正解だった問題の割合（まちがえても、正解し直せば戻る）
+  const pct = (m: { mastered: number; total: number }) => Math.floor((m.mastered / m.total) * 100);
+  const all = mastery(save.seen);
   render('card', `
     ${dimBg('bg_guild.png')}
-    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">冒険者カード</div></div>
+    <div class="m-topbar">${backBtn('back', back === bookBack ? 'ブックへ戻る' : 'ギルドへ戻る')}<div class="m-heading">ギルドカード <small class="m-card-no">No.001</small></div></div>
     <div class="window m-license">
       <div class="m-license-left">
         <div class="m-license-label">GUILD LICENSE</div>
         <div class="m-plate-name">${nameOf()}</div>
         ${rankBadge(save.rank)}
-        <dl class="m-dl"><dt>貢献度</dt><dd>${save.points.toLocaleString()}</dd><dt>クエスト</dt><dd>${save.clearedQuests.filter(id => !id.endsWith('-boss')).length} 達成</dd><dt>正解率</dt><dd>${all === null ? '―' : `${all}%（${total.correct} / ${total.answered}）`}</dd></dl>
+        <dl class="m-dl"><dt>貢献度</dt><dd>${save.points.toLocaleString()}</dd><dt>クエスト</dt><dd>${save.clearedQuests.filter(id => !id.endsWith('-boss')).length} 達成</dd><dt>習得率</dt><dd>${pct(all)}%（${all.mastered.toLocaleString()} / ${all.total.toLocaleString()}問）</dd></dl>
         <div class="m-license-label">倒したルートコーズ</div>
         <div class="m-bosses">${REGIONS.map(r => `<span class="${save.bosses.includes(r.genre) ? 'got' : ''}" title="${r.label}">${save.bosses.includes(r.genre) ? '👑' : '？'}</span>`).join('')}<span class="final${save.finalDefeated ? ' got' : ''}">${save.finalDefeated ? '👑' : '？'}</span></div>
       </div>
       <div class="m-license-right">
-        <div class="m-license-label">ジャンルごとの正解率</div>
+        <div class="m-license-label">ジャンルごとの習得率</div>
         ${REGIONS.map(r => {
-          const v = rate(save.stats[r.genre]);
-          return `<div class="m-acc"><span>${r.label}</span><div class="bar"><div class="bar-fill m-acc-fill" style="width:${v ?? 0}%"></div></div><b>${v === null ? '―' : `${v}%`}</b></div>`;
+          const m = mastery(save.seen, r.genre);
+          return `<div class="m-acc"><span>${r.label}</span><div class="bar"><div class="bar-fill m-acc-fill" style="width:${(m.mastered / m.total) * 100}%"></div></div><b>${pct(m)}%<small>${m.mastered} / ${m.total}</small></b></div>`;
         }).join('')}
+        <p class="m-note">最後に答えたとき正解だった問題の割合。まちがえた問題も、正解し直せば戻る。</p>
       </div>
-    </div>`, { back: () => guild() });
+    </div>`, { back });
+}
+
+// ===== 21 コレクションブック =====
+const NO = (no: number) => `No.${String(no).padStart(3, '0')}`;
+const bookBack = () => book();
+
+/** 結果画面に出す「カードを手に入れた」のお知らせ */
+const cardNote = (c: Card) =>
+  `<span class="m-got-card r${c.rarity}">${c.image ? `<img src="${asset(c.image)}" alt="">` : ''}<span>カードを手に入れた！<br>${NO(c.no)}「${esc(c.name)}」</span></span>`;
+
+function book() {
+  const owned = new Set(ownedCards(save));
+  const { owned: n, total } = collectionRate(save);
+  const slot = (no: number) => {
+    const c = CARDS[no - 1];
+    if (!c || !owned.has(no)) return `<div class="m-slot empty"><b>${NO(no)}</b><span>???</span></div>`;
+    const pic = c.kind === 'guild'
+      ? `<span class="m-slot-guild"><b>${save.rank}</b><small>ランク</small></span>`
+      : `<img src="${asset(c.image!)}" alt="" loading="lazy">`;
+    return `<button class="m-slot r${c.rarity}" data-act="open" data-no="${no}">${pic}<b>${NO(no)}</b><span>${esc(c.name)}</span></button>`;
+  };
+  render('book', `
+    ${dimBg('bg_guild.png')}
+    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">コレクションブック</div><span class="m-progress">収集率 ${n} / ${total}（${Math.round((n / total) * 100)}%）</span></div>
+    <div class="window m-book">${Array.from({ length: total }, (_, i) => slot(i + 1)).join('')}</div>`, {
+    back: () => guild(),
+    open: el => {
+      const no = Number(el.dataset.no);
+      if (no === 1) card(bookBack);
+      else cardDetail(CARDS[no - 1]);
+    },
+  });
+}
+
+/** カードを1枚ひらいて、名前・レア度・言い伝え・教えを見る。前後の持っているカードへ移れる */
+function cardDetail(c: Card) {
+  const owned = ownedCards(save).filter(no => no !== 1);
+  const i = owned.indexOf(c.no);
+  const prev = owned[i - 1], next = owned[i + 1];
+  render('carddetail', `
+    ${dimBg('bg_guild.png')}
+    <div class="m-topbar">${backBtn('back', 'ブックへ戻る')}<div class="m-heading">コレクションブック</div></div>
+    ${center(`<div class="window m-cardview r${c.rarity}">
+      <div class="m-cardview-pic"><img src="${asset(c.image!)}" alt=""></div>
+      <div class="m-cardview-text">
+        <div class="m-cardview-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span></div>
+        <h2>${esc(c.name)}</h2>
+        <p class="m-lore">${esc(c.lore)}</p>
+        <div class="m-license-label">教え</div>
+        <p class="m-lesson">${esc(c.lesson)}</p>
+        <div class="m-accept-buttons">${btn('prev', '◀ 前', 'big-button sub', prev ? '' : 'disabled')}${btn('next', '次 ▶', 'big-button sub', next ? 'data-focus' : 'disabled')}</div>
+      </div>
+    </div>`)}`, {
+    back: bookBack,
+    prev: () => prev && cardDetail(CARDS[prev - 1]),
+    next: () => next && cardDetail(CARDS[next - 1]),
+  });
 }
 
 // ===== 開始 =====
@@ -645,7 +708,7 @@ function preload() {
 // 開発中の確認用：URL に #guild などを付けると、その画面から始める（記録が無ければタイトル）。
 // ?seed を付けると、途中まで進めた記録を入れてから始める（撮影用。本番のビルドには入らない）
 const DEV_JUMP: Record<string, () => void> = {
-  guild: () => guild(), map: () => worldMap(), card, roster, ending, exam: examConfirm,
+  guild: () => guild(), map: () => worldMap(), card: () => card(), book, roster, ending, exam: examConfirm,
   quests: () => questList(REGIONS[0]), quest: () => questBattle(REGIONS[0], REGIONS[0].quests[1]), boss: () => bossIntro(REGIONS[0]),
 };
 if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) {
