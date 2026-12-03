@@ -156,6 +156,11 @@ describe('連戦で拾う賞金（持ち帰るまで預かり）', () => {
     expect(run.money).toBe(30);
   });
 
+  it('倒した戦いで出た問題を、連戦のあいだ覚えておく', () => {
+    const run = winStage(winStage(startRun('basic'), 90, 10, ['a', 'b']), 80, 20, ['c']);
+    expect(run.asked).toEqual(['a', 'b', 'c']);
+  });
+
   it('ギルドへ持ち帰ると、預かりの賞金を受け取る', () => {
     const s = bankRun({ ...newSave('a'), money: 5 }, winStage(startRun('basic'), 90, 10));
     expect(s.money).toBe(15);

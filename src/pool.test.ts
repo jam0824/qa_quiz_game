@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst, mastery } from './pool';
+import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst, mastery, askedLast } from './pool';
 import { REGIONS, battleConfigFor } from './content';
 
 describe('ジャンルごとの問題の山', () => {
@@ -57,6 +57,20 @@ describe('同じ問題ばかり出ないようにする', () => {
     expect(new Set(order).size).toBe(all.length);
   });
 
+  it('同じ連戦ですでに出た問題は、答えたことのない問題より後ろへ回す（並びはそのまま）', () => {
+    const order = askedLast(qs, [id(0), id(2)]).map(q => q.id);
+    expect(order).toEqual([id(1), id(3), id(0), id(2)]);
+  });
+
+  it('クエストの名前に合った問題でも、同じ連戦ですでに出ていれば後ろへ回す', () => {
+    const all = questionsFor('ai');
+    const focus = [all[5].id, all[2].id];
+    const order = askedLast(questFirst(all, focus, {}, () => 0.5), [all[5].id]).map(q => q.id);
+    expect(order[0]).toBe(all[2].id);
+    expect(order.at(-1)).toBe(all[5].id);
+    expect(order).toHaveLength(all.length);
+  });
+
   it('昇格試験の出題も、まだ答えたことのない問題を先に選ぶ', () => {
     const all = questionsFor('ai');
     const seen = Object.fromEntries(all.slice(0, all.length - 3).map((q, i) => [q.id, { n: i, ok: true }]));
@@ -65,10 +79,27 @@ describe('同じ問題ばかり出ないようにする', () => {
   });
 });
 
+const MAX_HP_FOR_TEST = 100;
+
 describe('戦闘の強さ', () => {
   it('クエストは★が多いほど敵が硬く、ボーナスも多い', () => {
     expect(battleConfigFor('quest', 2).enemyMaxHp).toBeGreaterThan(battleConfigFor('quest', 1).enemyMaxHp);
     expect(battleConfigFor('quest', 2).clearBonus).toBeGreaterThan(battleConfigFor('quest', 1).clearBonus);
+  });
+
+  it('上級の地域ほど、まちがえたときの攻撃が痛い（入門はやさしいまま）', () => {
+    const atk = (kind: 'quest' | 'boss', level: '入門' | '中級' | '上級') => battleConfigFor(kind, 1, level).enemyAttack;
+    expect(atk('quest', '入門')).toBe(10);
+    expect(atk('quest', '中級')).toBeGreaterThan(atk('quest', '入門'));
+    expect(atk('quest', '上級')).toBeGreaterThan(atk('quest', '中級'));
+    expect(atk('boss', '入門')).toBe(15);
+    expect(atk('boss', '中級')).toBeGreaterThan(atk('boss', '入門'));
+    expect(atk('boss', '上級')).toBeGreaterThan(atk('boss', '中級'));
+  });
+
+  it('上級の連戦でも、クエストの敵を相手に5回まちがえても倒れない。ボスの攻撃は3回受けてもまだ倒れない', () => {
+    expect(battleConfigFor('quest', 4, '上級').enemyAttack * 5).toBeLessThan(MAX_HP_FOR_TEST);
+    expect(battleConfigFor('boss', 4, '上級').enemyAttack * 3).toBeLessThan(MAX_HP_FOR_TEST);
   });
 
   it('地域のボスは、どのクエストの敵より攻撃が痛い', () => {

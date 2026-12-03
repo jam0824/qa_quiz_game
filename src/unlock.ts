@@ -81,8 +81,13 @@ const EASY = new Set(SYLLABUS_LOS.flatMap(x => x.los).filter(lo => lo.k === 'K1'
 /** 特別依頼の問題：行き先の地域の、K1・K2の学習目標の問題（次の地域の下見を兼ねる） */
 export const specialQuestions = (genre: GenreId): QuizQuestion[] => questionsFor(genre).filter(q => EASY.has(q.id));
 
-/** 特別依頼に勝った：アイテムをもらう（行き先の地域が開く） */
-export const winSpecial = (s: Save, key: KeyId): Save => (s.keys.includes(key) ? s : { ...s, keys: [...s.keys, key] });
+/** 特別依頼に勝った：アイテムをもらう（行き先の地域が開く）。開いたことは勝った画面で伝えるので、知らせずみにする */
+export function winSpecial(s: Save, key: KeyId): Save {
+  if (s.keys.includes(key)) return s;
+  const genre = SPECIALS.find(x => x.key === key)?.genre;
+  const notified = genre && !s.notified.includes(genre) ? [...s.notified, genre] : s.notified;
+  return { ...s, keys: [...s.keys, key], notified };
+}
 
 // ===== 古い地図（地下迷宮） =====
 export const MAP_PRICE = 300;

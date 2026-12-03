@@ -60,6 +60,12 @@ export function questFirst<T extends { id: string }>(questions: readonly T[], fo
   return [...freshOrder(questions.filter(isFocus), seen, rng), ...freshOrder(questions.filter(q => !isFocus(q)), seen, rng)];
 }
 
+/** 同じ連戦ですでに出た問題を後ろへ回す（ほかの問題の並びは変えない）。問題が足りなくなったときだけ、また出る */
+export function askedLast<T extends { id: string }>(order: readonly T[], asked: readonly string[]): T[] {
+  const done = new Set(asked);
+  return [...order.filter(q => !done.has(q.id)), ...order.filter(q => done.has(q.id))];
+}
+
 /** いくつかのジャンルから、重ならないように count 問を選ぶ（昇格試験で使う）。まだ答えていない問題を先に選ぶ */
 export function pickQuestions(genres: GenreId[], count: number, rng: () => number = Math.random, seen: Seen = {}): QuizQuestion[] {
   const chosen = freshOrder(ALL_QUESTIONS.filter(q => genres.includes(q.genre)), seen, rng).slice(0, count);

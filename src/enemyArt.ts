@@ -1,0 +1,25 @@
+// 敵の絵：public/assets/enemies/<敵のID>.webp（ふだん）・<ID>_attack.webp（攻撃）・<ID>_hurt.webp（やられ）
+// 敵のIDは、クエストの敵とボスはクエストのID（basic-1、basic-boss）、ほかは final-boss・special-<鍵>・dungeon-lord
+import type { GenreId } from './questions';
+import { REGIONS, FINAL_BOSS } from './content';
+import { SPECIALS } from './unlock';
+
+export type Pose = 'idle' | 'attack' | 'hurt';
+
+/** 絵のある敵の全部のID */
+export const ENEMY_IDS: string[] = [
+  ...REGIONS.flatMap(r => [...r.quests.map(q => q.id), r.boss.id]),
+  FINAL_BOSS.id,
+  ...SPECIALS.map(x => `special-${x.key}`),
+  'dungeon-lord',
+];
+
+/** 敵の絵の場所（assets からの道筋） */
+export const enemyArt = (id: string, pose: Pose = 'idle') => `enemies/${id}${pose === 'idle' ? '' : `_${pose}`}.webp`;
+
+/** 手配書のバグの絵：その問題の地域のクエストの敵から、問題のIDで決まる1体（毎回同じ敵になる） */
+export function wantedArtId(questionId: string, genre: GenreId): string {
+  const quests = REGIONS.find(r => r.genre === genre)!.quests;
+  const hash = [...questionId].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  return quests[hash % quests.length].id;
+}

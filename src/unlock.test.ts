@@ -70,6 +70,12 @@ describe('特別依頼（特殊クエスト）', () => {
     expect(regionOpen(s, 'domain')).toBe(true);
   });
 
+  it('勝った画面で行き先が開いたことを伝えるので、あとでギルドに来ても同じ知らせを出さない', () => {
+    const s = winSpecial(s0(), 'ticket');
+    expect(s.notified).toContain('domain');
+    expect(takeNews(s).news.map(n => n.id)).not.toContain('domain');
+  });
+
   it('問題は行き先の地域の、K1・K2の学習目標の問題', () => {
     const easy = new Set(SYLLABUS_LOS.flatMap(x => x.los).filter(lo => lo.k === 'K1' || lo.k === 'K2').flatMap(lo => lo.questions));
     for (const sp of SPECIALS) {

@@ -27,7 +27,7 @@ export type Region = {
   /** 世界地図の上の位置（%） */
   x: number;
   y: number;
-  /** 敵の色を地域ごとに変える（CSSのfilter） */
+  /** 戦闘の背景の色を地域ごとに変える（CSSのfilter）。敵は1体ずつ絵があるので色を変えない */
   tint: string;
   quests: Quest[];
   boss: Quest & { line: string };
@@ -134,10 +134,17 @@ export const FINAL_BOSS = {
 export const regionOf = (genre: GenreId) => REGIONS.find(r => r.genre === genre)!;
 
 // ===== 戦闘の強さ（仮の値） =====
+/** まちがえたときに受けるダメージ。入門はやさしく、上級ほど痛い（慣れた人にも「帰るか進むか」を迷わせる） */
+const ATTACK: Record<Region['level'], { quest: number; boss: number }> = {
+  入門: { quest: 10, boss: 15 },
+  中級: { quest: 14, boss: 20 },
+  上級: { quest: 18, boss: 25 },
+};
+
 /** クエストは★が多いほど敵のHPが多い。ボスはさらに硬く、攻撃も痛い。勝ったときのボーナスも上がる */
-export function battleConfigFor(kind: 'quest' | 'boss' | 'final', stars: number = 1): BattleConfig {
+export function battleConfigFor(kind: 'quest' | 'boss' | 'final', stars: number = 1, level: Region['level'] = '入門'): BattleConfig {
   if (kind === 'final') return { ...DEFAULT_CONFIG, enemyMaxHp: 140, enemyAttack: 30, clearBonus: 300 };
-  // 地域のクエストとボスは連戦でHPが回復しないので、一撃を軽くしてある（最後のルートコーズは満タンから1戦だけ）
-  if (kind === 'boss') return { ...DEFAULT_CONFIG, enemyMaxHp: 90, enemyAttack: 15, clearBonus: 100 };
-  return { ...DEFAULT_CONFIG, enemyMaxHp: 30 + stars * 10, enemyAttack: 10, clearBonus: 20 + stars * 10 };
+  // 地域のクエストとボスは連戦でHPが回復しない（最後のルートコーズは満タンから1戦だけ）
+  if (kind === 'boss') return { ...DEFAULT_CONFIG, enemyMaxHp: 90, enemyAttack: ATTACK[level].boss, clearBonus: 100 };
+  return { ...DEFAULT_CONFIG, enemyMaxHp: 30 + stars * 10, enemyAttack: ATTACK[level].quest, clearBonus: 20 + stars * 10 };
 }

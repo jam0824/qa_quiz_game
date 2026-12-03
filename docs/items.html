@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>アイテム一覧 - QA転生クエスト</title><style>
+:root { --ink: #3a1c08; --sub: #6b5a44; --line: #c9a35a; --bg: #f3e6c4; --paper: #fffaf0; --teal: #1f5a4c; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; color: var(--ink); background: var(--bg); line-height: 1.6; }
+header { position: sticky; top: 0; z-index: 5; background: #2a2238; color: #fff3a8; padding: .7em 1.2em; display: flex; flex-wrap: wrap; align-items: center; gap: .6em 1.2em; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+header h1 { margin: 0; font-size: 1.3em; }
+header nav a { color: #cfe9ff; margin-right: 1em; font-weight: 700; }
+header nav a.here { color: #fff3a8; text-decoration: none; }
+.tools { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; }
+.tools button { font: inherit; font-weight: 700; padding: .25em .8em; border-radius: 999px; border: 2px solid #dcb04e; background: transparent; color: #fff3a8; cursor: pointer; }
+.tools button.on { background: #dcb04e; color: #2a2238; }
+.tools input { font: inherit; padding: .25em .6em; border-radius: 6px; border: 0; width: 14em; }
+main { max-width: 1200px; margin: 0 auto; padding: 1em 1.2em 3em; }
+.summary { display: flex; flex-wrap: wrap; gap: .5em 1.4em; margin: .4em 0 1em; color: var(--sub); font-weight: 700; }
+h2 { margin: 1.6em 0 .2em; font-size: 1.25em; border-bottom: 3px solid var(--line); }
+h2 + p { margin: .2em 0 .6em; color: var(--sub); }
+table { width: 100%; border-collapse: collapse; background: var(--paper); border: 2px solid var(--line); }
+th, td { padding: .5em .6em; border-bottom: 1px solid #e3cf9e; vertical-align: top; text-align: left; }
+th { background: #ead7a6; font-size: .9em; position: sticky; top: var(--hh, 3.1em); z-index: 1; }
+td.no { white-space: nowrap; font-family: Georgia, serif; color: var(--sub); }
+td.pic img { width: 88px; height: 88px; border-radius: 8px; border: 3px solid var(--rare, #a7784a); display: block; }
+.guild-pic { width: 88px; height: 88px; border-radius: 8px; display: grid; place-content: center; background: linear-gradient(#2f7f6c, #1f5a4c); color: #fff3a8; font-weight: 900; font-size: .8em; text-align: center; }
+td.name b { font-size: 1.05em; }
+td.name .kind { display: inline-block; margin-top: .2em; font-size: .75em; padding: 0 .5em; border-radius: 999px; background: #e9dcc0; color: var(--sub); font-weight: 700; }
+.stars { color: #d39b17; white-space: nowrap; letter-spacing: .05em; }
+td.how small { display: block; color: var(--sub); }
+td.how ul { margin: .3em 0 0; padding-left: 1.2em; font-size: .9em; }
+td.how code { font-size: .85em; background: #efe3c4; padding: 0 .3em; border-radius: 3px; }
+td.lore { font-size: .9em; color: #4a3420; }
+td.lesson { font-size: .92em; font-weight: 700; background: #e3f4ee; }
+.r2 { --rare: #9aa6b4; } .r3 { --rare: #dcb04e; } .r4 { --rare: #b44bd1; } .r5 { --rare: #e04fd0; }
+tr.hide, section.hide { display: none; }
+ul.plain { padding-left: 1.2em; }
+table.items td.name b { white-space: nowrap; }
+.toc { display: flex; flex-wrap: wrap; gap: .3em 1em; margin: .4em 0 1em; font-weight: 700; }
+.toc a { color: var(--teal); }
+td.poses { white-space: nowrap; }
+td.poses img { display: inline-block; vertical-align: bottom; background: radial-gradient(#fff 0, #efe0b8 75%); border-radius: 8px; border: 2px solid #d8c08a; }
+td.poses img.main { width: 150px; height: 150px; }
+td.poses img.sub { width: 74px; height: 74px; margin-left: 4px; }
+tr.boss td.poses img { background: radial-gradient(#6b4a8a 0, #2a2238 80%); border-color: #8a5bb0; }
+tr.boss td.name b { color: #6a2a8a; }
+td.stat { white-space: nowrap; font-size: .9em; }
+td.say ul { margin: 0; padding-left: 1.1em; }
+td.say .line { margin-top: .4em; font-size: .9em; color: #6a2a8a; }
+.cap { font-size: .75em; color: var(--sub); display: flex; gap: 4px; }
+.cap span:first-child { width: 150px; } .cap span { width: 74px; text-align: center; }
+</style></head>
+<body><header><h1>アイテム一覧</h1><nav><a href="treasures.html" class="">お宝一覧</a><a href="items.html" class="here">アイテム一覧</a><a href="enemies.html" class="">敵一覧</a></nav></header>
+<main>
+  <p>コードのデータ（src/items.ts）から書き出した一覧。数字はどれも仮。道具のカードは、コレクションのカード（お宝）とは別のもので、使うとなくなる。</p>
+  <h2>道具のカード</h2><p>束1つから3枚出る。出やすさは下の割合</p>
+  <table class="items"><thead><tr><th>絵</th><th>名前</th><th>使う場面</th><th>効き目</th><th>出やすさ</th></tr></thead><tbody>
+  <tr><td class="pic"><img class="" src="../public/assets/items/cut.webp" alt="" loading="lazy"></td><td class="name"><b>切り分け</b></td><td>戦闘中</td><td>戦闘中に使う。まちがいの選択肢を2つ消す（3択なら1つ）。○×・並べ替え・組み合わせには使えない</td><td>24%<br><small>重み 24</small></td></tr><tr><td class="pic"><img class="" src="../public/assets/items/debugger.webp" alt="" loading="lazy"></td><td class="name"><b>デバッガ</b></td><td>戦闘中</td><td>戦闘中に使う。いまの問題の制限時間を止める。止めた問題はクリティカルにならない</td><td>22%<br><small>重み 22</small></td></tr><tr><td class="pic"><img class="" src="../public/assets/items/retry.webp" alt="" loading="lazy"></td><td class="name"><b>リトライ</b></td><td>戦闘中</td><td>戦闘中に使う。次にまちがえたとき1回だけ、ダメージを受けずに答え直せる（時間切れは守れない）。まちがえないまま戦闘が終われば、カードは残る</td><td>18%<br><small>重み 18</small></td></tr><tr><td class="pic"><img class="" src="../public/assets/items/firstaid.webp" alt="" loading="lazy"></td><td class="name"><b>応急手当</b></td><td>連戦で敵を倒したあと</td><td>連戦で敵を倒したあとに使う。HPが30回復する</td><td>16%<br><small>重み 16</small></td></tr><tr><td class="pic"><img class="" src="../public/assets/items/insurance.webp" alt="" loading="lazy"></td><td class="name"><b>保険</b></td><td>持っているだけ</td><td>持っているだけで効く。連戦で倒れたとき、拾ったカードのうちレア度がいちばん高い1枚を守って持ち帰る</td><td>12%<br><small>重み 12</small></td></tr><tr><td class="pic"><img class="" src="../public/assets/items/snapshot.webp" alt="" loading="lazy"></td><td class="name"><b>スナップショット</b></td><td>連戦の途中で帰るとき</td><td>連戦の途中でギルドへ帰るときに使う。次の出発を、その続きの敵から始められる</td><td>8%<br><small>重み 8</small></td></tr>
+  </tbody></table>
+  <h2>手に入れ方と持ち方</h2>
+  <ul class="plain">
+    <li>ギルドの交換所で束を買う：1束 賞金60、3枚入り。何が出るかは開けるまでわからない</li>
+    <li>地下迷宮で、階を倒したあとのごほうびに「道具のカードを1枚」を選ぶ（持ち枠が空いているときだけ）</li>
+    <li>持ち枠ははじめ5枠。交換所で1枠ずつ広げられる（賞金 200 → 350 → 500）。最大8枠</li>
+    <li>同じカードも重ねず、1枚で1枠使う。持ち枠のカードがそのまま連戦の手札になる</li>
+    <li>束を開けたら、出たカードを持ち枠か捨てる枠へドラッグして入れる。捨てたカードは1枚 賞金10で売る（持ち物の画面からも売れる）</li>
+    <li>昇格試験と適性検査では使えない。使ったカードは、その戦いに負けても戻らない</li>
+    <li>応急手当の回復量は 30</li>
+  </ul>
+  <h2>道具のカードではない買い物</h2>
+  <table><thead><tr><th>名前</th><th>値段</th><th>効き目</th></tr></thead><tbody>
+  <tr><td class="name"><b>古い地図</b></td><td>賞金300（一度きり）</td><td>世界地図に地下迷宮が出る。コレクションの No.084「古い地図」ももらえる</td></tr>
+  <tr><td class="name"><b>持ち枠を広げる</b></td><td>賞金 200 → 350 → 500</td><td>道具のカードの持ち枠が1つ増える（最大8枠）。8枠にすると No.092「八つ穴の鞄」がもらえる</td></tr>
+  </tbody></table></main><script>const hd = document.querySelector("header"); const fit = () => document.documentElement.style.setProperty("--hh", hd.offsetHeight + "px"); fit(); addEventListener("resize", fit);</script></body></html>

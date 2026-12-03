@@ -20,15 +20,17 @@ export const DUNGEON_LORD = {
 
 /** n階の敵の強さ。降りるほど硬く、攻撃が痛い。10階は迷宮の主 */
 export function floorConfig(floor: number): BattleConfig {
-  if (floor >= DUNGEON_FLOORS) return { ...DEFAULT_CONFIG, enemyMaxHp: 110, enemyAttack: 20, clearBonus: 150 };
-  return { ...DEFAULT_CONFIG, enemyMaxHp: 30 + 5 * floor, enemyAttack: 8 + floor, clearBonus: 10 + 5 * floor };
+  if (floor >= DUNGEON_FLOORS) return { ...DEFAULT_CONFIG, enemyMaxHp: 110, enemyAttack: 30, clearBonus: 150 };
+  return { ...DEFAULT_CONFIG, enemyMaxHp: 30 + 5 * floor, enemyAttack: 10 + 2 * floor, clearBonus: 10 + 5 * floor };
 }
 
-/** 迷宮にもぐっているあいだの状態。floor は次に戦う階 */
-export type Delve = { floor: number; hp: number; money: number };
+/** 迷宮にもぐっているあいだの状態。floor は次に戦う階、asked は降りているあいだに出た問題のID（同じ問題を出さないため） */
+export type Delve = { floor: number; hp: number; money: number; asked?: string[] };
 
 export const startDelve = (): Delve => ({ floor: 1, hp: MAX_HP, money: 0 });
-export const winFloor = (d: Delve, hpLeft: number): Delve => ({ ...d, floor: d.floor + 1, hp: Math.max(0, Math.min(MAX_HP, hpLeft)) });
+export const winFloor = (d: Delve, hpLeft: number, asked: string[] = []): Delve => ({
+  ...d, floor: d.floor + 1, hp: Math.max(0, Math.min(MAX_HP, hpLeft)), asked: [...(d.asked ?? []), ...asked],
+});
 /** 10階まで倒しきったか */
 export const delveCleared = (d: Delve) => d.floor > DUNGEON_FLOORS;
 

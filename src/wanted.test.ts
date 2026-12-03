@@ -74,9 +74,16 @@ describe('ギルドの手配書', () => {
     expect(r.save.guildWanted).toHaveLength(3);
   });
 
-  it('ギルドの手配書の問題をまちがえても、手配書は貼られたまま', () => {
+  it('ギルドの手配書の問題をまちがえると、その手配書ははがされ、別の手配書が貼られる（賞金は入らない）', () => {
     const s = refillGuildWanted(s0(), () => 0);
-    const r = payBounties(s, [{ id: s.guildWanted[0], correct: false }], () => 0);
-    expect(r.save.guildWanted).toEqual(s.guildWanted);
+    const missed = s.guildWanted[0];
+    const r = payBounties(s, [{ id: missed, correct: false }], () => 0);
+    expect(r.save.guildWanted).not.toContain(missed);
+    expect(r.save.guildWanted).toHaveLength(3);
+    expect(r.save.money).toBe(0);
+  });
+
+  it('ギルドの手配書は、1問で連戦の★1の敵2体分より多くは稼げない', () => {
+    expect(BOUNTY.guild).toBeLessThanOrEqual(defeatBounty('quest', 1) * 2);
   });
 });

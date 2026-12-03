@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ITEMS, ITEM_IDS, PACK, SELL_PRICE, SLOTS, buyPack, buySlot, drawItem, sellItems, slotPrice, useItem, fallWithInsurance, startArrange, moveCard, arrangeDone, finishArrange } from './items';
+import { ITEMS, ITEM_IDS, PACK, SELL_PRICE, SLOTS, buyPack, buySlot, drawItem, sellItems, slotPrice, useItem, fallWithInsurance, startArrange, moveCard, arrangeDone, finishArrange, fillEmpty } from './items';
 import { newSave, startRun, winStage, MAX_HP, type Save } from './progress';
 import { cardOf } from './cards';
 
@@ -128,6 +128,18 @@ describe('保険（倒れたとき）', () => {
 describe('束を開けたあと：持ち枠・置き場・捨てる枠へ入れる', () => {
   // 持ち物2枚（切り分け・リトライ）に、束の3枚（デバッガ・保険・応急手当）が足された記録
   const opened = (over: Partial<Save> = {}) => rich({ money: 0, items: ['cut', 'retry', 'debugger', 'insurance', 'firstaid'], ...over });
+
+  it('空き枠に全部入れる：置き場のカードを、空いた枠へ左から順に入れる', () => {
+    const a = fillEmpty(startArrange(opened(), 3));
+    expect(a.slots).toEqual(['cut', 'retry', 'debugger', 'insurance', 'firstaid']);
+    expect(arrangeDone(a)).toBe(true);
+  });
+
+  it('空き枠に全部入れる：枠が足りなければ、入らなかったカードは置き場に残る', () => {
+    const a = fillEmpty(startArrange(opened({ items: ['cut', 'retry', 'cut', 'retry', 'debugger', 'insurance', 'firstaid'] }), 3));
+    expect(a.slots).toEqual(['cut', 'retry', 'cut', 'retry', 'debugger']);
+    expect(a.tray).toEqual([null, 'insurance', 'firstaid']);
+  });
 
   it('今の持ち物は持ち枠に、束の3枚は置き場に並ぶ。空いた枠は空のまま', () => {
     const a = startArrange(opened(), 3);

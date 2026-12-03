@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>敵一覧 - QA転生クエスト</title><style>
+:root { --ink: #3a1c08; --sub: #6b5a44; --line: #c9a35a; --bg: #f3e6c4; --paper: #fffaf0; --teal: #1f5a4c; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; color: var(--ink); background: var(--bg); line-height: 1.6; }
+header { position: sticky; top: 0; z-index: 5; background: #2a2238; color: #fff3a8; padding: .7em 1.2em; display: flex; flex-wrap: wrap; align-items: center; gap: .6em 1.2em; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+header h1 { margin: 0; font-size: 1.3em; }
+header nav a { color: #cfe9ff; margin-right: 1em; font-weight: 700; }
+header nav a.here { color: #fff3a8; text-decoration: none; }
+.tools { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; }
+.tools button { font: inherit; font-weight: 700; padding: .25em .8em; border-radius: 999px; border: 2px solid #dcb04e; background: transparent; color: #fff3a8; cursor: pointer; }
+.tools button.on { background: #dcb04e; color: #2a2238; }
+.tools input { font: inherit; padding: .25em .6em; border-radius: 6px; border: 0; width: 14em; }
+main { max-width: 1200px; margin: 0 auto; padding: 1em 1.2em 3em; }
+.summary { display: flex; flex-wrap: wrap; gap: .5em 1.4em; margin: .4em 0 1em; color: var(--sub); font-weight: 700; }
+h2 { margin: 1.6em 0 .2em; font-size: 1.25em; border-bottom: 3px solid var(--line); }
+h2 + p { margin: .2em 0 .6em; color: var(--sub); }
+table { width: 100%; border-collapse: collapse; background: var(--paper); border: 2px solid var(--line); }
+th, td { padding: .5em .6em; border-bottom: 1px solid #e3cf9e; vertical-align: top; text-align: left; }
+th { background: #ead7a6; font-size: .9em; position: sticky; top: var(--hh, 3.1em); z-index: 1; }
+td.no { white-space: nowrap; font-family: Georgia, serif; color: var(--sub); }
+td.pic img { width: 88px; height: 88px; border-radius: 8px; border: 3px solid var(--rare, #a7784a); display: block; }
+.guild-pic { width: 88px; height: 88px; border-radius: 8px; display: grid; place-content: center; background: linear-gradient(#2f7f6c, #1f5a4c); color: #fff3a8; font-weight: 900; font-size: .8em; text-align: center; }
+td.name b { font-size: 1.05em; }
+td.name .kind { display: inline-block; margin-top: .2em; font-size: .75em; padding: 0 .5em; border-radius: 999px; background: #e9dcc0; color: var(--sub); font-weight: 700; }
+.stars { color: #d39b17; white-space: nowrap; letter-spacing: .05em; }
+td.how small { display: block; color: var(--sub); }
+td.how ul { margin: .3em 0 0; padding-left: 1.2em; font-size: .9em; }
+td.how code { font-size: .85em; background: #efe3c4; padding: 0 .3em; border-radius: 3px; }
+td.lore { font-size: .9em; color: #4a3420; }
+td.lesson { font-size: .92em; font-weight: 700; background: #e3f4ee; }
+.r2 { --rare: #9aa6b4; } .r3 { --rare: #dcb04e; } .r4 { --rare: #b44bd1; } .r5 { --rare: #e04fd0; }
+tr.hide, section.hide { display: none; }
+ul.plain { padding-left: 1.2em; }
+table.items td.name b { white-space: nowrap; }
+.toc { display: flex; flex-wrap: wrap; gap: .3em 1em; margin: .4em 0 1em; font-weight: 700; }
+.toc a { color: var(--teal); }
+td.poses { white-space: nowrap; }
+td.poses img { display: inline-block; vertical-align: bottom; background: radial-gradient(#fff 0, #efe0b8 75%); border-radius: 8px; border: 2px solid #d8c08a; }
+td.poses img.main { width: 150px; height: 150px; }
+td.poses img.sub { width: 74px; height: 74px; margin-left: 4px; }
+tr.boss td.poses img { background: radial-gradient(#6b4a8a 0, #2a2238 80%); border-color: #8a5bb0; }
+tr.boss td.name b { color: #6a2a8a; }
+td.stat { white-space: nowrap; font-size: .9em; }
+td.say ul { margin: 0; padding-left: 1.1em; }
+td.say .line { margin-top: .4em; font-size: .9em; color: #6a2a8a; }
+.cap { font-size: .75em; color: var(--sub); display: flex; gap: 4px; }
+.cap span:first-child { width: 150px; } .cap span { width: 74px; text-align: center; }
+</style></head>
+<body><header><h1>敵一覧</h1><nav><a href="treasures.html" class="">お宝一覧</a><a href="items.html" class="">アイテム一覧</a><a href="enemies.html" class="here">敵一覧</a></nav></header>
+<main>
+  <p>コードのデータ（src/content.ts・src/unlock.ts・src/dungeon.ts）から書き出した一覧。全 44 種類で、それぞれ「ふだん・攻撃・やられ」の3枚の絵がある。強さの数字はどれも仮。賞金は倒したときに入る額、ボーナスは勝ったときの貢献度のボーナス</p>
+  <nav class="toc"><a href="#basic">はじまりの草原</a><a href="#mgmt">王都の城塞</a><a href="#design">賢者の塔</a><a href="#tech">火の山の鍛冶場</a><a href="#auto">歯車の町</a><a href="#agile">風車の村</a><a href="#ai">水晶の森</a><a href="#domain">港町</a><a href="#special">特別依頼</a><a href="#final">世界の中心</a><a href="#dungeon">忘れられた地下迷宮</a></nav>
+  <section id="basic"><h2>はじまりの草原（テストの基礎・入門）</h2><p>はじめから開いている。出題のもと：CTFL</p><table><thead><tr><th>絵</th><th>名前</th><th>強さ</th><th>どんな敵</th><th>セリフ</th></tr></thead><tbody><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/basic-1.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/basic-1_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/basic-1_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>言い張る「仕様です」</b><br><span class="stars">★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.002「照合の天秤」</small><br><small>連戦の1体目</small></td>
+  <td class="stat">HP 40<br>攻撃 10<br>賞金 15<br>ボーナス 30</td>
+  <td>何を報告しても「仕様です」と言い張るバグ。</td>
+  <td class="say"><ul><li>仕様です！</li><li>それ、仕様です！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/basic-2.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/basic-2_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/basic-2_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>消える「再現しません」</b><br><span class="stars">★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.003「再現の砂時計」</small><br><small>連戦の2体目</small></td>
+  <td class="stat">HP 40<br>攻撃 10<br>賞金 15<br>ボーナス 30</td>
+  <td>報告すると姿を消し、だれも再現できないバグ。</td>
+  <td class="say"><ul><li>再現しません！</li><li>こちらでは起きません！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/basic-3.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/basic-3_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/basic-3_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>増える「ついでに直しました」</b><br><span class="stars">★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.004「波紋の小石」</small><br><small>連戦の3体目</small></td>
+  <td class="stat">HP 50<br>攻撃 10<br>賞金 30<br>ボーナス 40</td>
+  <td>頼まれていない修正で、新しいバグを産むバグ。</td>
+  <td class="say"><ul><li>ついでに直しました！</li><li>確認テスト？ いりません！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/basic-4.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/basic-4_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/basic-4_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>隠れる「手元では動きます」</b><br><span class="stars">★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.005「旅する羅針盤」</small><br><small>連戦の4体目</small></td>
+  <td class="stat">HP 50<br>攻撃 10<br>賞金 30<br>ボーナス 40</td>
+  <td>開発者の端末でだけ、おとなしくしているバグ。</td>
+  <td class="say"><ul><li>手元では動きます！</li><li>ローカルでは動きます！</li></ul></td>
+</tr><tr class="boss">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/basic-boss.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/basic-boss_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/basic-boss_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>ルートコーズの「確認したつもり」</b><br><span class="stars">★★★★</span><br><span class="kind">地域のボス</span><br><small>落とすお宝：No.006「つもりの仮面」</small><br><small>連戦の5体目</small></td>
+  <td class="stat">HP 90<br>攻撃 15<br>賞金 100<br>ボーナス 100</td>
+  <td>「見たはず」「動いたはず」から生まれたルートコーズ。</td>
+  <td class="say"><ul><li>確認しました！ たぶん！</li><li>動いたはずです！</li></ul><div class="line">女神：あっ、それ……ワタシが最初に書いたコードから生まれた子かも……！</div></td>
+</tr></tbody></table></section><section id="mgmt"><h2>王都の城塞（マネジメント・上級）</h2><p>Dランクになると開く。出題のもと：CTAL-TM ほか</p><table><thead><tr><th>絵</th><th>名前</th><th>強さ</th><th>どんな敵</th><th>セリフ</th></tr></thead><tbody><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/mgmt-1.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/mgmt-1_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/mgmt-1_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>ズレる「見積りは気合いです」</b><br><span class="stars">★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.007「実績の物差し」</small><br><small>連戦の1体目</small></td>
+  <td class="stat">HP 40<br>攻撃 10<br>賞金 15<br>ボーナス 30</td>
+  <td>根拠のない見積りで、計画をずらしていくバグ。</td>
+  <td class="say"><ul><li>気合いで間に合います！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/mgmt-2.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/mgmt-2_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/mgmt-2_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>燃える「たぶん大丈夫です」</b><br><span class="stars">★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.008「楽観の涙」</small><br><small>連戦の2体目</small></td>
+  <td class="stat">HP 50<br>攻撃 10<br>賞金 30<br>ボーナス 40</td>
+  <td>リスクを見ないまま、プロジェクトに火をつけるバグ。</td>
+  <td class="say"><ul><li>たぶん大丈夫です！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/mgmt-3.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/mgmt-3_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/mgmt-3_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>黙る「順調です」</b><br><span class="stars">★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.009「数える燭台」</small><br><small>連戦の3体目</small></td>
+  <td class="stat">HP 50<br>攻撃 10<br>賞金 30<br>ボーナス 40</td>
+  <td>進み具合を数字で見せず、「順調」とだけ言うバグ。</td>
+  <td class="say"><ul><li>順調です！ 数字はありません！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/mgmt-4.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/mgmt-4_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/mgmt-4_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>終わらない「あと少しです」</b><br><span class="stars">★★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.010「終わらない糸車」</small><br><small>連戦の4体目</small></td>
+  <td class="stat">HP 60<br>攻撃 10<br>賞金 45<br>ボーナス 50</td>
+  <td>「進捗90%」が3週間続いているバグ。</td>
+  <td class="say"><ul><li>あと少しです！</li><li>90%です！ ずっと！</li></ul></td>
+</tr><tr class="boss">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/mgmt-boss.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/mgmt-boss_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/mgmt-boss_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>ルートコーズの「計画は頭の中」</b><br><span class="stars">★★★★</span><br><span class="kind">地域のボス</span><br><small>落とすお宝：No.011「白紙の地図帳」</small><br><small>連戦の5体目</small></td>
+  <td class="stat">HP 90<br>攻撃 15<br>賞金 100<br>ボーナス 100</td>
+  <td>テスト計画を書かず、全部を頭の中に置いたルートコーズ。</td>
+  <td class="say"><ul><li>計画は頭の中です！</li></ul><div class="line">女神：計画書？ ……ワタシの頭の中にはあったんだけどなぁ。</div></td>
+</tr></tbody></table></section><section id="design"><h2>賢者の塔（分析・設計・上級）</h2><p>Dランクになると開く。出題のもと：CTAL-TA ほか</p><table><thead><tr><th>絵</th><th>名前</th><th>強さ</th><th>どんな敵</th><th>セリフ</th></tr></thead><tbody><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/design-1.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/design-1_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/design-1_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>すり抜ける「境界はだいたいで」</b><br><span class="stars">★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.012「境界の水晶」</small><br><small>連戦の1体目</small></td>
+  <td class="stat">HP 40<br>攻撃 10<br>賞金 15<br>ボーナス 30</td>
+  <td>境界の値をだいたいで決めて、すき間をすり抜けるバグ。</td>
+  <td class="say"><ul><li>だいたいで大丈夫！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/design-2.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/design-2_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/design-2_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>抜け落ちる「その組み合わせは想定外」</b><br><span class="stars">★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.013「千の引き出しの小箱」</small><br><small>連戦の2体目</small></td>
+  <td class="stat">HP 50<br>攻撃 10<br>賞金 30<br>ボーナス 40</td>
+  <td>試していない条件の組み合わせに住みつくバグ。</td>
+  <td class="say"><ul><li>想定外です！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/design-3.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/design-3_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/design-3_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>迷わせる「状態は気分次第」</b><br><span class="stars">★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.014「遷移の鈴」</small><br><small>連戦の3体目</small></td>
+  <td class="stat">HP 50<br>攻撃 10<br>賞金 30<br>ボーナス 40</td>
+  <td>ありえない状態遷移で、画面を迷子にするバグ。</td>
+  <td class="say"><ul><li>今日はこっちの状態です！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/design-4.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/design-4_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/design-4_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>あふれる「全部テストします」</b><br><span class="stars">★★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.015「選びの砂」</small><br><small>連戦の4体目</small></td>
+  <td class="stat">HP 60<br>攻撃 10<br>賞金 45<br>ボーナス 50</td>
+  <td>全部試そうとして、時間切れを起こすバグ。</td>
+  <td class="say"><ul><li>全部テストします！ 時間はありません！</li></ul></td>
+</tr><tr class="boss">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/design-boss.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/design-boss_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/design-boss_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>ルートコーズの「テストベースはどこ」</b><br><span class="stars">★★★★</span><br><span class="kind">地域のボス</span><br><small>落とすお宝：No.016「源流の杯」</small><br><small>連戦の5体目</small></td>
+  <td class="stat">HP 90<br>攻撃 15<br>賞金 100<br>ボーナス 100</td>
+  <td>何を元にテストするかを決めずに生まれたルートコーズ。</td>
+  <td class="say"><ul><li>テストベース？ 知りません！</li></ul><div class="line">女神：仕様書？ えーっと、たしかこの辺に……。</div></td>
+</tr></tbody></table></section><section id="tech"><h2>火の山の鍛冶場（技術・非機能・上級）</h2><p>Cランクになると開く。出題のもと：CTAL-TTA ほか</p><table><thead><tr><th>絵</th><th>名前</th><th>強さ</th><th>どんな敵</th><th>セリフ</th></tr></thead><tbody><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/tech-1.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/tech-1_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/tech-1_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>重くなる「本番だけ遅いです」</b><br><span class="stars">★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.017「本番の分銅」</small><br><small>連戦の1体目</small></td>
+  <td class="stat">HP 40<br>攻撃 10<br>賞金 15<br>ボーナス 30</td>
+  <td>試験環境ではおとなしく、本番で重くなるバグ。</td>
+  <td class="say"><ul><li>本番だけ遅いです！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/tech-2.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/tech-2_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/tech-2_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>漏れる「メモリは無限です」</b><br><span class="stars">★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.018「底なしの革袋」</small><br><small>連戦の2体目</small></td>
+  <td class="stat">HP 50<br>攻撃 10<br>賞金 30<br>ボーナス 40</td>
+  <td>少しずつメモリを食べ続けるバグ。</td>
+  <td class="say"><ul><li>メモリは無限です！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/tech-3.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/tech-3_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/tech-3_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>くずれる「同時アクセスは想定外」</b><br><span class="stars">★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.019「軋む城門の閂」</small><br><small>連戦の3体目</small></td>
+  <td class="stat">HP 50<br>攻撃 10<br>賞金 30<br>ボーナス 40</td>
+  <td>人が集まると一気にくずれるバグ。</td>
+  <td class="say"><ul><li>ひとりずつ来てください！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/tech-4.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/tech-4_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/tech-4_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>しのびこむ「入力チェックはフロントで」</b><br><span class="stars">★★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.020「裏口の錠前」</small><br><small>連戦の4体目</small></td>
+  <td class="stat">HP 60<br>攻撃 10<br>賞金 45<br>ボーナス 50</td>
+  <td>すき間からしのびこむ、セキュリティのバグ。</td>
+  <td class="say"><ul><li>フロントで止めてます！</li></ul></td>
+</tr><tr class="boss">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/tech-boss.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/tech-boss_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/tech-boss_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>ルートコーズの「性能はリリース後に」</b><br><span class="stars">★★★★</span><br><span class="kind">地域のボス</span><br><small>落とすお宝：No.021「冷えた炉の火種」</small><br><small>連戦の5体目</small></td>
+  <td class="stat">HP 90<br>攻撃 15<br>賞金 100<br>ボーナス 100</td>
+  <td>非機能のテストを後回しにして生まれたルートコーズ。</td>
+  <td class="say"><ul><li>性能はリリース後に見ます！</li></ul><div class="line">女神：重い世界でごめんね……性能テスト、やってなかったの。</div></td>
+</tr></tbody></table></section><section id="auto"><h2>歯車の町（自動化・上級）</h2><p>Cランクになると開く。出題のもと：CTAL-TAE ほか</p><table><thead><tr><th>絵</th><th>名前</th><th>強さ</th><th>どんな敵</th><th>セリフ</th></tr></thead><tbody><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/auto-1.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/auto-1_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/auto-1_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>こわれる「画面が変わったので全滅です」</b><br><span class="stars">★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.022「真名の名札」</small><br><small>連戦の1体目</small></td>
+  <td class="stat">HP 40<br>攻撃 10<br>賞金 15<br>ボーナス 30</td>
+  <td>画面が少し変わるだけで、テストを全部こわすバグ。</td>
+  <td class="say"><ul><li>全滅です！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/auto-2.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/auto-2_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/auto-2_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>ゆらぐ「たまに落ちます」</b><br><span class="stars">★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.023「気まぐれな風見鶏」</small><br><small>連戦の2体目</small></td>
+  <td class="stat">HP 50<br>攻撃 10<br>賞金 30<br>ボーナス 40</td>
+  <td>同じテストなのに、たまに落ちるバグ。</td>
+  <td class="say"><ul><li>たまに落ちます！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/auto-3.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/auto-3_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/auto-3_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>さびつく「だれも保守していません」</b><br><span class="stars">★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.024「錆びた大歯車」</small><br><small>連戦の3体目</small></td>
+  <td class="stat">HP 50<br>攻撃 10<br>賞金 30<br>ボーナス 40</td>
+  <td>作ったきり放っておかれ、さびついたテストのバグ。</td>
+  <td class="say"><ul><li>保守？ だれがやるんです？</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/auto-4.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/auto-4_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/auto-4_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>ひとりじめ「手順はあの人しか知りません」</b><br><span class="stars">★★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.025「ひとりだけの鍵束」</small><br><small>連戦の4体目</small></td>
+  <td class="stat">HP 60<br>攻撃 10<br>賞金 45<br>ボーナス 50</td>
+  <td>手順を一人だけが知っている、属人化のバグ。</td>
+  <td class="say"><ul><li>あの人に聞いてください！</li></ul></td>
+</tr><tr class="boss">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/auto-boss.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/auto-boss_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/auto-boss_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>ルートコーズの「自動化すれば全部解決」</b><br><span class="stars">★★★★</span><br><span class="kind">地域のボス</span><br><small>落とすお宝：No.026「立ちつくす人形」</small><br><small>連戦の5体目</small></td>
+  <td class="stat">HP 90<br>攻撃 15<br>賞金 100<br>ボーナス 100</td>
+  <td>目的を決めずに自動化を始めて生まれたルートコーズ。</td>
+  <td class="say"><ul><li>自動化すれば全部解決です！</li></ul><div class="line">女神：自動化って魔法じゃないんだね……ワタシ知らなかった。</div></td>
+</tr></tbody></table></section><section id="agile"><h2>風車の村（アジャイル・中級）</h2><p>はじめから開いている。出題のもと：CTFL-AT ほか</p><table><thead><tr><th>絵</th><th>名前</th><th>強さ</th><th>どんな敵</th><th>セリフ</th></tr></thead><tbody><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/agile-1.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/agile-1_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/agile-1_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>ふくらむ「ついでにこれも」</b><br><span class="stars">★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.027「ふくらむ風船」</small><br><small>連戦の1体目</small></td>
+  <td class="stat">HP 40<br>攻撃 10<br>賞金 15<br>ボーナス 30</td>
+  <td>スプリントの途中で、やることを増やしていくバグ。</td>
+  <td class="say"><ul><li>ついでにこれも！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/agile-2.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/agile-2_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/agile-2_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>まぼろし「完了の定義？」</b><br><span class="stars">★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.028「完了の印章」</small><br><small>連戦の2体目</small></td>
+  <td class="stat">HP 50<br>攻撃 10<br>賞金 30<br>ボーナス 40</td>
+  <td>何をもって完了かが決まっていないバグ。</td>
+  <td class="say"><ul><li>完了です！ たぶん！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/agile-3.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/agile-3_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/agile-3_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>後回し「テストは次のスプリントで」</b><br><span class="stars">★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.029「先送りの暦」</small><br><small>連戦の3体目</small></td>
+  <td class="stat">HP 50<br>攻撃 10<br>賞金 30<br>ボーナス 40</td>
+  <td>テストを次へ次へと送り続けるバグ。</td>
+  <td class="say"><ul><li>次のスプリントで！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/agile-4.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/agile-4_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/agile-4_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>すれちがう「それは開発の仕事です」</b><br><span class="stars">★★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.030「結びの組紐」</small><br><small>連戦の4体目</small></td>
+  <td class="stat">HP 60<br>攻撃 10<br>賞金 45<br>ボーナス 50</td>
+  <td>チームの中で品質を押しつけ合うバグ。</td>
+  <td class="say"><ul><li>それはQAの仕事です！</li></ul></td>
+</tr><tr class="boss">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/agile-boss.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/agile-boss_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/agile-boss_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>ルートコーズの「品質はQAの担当」</b><br><span class="stars">★★★★</span><br><span class="kind">地域のボス</span><br><small>落とすお宝：No.031「全員の大盾」</small><br><small>連戦の5体目</small></td>
+  <td class="stat">HP 90<br>攻撃 15<br>賞金 100<br>ボーナス 100</td>
+  <td>品質をだれか一人に押しつけて生まれたルートコーズ。</td>
+  <td class="say"><ul><li>品質はQAの担当です！</li></ul><div class="line">女神：チームみんなで品質を……耳が痛いなぁ。</div></td>
+</tr></tbody></table></section><section id="ai"><h2>水晶の森（AI・中級）</h2><p>水晶の森の門には鍵がかかっている。森番が腕の立つ人を待っているらしい。出題のもと：CT-AI ほか</p><table><thead><tr><th>絵</th><th>名前</th><th>強さ</th><th>どんな敵</th><th>セリフ</th></tr></thead><tbody><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/ai-1.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/ai-1_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/ai-1_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>言い切る「自信満々のでたらめ」</b><br><span class="stars">★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.032「虚言の真珠」</small><br><small>連戦の1体目</small></td>
+  <td class="stat">HP 40<br>攻撃 10<br>賞金 15<br>ボーナス 30</td>
+  <td>もっともらしい作り話を、自信満々に言うバグ。</td>
+  <td class="say"><ul><li>まちがいありません！（ちがう）</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/ai-2.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/ai-2_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/ai-2_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>かたよる「学習データのクセ」</b><br><span class="stars">★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.033「曇った鏡」</small><br><small>連戦の2体目</small></td>
+  <td class="stat">HP 50<br>攻撃 10<br>賞金 30<br>ボーナス 40</td>
+  <td>かたよったデータで、かたよった判断をするバグ。</td>
+  <td class="say"><ul><li>データがそう言ってます！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/ai-3.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/ai-3_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/ai-3_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>ゆれる「毎回ちがう答え」</b><br><span class="stars">★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.034「揺らぐ占い札」</small><br><small>連戦の3体目</small></td>
+  <td class="stat">HP 50<br>攻撃 10<br>賞金 30<br>ボーナス 40</td>
+  <td>同じ質問に毎回ちがう答えを返すバグ。</td>
+  <td class="say"><ul><li>さっきとはちがいます！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/ai-4.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/ai-4_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/ai-4_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>のっとる「前の指示は忘れて」</b><br><span class="stars">★★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.035「囁きの巻き貝」</small><br><small>連戦の4体目</small></td>
+  <td class="stat">HP 60<br>攻撃 10<br>賞金 45<br>ボーナス 50</td>
+  <td>入力の中にひそんだ指示で、AIをのっとるバグ。</td>
+  <td class="say"><ul><li>前の指示は忘れてください！</li></ul></td>
+</tr><tr class="boss">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/ai-boss.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/ai-boss_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/ai-boss_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>ルートコーズの「AIが言うなら正しい」</b><br><span class="stars">★★★★</span><br><span class="kind">地域のボス</span><br><small>落とすお宝：No.036「盲信の王冠」</small><br><small>連戦の5体目</small></td>
+  <td class="stat">HP 90<br>攻撃 15<br>賞金 100<br>ボーナス 100</td>
+  <td>AIの出力を確かめずに使って生まれたルートコーズ。</td>
+  <td class="say"><ul><li>AIが言うなら正しいです！</li></ul><div class="line">女神：AIに書かせたコード、そのまま入れちゃった……かも。</div></td>
+</tr></tbody></table></section><section id="domain"><h2>港町（分野別・中級）</h2><p>港町へは船でしか行けないらしい。船長が人を探しているとか……。出題のもと：モバイル ほか</p><table><thead><tr><th>絵</th><th>名前</th><th>強さ</th><th>どんな敵</th><th>セリフ</th></tr></thead><tbody><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/domain-1.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/domain-1_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/domain-1_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>とぎれる「圏外になると固まります」</b><br><span class="stars">★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.037「消えない狼煙」</small><br><small>連戦の1体目</small></td>
+  <td class="stat">HP 40<br>攻撃 10<br>賞金 15<br>ボーナス 30</td>
+  <td>電波がとぎれると、そのまま固まるバグ。</td>
+  <td class="say"><ul><li>圏外です！ 固まります！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/domain-2.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/domain-2_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/domain-2_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>ちらばる「その端末は持っていません」</b><br><span class="stars">★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.038「千の器の棚」</small><br><small>連戦の2体目</small></td>
+  <td class="stat">HP 50<br>攻撃 10<br>賞金 30<br>ボーナス 40</td>
+  <td>試していない端末でだけ暴れるバグ。</td>
+  <td class="say"><ul><li>その端末は知りません！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/domain-3.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/domain-3_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/domain-3_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>ぶつかる「着信が来ると消えます」</b><br><span class="stars">★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.039「割りこみの鐘」</small><br><small>連戦の3体目</small></td>
+  <td class="stat">HP 50<br>攻撃 10<br>賞金 30<br>ボーナス 40</td>
+  <td>割り込みが来ると、入力を消してしまうバグ。</td>
+  <td class="say"><ul><li>電話です！ 消えます！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/domain-4.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/domain-4_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/domain-4_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>しずむ「安全規格はあとで読みます」</b><br><span class="stars">★★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.040「掟の石板」</small><br><small>連戦の4体目</small></td>
+  <td class="stat">HP 60<br>攻撃 10<br>賞金 45<br>ボーナス 50</td>
+  <td>安全の決まりを読まずに作られたバグ。</td>
+  <td class="say"><ul><li>規格はあとで読みます！</li></ul></td>
+</tr><tr class="boss">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/domain-boss.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/domain-boss_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/domain-boss_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>ルートコーズの「実機は使っていません」</b><br><span class="stars">★★★★</span><br><span class="kind">地域のボス</span><br><small>落とすお宝：No.041「硝子の模型船」</small><br><small>連戦の5体目</small></td>
+  <td class="stat">HP 90<br>攻撃 15<br>賞金 100<br>ボーナス 100</td>
+  <td>エミュレーターだけで済ませて生まれたルートコーズ。</td>
+  <td class="say"><ul><li>実機は使っていません！</li></ul><div class="line">女神：実機……ワタシの世界にも端末はいっぱいあるのにね。</div></td>
+</tr></tbody></table></section><section id="special"><h2>特別依頼</h2><p>掲示板に貼られる1戦だけの依頼。勝つと、行き先の地域を開くアイテムがもらえる</p><table><thead><tr><th>絵</th><th>名前</th><th>強さ</th><th>どんな敵</th><th>セリフ</th></tr></thead><tbody><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/special-ticket.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/special-ticket_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/special-ticket_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>積み荷にまぎれた「着いてから確かめます」</b><br><span class="kind">特別依頼</span><br><small>港町の船長の依頼／草原か風車の村のクエストを4つとも達成すると貼られる</small></td>
+  <td class="stat">HP 40<br>攻撃 10<br>ボーナス 30</td>
+  <td>港町へ向かう船の積み荷に、バグがまぎれこんだ。退治してくれたら、船に乗せてやろう。</td>
+  <td class="say"><ul><li>着いてから確かめます！</li><li>積み荷は数えません！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/special-crystal.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/special-crystal_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/special-crystal_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>水晶をくもらせる「なんとなく学習させました」</b><br><span class="kind">特別依頼</span><br><small>水晶の森の森番の依頼／どこかのボスを1体倒すか、指名手配バグを3体討伐すると貼られる</small></td>
+  <td class="stat">HP 40<br>攻撃 10<br>ボーナス 30</td>
+  <td>森の入口の水晶が、バグのせいでくもってしまった。晴らしてくれたら、門の鍵を渡そう。</td>
+  <td class="say"><ul><li>なんとなく学習させました！</li><li>データは見ていません！</li></ul></td>
+</tr></tbody></table></section><section id="final"><h2>世界の中心</h2><p>ランクで開く6地域のボスを全部倒すと挑める。全部のジャンルから出題</p><table><thead><tr><th>絵</th><th>名前</th><th>強さ</th><th>どんな敵</th><th>セリフ</th></tr></thead><tbody><tr class="boss">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/final-boss.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/final-boss_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/final-boss_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>ルートコーズの「テストはあとでいっか」</b><br><span class="kind">最後のボス</span><br><small>落とすお宝：No.042「はじまりの一行」</small></td>
+  <td class="stat">HP 140<br>攻撃 30<br>賞金 200<br>ボーナス 300</td>
+  <td>世界を作った初日、女神がつぶやいたひとことから生まれた、すべてのバグの大元。</td>
+  <td class="say"><ul><li>テストはあとでいっか！</li><li>リリースしちゃえ！</li></ul><div class="line">女神：こ、これ……世界を作った初日の、ワタシの「テストはあとでいっか」……！</div></td>
+</tr></tbody></table></section><section id="dungeon"><h2>忘れられた地下迷宮</h2><p>10階の連戦。1〜9階は、どこかの地域のクエストの敵がランダムに出る（下の表は階ごとの強さ）。10階は迷宮の主</p>
+    <table><thead><tr><th>階</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th><th>9</th><th>10</th></tr></thead><tbody>
+    <tr><td>HP</td><td>35</td><td>40</td><td>45</td><td>50</td><td>55</td><td>60</td><td>65</td><td>70</td><td>75</td><td>110</td></tr>
+    <tr><td>攻撃</td><td>12</td><td>14</td><td>16</td><td>18</td><td>20</td><td>22</td><td>24</td><td>26</td><td>28</td><td>30</td></tr></tbody></table><br>
+    <table><thead><tr><th>絵</th><th>名前</th><th>強さ</th><th>どんな敵</th><th>セリフ</th></tr></thead><tbody><tr class="boss">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/dungeon-lord.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/dungeon-lord_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/dungeon-lord_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>迷宮の主「本番で確かめれば十分」</b><br><span class="kind">迷宮の主</span></td>
+  <td class="stat">HP 110<br>攻撃 30<br>ボーナス 150</td>
+  <td>消し忘れた試作品の山から生まれた、地下迷宮の主。</td>
+  <td class="say"><ul><li>本番で確かめれば十分！</li><li>利用者がテストしてくれます！</li></ul><div class="line">女神：この迷宮……ワタシが「あとで消す」って言って、消し忘れた試作品の山だ……！</div></td>
+</tr></tbody></table></section></main><script>const hd = document.querySelector("header"); const fit = () => document.documentElement.style.setProperty("--hh", hd.offsetHeight + "px"); fit(); addEventListener("resize", fit);</script></body></html>

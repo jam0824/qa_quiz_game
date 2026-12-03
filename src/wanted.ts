@@ -6,18 +6,18 @@ import { SYLLABUS_LOS } from './syllabus-los';
 
 export const BOUNTY = {
   /** 自分の手配書：わざとまちがえて稼ぐより、ふつうに敵を倒すほうが稼げる額にする */
-  own: 5,
-  /** ギルドの手配書 */
-  guild: 60,
+  own: 10,
+  /** ギルドの手配書：1問でノーリスクなので、連戦で敵を倒すより稼げすぎない額にする（まちがえると、はがされる） */
+  guild: 25,
 };
 /** ギルドが一度に貼る手配書の数 */
 export const GUILD_WANTED_COUNT = 3;
 
 /** 敵を倒したときの賞金：クエストは★に応じて、ルートコーズは多め */
 export function defeatBounty(kind: 'quest' | 'boss' | 'final', stars = 1): number {
-  if (kind === 'final') return 150;
-  if (kind === 'boss') return 60;
-  return stars * 10;
+  if (kind === 'final') return 200;
+  if (kind === 'boss') return 100;
+  return stars * 15;
 }
 
 /** 難しい問題：問う学習目標のKレベルが3以上（応用・分析・評価・創造）の問題 */
@@ -54,9 +54,11 @@ export function payBounties(s: Save, answers: { id: string; correct: boolean }[]
     if (s.guildWanted.includes(a.id)) hunted.push({ id: a.id, kind: 'guild', bounty: BOUNTY.guild });
     else if (s.seen[a.id] && !s.seen[a.id].ok) hunted.push({ id: a.id, kind: 'own', bounty: BOUNTY.own });
   }
-  if (!hunted.length) return { save: s, hunted };
+  // まちがえたギルドの手配書は、はがされる（その問題は自分の手配書に移る）
+  const torn = answers.filter(a => !a.correct && s.guildWanted.includes(a.id)).map(a => a.id);
+  if (!hunted.length && !torn.length) return { save: s, hunted };
   const money = s.money + hunted.reduce((n, h) => n + h.bounty, 0);
-  const guildWanted = s.guildWanted.filter(id => !hunted.some(h => h.id === id));
+  const guildWanted = s.guildWanted.filter(id => !hunted.some(h => h.id === id) && !torn.includes(id));
   const save = refillGuildWanted({ ...s, money, guildWanted }, rng, answers.map(a => a.id));
   return { save, hunted };
 }

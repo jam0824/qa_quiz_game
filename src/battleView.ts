@@ -14,12 +14,12 @@ import {
 } from './battle';
 import type { GenreId, QuizQuestion } from './questions';
 import { ITEMS, type ItemId } from './items';
+import { enemyArt, type Pose } from './enemyArt';
 import { ParticleLayer, impact, popText, reducedMotion, screenFlash, shake, shockwave, slamText, slash, speedLines, typewriter, wait } from './effects';
 
 // ===== 素材 =====
 export const asset = (name: string) => `${import.meta.env.BASE_URL}assets/${name}`;
 
-const SPRITES = { idle: 'enemy_shiyou.png', attack: 'enemy_shiyou_attack.png', hurt: 'enemy_shiyou_hurt.png' };
 const ATTACK_NAMES = ['鋭い指摘', 'バグ報告', '再現手順の提示', 'エビデンス提出', '境界値の一撃', '根本原因の分析'];
 /** ○×問題のボタンに出す画像（choices の添字順） */
 const OX_MARKS = ['ui_maru.png', 'ui_batsu.png'];
@@ -34,6 +34,8 @@ export type BattleOptions = {
   /** 敵の呼び名（「〇〇の 開き直り！」などに使う） */
   enemy: string;
   taunts: string[];
+  /** 敵の絵（enemyArt の敵のID）。省略すると「仕様です」 */
+  art?: string;
   /** 敵の色を変える CSS の filter */
   tint?: string;
   /** 背景の色を変える CSS の filter（地域ごと・ボス戦で雰囲気を変える） */
@@ -132,9 +134,17 @@ function updateBars(instant = false) {
   $('hpText').textContent = `${state.playerHp} / ${c.playerMaxHp}`;
 }
 
-function setSprite(kind: keyof typeof SPRITES) {
-  enemyImg.src = asset(SPRITES[kind]);
+function setSprite(pose: Pose) {
+  enemyImg.src = asset(enemyArt(opts?.art ?? 'basic-1', pose));
 }
+
+/** その敵の3枚の絵を読みこんでおく（攻撃・やられに切り替えたときに、絵が消えないように） */
+const loadArt = (id: string) =>
+  Promise.all((['idle', 'attack', 'hurt'] as const).map(p => new Promise<void>(done => {
+    const img = new Image();
+    img.onload = img.onerror = () => done();
+    img.src = asset(enemyArt(id, p));
+  })));
 
 function setMessage(html: string) {
   messageEl.innerHTML = html;
@@ -256,7 +266,8 @@ function playItem(index: number) {
   const id = hand[index];
   if (!state || !id || !canUse(id)) return;
   hand.splice(index, 1);
-  opts?.onUseItem?.(id);
+  // リトライは、まちがえて効いたときに使ったことにする（効かないまま戦闘が終われば、カードは持ち枠に残る）
+  if (id !== 'retry') opts?.onUseItem?.(id);
   const c = centerOf(field);
   popText(pops, ITEMS[id].name + '！', c.x, c.top + c.height * 0.3, 'item-pop');
   if (id === 'cut') {
@@ -352,7 +363,8 @@ function renderMatch() {
   const item = (side: 'left' | 'right', value: string, key: string, link: string | undefined) => {
     const linkIndex = link === undefined ? -1 : p.matchLeft.indexOf(link);
     const selected = matchSelected?.side === side && matchSelected.value === value;
-    return `<button class="choice match-item${selected ? ' selected' : ''}" data-side="${side}" data-value="${esc(value)}"${
+    // 長い文は2行に折り返すので、字を小さくして枠に収める
+    return `<button class="choice match-item${selected ? ' selected' : ''}${value.length > 15 ? ' long' : ''}" data-side="${side}" data-value="${esc(value)}"${
       linkIndex >= 0 ? ` data-link="${linkIndex}"` : ''
     }><span class="key">${key}</span><span>${esc(value)}</span></button>`;
   };
@@ -431,8 +443,9 @@ async function submit(response: Response, chosen: HTMLButtonElement | null) {
   // リトライの準備ができていれば、まちがえても1回だけダメージを受けずに答え直す（時間は止めない）
   if (retryArmed && !isCorrect(state.current.question, response)) {
     retryArmed = false;
+    opts?.onUseItem?.('retry');
     const c = centerOf(field);
-    popText(pops, 'リトライ！', c.left + c.width * 0.2, c.top + c.height * 0.45, 'item-pop');
+    popText(pops, 'リトライ！ ダメージなし', c.left + c.width * 0.2, c.top + c.height * 0.45, 'item-pop');
     if (chosen) {
       chosen.disabled = true;
       chosen.classList.add('wrong');
@@ -770,6 +783,7 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
 
   game.classList.remove('defeated');
   game.dataset.battle = o.kind;
+  if (!isTest()) await loadArt(o.art ?? 'basic-1');
   bgImg.src = asset(isTest() ? 'bg_guild.png' : 'bg_field.png');
   bgImg.style.filter = !isTest() && o.bgFilter && o.bgFilter !== 'none' ? o.bgFilter : '';
   comboEl.hidden = true;
@@ -841,7 +855,7 @@ window.addEventListener('keydown', e => {
 });
 
 /** 戦闘で使う画像の名前（先に読み込んでおくため） */
-export const BATTLE_IMAGES = [...Object.values(SPRITES), ...OX_MARKS, 'bg_field.png', 'bg_guild.png'];
+export const BATTLE_IMAGES = [...OX_MARKS, 'bg_field.png', 'bg_guild.png'];
 
 // 開発中だけ：通しの確認で正解を押せるよう、いまの戦闘の状態を見られるようにする（本番のビルドには入らない）
 if (import.meta.env.DEV) (window as unknown as { __battle: () => BattleState | null }).__battle = () => state;

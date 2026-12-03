@@ -126,3 +126,24 @@ describe('問題データ', () => {
     }
   });
 });
+
+// 答えが言い回しだけで分かってしまう問題を出さない（内容を知らなくても選べると、クイズとしてつまらないため）。
+// ここで見るのは目で見て分かる形だけ。誤答がもっともらしいかどうかは、問題を書くときに読んで確かめる
+describe('答えが言い回しで透けない', () => {
+  // 「〜だけ」「要らない」「しない」など、誤答の作り方として安易になりやすい言い方
+  const EXTREME = /だけ|のみ|要らな|いらな|不要|必要(が)?な|しなくて|しない|しなかった|せず|一度きり|一切|絶対|決して|すべて|全部|全く|まったく|どれでも|何でも|なんでも|気にしな|考えな|任せ|後回し|あとで|省(く|略)|やめ|無視|しか/;
+  const choices = QUESTIONS.flatMap(q => (q.type === 'choice' && q.choices[0] !== '○' ? [{ id: q.id, right: q.choices[q.answer], wrong: q.choices.filter((_, i) => i !== q.answer) }] : []));
+
+  it('正解にない極端な言い方（だけ・要らない・しない など）が、誤答の2つ以上に入っていない', () => {
+    const bad = choices.filter(c => !EXTREME.test(c.right) && c.wrong.filter(w => EXTREME.test(w)).length >= 2).map(c => c.id);
+    expect(bad).toEqual([]);
+  });
+
+  it('正解だけが、誤答より飛び抜けて長くない', () => {
+    const bad = choices.filter(c => {
+      const avg = c.wrong.reduce((n, w) => n + w.length, 0) / c.wrong.length;
+      return c.right.length >= avg * 1.6 && c.right.length - avg >= 8;
+    }).map(c => c.id);
+    expect(bad).toEqual([]);
+  });
+});

@@ -1,0 +1,199 @@
+// お宝一覧（コレクション100枚）・アイテム一覧（道具のカード）・敵一覧を docs に HTML で書き出す
+// 作り直すとき: npm run docs:lists（カードや道具のデータを変えたら流す）
+import { writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { CARDS } from '../src/cards';
+import { REGIONS, FINAL_BOSS, battleConfigFor } from '../src/content';
+import { defeatBounty } from '../src/wanted';
+import { SPECIALS, regionHint } from '../src/unlock';
+import { DUNGEON_FLOORS, DUNGEON_LORD, floorConfig } from '../src/dungeon';
+import { ALL_QUESTIONS } from '../src/pool';
+import { ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, slotPrice, SLOTS, SELL_PRICE } from '../src/items';
+import { MAP_PRICE } from '../src/unlock';
+
+const OUT = fileURLToPath(new URL('../docs/', import.meta.url));
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const img = (path: string, cls = '') => `<img class="${cls}" src="../public/assets/${path}" alt="" loading="lazy">`;
+const NO = (n: number) => `No.${String(n).padStart(3, '0')}`;
+const head = (t: string, n = 40) => (t.length > n ? t.slice(0, n) + '…' : t);
+const label = Object.fromEntries(REGIONS.map(r => [r.genre, r.label]));
+type C = (typeof CARDS)[number];
+
+function how(c: C): string {
+  if (c.kind === 'guild') return 'ギルドに登録すると、受付嬢から必ずもらう';
+  if (c.kind === 'hunt') {
+    if (c.source === FINAL_BOSS.id) return `世界の中心で${esc(FINAL_BOSS.name)}を倒す<small>ランクで開く6地域のボスを倒すと挑める</small>`;
+    const r = REGIONS.find(x => c.source!.startsWith(`${x.genre}-`))!;
+    const q = [...r.quests, r.boss].find(x => x.id === c.source)!;
+    const where = q === r.boss ? `${r.place}の連戦の5体目` : `${r.place}の連戦の${r.quests.indexOf(q) + 1}体目`;
+    return `${where}、${esc(q.name)}を倒して持ち帰る<small>倒れると、拾ったカードはなくなる</small>`;
+  }
+  if (c.kind === 'answer') {
+    const qs = c.questions!.map(id => `<li><code>${id}</code> ${esc(head(ALL_QUESTIONS.find(q => q.id === id)!.text))}</li>`).join('');
+    return `「${label[c.genre!]}」の次の${c.questions!.length}問に、最後に答えたとき全部正解している<ul>${qs}</ul>`;
+  }
+  return esc(c.condition!);
+}
+
+const KIND: Record<C['kind'], string> = { guild: 'ギルドカード', hunt: '討伐', answer: '正解', cond: '条件つき' };
+const NOTE: Record<C['kind'], string> = {
+  guild: '中身が育つカード。開くと自分の記録が出る',
+  hunt: '敵を倒して、ギルドへ持ち帰るともらえる。レア度はクエストの★、地域のボスは★4、最後のルートコーズは★5',
+  answer: '結びついた問題の全部に「最後に答えたとき正解」がそろうともらえる。あとでまちがえても無くならない。レア度は学習目標のKレベル（K4以上は★4）',
+  cond: '記録が条件に届くともらえる。レア度は達成の難しさ',
+};
+
+const STYLE = `
+:root { --ink: #3a1c08; --sub: #6b5a44; --line: #c9a35a; --bg: #f3e6c4; --paper: #fffaf0; --teal: #1f5a4c; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; color: var(--ink); background: var(--bg); line-height: 1.6; }
+header { position: sticky; top: 0; z-index: 5; background: #2a2238; color: #fff3a8; padding: .7em 1.2em; display: flex; flex-wrap: wrap; align-items: center; gap: .6em 1.2em; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+header h1 { margin: 0; font-size: 1.3em; }
+header nav a { color: #cfe9ff; margin-right: 1em; font-weight: 700; }
+header nav a.here { color: #fff3a8; text-decoration: none; }
+.tools { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; }
+.tools button { font: inherit; font-weight: 700; padding: .25em .8em; border-radius: 999px; border: 2px solid #dcb04e; background: transparent; color: #fff3a8; cursor: pointer; }
+.tools button.on { background: #dcb04e; color: #2a2238; }
+.tools input { font: inherit; padding: .25em .6em; border-radius: 6px; border: 0; width: 14em; }
+main { max-width: 1200px; margin: 0 auto; padding: 1em 1.2em 3em; }
+.summary { display: flex; flex-wrap: wrap; gap: .5em 1.4em; margin: .4em 0 1em; color: var(--sub); font-weight: 700; }
+h2 { margin: 1.6em 0 .2em; font-size: 1.25em; border-bottom: 3px solid var(--line); }
+h2 + p { margin: .2em 0 .6em; color: var(--sub); }
+table { width: 100%; border-collapse: collapse; background: var(--paper); border: 2px solid var(--line); }
+th, td { padding: .5em .6em; border-bottom: 1px solid #e3cf9e; vertical-align: top; text-align: left; }
+th { background: #ead7a6; font-size: .9em; position: sticky; top: var(--hh, 3.1em); z-index: 1; }
+td.no { white-space: nowrap; font-family: Georgia, serif; color: var(--sub); }
+td.pic img { width: 88px; height: 88px; border-radius: 8px; border: 3px solid var(--rare, #a7784a); display: block; }
+.guild-pic { width: 88px; height: 88px; border-radius: 8px; display: grid; place-content: center; background: linear-gradient(#2f7f6c, #1f5a4c); color: #fff3a8; font-weight: 900; font-size: .8em; text-align: center; }
+td.name b { font-size: 1.05em; }
+td.name .kind { display: inline-block; margin-top: .2em; font-size: .75em; padding: 0 .5em; border-radius: 999px; background: #e9dcc0; color: var(--sub); font-weight: 700; }
+.stars { color: #d39b17; white-space: nowrap; letter-spacing: .05em; }
+td.how small { display: block; color: var(--sub); }
+td.how ul { margin: .3em 0 0; padding-left: 1.2em; font-size: .9em; }
+td.how code { font-size: .85em; background: #efe3c4; padding: 0 .3em; border-radius: 3px; }
+td.lore { font-size: .9em; color: #4a3420; }
+td.lesson { font-size: .92em; font-weight: 700; background: #e3f4ee; }
+.r2 { --rare: #9aa6b4; } .r3 { --rare: #dcb04e; } .r4 { --rare: #b44bd1; } .r5 { --rare: #e04fd0; }
+tr.hide, section.hide { display: none; }
+ul.plain { padding-left: 1.2em; }
+table.items td.name b { white-space: nowrap; }
+.toc { display: flex; flex-wrap: wrap; gap: .3em 1em; margin: .4em 0 1em; font-weight: 700; }
+.toc a { color: var(--teal); }
+td.poses { white-space: nowrap; }
+td.poses img { display: inline-block; vertical-align: bottom; background: radial-gradient(#fff 0, #efe0b8 75%); border-radius: 8px; border: 2px solid #d8c08a; }
+td.poses img.main { width: 150px; height: 150px; }
+td.poses img.sub { width: 74px; height: 74px; margin-left: 4px; }
+tr.boss td.poses img { background: radial-gradient(#6b4a8a 0, #2a2238 80%); border-color: #8a5bb0; }
+tr.boss td.name b { color: #6a2a8a; }
+td.stat { white-space: nowrap; font-size: .9em; }
+td.say ul { margin: 0; padding-left: 1.1em; }
+td.say .line { margin-top: .4em; font-size: .9em; color: #6a2a8a; }
+.cap { font-size: .75em; color: var(--sub); display: flex; gap: 4px; }
+.cap span:first-child { width: 150px; } .cap span { width: 74px; text-align: center; }
+`;
+
+const page = (title: string, here: 'treasures' | 'items' | 'enemies', tools: string, body: string, script = '') => `<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title} - QA転生クエスト</title><style>${STYLE}</style></head>
+<body><header><h1>${title}</h1><nav><a href="treasures.html" class="${here === 'treasures' ? 'here' : ''}">お宝一覧</a><a href="items.html" class="${here === 'items' ? 'here' : ''}">アイテム一覧</a><a href="enemies.html" class="${here === 'enemies' ? 'here' : ''}">敵一覧</a></nav>${tools}</header>
+<main>${body}</main><script>const hd = document.querySelector("header"); const fit = () => document.documentElement.style.setProperty("--hh", hd.offsetHeight + "px"); fit(); addEventListener("resize", fit);</script>${script}</body></html>
+`;
+
+// ===== お宝一覧 =====
+const kinds: C['kind'][] = ['guild', 'hunt', 'answer', 'cond'];
+const range = (k: C['kind']) => { const cs = CARDS.filter(c => c.kind === k); return `${NO(cs[0].no)}〜${NO(cs.at(-1)!.no)}`.replace(/〜(No\.\d+)$/, (m, b) => (cs.length === 1 ? '' : m)); };
+const row = (c: C) => `<tr data-kind="${c.kind}" data-text="${esc(`${NO(c.no)} ${c.name} ${c.lore} ${c.lesson} ${c.condition ?? ''} ${(c.questions ?? []).join(' ')} ${c.genre ? label[c.genre] : ''}`)}" class="r${c.rarity}">
+  <td class="no">${NO(c.no)}</td>
+  <td class="pic">${c.image ? img(c.image) : '<div class="guild-pic">GUILD<br>LICENSE</div>'}</td>
+  <td class="name"><b>${esc(c.name)}</b><br><span class="stars">${'★'.repeat(c.rarity)}</span><br><span class="kind">${KIND[c.kind]}${c.genre ? `・${label[c.genre]}` : ''}</span></td>
+  <td class="how">${how(c)}</td>
+  <td class="lore">${esc(c.lore)}</td>
+  <td class="lesson">${esc(c.lesson || '（自分の記録）')}</td>
+</tr>`;
+const treasures = page('お宝一覧', 'treasures', `
+  <div class="tools"><button class="on" data-k="all">全部</button>${kinds.map(k => `<button data-k="${k}">${KIND[k]}</button>`).join('')}<input id="q" type="search" placeholder="名前・教え・問題IDで探す"></div>`, `
+  <p class="summary"><span>全 ${CARDS.length} 枚</span>${kinds.map(k => `<span>${KIND[k]} ${CARDS.filter(c => c.kind === k).length}</span>`).join('')}<span>｜</span>${[1, 2, 3, 4, 5].map(r => `<span>★${r} ${CARDS.filter(c => c.rarity === r).length}</span>`).join('')}</p>
+  <p>コードのデータ（src/cards.ts・src/cards-answer.ts）から書き出した一覧。どのカードも、条件を満たせば必ずもらえる（運で落ちるものは無い）。同じカードを2枚もらうことはなく、一度もらえば無くならない。</p>
+  ${kinds.map(k => `<section data-kind="${k}">
+    <h2>${KIND[k] === 'ギルドカード' ? 'ギルドカード' : `${KIND[k]}のカード`}（${range(k)}）</h2><p>${NOTE[k]}</p>
+    <table><thead><tr><th>No.</th><th>絵</th><th>名前・レア度</th><th>取得方法</th><th>言い伝え</th><th>教え</th></tr></thead>
+    <tbody>${CARDS.filter(c => c.kind === k).map(row).join('')}</tbody></table></section>`).join('')}`, `
+<script>
+  let kind = 'all';
+  const apply = () => {
+    const q = document.getElementById('q').value.trim();
+    document.querySelectorAll('tbody tr').forEach(tr => tr.classList.toggle('hide', (kind !== 'all' && tr.dataset.kind !== kind) || (q && !tr.dataset.text.includes(q))));
+    document.querySelectorAll('section').forEach(s => s.classList.toggle('hide', !s.querySelector('tbody tr:not(.hide)')));
+  };
+  document.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => {
+    kind = b.dataset.k;
+    document.querySelectorAll('[data-k]').forEach(x => x.classList.toggle('on', x === b));
+    apply();
+  }));
+  document.getElementById('q').addEventListener('input', apply);
+</script>`);
+writeFileSync(OUT + 'treasures.html', treasures);
+
+// ===== アイテム一覧 =====
+const total = ITEM_IDS.reduce((n, id) => n + ITEMS[id].weight, 0);
+const TIMING: Record<string, string> = { battle: '戦闘中', between: '連戦で敵を倒したあと', home: '連戦の途中で帰るとき', passive: '持っているだけ' };
+const prices = Array.from({ length: SLOTS.max - SLOTS.start }, (_, i) => slotPrice(SLOTS.start + i)).join(' → ');
+const items = page('アイテム一覧', 'items', '', `
+  <p>コードのデータ（src/items.ts）から書き出した一覧。数字はどれも仮。道具のカードは、コレクションのカード（お宝）とは別のもので、使うとなくなる。</p>
+  <h2>道具のカード</h2><p>束1つから${PACK.size}枚出る。出やすさは下の割合</p>
+  <table class="items"><thead><tr><th>絵</th><th>名前</th><th>使う場面</th><th>効き目</th><th>出やすさ</th></tr></thead><tbody>
+  ${ITEM_IDS.map(id => `<tr><td class="pic">${img(ITEMS[id].image)}</td><td class="name"><b>${ITEMS[id].name}</b></td><td>${TIMING[ITEMS[id].timing]}</td><td>${esc(ITEMS[id].effect)}</td><td>${Math.round((ITEMS[id].weight / total) * 100)}%<br><small>重み ${ITEMS[id].weight}</small></td></tr>`).join('')}
+  </tbody></table>
+  <h2>手に入れ方と持ち方</h2>
+  <ul class="plain">
+    <li>ギルドの交換所で束を買う：1束 賞金${PACK.price}、${PACK.size}枚入り。何が出るかは開けるまでわからない</li>
+    <li>地下迷宮で、階を倒したあとのごほうびに「道具のカードを1枚」を選ぶ（持ち枠が空いているときだけ）</li>
+    <li>持ち枠ははじめ${SLOTS.start}枠。交換所で1枠ずつ広げられる（賞金 ${prices}）。最大${SLOTS.max}枠</li>
+    <li>同じカードも重ねず、1枚で1枠使う。持ち枠のカードがそのまま連戦の手札になる</li>
+    <li>束を開けたら、出たカードを持ち枠か捨てる枠へドラッグして入れる。捨てたカードは1枚 賞金${SELL_PRICE}で売る（持ち物の画面からも売れる）</li>
+    <li>昇格試験と適性検査では使えない。使ったカードは、その戦いに負けても戻らない</li>
+    <li>応急手当の回復量は ${FIRST_AID_HP}</li>
+  </ul>
+  <h2>道具のカードではない買い物</h2>
+  <table><thead><tr><th>名前</th><th>値段</th><th>効き目</th></tr></thead><tbody>
+  <tr><td class="name"><b>古い地図</b></td><td>賞金${MAP_PRICE}（一度きり）</td><td>世界地図に地下迷宮が出る。コレクションの No.084「古い地図」ももらえる</td></tr>
+  <tr><td class="name"><b>持ち枠を広げる</b></td><td>賞金 ${prices}</td><td>道具のカードの持ち枠が1つ増える（最大${SLOTS.max}枠）。${SLOTS.max}枠にすると No.092「八つ穴の鞄」がもらえる</td></tr>
+  </tbody></table>`);
+writeFileSync(OUT + 'items.html', items);
+
+// ===== 敵一覧 =====
+// 絵は public/assets/enemies/<id>.webp（ふだん）・<id>_attack.webp・<id>_hurt.webp
+type Foe = { id: string; name: string; stars?: number; kind: 'quest' | 'boss' | 'final' | 'special' | 'lord'; note: string; taunts: string[]; line?: string; extra?: string; hp: number; atk: number; bounty?: number; bonus: number };
+const pose = (id: string) => `<div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div>${img(`enemies/${id}.webp`, 'main')}${img(`enemies/${id}_attack.webp`, 'sub')}${img(`enemies/${id}_hurt.webp`, 'sub')}`;
+const drop = (id: string) => { const c = CARDS.find(x => x.kind === 'hunt' && x.source === id); return c ? `<br><small>落とすお宝：${NO(c.no)}「${esc(c.name)}」</small>` : ''; };
+const foeRow = (f: Foe) => `<tr class="${f.kind === 'quest' || f.kind === 'special' ? '' : 'boss'}">
+  <td class="poses">${pose(f.id)}</td>
+  <td class="name"><b>${esc(f.name)}</b>${f.stars ? `<br><span class="stars">${'★'.repeat(f.stars)}</span>` : ''}<br><span class="kind">${{ quest: 'クエストの敵', boss: '地域のボス', final: '最後のボス', special: '特別依頼', lord: '迷宮の主' }[f.kind]}</span>${drop(f.id)}${f.extra ? `<br><small>${f.extra}</small>` : ''}</td>
+  <td class="stat">HP ${f.hp}<br>攻撃 ${f.atk}<br>${f.bounty !== undefined ? `賞金 ${f.bounty}<br>` : ''}ボーナス ${f.bonus}</td>
+  <td>${esc(f.note)}</td>
+  <td class="say"><ul>${f.taunts.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${f.line ? `<div class="line">女神：${esc(f.line)}</div>` : ''}</td>
+</tr>`;
+const foeTable = (fs: Foe[]) => `<table><thead><tr><th>絵</th><th>名前</th><th>強さ</th><th>どんな敵</th><th>セリフ</th></tr></thead><tbody>${fs.map(foeRow).join('')}</tbody></table>`;
+const cfg = (k: 'quest' | 'boss' | 'final', st = 1) => { const c = battleConfigFor(k, st); return { hp: c.enemyMaxHp, atk: c.enemyAttack, bonus: c.clearBonus, bounty: defeatBounty(k, st) }; };
+const regionFoes = (r: (typeof REGIONS)[number]): Foe[] => [
+  ...r.quests.map((q, i) => ({ id: q.id, name: q.name, stars: q.stars, kind: 'quest' as const, note: q.note, taunts: q.taunts, extra: `連戦の${i + 1}体目`, ...cfg('quest', q.stars) })),
+  { id: r.boss.id, name: r.boss.name, stars: 4, kind: 'boss', note: r.boss.note, taunts: r.boss.taunts, line: r.boss.line, extra: '連戦の5体目', ...cfg('boss') },
+];
+const lordCfg = floorConfig(DUNGEON_FLOORS);
+const sections: [string, string, string][] = [
+  ...REGIONS.map(r => [r.genre, `${r.place}（${r.label}・${r.level}）`, `${foeTable(regionFoes(r))}`.replace(/^/, `<p>${regionHint(r.genre)}。出題のもと：${esc(r.src)}</p>`)] as [string, string, string]),
+  ['special', '特別依頼', `<p>掲示板に貼られる1戦だけの依頼。勝つと、行き先の地域を開くアイテムがもらえる</p>${foeTable(SPECIALS.map(x => ({ id: `special-${x.key}`, name: x.enemy, kind: 'special' as const, note: x.note, taunts: x.taunts, extra: `${esc(x.giver)}の依頼／${esc(x.trigger)}と貼られる`, ...cfg('quest', 1), bounty: undefined })))}`],
+  ['final', '世界の中心', `<p>ランクで開く6地域のボスを全部倒すと挑める。全部のジャンルから出題</p>${foeTable([{ id: FINAL_BOSS.id, name: FINAL_BOSS.name, kind: 'final', note: FINAL_BOSS.note, taunts: FINAL_BOSS.taunts, line: FINAL_BOSS.line, ...cfg('final') }])}`],
+  ['dungeon', '忘れられた地下迷宮', `<p>${DUNGEON_FLOORS}階の連戦。1〜${DUNGEON_FLOORS - 1}階は、どこかの地域のクエストの敵がランダムに出る（下の表は階ごとの強さ）。${DUNGEON_FLOORS}階は迷宮の主</p>
+    <table><thead><tr><th>階</th>${Array.from({ length: DUNGEON_FLOORS }, (_, i) => `<th>${i + 1}</th>`).join('')}</tr></thead><tbody>
+    <tr><td>HP</td>${Array.from({ length: DUNGEON_FLOORS }, (_, i) => `<td>${floorConfig(i + 1).enemyMaxHp}</td>`).join('')}</tr>
+    <tr><td>攻撃</td>${Array.from({ length: DUNGEON_FLOORS }, (_, i) => `<td>${floorConfig(i + 1).enemyAttack}</td>`).join('')}</tr></tbody></table><br>
+    ${foeTable([{ id: 'dungeon-lord', name: DUNGEON_LORD.name, kind: 'lord', note: '消し忘れた試作品の山から生まれた、地下迷宮の主。', taunts: DUNGEON_LORD.taunts, line: DUNGEON_LORD.line, hp: lordCfg.enemyMaxHp, atk: lordCfg.enemyAttack, bonus: lordCfg.clearBonus }])}`],
+];
+const foeCount = REGIONS.length * 5 + SPECIALS.length + 2;
+const enemies = page('敵一覧', 'enemies', '', `
+  <p>コードのデータ（src/content.ts・src/unlock.ts・src/dungeon.ts）から書き出した一覧。全 ${foeCount} 種類で、それぞれ「ふだん・攻撃・やられ」の3枚の絵がある。強さの数字はどれも仮。賞金は倒したときに入る額、ボーナスは勝ったときの貢献度のボーナス</p>
+  <nav class="toc">${sections.map(([id, title]) => `<a href="#${id}">${title.replace(/（.*/, '')}</a>`).join('')}</nav>
+  ${sections.map(([id, title, body]) => `<section id="${id}"><h2>${title}</h2>${body}</section>`).join('')}`);
+writeFileSync(OUT + 'enemies.html', enemies);
+console.log('ok');

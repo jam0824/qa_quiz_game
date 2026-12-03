@@ -172,6 +172,8 @@ export type Run = {
   money: number;
   /** 最初の敵から出発したか（続きからではない） */
   fromStart: boolean;
+  /** この連戦で出た問題のID（同じ連戦で同じ問題を出さないため。ギルドへ戻ると忘れる） */
+  asked?: string[];
 };
 
 const regionOf = (genre: GenreId) => {
@@ -187,9 +189,10 @@ export const runStages = (genre: GenreId) => {
 export const startRun = (genre: GenreId, stage = 0): Run => ({ genre, stage, loot: [], hp: MAX_HP, money: 0, fromStart: stage === 0 });
 /** 次に戦う敵 */
 export const runEnemy = (run: Run): string | undefined => runStages(run.genre)[run.stage];
-/** 敵を倒した：その敵のカードと賞金を拾い、残ったHPのまま次の敵へ進む */
-export const winStage = (run: Run, hpLeft: number, bounty = 0): Run => ({
+/** 敵を倒した：その敵のカードと賞金を拾い、残ったHPのまま次の敵へ進む。asked はその戦いで出た問題 */
+export const winStage = (run: Run, hpLeft: number, bounty = 0, asked: string[] = []): Run => ({
   ...run,
+  asked: [...(run.asked ?? []), ...asked],
   stage: run.stage + 1,
   loot: [...run.loot, runEnemy(run)!],
   hp: Math.max(0, Math.min(MAX_HP, hpLeft)),

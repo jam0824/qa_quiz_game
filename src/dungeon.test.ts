@@ -8,12 +8,12 @@ import {
 describe('地下迷宮の階', () => {
   it('10階まで。降りるほど敵が硬く、攻撃が痛い', () => {
     expect(DUNGEON_FLOORS).toBe(10);
-    expect(floorConfig(1)).toMatchObject({ enemyMaxHp: 35, enemyAttack: 9 });
-    expect(floorConfig(9)).toMatchObject({ enemyMaxHp: 75, enemyAttack: 17 });
+    expect(floorConfig(1)).toMatchObject({ enemyMaxHp: 35, enemyAttack: 12 });
+    expect(floorConfig(9)).toMatchObject({ enemyMaxHp: 75, enemyAttack: 28 });
   });
 
   it('10階は迷宮の主', () => {
-    expect(floorConfig(10)).toMatchObject({ enemyMaxHp: 110, enemyAttack: 20 });
+    expect(floorConfig(10)).toMatchObject({ enemyMaxHp: 110, enemyAttack: 30 });
   });
 
   it('1階から、HP満タン・預かりの賞金0で降りる', () => {
@@ -25,6 +25,11 @@ describe('地下迷宮の階', () => {
     expect(d).toMatchObject({ floor: 2, hp: 64 });
     expect(delveCleared(d)).toBe(false);
     expect(delveCleared({ floor: 11, hp: 1, money: 0 })).toBe(true);
+  });
+
+  it('倒した階で出た問題を、降りているあいだ覚えておく', () => {
+    const d = winFloor(winFloor(startDelve(), 64, ['a']), 50, ['b', 'c']);
+    expect(d.asked).toEqual(['a', 'b', 'c']);
   });
 
   it('いちばん深く倒した階を記録に残す（浅い階では下がらない）', () => {

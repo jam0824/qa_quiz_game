@@ -215,6 +215,7 @@ button { font: inherit; color: inherit; }
 .match { position: relative; display: grid; grid-template-columns: 1fr 1.25fr; column-gap: 2.2em; min-height: 0; }
 .match-col { display: grid; grid-auto-rows: minmax(0, 1fr); gap: .35em; min-height: 0; }
 .match-item { font-size: .86em; padding: .15em .5em; gap: .45em; line-height: 1.15; --corner-size: 1.3em; }
+.match-item.long { font-size: .74em; line-height: 1.05; }
 /* 組み合わせ問題は説明文が長いので、答えの欄を広くとる */
 .panel-row:has(.answers.match:not(.feedback)) { grid-template-columns: .7fr 1.3fr; }
 

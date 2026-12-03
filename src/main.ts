@@ -1,8 +1,9 @@
 // 画面の流れ：タイトル → オープニング → チュートリアル → ギルドを中心にクエスト・昇格試験・ボス → エンディング
 import { DEFAULT_CONFIG } from './battle';
 import { runBattle, asset, esc, BATTLE_IMAGES, type BattleOptions, type BattleOutcome } from './battleView';
+import { enemyArt, wantedArtId } from './enemyArt';
 import { REGIONS, FINAL_BOSS, battleConfigFor, regionOf, type Quest, type Region } from './content';
-import { ALL_QUESTIONS, freshOrder, mastery, pickQuestions, questFirst, questionsFor } from './pool';
+import { ALL_QUESTIONS, askedLast, freshOrder, mastery, pickQuestions, questFirst, questionsFor } from './pool';
 import { FL_QUESTIONS } from './questions-fl';
 import type { GenreId, QuizQuestion } from './questions';
 import {
@@ -44,7 +45,7 @@ import {
 import { createTransition, fadeFor, fxSetting } from './transition';
 import {
   ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, SLOTS, SELL_PRICE, buyPack, buySlot, sellItems, slotPrice, useItem, fallWithInsurance,
-  startArrange, moveCard, arrangeDone, finishArrange, type Arrange, type Spot, type Zone, type ItemId, type ItemTiming,
+  startArrange, moveCard, arrangeDone, finishArrange, fillEmpty, type Arrange, type Spot, type Zone, type ItemId, type ItemTiming,
 } from './items';
 import { BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { SYLLABUS_LOS } from './syllabus-los';
@@ -508,14 +509,14 @@ function route(r: Region) {
 
 // ===== 11 最初の依頼（チュートリアル） =====
 function accept(r: Region, q: Quest) {
-  const c = battleConfigFor('quest', q.stars);
+  const c = battleConfigFor('quest', q.stars, r.level);
   render('accept', `
     ${dimBg('bg_guild.png')}
     ${clerkStand()}
     ${center(`<div class="window m-card m-accept">
       <div class="m-accept-head">討伐依頼</div>
       <div class="m-accept-body">
-        <img class="m-accept-enemy" src="${asset('enemy_shiyou.png')}" alt="" style="filter:${r.tint === 'none' ? 'none' : r.tint}">
+        <img class="m-accept-enemy" src="${asset(enemyArt(q.id))}" alt="">
         <div>
           <h2>${q.name}</h2>
           <dl class="m-dl"><dt>ジャンル</dt><dd>${r.label}（${r.src}）</dd><dt>難しさ</dt><dd class="m-stars">${stars(q.stars)}</dd><dt>報酬</dt><dd>正解1問につき貢献度 ${c.pointsPerCorrect}、討伐で +${c.clearBonus}</dd></dl>
@@ -555,8 +556,8 @@ async function questBattle(r: Region, run: Run, first = false) {
   const q = r.quests[run.stage];
   const before = save;
   const out = await fight({
-    kind: 'quest', questions: questFirst(questionsFor(r.genre), q.focus, save.seen), inOrder: true, config: battleConfigFor('quest', q.stars),
-    enemy: q.enemy, taunts: q.taunts, tint: r.tint, bgFilter: r.tint, hints: first, startHp: run.hp,
+    kind: 'quest', questions: askedLast(questFirst(questionsFor(r.genre), q.focus, save.seen), run.asked ?? []), inOrder: true, config: battleConfigFor('quest', q.stars, r.level),
+    enemy: q.enemy, art: q.id, taunts: q.taunts, bgFilter: r.tint, hints: first, startHp: run.hp,
   });
   persist(applyBattle(save, battleResult(out, r.genre)));
   if (!out.won) {
@@ -574,12 +575,17 @@ async function questBattle(r: Region, run: Run, first = false) {
     const pending = pendingCards(next);
     const got = pending.find(c => c.source === q.id);
     const canAid = save.items.includes('firstaid') && next.hp < MAX_HP;
+    const bossNext = next.stage >= r.quests.length;
     result(out, {
       head: '討伐成功！',
       notes: [...(got ? [cardNote(got, 'カードを拾った！')] : []), ...notes],
       hp: next.hp,
-      more: [['拾ったカード', `${pending.length}枚`], ['預かりの賞金', `${next.money}（+${bounty}）`], ['次の相手', next.stage < r.quests.length ? r.quests[next.stage].name : r.boss.name]],
-      line: healed ? `応急手当でHPが ${next.hp} になったよ。さあ、どうする？` : line,
+      more: [['拾ったカード', `${pending.length}枚`], ['預かりの賞金', `${next.money}（+${bounty}）`], ['次の相手', bossNext ? `【ボス】${r.boss.name}` : r.quests[next.stage].name]],
+      line: healed
+        ? `応急手当でHPが ${next.hp} になったよ。さあ、どうする？`
+        : bossNext && next.hp <= MAX_HP / 2
+          ? `次はこの地域のボス、ルートコーズだよ。HPがもう半分しかないから、一度帰って出直すのもアリ。倒れたら、拾ったカードは全部なくなっちゃう。`
+          : line,
       tools: [
         ...(canAid ? [['aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, () => {
           persist(useItem(save, 'firstaid'));
@@ -593,7 +599,7 @@ async function questBattle(r: Region, run: Run, first = false) {
       ],
     });
   };
-  choose(winStage(run, out.state.playerHp, bounty));
+  choose(winStage(run, out.state.playerHp, bounty, out.answers.map(a => a.id)));
 }
 
 /** スナップショットを1枚使い、次の出発をこの続きの敵から始められるようにして帰る */
@@ -684,7 +690,7 @@ function result(out: Fought, o: ResultOpts) {
       </div>
       ${o.tools?.length ? `<div class="m-tools">${o.tools.map(([act, label]) => btn(act, label, 'm-tool-btn')).join('')}</div>` : ''}
       <div class="m-accept-buttons">${o.buttons.map(([act, label, cls], i) => btn(act, label, `big-button ${cls}`, i === o.buttons.length - 1 ? 'data-focus' : '')).join('')}</div>
-    </div>`)}
+    </div>`, 'm-result-wrap')}
     ${talk(o.line, out.won ? 'smile' : 'panic')}`, handlers);
 }
 
@@ -759,7 +765,7 @@ function bossIntro(r: Region | null, run?: Run) {
   render('boss', `
     <img class="m-bg boss${final ? ' final' : ''}" src="${asset('bg_field.png')}" alt="">
     <div class="m-boss-glitch${final ? ' final' : ''}"></div>
-    <img class="m-boss${final ? ' final' : ''}" src="${asset('enemy_shiyou_attack.png')}" alt=""${r && r.tint !== 'none' ? ` style="filter:${r.tint} brightness(.45) saturate(1.6) hue-rotate(250deg) ${BOSS_GLOW}"` : ''}>
+    <img class="m-boss${final ? ' final' : ''}" src="${asset(enemyArt(boss.id, 'attack'))}" alt="">
     <div class="m-boss-name${short.length > 9 ? ' long' : ''}"><small>ルートコーズ</small>${short}</div>
     <div class="m-boss-go">${run ? `<div class="window m-boss-hp">${hpGauge(run.hp)}</div>` : ''}${btn('back', run ? 'ギルドへ帰る' : 'にげる', 'big-button sub')} ${btn('go', '戦う', 'big-button', 'data-focus')}${run && save.items.includes('snapshot') ? `<div class="m-tools">${btn('snap', `${ITEMS.snapshot.name}を残して帰る`, 'm-tool-btn')}</div>` : ''}</div>
     ${talk(boss.line, 'panic')}`, {
@@ -774,8 +780,8 @@ const BOSS_GLOW = 'drop-shadow(0 0 18px rgba(224, 79, 208, .9))';
 async function bossBattle(r: Region, run: Run) {
   const before = save;
   const out = await fight({
-    kind: 'boss', questions: questFirst(questionsFor(r.genre), r.boss.focus, save.seen), inOrder: true, config: battleConfigFor('boss'),
-    enemy: r.boss.name, taunts: r.boss.taunts, bgFilter: `${r.tint === 'none' ? '' : r.tint} brightness(.4) saturate(1.2)`, tint: `${r.tint === 'none' ? '' : r.tint} hue-rotate(250deg) brightness(.55) saturate(1.6) ${BOSS_GLOW}`,
+    kind: 'boss', questions: askedLast(questFirst(questionsFor(r.genre), r.boss.focus, save.seen), run.asked ?? []), inOrder: true, config: battleConfigFor('boss', 4, r.level),
+    enemy: r.boss.name, art: r.boss.id, taunts: r.boss.taunts, bgFilter: `${r.tint === 'none' ? '' : r.tint} brightness(.4) saturate(1.2)`, tint: BOSS_GLOW,
     startHp: run.hp,
   });
   persist(applyBattle(save, battleResult(out, r.genre)));
@@ -814,7 +820,7 @@ async function bossBattle(r: Region, run: Run) {
 async function finalBattle() {
   const out = await fight({
     kind: 'final', questions: fresh(ALL_QUESTIONS), inOrder: true, config: battleConfigFor('final'),
-    enemy: FINAL_BOSS.name, taunts: FINAL_BOSS.taunts, bgFilter: 'hue-rotate(250deg) brightness(.35) saturate(1.5)', tint: `brightness(.4) saturate(2) hue-rotate(290deg) drop-shadow(0 0 26px rgba(255, 60, 200, 1))`,
+    enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, taunts: FINAL_BOSS.taunts, bgFilter: 'hue-rotate(250deg) brightness(.35) saturate(1.5)', tint: 'drop-shadow(0 0 26px rgba(255, 60, 200, 1))',
   });
   persist(applyFinal(save, out.won, out.points, out.answers));
   if (out.won) {
@@ -959,8 +965,9 @@ function packOpen(a: Arrange, first = false) {
         <span class="m-arr-trash-label">🗑 捨てる枠<small>1枚につき賞金 +${SELL_PRICE}</small></span>
         <div class="m-arr-trash-cards">${a.trash.map((id, i) => itemCard(id, `data-drag="trash" data-index="${i}"`)).join('') || '<small>ここへ入れたカードは売る</small>'}</div>
       </div>
-      <div class="m-accept-buttons">${btn('ok', done ? `これで決める${a.trash.length ? `（賞金 +${a.trash.length * SELL_PRICE}）` : ''}` : '新しいカードを入れてね', 'big-button', done ? 'data-focus' : 'disabled')}</div>
+      <div class="m-accept-buttons">${!done && a.slots.includes(null) ? btn('fill', '空き枠に全部入れる', 'big-button sub') : ''}${btn('ok', done ? `これで決める${a.trash.length ? `（賞金 +${a.trash.length * SELL_PRICE}）` : ''}` : '新しいカードを入れてね', 'big-button', done ? 'data-focus' : 'disabled')}</div>
     </div>`)}`, {
+    fill: () => packOpen(fillEmpty(a)),
     ok: () => {
       const s = finishArrange(save, a);
       if (!s) return;
@@ -1060,7 +1067,7 @@ function wantedBoard() {
     return `<button class="m-poster" data-act="hunt" data-id="${id}">
       <span class="m-poster-head">WANTED</span>
       <span class="m-poster-sub">― 指名手配 ―</span>
-      <span class="m-poster-pic"><img src="${asset('enemy_shiyou.png')}" alt="" style="filter:${r.tint === 'none' ? '' : r.tint} sepia(.85) contrast(1.15) brightness(.85)"></span>
+      <span class="m-poster-pic"><img src="${asset(enemyArt(wantedArtId(id, r.genre)))}" alt="" style="filter:sepia(.85) contrast(1.15) brightness(.85)"></span>
       <span class="m-poster-crime">罪状：<b>${r.label}</b>の難問</span>
       <span class="m-poster-k">危険度 ${levelOf(id) ?? '？'}</span>
       <span class="m-poster-reward"><small>REWARD</small>賞金 <b>${BOUNTY.guild}</b></span>
@@ -1090,7 +1097,7 @@ function wantedBoard() {
     <div class="window m-wanted">
       ${specials.length ? `<div class="m-license-label">特別依頼 <small>勝てば、新しい場所へ行けるアイテムがもらえる。負けても何も失わない</small></div>
       <div class="m-notices">${specials.map(notice).join('')}</div>` : ''}
-      <div class="m-license-label">ギルドの手配書 <small>まだ答えていない難しい問題。1問勝負</small></div>
+      <div class="m-license-label">ギルドの手配書 <small>まだ答えていない難しい問題。1問勝負。まちがえると、はがされる</small></div>
       <div class="m-posters">${guildIds.map(poster).join('') || '<p class="m-note">いまは貼られていない</p>'}</div>
       <div class="m-license-label">自分の手配書 <small>まちがえた問題 ${own.length}件。正解し直すと討伐</small></div>
       ${own.length
@@ -1112,7 +1119,7 @@ function specialAccept(x: Special) {
     ${center(`<div class="window m-card m-accept">
       <div class="m-accept-head">特別依頼</div>
       <div class="m-accept-body">
-        <img class="m-accept-enemy" src="${asset('enemy_shiyou.png')}" alt="" style="filter:${r.tint === 'none' ? 'none' : r.tint}">
+        <img class="m-accept-enemy" src="${asset(enemyArt(`special-${x.key}`))}" alt="">
         <div>
           <h2>${x.title}</h2>
           <dl class="m-dl"><dt>依頼主</dt><dd>${x.giver}</dd><dt>相手</dt><dd>${x.enemy}</dd><dt>出題</dt><dd>${r.label}のやさしい問題（K1・K2）</dd><dt>お礼</dt><dd>${x.item}（${r.place}へ行ける）</dd><dt>負けたら</dt><dd>何も失わない。また受けられる</dd></dl>
@@ -1133,7 +1140,7 @@ async function specialBattle(x: Special) {
   const out = await fight({
     kind: 'quest', questions: fresh(specialQuestions(x.genre)), inOrder: true,
     config: { ...DEFAULT_CONFIG, enemyMaxHp: 40, enemyAttack: 20, clearBonus: 50 },
-    enemy: x.enemy, taunts: x.taunts, tint: r.tint, bgFilter: r.tint,
+    enemy: x.enemy, art: `special-${x.key}`, taunts: x.taunts, bgFilter: r.tint,
   });
   persist(applyBattle(save, battleResult(out, x.genre)));
   if (out.won) persist(winSpecial(save, x.key));
@@ -1153,12 +1160,12 @@ const ALL_ENEMIES = REGIONS.flatMap(r => r.quests.map(q => ({ q, r })));
 /** n階の敵と戦う。10階は迷宮の主 */
 async function floorBattle(d: Delve) {
   const lord = d.floor >= DUNGEON_FLOORS;
-  const { q, r } = pick(ALL_ENEMIES);
+  const { q } = pick(ALL_ENEMIES);
   const before = save;
   const out = await fight({
-    kind: lord ? 'boss' : 'quest', questions: fresh(ALL_QUESTIONS), inOrder: true, config: floorConfig(d.floor),
+    kind: lord ? 'boss' : 'quest', questions: askedLast(fresh(ALL_QUESTIONS), d.asked ?? []), inOrder: true, config: floorConfig(d.floor),
     enemy: lord ? DUNGEON_LORD.name : q.enemy, taunts: lord ? DUNGEON_LORD.taunts : q.taunts,
-    tint: lord ? `hue-rotate(200deg) brightness(.5) saturate(1.8) ${BOSS_GLOW}` : r.tint,
+    art: lord ? 'dungeon-lord' : q.id, tint: lord ? BOSS_GLOW : undefined,
     // 降りるほど暗くする
     bgFilter: `brightness(${(0.5 - d.floor * 0.025).toFixed(3)}) saturate(.45) sepia(.35)`, startHp: d.hp,
   });
@@ -1173,7 +1180,7 @@ async function floorBattle(d: Delve) {
     });
     return;
   }
-  const next = winFloor(d, out.state.playerHp);
+  const next = winFloor(d, out.state.playerHp, out.answers.map(a => a.id));
   persist(noteDepth(save, next));
   if (lord) {
     const total = next.money + floorMoney(DUNGEON_FLOORS);
@@ -1237,7 +1244,7 @@ function delveBetween(d: Delve, line: string) {
   });
 }
 
-/** 手配書の討伐：その問題1問だけの勝負。まちがえても何も失わない（手配書は貼られたまま） */
+/** 手配書の討伐：その問題1問だけの勝負。まちがえても何も失わない（自分の手配書は貼られたまま。ギルドの手配書ははがされ、自分の手配書に移る） */
 async function hunt(id: string) {
   const q = questionOf(id);
   if (!q) return;
@@ -1247,7 +1254,7 @@ async function hunt(id: string) {
   const out = await fight({
     kind: 'wanted', questions: [q], inOrder: true,
     config: { ...DEFAULT_CONFIG, oneShot: true, enemyMaxHp: 1, enemyAttack: 0, clearBonus: 0 },
-    enemy: fromGuild ? 'ギルド手配のバグ' : '手配中のバグ', taunts: [], tint: r.tint, bgFilter: r.tint,
+    enemy: fromGuild ? 'ギルド手配のバグ' : '手配中のバグ', art: wantedArtId(id, q.genre), taunts: [], bgFilter: r.tint,
   });
   persist(applyBattle(save, battleResult(out, q.genre)));
   result(out, {
@@ -1257,7 +1264,9 @@ async function hunt(id: string) {
     noHuntNote: true,
     line: out.won
       ? pick(['手配書のバグ、確保！ 賞金もちゃんと入ったよ。', fromGuild ? 'ギルドの手配書を一発で！ さすがテストのプロ！' : 'さすが！ まちがえた問題を、ちゃんと取り返したね。'])
-      : '逃げられちゃった……。解説を読んだら、また挑もう！ 手配書は貼られたままだよ。',
+      : fromGuild
+        ? '逃げられちゃった……。ギルドの手配書ははがされて、自分の手配書に移ったよ。解説を読んだら、取り返しに行こう！'
+        : '逃げられちゃった……。解説を読んだら、また挑もう！ 手配書は貼られたままだよ。',
     buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['board', '手配書へ戻る', '', wantedBoard]],
   });
 }
@@ -1484,6 +1493,13 @@ const DEV_JUMP: Record<string, () => void> = {
   shop: () => shop(), items: () => itemsView(), wanted: wantedBoard,
   dungeon: () => void floorBattle(startDelve()), delve: () => delveBetween({ floor: 3, hp: 70, money: 50 }, '（確認用）'),
   special: () => specialAccept(specialsOpen(save)[0] ?? SPECIALS_FALLBACK()), trueending: trueEnding,
+  // 札がたくさん出たボス撃破の結果（画面に収まるかの確認用）
+  clear: () => result({ won: true, points: 150, answers: [], hunted: [{ id: 'x', bounty: 5 }], state: { correctCount: 5, answeredCount: 5, maxCombo: 5, playerHp: 100, config: DEFAULT_CONFIG } } as unknown as Fought, {
+    head: 'ルートコーズ撃破！', bounty: 60,
+    notes: [cardNote(CARDS[5]), 'ほかに 4枚のカードも<br>持ち帰った！', '預かりの賞金 60 も<br>持ち帰った！', 'はじまりの草原の<br>バグが止まった！', 'Eランクの昇格試験を<br>受けられるようになった！'],
+    line: 'はじまりの草原、静かになったね……。ほかの地域にも、ワタシの「やらかし」が眠ってるの。',
+    buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['map', '世界地図へ', '', () => worldMap()]],
+  }),
 };
 const SPECIALS_FALLBACK = () => specialsOpen({ ...save, keys: [], clearedQuests: REGIONS[0].quests.map(q => q.id) })[0];
 if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) {

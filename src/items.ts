@@ -31,7 +31,7 @@ export const ITEMS: Record<ItemId, Item> = {
   },
   retry: {
     name: 'リトライ', timing: 'battle', weight: 18, image: 'items/retry.webp',
-    effect: '戦闘中に使う。次にまちがえたとき1回だけ、ダメージを受けずに答え直せる（時間切れは守れない）',
+    effect: '戦闘中に使う。次にまちがえたとき1回だけ、ダメージを受けずに答え直せる（時間切れは守れない）。まちがえないまま戦闘が終われば、カードは残る',
   },
   firstaid: {
     name: '応急手当', timing: 'between', weight: 16, image: 'items/firstaid.webp',
@@ -156,6 +156,16 @@ export function moveCard(a: Arrange, from: Spot, to: Spot): Arrange {
   if (from.zone === 'trash') {
     if (occupant) next.trash.push(occupant);
   } else next[LIST[from.zone]][from.index] = occupant;
+  return next;
+}
+
+/** 空き枠に全部入れる：置き場のカードを、空いた枠へ左から順に入れる（入りきらなければ置き場に残る） */
+export function fillEmpty(a: Arrange): Arrange {
+  let next = a;
+  a.tray.forEach((card, i) => {
+    const empty = next.slots.indexOf(null);
+    if (card && empty >= 0) next = moveCard(next, { zone: 'tray', index: i }, { zone: 'slot', index: empty });
+  });
   return next;
 }
 
