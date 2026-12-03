@@ -3,15 +3,17 @@ import {
   newSave,
   canTakeExam,
   nextRank,
-  applyQuest,
+  applyBattle,
   applyExam,
-  bossUnlocked,
+  startRun,
+  runEnemy,
+  winStage,
+  runCleared,
+  bankRun,
   finalUnlocked,
   examGenres,
   recordAnswers,
   countAnswers,
-  applyFinal,
-  restAtInn,
   MAX_HP,
   loadSave,
   storeSave,
@@ -21,9 +23,15 @@ import {
 import { REGIONS } from './content';
 import { questionsFor } from './pool';
 
-const quest = (over: Partial<Parameters<typeof applyQuest>[1]> = {}) => ({
-  questId: 'basic-1', genre: 'basic' as const, won: true, points: 90, answered: 8, correct: 6, boss: false, hpLeft: 100, ...over,
+const quest = (over: Partial<Parameters<typeof applyBattle>[1]> = {}) => ({
+  genre: 'basic' as const, won: true, points: 90, answered: 8, correct: 6, ...over,
 });
+/** 地域の連戦で、最初から n 体を倒したところ */
+const runTo = (genre: Save['bosses'][number], n: number) => {
+  let run = startRun(genre);
+  for (let i = 0; i < n; i++) run = winStage(run, MAX_HP);
+  return run;
+};
 
 // localStorage の代わりの入れ物
 const memory = () => {
@@ -43,79 +51,90 @@ describe('はじめの状態', () => {
   });
 });
 
-describe('クエストの結果', () => {
-  it('勝つと貢献度が増え、クエストが達成済みになる', () => {
-    const s = applyQuest(newSave('a'), quest());
-    expect(s.points).toBe(90);
-    expect(s.clearedQuests).toEqual(['basic-1']);
+describe('戦いの結果', () => {
+  it('勝っても負けても、正解した分の貢献度が増える', () => {
+    expect(applyBattle(newSave('a'), quest()).points).toBe(90);
+    expect(applyBattle(newSave('a'), quest({ won: false, points: 30 })).points).toBe(30);
   });
 
-  it('負けても正解した分の貢献度は増えるが、達成にはならない', () => {
-    const s = applyQuest(newSave('a'), quest({ won: false, points: 30 }));
-    expect(s.points).toBe(30);
-    expect(s.clearedQuests).toEqual([]);
-  });
-
-  it('同じクエストを何度達成しても、達成済みは1つだけ', () => {
-    const s = applyQuest(applyQuest(newSave('a'), quest()), quest());
-    expect(s.clearedQuests).toEqual(['basic-1']);
-    expect(s.points).toBe(180);
+  it('戦いに勝っただけでは、カードはまだ自分のものにならない（ギルドへ持ち帰るまで）', () => {
+    expect(applyBattle(newSave('a'), quest()).clearedQuests).toEqual([]);
   });
 
   it('ジャンルごとに答えた数と正解数を数える（昇格試験に出すジャンルを決めるのに使う）', () => {
-    const s = applyQuest(applyQuest(newSave('a'), quest()), quest({ answered: 4, correct: 1 }));
+    const s = applyBattle(applyBattle(newSave('a'), quest()), quest({ answered: 4, correct: 1 }));
     expect(s.stats.basic).toEqual({ answered: 12, correct: 7 });
     expect(s.stats.mgmt).toEqual({ answered: 0, correct: 0 });
   });
 
-  it('ボスに勝つと、その地域のボスを倒したことになる', () => {
-    const s = applyQuest(newSave('a'), quest({ questId: 'basic-boss', boss: true }));
-    expect(s.bosses).toEqual(['basic']);
-  });
-
   it('元のデータは書き換えない', () => {
     const s0 = newSave('a');
-    applyQuest(s0, quest());
+    applyBattle(s0, quest());
     expect(s0.points).toBe(0);
   });
 });
 
-describe('HP（クエストのあいだは回復しない）', () => {
-  it('はじめは満タン', () => {
-    expect(newSave('a').hp).toBe(MAX_HP);
+describe('地域の連戦', () => {
+  const basic = REGIONS.find(r => r.genre === 'basic')!;
+
+  it('出発すると、地域の最初のクエストの敵から始まり、拾ったカードは無い', () => {
+    const run = startRun('basic');
+    expect(runEnemy(run)).toBe(basic.quests[0].id);
+    expect(run.loot).toEqual([]);
   });
 
-  it('クエストに勝つと、減ったHPのまま次へ持ち越す', () => {
-    const s = applyQuest(newSave('a'), quest({ hpLeft: 50 }));
-    expect(s.hp).toBe(50);
-    expect(applyQuest(s, quest({ questId: 'basic-2', hpLeft: 25 })).hp).toBe(25);
+  it('敵を倒すたびに次の敵へ進み、倒した敵のカードを拾う', () => {
+    const run = runTo('basic', 2);
+    expect(runEnemy(run)).toBe(basic.quests[2].id);
+    expect(run.loot).toEqual([basic.quests[0].id, basic.quests[1].id]);
   });
 
-  it('ボスに勝ったときも持ち越す', () => {
-    expect(applyQuest(newSave('a'), quest({ questId: 'basic-boss', boss: true, hpLeft: 34 })).hp).toBe(34);
+  it('4つのクエストのあとはルートコーズ。倒すと連戦が終わる', () => {
+    expect(runEnemy(runTo('basic', 4))).toBe(basic.boss.id);
+    expect(runCleared(runTo('basic', 4))).toBe(false);
+    expect(runCleared(runTo('basic', 5))).toBe(true);
   });
 
-  it('負けると（ギルドへ戻されて）満タンに戻る', () => {
-    const hurt = applyQuest(newSave('a'), quest({ hpLeft: 25 }));
-    expect(applyQuest(hurt, quest({ won: false, hpLeft: 0 })).hp).toBe(MAX_HP);
+  it('ギルドへ持ち帰ると、拾ったカードが自分のものになる', () => {
+    const s = bankRun(newSave('a'), runTo('basic', 2));
+    expect(s.clearedQuests).toEqual([basic.quests[0].id, basic.quests[1].id]);
   });
 
-  it('宿屋に泊まると満タンに戻る', () => {
-    const hurt = applyQuest(newSave('a'), quest({ hpLeft: 25 }));
-    expect(restAtInn(hurt).hp).toBe(MAX_HP);
+  it('同じ敵のカードを何度持ち帰っても、1枚のまま', () => {
+    const s = bankRun(bankRun(newSave('a'), runTo('basic', 1)), runTo('basic', 2));
+    expect(s.clearedQuests).toEqual([basic.quests[0].id, basic.quests[1].id]);
   });
 
-  it('最後のルートコーズも、勝てば持ち越し、負ければ満タンに戻る', () => {
-    const hurt = applyQuest(newSave('a'), quest({ hpLeft: 70 }));
-    expect(applyFinal(hurt, true, 300, [], 40).hp).toBe(40);
-    expect(applyFinal(hurt, false, 30, [], 0).hp).toBe(MAX_HP);
+  it('ルートコーズを倒して持ち帰ると、その地域のボスを倒したことになる', () => {
+    expect(bankRun(newSave('a'), runTo('basic', 4)).bosses).toEqual([]);
+    expect(bankRun(newSave('a'), runTo('basic', 5)).bosses).toEqual(['basic']);
   });
 
-  it('HPを記録していなかった前の保存データは、満タンで読み込む', () => {
-    const store = memory();
-    const { hp: _hp, ...old } = newSave('a');
-    store.setItem('qa-isekai-quest/save', JSON.stringify(old));
-    expect(loadSave(store)?.hp).toBe(MAX_HP);
+  it('次に出発するときは、また地域の最初から', () => {
+    bankRun(newSave('a'), runTo('basic', 3));
+    expect(runEnemy(startRun('basic'))).toBe(basic.quests[0].id);
+  });
+
+  it('元の連戦は書き換えない', () => {
+    const run = startRun('basic');
+    winStage(run, 50);
+    expect(run).toEqual({ genre: 'basic', stage: 0, loot: [], hp: MAX_HP });
+  });
+});
+
+describe('HP（連戦のあいだは回復しない）', () => {
+  it('出発するときは満タン（ギルドに戻ると全回復するため）', () => {
+    expect(startRun('basic').hp).toBe(MAX_HP);
+  });
+
+  it('敵を倒すと、減ったHPのまま次の敵へ進む', () => {
+    const run = winStage(winStage(startRun('basic'), 50), 25);
+    expect(run.hp).toBe(25);
+  });
+
+  it('HPは0〜最大のあいだに収める', () => {
+    expect(winStage(startRun('basic'), 999).hp).toBe(MAX_HP);
+    expect(winStage(startRun('basic'), -5).hp).toBe(0);
   });
 });
 
@@ -181,24 +200,12 @@ describe('昇格試験とランク', () => {
 
   it('試験の出題は、遊んだことのあるジャンルから。まだ何も遊んでいなければテストの基礎から', () => {
     expect(examGenres(newSave('a'))).toEqual(['basic']);
-    const s = applyQuest(applyQuest(newSave('a'), quest()), quest({ questId: 'ai-1', genre: 'ai' }));
+    const s = applyBattle(applyBattle(newSave('a'), quest()), quest({ genre: 'ai' }));
     expect(examGenres(s)).toEqual(['basic', 'ai']);
   });
 });
 
-describe('ボスが開く条件', () => {
-  const clearAll = (genre: Save['bosses'][number]) => {
-    const region = REGIONS.find(r => r.genre === genre)!;
-    return region.quests.reduce((s, q) => applyQuest(s, quest({ questId: q.id, genre })), newSave('a'));
-  };
-
-  it('地域のボスは、その地域のクエストを全部達成すると開く', () => {
-    const region = REGIONS.find(r => r.genre === 'basic')!;
-    const almost = region.quests.slice(1).reduce((s, q) => applyQuest(s, quest({ questId: q.id })), newSave('a'));
-    expect(bossUnlocked(almost, 'basic')).toBe(false);
-    expect(bossUnlocked(clearAll('basic'), 'basic')).toBe(true);
-  });
-
+describe('最後のルートコーズが開く条件', () => {
   it('最後のルートコーズは、8地域すべてのボスを倒すと開く', () => {
     const seven = { ...newSave('a'), bosses: REGIONS.slice(1).map(r => r.genre) };
     expect(finalUnlocked(seven)).toBe(false);
@@ -210,7 +217,7 @@ describe('保存と読み込み', () => {
 
   it('保存したデータをそのまま読み込める', () => {
     const store = memory();
-    const s = applyQuest(newSave('テスト太郎'), quest());
+    const s = applyBattle(newSave('テスト太郎'), quest());
     storeSave(s, store);
     expect(loadSave(store)).toEqual(s);
   });

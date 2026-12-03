@@ -137,6 +137,7 @@ export const regionOf = (genre: GenreId) => REGIONS.find(r => r.genre === genre)
 /** クエストは★が多いほど敵のHPが多い。ボスはさらに硬く、攻撃も痛い。勝ったときのボーナスも上がる */
 export function battleConfigFor(kind: 'quest' | 'boss' | 'final', stars: number = 1): BattleConfig {
   if (kind === 'final') return { ...DEFAULT_CONFIG, enemyMaxHp: 140, enemyAttack: 30, clearBonus: 300 };
-  if (kind === 'boss') return { ...DEFAULT_CONFIG, enemyMaxHp: 90, enemyAttack: 34, clearBonus: 100 };
-  return { ...DEFAULT_CONFIG, enemyMaxHp: 30 + stars * 10, clearBonus: 20 + stars * 10 };
+  // 地域のクエストとボスは連戦でHPが回復しないので、一撃を軽くしてある（最後のルートコーズは満タンから1戦だけ）
+  if (kind === 'boss') return { ...DEFAULT_CONFIG, enemyMaxHp: 90, enemyAttack: 15, clearBonus: 100 };
+  return { ...DEFAULT_CONFIG, enemyMaxHp: 30 + stars * 10, enemyAttack: 10, clearBonus: 20 + stars * 10 };
 }

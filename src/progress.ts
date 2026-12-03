@@ -12,7 +12,7 @@ export const EXAM_POINTS: Record<Rank, number | null> = { F: 100, E: 400, D: 900
 /** 昇格試験の問題数と合格ライン（仮の値） */
 export const EXAM = { questions: 10, pass: 7 };
 
-/** プレイヤーのHPの最大。HPはクエストのあいだ持ち越し、宿屋に泊まるか負けると満タンに戻る */
+/** プレイヤーのHPの最大。HPは地域の連戦のあいだだけ持ち越し、ギルドに戻ると満タンに戻る */
 export const MAX_HP = 100;
 
 const GENRES: GenreId[] = ['basic', 'mgmt', 'design', 'tech', 'auto', 'agile', 'ai', 'domain'];
@@ -30,8 +30,6 @@ export type Save = {
   stats: Record<GenreId, { answered: number; correct: number }>;
   /** 答えた問題の記録（同じ問題ばかり出さないため） */
   seen: Seen;
-  /** いまのHP（クエストのあいだ持ち越す） */
-  hp: number;
 };
 
 export function newSave(name: string): Save {
@@ -45,7 +43,6 @@ export function newSave(name: string): Save {
     finalDefeated: false,
     stats: Object.fromEntries(GENRES.map(g => [g, { answered: 0, correct: 0 }])) as Save['stats'],
     seen: {},
-    hp: MAX_HP,
   };
 }
 
@@ -56,36 +53,69 @@ export function canTakeExam(s: Save): boolean {
   return need !== null && s.points >= need;
 }
 
-export type QuestOutcome = {
-  questId: string;
+/** 1回の戦いの結果（クエストの敵・地域のボス） */
+export type BattleResult = {
   genre: GenreId;
   won: boolean;
   points: number;
   answered: number;
   correct: number;
-  /** 地域のボスとの戦いか */
-  boss: boolean;
-  /** 戦いが終わったときに残っていたHP */
-  hpLeft: number;
 };
 
-/** 勝てば残ったHPを持ち越す。負けたらギルドへ戻されて満タンに戻る */
-const hpAfter = (won: boolean, hpLeft: number) => (won ? Math.max(0, Math.min(MAX_HP, hpLeft)) : MAX_HP);
-
-export function applyQuest(s: Save, o: QuestOutcome): Save {
+/** 戦いの結果を記録に足す：貢献度・ジャンルごとの答えた数。カードは連戦から持ち帰ったときに足す（bankRun） */
+export function applyBattle(s: Save, o: BattleResult): Save {
   const stat = s.stats[o.genre];
   return {
     ...s,
     points: s.points + o.points,
-    clearedQuests: o.won && !s.clearedQuests.includes(o.questId) ? [...s.clearedQuests, o.questId] : s.clearedQuests,
-    bosses: o.won && o.boss && !s.bosses.includes(o.genre) ? [...s.bosses, o.genre] : s.bosses,
     stats: { ...s.stats, [o.genre]: { answered: stat.answered + o.answered, correct: stat.correct + o.correct } },
-    hp: hpAfter(o.won, o.hpLeft),
   };
 }
 
-/** 宿屋に泊まって、HPを満タンにする */
-export const restAtInn = (s: Save): Save => ({ ...s, hp: MAX_HP });
+// ===== 地域の連戦 =====
+// 地域に入ると、クエスト1→2→3→4→ルートコーズの順に戦う。倒した敵のカードを拾い、
+// 敵を倒すたびに「ギルドへ持ち帰る」か「HPそのままで次へ進む」かを選ぶ。
+// 倒れたら拾ったカードは全部なくなる。持ち帰ったあと次に来るときは、また最初から。
+// HPは連戦のあいだ回復しない。ギルドに戻ると（持ち帰っても倒れても）満タンに戻るので、記録には残さない
+export type Run = {
+  genre: GenreId;
+  /** 次に戦う敵の番号（0〜3がクエスト、4がルートコーズ） */
+  stage: number;
+  /** この連戦で倒した敵（まだ持ち帰っていないカード） */
+  loot: string[];
+  /** いまのHP */
+  hp: number;
+};
+
+const regionOf = (genre: GenreId) => {
+  const r = REGIONS.find(x => x.genre === genre);
+  if (!r) throw new Error(`地域が無い：${genre}`);
+  return r;
+};
+/** 連戦で戦う敵の順番 */
+export const runStages = (genre: GenreId) => {
+  const r = regionOf(genre);
+  return [...r.quests.map(q => q.id), r.boss.id];
+};
+export const startRun = (genre: GenreId): Run => ({ genre, stage: 0, loot: [], hp: MAX_HP });
+/** 次に戦う敵 */
+export const runEnemy = (run: Run): string | undefined => runStages(run.genre)[run.stage];
+/** 敵を倒した：その敵のカードを拾い、残ったHPのまま次の敵へ進む */
+export const winStage = (run: Run, hpLeft: number): Run => ({
+  ...run,
+  stage: run.stage + 1,
+  loot: [...run.loot, runEnemy(run)!],
+  hp: Math.max(0, Math.min(MAX_HP, hpLeft)),
+});
+/** ルートコーズまで倒しきったか */
+export const runCleared = (run: Run) => run.stage >= runStages(run.genre).length;
+
+/** ギルドへ持ち帰る：拾ったカードを自分のものにする。ルートコーズを倒していれば、その地域のボスを倒したことになる */
+export function bankRun(s: Save, run: Run): Save {
+  const cleared = [...s.clearedQuests, ...run.loot.filter((id, i) => !s.clearedQuests.includes(id) && run.loot.indexOf(id) === i)];
+  const boss = run.loot.includes(regionOf(run.genre).boss.id) && !s.bosses.includes(run.genre);
+  return { ...s, clearedQuests: cleared, bosses: boss ? [...s.bosses, run.genre] : s.bosses };
+}
 
 /** いくつものジャンルにまたがる回答（昇格試験・最後のボス）を、ジャンルごとの答えた数と正解数に足す */
 export function countAnswers(s: Save, answers: { genre: GenreId; correct: boolean }[]): Save {
@@ -106,8 +136,8 @@ export function recordAnswers(s: Save, answers: { id: string; correct: boolean }
 }
 
 /** 最後のルートコーズとの戦いの結果。答えた数は、出題された問題のジャンルごとに渡す */
-export function applyFinal(s: Save, won: boolean, points: number, answers: { genre: GenreId; correct: boolean }[], hpLeft: number): Save {
-  return { ...countAnswers(s, answers), points: s.points + points, finalDefeated: s.finalDefeated || won, hp: hpAfter(won, hpLeft) };
+export function applyFinal(s: Save, won: boolean, points: number, answers: { genre: GenreId; correct: boolean }[]): Save {
+  return { ...countAnswers(s, answers), points: s.points + points, finalDefeated: s.finalDefeated || won };
 }
 
 export function applyExam(s: Save, passed: boolean): Save {
@@ -117,11 +147,6 @@ export function applyExam(s: Save, passed: boolean): Save {
 }
 
 export const isCleared = (s: Save, questId: string) => s.clearedQuests.includes(questId);
-
-export function bossUnlocked(s: Save, genre: GenreId): boolean {
-  const region = REGIONS.find(r => r.genre === genre);
-  return !!region && region.quests.every(q => s.clearedQuests.includes(q.id));
-}
 
 export const finalUnlocked = (s: Save) => REGIONS.every(r => s.bosses.includes(r.genre));
 
@@ -151,9 +176,7 @@ export function loadSave(store: Store = localStorage): Save | null {
     if (!ok) return null;
     // 答えた問題の記録は後から足したので、無い保存データは空から始める
     const seen = d.seen && typeof d.seen === 'object' && !Array.isArray(d.seen) ? d.seen : {};
-    // HP も後から足したので、無い（または変な値の）保存データは満タンから始める
-    const hp = typeof d.hp === 'number' && d.hp > 0 && d.hp <= MAX_HP ? d.hp : MAX_HP;
-    return { ...d, seen, hp } as Save;
+    return { ...d, seen } as Save;
   } catch {
     return null;
   }

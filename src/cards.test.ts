@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { CARDS, CARD_TOTAL, cardOf, ownedCards, newCards, collectionRate } from './cards';
 import { REGIONS, FINAL_BOSS } from './content';
-import { newSave, applyQuest, applyFinal } from './progress';
+import { newSave, applyFinal, bankRun, type Save } from './progress';
 
-const win = (questId: string, genre = 'basic' as const, boss = false) =>
-  ({ questId, genre, won: true, points: 50, answered: 4, correct: 4, boss, hpLeft: 100 });
+/** その敵たちを倒してギルドへ持ち帰ったことにする */
+const bring = (s: Save, ...ids: string[]) => bankRun(s, { genre: 'basic', stage: ids.length, loot: ids, hp: 100 });
 
 describe('カードの一覧', () => {
   it('コレクションブックの枠は全部で100', () => {
@@ -65,46 +65,42 @@ describe('カードを持っているか', () => {
     expect(ownedCards(newSave('テスト太郎'))).toEqual([1]);
   });
 
-  it('クエストに勝つと、その敵のカードが手に入る。負けたら手に入らない', () => {
-    const s = newSave('テスト太郎');
-    expect(ownedCards(applyQuest(s, { ...win('basic-2'), won: false }))).toEqual([1]);
-    expect(ownedCards(applyQuest(s, win('basic-2')))).toEqual([1, cardOf('basic-2')!.no]);
+  it('倒した敵のカードは、ギルドへ持ち帰ると手に入る', () => {
+    expect(ownedCards(bring(newSave('テスト太郎'), 'basic-2'))).toEqual([1, cardOf('basic-2')!.no]);
   });
 
   it('地域のボスに勝つと、そのボスのカードが手に入る', () => {
-    const s = applyQuest(newSave('テスト太郎'), win('basic-boss', 'basic', true));
+    const s = bring(newSave('テスト太郎'), 'basic-boss');
     expect(ownedCards(s)).toContain(cardOf('basic-boss')!.no);
   });
 
   it('最後のルートコーズに勝つと、そのカードが手に入る', () => {
-    const s = applyFinal(newSave('テスト太郎'), true, 300, [], 100);
+    const s = applyFinal(newSave('テスト太郎'), true, 300, []);
     expect(ownedCards(s)).toContain(cardOf(FINAL_BOSS.id)!.no);
   });
 
-  it('同じ敵に何度勝っても、カードは1枚のまま', () => {
-    let s = newSave('テスト太郎');
-    s = applyQuest(s, win('basic-1'));
-    s = applyQuest(s, win('basic-1'));
+  it('同じ敵のカードを何度持ち帰っても、1枚のまま', () => {
+    const s = bring(bring(newSave('テスト太郎'), 'basic-1'), 'basic-1');
     expect(ownedCards(s)).toEqual([1, cardOf('basic-1')!.no]);
   });
 });
 
 describe('新しく手に入れたカード', () => {
-  it('戦いの前と後を比べて、初めて手に入れたカードだけを返す', () => {
-    const before = applyQuest(newSave('テスト太郎'), win('basic-1'));
-    const after = applyQuest(applyQuest(before, win('basic-1')), win('basic-3'));
+  it('持ち帰る前と後を比べて、初めて手に入れたカードだけを返す', () => {
+    const before = bring(newSave('テスト太郎'), 'basic-1');
+    const after = bring(before, 'basic-1', 'basic-3');
     expect(newCards(before, after).map(c => c.source)).toEqual(['basic-3']);
   });
 
   it('何も手に入れていなければ空', () => {
     const s = newSave('テスト太郎');
-    expect(newCards(s, applyQuest(s, { ...win('basic-1'), won: false }))).toEqual([]);
+    expect(newCards(s, bring(s))).toEqual([]);
   });
 });
 
 describe('収集率', () => {
   it('持っている枚数と全体の枚数を返す', () => {
-    const s = applyQuest(applyQuest(newSave('テスト太郎'), win('basic-1')), win('basic-2'));
+    const s = bring(newSave('テスト太郎'), 'basic-1', 'basic-2');
     expect(collectionRate(s)).toEqual({ owned: 3, total: 100 });
   });
 });

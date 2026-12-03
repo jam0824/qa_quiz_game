@@ -75,6 +75,15 @@ describe('戦闘の強さ', () => {
     expect(battleConfigFor('boss').enemyAttack).toBeGreaterThan(battleConfigFor('quest', 4).enemyAttack);
   });
 
+  it('地域の連戦（4体＋ルートコーズ）はHPが回復しないので、クエストの敵を相手に8回まちがえても倒れない', () => {
+    const hp = battleConfigFor('quest').playerMaxHp;
+    for (const stars of [1, 2, 3, 4]) expect(battleConfigFor('quest', stars).enemyAttack * 8).toBeLessThan(hp);
+  });
+
+  it('地域のボスの攻撃は、3回受けてもまだ倒れない（連戦の最後なので、HPが減った状態で戦う）', () => {
+    expect(battleConfigFor('boss').enemyAttack * 3).toBeLessThan(battleConfigFor('boss').playerMaxHp);
+  });
+
   it('地域のボスはどのクエストより硬く、最後のボスはさらに硬い', () => {
     expect(battleConfigFor('boss').enemyMaxHp).toBeGreaterThan(battleConfigFor('quest', 4).enemyMaxHp);
     expect(battleConfigFor('final').enemyMaxHp).toBeGreaterThan(battleConfigFor('boss').enemyMaxHp);
