@@ -1,0 +1,9 @@
+# JSTQB/ISTQB シラバスのPDFは再配布不可のためリポジトリに含めない
+syllabus/
+
+# 依存パッケージとビルド成果物
+node_modules/
+dist/
+
+# 個人の Claude Code 設定
+.claude/settings.local.json

@@ -1,0 +1,251 @@
+import { describe, it, expect } from 'vitest';
+import {
+  createBattle,
+  answerQuestion,
+  timeoutQuestion,
+  proceed,
+  calcRewards,
+  isOxQuestion,
+  DEFAULT_CONFIG,
+  type BattleConfig,
+  type BattleState,
+  type Question,
+} from './battle';
+
+const OX = ['○', '×'];
+
+const choiceQ = (id: string, answer = 0): Question => ({
+  id, type: 'choice', text: `問題${id}`, choices: ['A', 'B', 'C', 'D'], answer, explain: '解説', source: '出典',
+});
+const oxQ = (id: string): Question => ({
+  id, type: 'choice', text: `問題${id}`, choices: OX, answer: 1, explain: '解説', source: '出典',
+});
+const orderQ = (id: string): Question => ({
+  id, type: 'order', text: `問題${id}`, items: ['一', '二', '三'], explain: '解説', source: '出典',
+});
+
+const MATCH_PAIRS: [string, string][] = [['あ', 'A'], ['い', 'B'], ['う', 'C']];
+const matchQ = (id: string): Question => ({
+  id, type: 'match', text: `問題${id}`, pairs: MATCH_PAIRS, explain: '解説', source: '出典',
+});
+
+// 決まった値を返す乱数（テストの再現性のため）
+const fixedRng = (value = 0.5) => () => value;
+
+const config: BattleConfig = { ...DEFAULT_CONFIG };
+const start = (questions: Question[], overrides: Partial<BattleConfig> = {}) =>
+  createBattle(questions, { ...config, ...overrides }, fixedRng());
+
+// 今出ている問題に正しく答える
+const answerCorrectly = (s: BattleState, elapsed = 15) => {
+  const q = s.current.question;
+  if (q.type === 'order') return answerQuestion(s, { type: 'order', sequence: q.items }, elapsed);
+  if (q.type === 'match') return answerQuestion(s, { type: 'match', pairs: q.pairs }, elapsed);
+  return answerQuestion(s, { type: 'choice', index: q.answer }, elapsed);
+};
+const answerWrongly = (s: BattleState, elapsed = 5) => {
+  const q = s.current.question;
+  if (q.type === 'order') return answerQuestion(s, { type: 'order', sequence: [...q.items].reverse() }, elapsed);
+  if (q.type === 'match') return answerQuestion(s, { type: 'match', pairs: q.pairs.map(([l], i) => [l, q.pairs[(i + 1) % q.pairs.length][1]]) }, elapsed);
+  return answerQuestion(s, { type: 'choice', index: (q.answer + 1) % q.choices.length }, elapsed);
+};
+
+describe('攻撃（正解したとき）', () => {
+  it('正解すると敵に基本ダメージを与えてフィードバック表示に移る', () => {
+    const s = answerCorrectly(start([choiceQ('1')]), 15);
+    expect(s.phase).toBe('feedback');
+    expect(s.lastResult).toMatchObject({ correct: true, timedOut: false, critical: false, damageToEnemy: 10, damageToPlayer: 0 });
+    expect(s.enemyHp).toBe(config.enemyMaxHp - 10);
+  });
+
+  it('制限時間の3割以内に正解するとクリティカルになりダメージが1.5倍になる', () => {
+    const s = answerCorrectly(start([choiceQ('1')]), 5); // 20秒の3割＝6秒以内
+    expect(s.lastResult).toMatchObject({ critical: true, damageToEnemy: 15 });
+  });
+
+  it('連続で正解するとコンボのボーナスが加わり、上限で止まる', () => {
+    let s = start([choiceQ('1'), choiceQ('2'), choiceQ('3'), choiceQ('4'), choiceQ('5'), choiceQ('6')], { enemyMaxHp: 999 });
+    const damages: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      s = answerCorrectly(s, 15);
+      damages.push(s.lastResult!.damageToEnemy);
+      s = proceed(s);
+    }
+    // 1問目はボーナスなし、2問目から+2ずつ、+8で頭打ち
+    expect(damages).toEqual([10, 12, 14, 16, 18, 18]);
+    expect(s.maxCombo).toBe(6);
+  });
+
+  it('敵のHPは0より下がらない', () => {
+    const s = answerCorrectly(start([choiceQ('1')], { enemyMaxHp: 3 }), 15);
+    expect(s.enemyHp).toBe(0);
+  });
+});
+
+describe('被弾（間違えたとき・時間切れ）', () => {
+  it('間違えるとプレイヤーがダメージを受け、コンボが途切れる', () => {
+    let s = start([choiceQ('1'), choiceQ('2')]);
+    s = proceed(answerCorrectly(s));
+    expect(s.combo).toBe(1);
+    s = answerWrongly(s);
+    expect(s.lastResult).toMatchObject({ correct: false, timedOut: false, damageToEnemy: 0, damageToPlayer: config.enemyAttack });
+    expect(s.playerHp).toBe(config.playerMaxHp - config.enemyAttack);
+    expect(s.combo).toBe(0);
+  });
+
+  it('時間切れは間違えたときと同じダメージを受ける', () => {
+    const s = timeoutQuestion(start([choiceQ('1')]));
+    expect(s.phase).toBe('feedback');
+    expect(s.lastResult).toMatchObject({ correct: false, timedOut: true, damageToPlayer: config.enemyAttack });
+  });
+
+  it('プレイヤーのHPは0より下がらない', () => {
+    const s = answerWrongly(start([choiceQ('1')], { playerMaxHp: 10 }));
+    expect(s.playerHp).toBe(0);
+  });
+
+  it('フィードバック表示中は解答も時間切れも受け付けない', () => {
+    const s = answerWrongly(start([choiceQ('1'), choiceQ('2')]));
+    expect(answerCorrectly(s)).toBe(s);
+    expect(timeoutQuestion(s)).toBe(s);
+  });
+});
+
+describe('勝敗', () => {
+  it('敵のHPが0になった後に進むと勝利になる', () => {
+    let s = answerCorrectly(start([choiceQ('1')], { enemyMaxHp: 10 }), 15);
+    expect(s.phase).toBe('feedback');
+    s = proceed(s);
+    expect(s.phase).toBe('won');
+  });
+
+  it('プレイヤーのHPが0になった後に進むと敗北になる', () => {
+    let s = answerWrongly(start([choiceQ('1')], { playerMaxHp: 25 }));
+    s = proceed(s);
+    expect(s.phase).toBe('lost');
+  });
+
+  it('決着がついていなければ次の問題に進む', () => {
+    let s = answerCorrectly(start([choiceQ('1'), choiceQ('2')]));
+    s = proceed(s);
+    expect(s.phase).toBe('question');
+    expect(s.current.question.id).toBe('2');
+  });
+});
+
+describe('出題', () => {
+  it('全部の問題を出し終えるまで、同じ問題は出ない', () => {
+    const questions = ['1', '2', '3', '4', '5'].map(id => choiceQ(id));
+    let s = createBattle(questions, { ...config, enemyMaxHp: 999 }, Math.random);
+    const seen: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      seen.push(s.current.question.id);
+      s = proceed(answerCorrectly(s));
+    }
+    expect(new Set(seen).size).toBe(5);
+  });
+
+  it('四択は選択肢の並びを混ぜ、○×は並びを変えない', () => {
+    // 先頭を末尾に回す乱数で、混ぜたかどうかを判定する
+    const s1 = createBattle([choiceQ('1')], config, () => 0);
+    expect(s1.current.choiceOrder).not.toEqual([0, 1, 2, 3]);
+    expect([...s1.current.choiceOrder].sort()).toEqual([0, 1, 2, 3]);
+    const s2 = createBattle([oxQ('1')], config, () => 0);
+    expect(s2.current.choiceOrder).toEqual([0, 1]);
+  });
+
+  it('並べ替え問題は正しい順で答えると正解、違う順だと不正解', () => {
+    const s = start([orderQ('1')]);
+    expect(answerQuestion(s, { type: 'order', sequence: ['一', '二', '三'] }, 10).lastResult!.correct).toBe(true);
+    expect(answerQuestion(s, { type: 'order', sequence: ['二', '一', '三'] }, 10).lastResult!.correct).toBe(false);
+  });
+
+  it('並べ替え問題は、項目を正しい順のままにせず混ぜて見せる', () => {
+    const s = createBattle([orderQ('1')], config, () => 0);
+    expect(s.current.orderItems).not.toEqual(['一', '二', '三']);
+    expect([...s.current.orderItems].sort()).toEqual(['一', '三', '二'].sort());
+  });
+
+  it('混ぜた結果がたまたま正しい順になっても、そのままは見せない', () => {
+    // 0.99 を返す乱数だと、混ぜても元の順のままになる
+    const s = createBattle([orderQ('1')], config, () => 0.99);
+    expect(s.current.orderItems).not.toEqual(['一', '二', '三']);
+  });
+
+  it('○×問題かどうかを見分ける（画像の○×ボタンを出すため）', () => {
+    expect(isOxQuestion(oxQ('1'))).toBe(true);
+    expect(isOxQuestion(choiceQ('1'))).toBe(false);
+    expect(isOxQuestion(orderQ('1'))).toBe(false);
+  });
+
+  it('並べ替え問題の制限時間は選択問題より長い', () => {
+    expect(start([orderQ('1')]).current.timeLimit).toBe(config.timeLimit.order);
+    expect(start([choiceQ('1')]).current.timeLimit).toBe(config.timeLimit.choice);
+  });
+});
+
+describe('組み合わせ問題', () => {
+  it('全部を正しく結ぶと正解になる（結んだ順は問わない）', () => {
+    const s = start([matchQ('1')]);
+    const pairs: [string, string][] = [['う', 'C'], ['あ', 'A'], ['い', 'B']];
+    expect(answerQuestion(s, { type: 'match', pairs }, 10).lastResult!.correct).toBe(true);
+  });
+
+  it('1組でも違うと不正解になる', () => {
+    const s = start([matchQ('1')]);
+    const pairs: [string, string][] = [['あ', 'B'], ['い', 'A'], ['う', 'C']];
+    expect(answerQuestion(s, { type: 'match', pairs }, 10).lastResult!.correct).toBe(false);
+  });
+
+  it('結び残しがあると不正解になる', () => {
+    const s = start([matchQ('1')]);
+    const pairs: [string, string][] = [['あ', 'A'], ['い', 'B']];
+    expect(answerQuestion(s, { type: 'match', pairs }, 10).lastResult!.correct).toBe(false);
+  });
+
+  it('同じ項目を2回結んでも正解にはならない', () => {
+    const s = start([matchQ('1')]);
+    const pairs: [string, string][] = [['あ', 'A'], ['あ', 'A'], ['い', 'B']];
+    expect(answerQuestion(s, { type: 'match', pairs }, 10).lastResult!.correct).toBe(false);
+  });
+
+  it('左右の項目を混ぜて見せ、右側は正解と同じ並びのままにしない', () => {
+    for (const value of [0, 0.5, 0.99]) {
+      const s = createBattle([matchQ('1')], config, () => value);
+      const { matchLeft, matchRight } = s.current;
+      expect([...matchLeft].sort()).toEqual(['あ', 'い', 'う'].sort());
+      expect([...matchRight].sort()).toEqual(['A', 'B', 'C']);
+      // 左の並びに対応する正解の右側と、見せている右側が同じ並びだと答えが見えてしまう
+      const answerOrder = matchLeft.map(l => MATCH_PAIRS.find(([x]) => x === l)![1]);
+      expect(matchRight, String(value)).not.toEqual(answerOrder);
+    }
+  });
+
+  it('組み合わせ問題の制限時間は選択問題より長い', () => {
+    expect(start([matchQ('1')]).current.timeLimit).toBe(config.timeLimit.match);
+    expect(config.timeLimit.match).toBeGreaterThan(config.timeLimit.choice);
+  });
+
+  it('戦闘の流れ（正解で攻撃・間違いで被弾）は他の形式と同じ', () => {
+    expect(answerCorrectly(start([matchQ('1')])).lastResult).toMatchObject({ correct: true, damageToEnemy: 10 });
+    expect(answerWrongly(start([matchQ('1')])).lastResult).toMatchObject({ correct: false, damageToPlayer: config.enemyAttack });
+  });
+});
+
+describe('報酬', () => {
+  it('勝つと、正解数に応じた貢献度にクリアボーナスが加わる', () => {
+    let s = start([choiceQ('1'), choiceQ('2')], { enemyMaxHp: 20 });
+    s = proceed(answerCorrectly(s, 15));
+    s = proceed(answerCorrectly(s, 15));
+    expect(s.phase).toBe('won');
+    expect(calcRewards(s)).toEqual({ correctCount: 2, points: 2 * config.pointsPerCorrect + config.clearBonus });
+  });
+
+  it('負けても、正解した分の貢献度はもらえる', () => {
+    let s = start([choiceQ('1'), choiceQ('2')], { playerMaxHp: 25 });
+    s = proceed(answerCorrectly(s, 15));
+    s = proceed(answerWrongly(s));
+    expect(s.phase).toBe('lost');
+    expect(calcRewards(s)).toEqual({ correctCount: 1, points: config.pointsPerCorrect });
+  });
+});

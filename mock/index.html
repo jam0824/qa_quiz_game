@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>画面モック｜QA転生クエスト</title>
+  <link rel="stylesheet" href="/src/style.css">
+  <link rel="stylesheet" href="./mock.css">
+</head>
+<body>
+  <!-- 画面モック：ボタンで次の場面へ進む。#title などのハッシュで場面を直接開ける。数字は仮 -->
+  <main id="game" class="game mock"></main>
+  <details class="mock-nav"><summary>場面一覧</summary><nav id="mockNav"></nav></details>
+  <script type="module" src="./mock.ts"></script>
+</body>
+</html>

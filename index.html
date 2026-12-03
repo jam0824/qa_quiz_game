@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="QAエンジニア向けクイズRPG。テストせずにリリースされた異世界で、テストの知識でバグを退治しよう。">
+  <title>QA転生クエスト</title>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <main id="game" class="game" aria-live="polite">
+    <section class="field" id="field">
+      <img class="bg" src="assets/bg_field.png" alt="">
+      <div class="enemy-wrap" id="enemyWrap">
+        <div class="enemy-shadow"></div>
+        <img class="enemy hidden-enemy" id="enemy" src="assets/enemy_shiyou.png" alt="敵：仕様です">
+        <div class="speech" id="speech" hidden></div>
+      </div>
+      <div class="enemy-plate" id="enemyPlate" hidden>
+        <div class="bar enemy-bar"><div class="bar-lag" id="enemyLag"></div><div class="bar-fill" id="enemyFill"></div></div>
+      </div>
+      <div class="combo" id="combo" hidden></div>
+      <div class="timer" id="timerBox" hidden role="timer" aria-label="のこり時間">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <circle class="timer-track" cx="50" cy="50" r="42"></circle>
+          <circle class="timer-fill" id="timeRing" cx="50" cy="50" r="42" pathLength="100"></circle>
+        </svg>
+        <span class="timer-text" id="timeText"></span>
+      </div>
+    </section>
+
+    <section class="hud" id="hud">
+      <div class="status">
+        <div class="status-item">
+          <div class="label"><span>HP</span><span id="hpText">100 / 100</span></div>
+          <div class="bar hp-bar"><div class="bar-lag" id="hpLag"></div><div class="bar-fill" id="hpFill"></div></div>
+        </div>
+      </div>
+      <div class="panel-row">
+        <div class="window message"><div class="window-body" id="messageBody"><p id="messageText"></p></div></div>
+        <div class="window answers" id="answers"></div>
+      </div>
+    </section>
+
+    <canvas class="fx" id="fx"></canvas>
+    <div class="pops" id="pops"></div>
+    <div class="overlay" id="overlay"></div>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
