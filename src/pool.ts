@@ -1,5 +1,5 @@
 // ジャンルごとの問題の山（各ファイルの問題をまとめる）
-import { QUESTIONS, type GenreId, type QuizQuestion } from './questions';
+import type { GenreId, QuizQuestion } from './questions';
 import { FL_QUESTIONS } from './questions-fl';
 import { MGMT_QUESTIONS } from './questions-mgmt';
 import { DESIGN_QUESTIONS } from './questions-design';
@@ -11,7 +11,6 @@ import { DOMAIN_QUESTIONS } from './questions-domain';
 
 export const ALL_QUESTIONS: QuizQuestion[] = [
   ...FL_QUESTIONS,
-  ...QUESTIONS,
   ...MGMT_QUESTIONS,
   ...DESIGN_QUESTIONS,
   ...TECH_QUESTIONS,

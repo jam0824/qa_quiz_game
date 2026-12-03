@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { FL_QUESTIONS } from './questions-fl';
 import { ALL_QUESTIONS as QUESTIONS } from './pool';
+import { SYLLABUS_LOS } from './syllabus-los';
 
 describe('問題データ', () => {
   it('問題のIDが重複していない', () => {
@@ -55,6 +56,55 @@ describe('問題データ', () => {
     expect(sections).toHaveLength(64);
     const missing = sections.filter(s => !FL_QUESTIONS.some(q => q.source.startsWith(`Foundation Level（CTFL）v4.0 ${s} `)));
     expect(missing).toEqual([]);
+  });
+
+  it('FLの問題の出典には、シラバスのPDFで何ページ目かが入っている', () => {
+    for (const q of FL_QUESTIONS) {
+      const m = q.source.match(/（p\.(\d+)(?:〜(\d+))?）$/);
+      expect(m, q.id).not.toBeNull();
+      const [from, to] = [Number(m![1]), Number(m![2] ?? m![1])];
+      expect(from, q.id).toBeGreaterThanOrEqual(1);
+      expect(to, q.id).toBeGreaterThanOrEqual(from);
+      expect(to, q.id).toBeLessThanOrEqual(73); // CTFL v4.0 日本語版は全73ページ
+    }
+  });
+
+  it('FL以外の問題も、出典にシラバス名・節・ページが入っていて、ページはそのシラバスの範囲内にある', () => {
+    const others = QUESTIONS.filter(q => q.genre !== 'basic');
+    expect(others.length).toBeGreaterThan(0);
+    for (const q of others) {
+      const syl = SYLLABUS_LOS.find(s => q.source.startsWith(`${s.name} `));
+      expect(syl, `${q.id} の出典のシラバスが学習目標の表に無い：${q.source}`).toBeDefined();
+      const m = q.source.slice(syl!.name.length + 1).match(/^\S+ .+（p\.(\d+)(?:〜(\d+))?）$/);
+      expect(m, `${q.id} の出典に節・見出し・ページが無い：${q.source}`).not.toBeNull();
+      const [from, to] = [Number(m![1]), Number(m![2] ?? m![1])];
+      expect(from, q.id).toBeGreaterThanOrEqual(1);
+      expect(to, q.id).toBeGreaterThanOrEqual(from);
+      expect(to, q.id).toBeLessThanOrEqual(syl!.pages);
+    }
+  });
+
+  it('FL以外のシラバスも、Kレベルの学習目標すべてに、そのシラバスから作った問題が1問以上ある', () => {
+    const byId = new Map(QUESTIONS.map(q => [q.id, q]));
+    for (const syl of SYLLABUS_LOS) {
+      const kLos = syl.los.filter(lo => /^K\d$/.test(lo.k));
+      expect(kLos.length, syl.name).toBeGreaterThan(0);
+      for (const lo of kLos) {
+        expect(lo.questions.length, `${lo.lo} を問う問題が無い`).toBeGreaterThan(0);
+        for (const id of lo.questions) {
+          expect(byId.get(id)?.source.startsWith(`${syl.name} `), `${lo.lo} の ${id} が無いか、別のシラバスの問題`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('問題文・選択肢・組み合わせの右側・解説が、画面に収まる長さになっている', () => {
+    for (const q of QUESTIONS) {
+      expect(q.text.length, q.id).toBeLessThanOrEqual(120);
+      expect(q.explain.length, q.id).toBeLessThanOrEqual(120);
+      if (q.type === 'choice') for (const c of q.choices) expect(c.length, `${q.id} ${c}`).toBeLessThanOrEqual(30);
+      if (q.type === 'match') for (const [, r] of q.pairs) expect(r.length, `${q.id} ${r}`).toBeLessThanOrEqual(25);
+    }
   });
 
   it('○×問題は、選択肢が「○」「×」の順になっている', () => {
