@@ -26,6 +26,7 @@ import {
   type Save,
 } from './progress';
 import { CARDS, CARD_TOTAL, collectionRate, newCards, ownedCards, type Card } from './cards';
+import { createTransition, fadeFor, fxSetting } from './transition';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
 const UI_IMAGES = {
@@ -48,25 +49,44 @@ const persist = (s: Save) => {
 };
 
 // ===== 画面を出す =====
+// 画面が変わるときは黒（白い空間・昇格・エンディングは白）の幕でフェードする。?fx=off で切れる
+const FX = fxSetting(location.search, localStorage);
+const transition = createTransition(document.getElementById('curtain')!, { enabled: () => FX });
+let currentScreen: string | undefined;
+
 type Handlers = Record<string, (el: HTMLElement) => void>;
-/** 画面を描き、data-act の付いた要素が押されたら handlers の同じ名前の関数を呼ぶ */
-function render(id: string, html: string, handlers: Handlers = {}) {
-  game.classList.remove('in-battle');
-  screen.dataset.screen = id;
-  screen.innerHTML = html;
-  screen.querySelectorAll<HTMLElement>('[data-act]').forEach(el =>
-    el.addEventListener('click', () => {
-      const fn = handlers[el.dataset.act!];
-      if (fn && !(el as HTMLButtonElement).disabled) fn(el);
-    }),
-  );
-  screen.querySelector<HTMLElement>('[data-focus]')?.focus({ preventScroll: true });
+/**
+ * 画面を描き、data-act の付いた要素が押されたら handlers の同じ名前の関数を呼ぶ。
+ * 描いたあとに画面の要素をさわる処理は onShown に渡す（フェードのあいだは、まだ前の画面が出ているため）
+ */
+function render(id: string, html: string, handlers: Handlers = {}, onShown?: () => void) {
+  const fade = fadeFor(currentScreen, id);
+  currentScreen = id;
+  void transition.run(fade, () => {
+    game.classList.remove('in-battle');
+    screen.dataset.screen = id;
+    screen.innerHTML = html;
+    screen.querySelectorAll<HTMLElement>('[data-act]').forEach(el =>
+      el.addEventListener('click', () => {
+        const fn = handlers[el.dataset.act!];
+        if (fn && !(el as HTMLButtonElement).disabled && !transition.busy) fn(el);
+      }),
+    );
+    screen.querySelector<HTMLElement>('[data-focus]')?.focus({ preventScroll: true });
+    onShown?.();
+  });
 }
 
 async function fight(o: BattleOptions): Promise<BattleOutcome> {
-  screen.innerHTML = '';
-  game.classList.add('in-battle');
-  const out = await runBattle(o);
+  let battle!: Promise<BattleOutcome>;
+  const fade = fadeFor(currentScreen, 'battle');
+  currentScreen = 'battle';
+  await transition.run(fade, () => {
+    screen.innerHTML = '';
+    game.classList.add('in-battle');
+    battle = runBattle(o);
+  });
+  const out = await battle;
   // 答えた問題を覚えておき、次からはまだ答えていない問題を先に出す
   if (o.kind !== 'check') persist(recordAnswers(save, out.answers));
   return out;
@@ -86,10 +106,13 @@ const talk = (text: string, mood: 'smile' | 'panic' = 'smile') => `
 /** 受付嬢：ギルドの仕組み（登録・ランク・依頼・昇格試験） */
 const clerk = (text: string) => `
   <div class="m-bottom"><div class="window m-talk">${face('clerk')}<div class="m-talk-body"><b class="m-clerk">受付嬢</b><p>${text}</p></div></div></div>`;
+/** 受付嬢の全身の立ち絵。足元は会話ウィンドウの裏に隠す（背景のすぐ後に置き、手前の窓より奥に描く） */
+const clerkStand = (cls = '') => `<img class="m-clerk-stand ${cls}" src="${asset('receptionist_stand.webp')}" alt="">`;
 const backBtn = (act: string, label: string) => `<button class="m-back" data-act="${act}">◀ ${label}</button>`;
 const stars = (n: number) => '★'.repeat(n) + '<span class="off">' + '★'.repeat(4 - n) + '</span>';
 const dimBg = (img = 'bg_field.png') => `<img class="m-bg dim" src="${asset(img)}" alt=""><div class="m-shade"></div>`;
-const center = (html: string) => `<div class="m-center">${html}</div>`;
+/** 真ん中に置く窓。with-clerk は受付嬢の立ち絵の分だけ右に寄せる */
+const center = (html: string, cls = '') => `<div class="m-center ${cls}">${html}</div>`;
 const pick = <T>(items: T[]) => items[Math.floor(Math.random() * items.length)];
 const nameOf = () => esc(save.name || '名無しの転生者');
 
@@ -186,26 +209,29 @@ function arrive() {
 function register() {
   render('register', `
     ${dimBg('bg_guild.png')}
+    ${clerkStand()}
     ${center(`<form class="window m-card m-form" id="regForm">
       <div class="m-accept-head">冒険者 登録用紙</div>
       <label>お名前<input class="m-input" id="nameInput" maxlength="12" autocomplete="off" placeholder="12文字まで" value="${esc(save.name)}"></label>
       <p class="m-error" id="nameError"></p>
       <p class="m-note">ギルドの名簿に、この名前で載ります</p>
       <button class="big-button" type="submit">登録する</button>
-    </form>`)}
-    ${clerk('ようこそ、冒険者ギルドへ。新規のご登録ですね。こちらの用紙に、お名前をお願いします。')}`);
-  const input = document.getElementById('nameInput') as HTMLInputElement;
-  input.focus();
-  document.getElementById('regForm')!.addEventListener('submit', e => {
-    e.preventDefault();
-    const name = input.value.trim();
-    if (!name) {
-      document.getElementById('nameError')!.textContent = 'お名前を書いてください';
-      input.focus();
-      return;
-    }
-    persist(newSave(name));
-    checkTest();
+    </form>`, 'with-clerk')}
+    ${clerk('ようこそ、冒険者ギルドへ。新規のご登録ですね。こちらの用紙に、お名前をお願いします。')}`, {}, () => {
+    const input = document.getElementById('nameInput') as HTMLInputElement;
+    input.focus();
+    document.getElementById('regForm')!.addEventListener('submit', e => {
+      e.preventDefault();
+      if (transition.busy) return;
+      const name = input.value.trim();
+      if (!name) {
+        document.getElementById('nameError')!.textContent = 'お名前を書いてください';
+        input.focus();
+        return;
+      }
+      persist(newSave(name));
+      checkTest();
+    });
   });
 }
 
@@ -222,6 +248,7 @@ async function checkTest() {
 function license() {
   render('license', `
     ${dimBg('bg_guild.png')}
+    ${clerkStand()}
     ${center(`<div class="window m-card m-issue">
       <div class="m-license-label">GUILD LICENSE</div>
       <div class="m-plate-name">${nameOf()}</div>
@@ -232,7 +259,7 @@ function license() {
         <li>合格すると<b>ランクが上がる</b>（F → S）</li>
       </ol>
       ${btn('next', '受け取る', 'big-button', 'data-focus')}
-    </div>`)}
+    </div>`, 'with-clerk')}
     ${clerk('こちらがギルドカードです。最初はみなさん Fランクから。くわしい仕組みは、そのときどきにご案内しますね。')}`, {
     next: () => accept(REGIONS[0], REGIONS[0].quests[0], { first: true }),
   });
@@ -257,6 +284,7 @@ function guild(line = guildLine()) {
   const next = nextRank(save.rank);
   render('guild', `
     <img class="m-bg" src="${asset('bg_guild.png')}" alt="">
+    ${clerkStand('at-guild')}
     <div class="m-guild">
       ${playerPlate(save)}
       <div class="m-menu">
@@ -320,11 +348,12 @@ function worldMap(selected: GenreId | 'final' = mapSelected) {
     pin: el => worldMap(el.dataset.genre as GenreId | 'final'),
     go: () => questList(r!),
     final: () => bossIntro(null),
+  }, () => {
+    // スマホの地図は横に流すので、選んでいる地域が見える位置にしておく
+    const scroller = screen.querySelector<HTMLElement>('.m-mapscroll');
+    const pin = screen.querySelector<HTMLElement>('.m-pin.selected');
+    if (scroller && pin) scroller.scrollLeft = pin.offsetLeft - scroller.clientWidth / 2;
   });
-  // スマホの地図は横に流すので、選んでいる地域が見える位置にしておく
-  const scroller = screen.querySelector<HTMLElement>('.m-mapscroll');
-  const pin = screen.querySelector<HTMLElement>('.m-pin.selected');
-  if (scroller && pin) scroller.scrollLeft = pin.offsetLeft - scroller.clientWidth / 2;
 }
 
 // ===== 10 クエスト一覧 =====
@@ -359,6 +388,7 @@ function accept(r: Region, q: Quest, o: { first?: boolean } = {}) {
   const c = battleConfigFor('quest', q.stars);
   render('accept', `
     ${dimBg(o.first ? 'bg_guild.png' : 'bg_field.png')}
+    ${o.first ? clerkStand() : ''}
     ${center(`<div class="window m-card m-accept">
       <div class="m-accept-head">討伐依頼</div>
       <div class="m-accept-body">
@@ -370,7 +400,7 @@ function accept(r: Region, q: Quest, o: { first?: boolean } = {}) {
         </div>
       </div>
       <div class="m-accept-buttons">${o.first ? '' : btn('back', 'やめる', 'big-button sub')}${btn('go', '挑む', 'big-button', 'data-focus')}</div>
-    </div>`)}
+    </div>`, o.first ? 'with-clerk' : '')}
     ${o.first ? clerk('さっそくですが、初心者向けの依頼があります。草原に出る小さなバグの退治です。') : ''}`, {
     back: () => questList(r),
     go: () => questBattle(r, q, o.first),
@@ -445,6 +475,7 @@ function examConfirm() {
   const genres = examGenres(save).map(g => regionOf(g).label).join('、');
   render('exam', `
     ${dimBg('bg_guild.png')}
+    ${clerkStand()}
     ${center(`<div class="window m-card m-accept">
       <div class="m-accept-head">昇格試験</div>
       <div class="m-accept-body">
@@ -456,7 +487,7 @@ function examConfirm() {
         </div>
       </div>
       <div class="m-accept-buttons">${btn('back', 'あとで', 'big-button sub')}${btn('go', '受ける', 'big-button', 'data-focus')}</div>
-    </div>`)}
+    </div>`, 'with-clerk')}
     ${clerk(`昇格試験は最大${EXAM.questions}問。${EXAM.pass}問正解したら、その場で合格です。落ちても何も失いませんから、気楽にどうぞ。`)}`, {
     back: () => guild(),
     go: examBattle,
@@ -693,7 +724,7 @@ function cardDetail(c: Card) {
 // 画像を読み込んでから始める
 function preload() {
   const names = [
-    ...BATTLE_IMAGES, ...Object.values(UI_IMAGES), 'goddess_face_smile.png', 'goddess_face_panic.png', 'receptionist_face_smile.png',
+    ...BATTLE_IMAGES, ...Object.values(UI_IMAGES), 'goddess_face_smile.png', 'goddess_face_panic.png', 'receptionist_face_smile.png', 'receptionist_stand.webp',
     'bg_office_night.png', 'bg_void.png', 'bg_town.png', 'map_world.png',
   ];
   return Promise.all(

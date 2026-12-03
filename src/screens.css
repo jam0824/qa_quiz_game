@@ -43,6 +43,13 @@
   background: linear-gradient(#2f7f6c, #1f5a4c); border: 2px solid #dcb04e; border-radius: 6px;
 }
 .m-skip { right: 3%; bottom: calc(3% + 7.5em); }
+/* 受付嬢の立ち絵：左に大きく立たせ、会話ウィンドウの手前に重ねる。腰から下は画面の外に切る。ギルドでは名札の下から頭を出す */
+.m-clerk-stand { left: -4%; top: 22%; height: 140%; z-index: 1; pointer-events: none; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .45)); }
+.m-center.with-clerk { padding-left: 30%; padding-right: 2%; }
+.m-clerk-stand.at-guild { top: 31%; }
+/* 立ち絵を出している画面では、会話ウィンドウの小さい顔は出さず（二重になるため）、台詞は立ち絵の右から始める */
+.m-clerk-stand ~ .m-bottom .m-goddess { display: none; }
+.m-clerk-stand ~ .m-bottom .m-talk { padding-left: 27%; }
 .m-goddess-big { left: 50%; top: 6%; height: 52%; transform: translateX(-50%); filter: drop-shadow(0 0 30px rgba(51, 209, 176, .6)); }
 .m-world { width: min(88%, 36em); text-align: left; }
 .m-world h2 { text-align: center; }
@@ -318,6 +325,11 @@
   .m-boss.final { height: 46%; }
   .m-hint { right: 4%; left: 4%; bottom: 61%; max-width: none; }
   .m-goddess-big { height: 40%; }
+  /* 縦持ちでは、窓やメニューを上半分に寄せ、下半分に立ち絵を立たせる（腰から下は会話ウィンドウの裏に隠す） */
+  .m-center.with-clerk { padding: 0 0 52%; }
+  .m-clerk-stand { left: 50%; top: 61%; height: 90%; z-index: auto; transform: translateX(-46%); } /* 窓が縦に長い画面でも顔が隠れない高さ */
+  .m-clerk-stand.at-guild { top: 50%; }
+  .m-clerk-stand ~ .m-bottom .m-talk { padding-left: .8em; }
   .m-skip, .m-boss-go { bottom: calc(3% + 9em + env(safe-area-inset-bottom)); }
   .m-place { font-size: 1.9em; }
   .m-narration p { font-size: 1.05em; }
@@ -417,3 +429,8 @@
   .m-cardview { grid-template-columns: 1fr; justify-items: center; text-align: left; max-height: 80vh; overflow: auto; margin-top: 3em; }
   .m-cardview-pic { width: 11em; }
 }
+
+/* 画面の切り替えの幕（黒か白）。閉じるのは FADE_OUT_MS、開くのは FADE_IN_MS（transition.ts）と合わせる */
+.curtain { position: absolute; inset: 0; z-index: 100; pointer-events: none; opacity: 0; background: #000; transition: opacity 280ms ease-out; }
+.curtain[data-color="white"] { background: #fff; }
+.curtain.on { opacity: 1; pointer-events: auto; transition: opacity 220ms ease-in; }
