@@ -204,7 +204,9 @@
 .m-accept-buttons { display: flex; gap: 1em; justify-content: center; margin-top: .6em; }
 
 /* 13 結果 */
-.m-result { display: grid; grid-template-columns: auto auto; gap: 1.5em; justify-content: center; align-items: center; margin-bottom: .8em; }
+.m-result { display: grid; grid-template-columns: max-content minmax(0, auto); gap: 1.5em; justify-content: center; align-items: center; margin-bottom: .8em; }
+.m-result-card { width: min(94%, 42em); }
+.m-result .m-dl dd { white-space: nowrap; } /* 右に札が出ても「4 / 6」などが折り返さないように */
 .m-rankup { padding: .6em 1em; font-weight: 900; color: #7a3a12; background: #fff3a8; border: 2px dashed #dcb04e; border-radius: 8px; line-height: 1.7; }
 
 /* 14 昇格試験・15 昇格 */
@@ -411,6 +413,10 @@
 .m-card-no { font-size: .55em; -webkit-text-stroke: 2px #3a1c08; }
 
 /* カードを1枚ひらいた画面 */
+/* ブックの上に重ねて出すカード */
+.m-cardpop { inset: 0; z-index: 5; display: grid; place-items: center; }
+.m-cardpop-shade { position: absolute; inset: 0; background: rgba(12, 8, 22, .62); }
+.m-cardpop .m-cardview { position: relative; }
 .m-cardview { --rare: #a7784a; width: min(92%, 46em); display: grid; grid-template-columns: 17em 1fr; gap: 1.3em; padding: 1.2em 1.4em; text-align: left; }
 .m-cardview-pic { border: .35em solid var(--rare); border-radius: 10px; overflow: hidden; box-shadow: 0 0 1em color-mix(in srgb, var(--rare) 60%, transparent); align-self: start; }
 .m-cardview-pic img { display: block; width: 100%; aspect-ratio: 1; }
@@ -428,6 +434,7 @@
   .m-book { top: 15%; max-height: 82%; grid-template-columns: repeat(5, 1fr); gap: .35em; padding: .6em; }
   .m-cardview { grid-template-columns: 1fr; justify-items: center; text-align: left; max-height: 80vh; overflow: auto; margin-top: 3em; }
   .m-cardview-pic { width: 11em; }
+  .m-cardpop .m-cardview { margin-top: 0; max-height: none; overflow: visible; } /* 角の飾りの分だけはみ出してスクロールバーが出るので、重ねるときはスクロールさせない */
 }
 
 /* 画面の切り替えの幕（黒か白）。閉じるのは FADE_OUT_MS、開くのは FADE_IN_MS（transition.ts）と合わせる */

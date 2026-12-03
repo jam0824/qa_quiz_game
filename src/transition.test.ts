@@ -22,9 +22,9 @@ const fakeCurtain = (log: string[]) => {
 };
 
 describe('どの色で切り替えるか', () => {
-  it('同じ画面の描き直し（地図で地域を選ぶ、カードの前後など）はフェードしない', () => {
+  it('同じ画面の描き直し（地図で地域を選ぶなど）はフェードしない', () => {
     expect(fadeFor('map', 'map')).toBe('none');
-    expect(fadeFor('carddetail', 'carddetail')).toBe('none');
+    expect(fadeFor('book', 'book')).toBe('none');
   });
 
   it('白い空間・昇格・エンディングへは白でフェードする', () => {

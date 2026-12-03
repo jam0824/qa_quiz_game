@@ -84,7 +84,7 @@ async function fight(o: BattleOptions): Promise<BattleOutcome> {
   await transition.run(fade, () => {
     screen.innerHTML = '';
     game.classList.add('in-battle');
-    battle = runBattle(o);
+    battle = runBattle({ ...o, fx: FX });
   });
   const out = await battle;
   // 答えた問題を覚えておき、次からはまだ答えていない問題を先に出す
@@ -458,7 +458,7 @@ function result(out: BattleOutcome, o: ResultOpts) {
   for (const [act, , , fn] of o.buttons) handlers[act] = fn;
   render('result', `
     ${dimBg(out.state.config.exam ? 'bg_guild.png' : 'bg_field.png')}
-    ${center(`<div class="window m-card">
+    ${center(`<div class="window m-card m-result-card">
       <h2 class="${out.won ? '' : 'm-lose'}">${o.head}</h2>
       <div class="m-result">
         <dl class="m-dl big">${stats.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
@@ -690,34 +690,96 @@ function book() {
     open: el => {
       const no = Number(el.dataset.no);
       if (no === 1) card(bookBack);
-      else cardDetail(CARDS[no - 1]);
+      else openCard(CARDS[no - 1]);
     },
   });
 }
 
-/** カードを1枚ひらいて、名前・レア度・言い伝え・教えを見る。前後の持っているカードへ移れる */
-function cardDetail(c: Card) {
-  const owned = ownedCards(save).filter(no => no !== 1);
-  const i = owned.indexOf(c.no);
-  const prev = owned[i - 1], next = owned[i + 1];
-  render('carddetail', `
-    ${dimBg('bg_guild.png')}
-    <div class="m-topbar">${backBtn('back', 'ブックへ戻る')}<div class="m-heading">コレクションブック</div></div>
-    ${center(`<div class="window m-cardview r${c.rarity}">
-      <div class="m-cardview-pic"><img src="${asset(c.image!)}" alt=""></div>
-      <div class="m-cardview-text">
-        <div class="m-cardview-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span></div>
-        <h2>${esc(c.name)}</h2>
-        <p class="m-lore">${esc(c.lore)}</p>
-        <div class="m-license-label">教え</div>
-        <p class="m-lesson">${esc(c.lesson)}</p>
-        <div class="m-accept-buttons">${btn('prev', '◀ 前', 'big-button sub', prev ? '' : 'disabled')}${btn('next', '次 ▶', 'big-button sub', next ? 'data-focus' : 'disabled')}</div>
-      </div>
-    </div>`)}`, {
-    back: bookBack,
-    prev: () => prev && cardDetail(CARDS[prev - 1]),
-    next: () => next && cardDetail(CARDS[next - 1]),
-  });
+// カードは画面を切り替えず、ブックの上に重ねて出す。押した枠から抜き出すように飛び出し、閉じると枠へ戻る
+const POP_OPEN_MS = 260;
+const POP_CLOSE_MS = 170;
+/** ブックの中の、そのカードの枠 */
+const slotOf = (no: number) => screen.querySelector<HTMLElement>(`.m-slot[data-no="${no}"]`);
+/** 枠の位置・大きさから、真ん中のカードまでの変形（枠が見つからなければ少し縮めるだけ） */
+function fromSlot(view: HTMLElement, no: number): string {
+  const s = slotOf(no)?.getBoundingClientRect();
+  const v = view.getBoundingClientRect();
+  if (!s || !v.width) return 'scale(.6)';
+  const dx = s.left + s.width / 2 - (v.left + v.width / 2);
+  const dy = s.top + s.height / 2 - (v.top + v.height / 2);
+  return `translate(${dx}px, ${dy}px) scale(${s.width / v.width}) rotate(-8deg)`;
+}
+
+/** カードを1枚ひらいて、名前・レア度・言い伝え・教えを見る。前後の持っているカードへめくれる */
+function openCard(first: Card) {
+  screen.querySelector('.m-cardpop')?.remove();
+  const pop = document.createElement('div');
+  pop.className = 'm-cardpop';
+  screen.append(pop);
+  let current = first;
+  let closing = false;
+
+  const close = () => {
+    if (closing) return;
+    closing = true;
+    removeEventListener('keydown', onKey);
+    const view = pop.querySelector<HTMLElement>('.m-cardview');
+    if (!FX || !view) return pop.remove();
+    pop.querySelector<HTMLElement>('.m-cardpop-shade')!.animate([{ opacity: 1 }, { opacity: 0 }], { duration: POP_CLOSE_MS, fill: 'forwards' });
+    view.animate([{ transform: 'none', opacity: 1 }, { transform: fromSlot(view, current.no), opacity: 0.3 }], { duration: POP_CLOSE_MS, easing: 'ease-in', fill: 'forwards' })
+      .finished.then(() => pop.remove());
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (!pop.isConnected) return removeEventListener('keydown', onKey);
+    if (e.key === 'Escape') close();
+    if (e.key === 'ArrowLeft') pop.querySelector<HTMLButtonElement>('[data-pop="prev"]:not(:disabled)')?.click();
+    if (e.key === 'ArrowRight') pop.querySelector<HTMLButtonElement>('[data-pop="next"]:not(:disabled)')?.click();
+  };
+  addEventListener('keydown', onKey);
+
+  const show = (c: Card) => {
+    current = c;
+    const owned = ownedCards(save).filter(no => no !== 1);
+    const i = owned.indexOf(c.no);
+    const prev = owned[i - 1], next = owned[i + 1];
+    pop.innerHTML = `
+      <div class="m-cardpop-shade" data-pop="close"></div>
+      <div class="window m-cardview r${c.rarity}">
+        <div class="m-cardview-pic"><img src="${asset(c.image!)}" alt=""></div>
+        <div class="m-cardview-text">
+          <div class="m-cardview-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span></div>
+          <h2>${esc(c.name)}</h2>
+          <p class="m-lore">${esc(c.lore)}</p>
+          <div class="m-license-label">教え</div>
+          <p class="m-lesson">${esc(c.lesson)}</p>
+          <div class="m-accept-buttons">
+            <button class="big-button sub" data-pop="prev" ${prev ? '' : 'disabled'}>◀ 前</button>
+            <button class="big-button sub" data-pop="next" ${next ? '' : 'disabled'}>次 ▶</button>
+            <button class="big-button" data-pop="close">閉じる</button>
+          </div>
+        </div>
+      </div>`;
+    pop.querySelectorAll<HTMLElement>('[data-pop]').forEach(el =>
+      el.addEventListener('click', () => {
+        const act = el.dataset.pop;
+        if (act === 'close') close();
+        if (act === 'prev' && prev) show(CARDS[prev - 1]);
+        if (act === 'next' && next) show(CARDS[next - 1]);
+      }),
+    );
+    pop.querySelector<HTMLElement>(`[data-pop="${next ? 'next' : 'close'}"]`)?.focus({ preventScroll: true });
+  };
+
+  show(first);
+  const view = pop.querySelector<HTMLElement>('.m-cardview')!;
+  if (FX) {
+    pop.querySelector<HTMLElement>('.m-cardpop-shade')!.animate([{ opacity: 0 }, { opacity: 1 }], { duration: POP_OPEN_MS });
+    // 少しはみ出して止まる動きで「抜き出した」感じにする
+    view.animate([{ transform: fromSlot(view, first.no), opacity: 0.4 }, { transform: 'none', opacity: 1 }], {
+      duration: POP_OPEN_MS,
+      easing: 'cubic-bezier(.2, .9, .3, 1.25)',
+    });
+  }
 }
 
 // ===== 開始 =====

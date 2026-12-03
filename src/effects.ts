@@ -42,9 +42,72 @@ export function popText(container: HTMLElement, text: string, x: number, y: numb
   return anim.finished.then(() => el.remove());
 }
 
+/** 一時的な飾りの要素を置き、アニメーションが終わったら消す */
+function fx(container: HTMLElement, className: string, x: number, y: number, size: number, frames: Keyframe[], o: KeyframeAnimationOptions) {
+  const el = document.createElement('div');
+  el.className = className;
+  Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${size}px`, height: `${size}px` });
+  container.appendChild(el);
+  return el.animate(frames, o).finished.then(() => el.remove());
+}
+
+/**
+ * 大きな文字を上から叩きつける（「正解！」など）。
+ * landed は文字が着地した瞬間に解決する（そこで揺れや衝撃波を合わせる）。done は文字が消えたとき
+ */
+export function slamText(container: HTMLElement, text: string, x: number, y: number, className: string, hold = 420) {
+  const el = document.createElement('div');
+  el.className = `slam-text ${className}`;
+  el.textContent = text;
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+  container.appendChild(el);
+  const LAND = 130;
+  const total = LAND + hold + 220;
+  const at = (ms: number) => ms / total;
+  const anim = el.animate(
+    [
+      { transform: 'translate(-50%, -50%) scale(3.4) rotate(-10deg)', opacity: 0 },
+      { transform: 'translate(-50%, -50%) scale(.92) rotate(-4deg)', opacity: 1, offset: at(LAND), easing: 'ease-out' },
+      { transform: 'translate(-50%, -50%) scale(1.08) rotate(-4deg)', opacity: 1, offset: at(LAND + 70) },
+      { transform: 'translate(-50%, -50%) scale(1) rotate(-4deg)', opacity: 1, offset: at(LAND + hold) },
+      { transform: 'translate(-50%, -80%) scale(1.25) rotate(-4deg)', opacity: 0 },
+    ],
+    { duration: total, easing: 'ease-in' },
+  );
+  return { landed: wait(LAND), done: anim.finished.then(() => el.remove()) };
+}
+
+/** 衝撃波の輪を広げる */
+export function shockwave(container: HTMLElement, x: number, y: number, size: number, color = 'rgba(255, 240, 160, .95)') {
+  if (reducedMotion()) return Promise.resolve();
+  return fx(container, 'shockwave', x, y, size, [
+    { transform: 'translate(-50%, -50%) scale(.1)', opacity: 1, borderColor: color },
+    { transform: 'translate(-50%, -50%) scale(1)', opacity: 0, borderColor: color },
+  ], { duration: 480, easing: 'cubic-bezier(.1, .7, .3, 1)' });
+}
+
+/** 集中線（中心へ向かう放射状の線）を一瞬出す */
+export function speedLines(container: HTMLElement, x: number, y: number, size: number) {
+  if (reducedMotion()) return Promise.resolve();
+  return fx(container, 'speed-lines', x, y, size, [
+    { transform: 'translate(-50%, -50%) scale(1.25) rotate(0deg)', opacity: 0 },
+    { transform: 'translate(-50%, -50%) scale(1) rotate(4deg)', opacity: 1, offset: 0.2 },
+    { transform: 'translate(-50%, -50%) scale(.95) rotate(8deg)', opacity: 0 },
+  ], { duration: 520, easing: 'ease-out' });
+}
+
+/** 攻撃が当たった所を光らせる（星形の閃光） */
+export function impact(container: HTMLElement, x: number, y: number, size: number, critical = false) {
+  return fx(container, `impact${critical ? ' critical' : ''}`, x, y, size, [
+    { transform: 'translate(-50%, -50%) scale(.2) rotate(0deg)', opacity: 1 },
+    { transform: 'translate(-50%, -50%) scale(1) rotate(25deg)', opacity: 1, offset: 0.35 },
+    { transform: 'translate(-50%, -50%) scale(1.3) rotate(40deg)', opacity: 0 },
+  ], { duration: 300, easing: 'ease-out' });
+}
+
 /** 敵を斬る線のエフェクト */
-export function slash(container: HTMLElement, x: number, y: number, size: number, critical: boolean) {
-  const count = critical ? 3 : 1;
+export function slash(container: HTMLElement, x: number, y: number, size: number, critical: boolean, count = critical ? 3 : 1, gap = 90) {
   const done: Promise<void>[] = [];
   for (let i = 0; i < count; i++) {
     const el = document.createElement('div');
@@ -52,7 +115,7 @@ export function slash(container: HTMLElement, x: number, y: number, size: number
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
     el.style.width = `${size}px`;
-    const angle = -35 + i * 35;
+    const angle = count === 1 ? -30 : -40 + (i * 80) / (count - 1);
     container.appendChild(el);
     const anim = el.animate(
       [
@@ -60,7 +123,7 @@ export function slash(container: HTMLElement, x: number, y: number, size: number
         { transform: `translate(-50%, -50%) rotate(${angle}deg) scaleX(1)`, opacity: 1, offset: 0.45 },
         { transform: `translate(-50%, -50%) rotate(${angle}deg) scaleX(1.05)`, opacity: 0 },
       ],
-      { duration: 320, delay: i * 90, easing: 'ease-out', fill: 'backwards' },
+      { duration: 320, delay: i * gap, easing: 'ease-out', fill: 'backwards' },
     );
     done.push(anim.finished.then(() => el.remove()));
   }

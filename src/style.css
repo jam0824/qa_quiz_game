@@ -273,9 +273,29 @@ button { font: inherit; color: inherit; }
 }
 .pop-text.damage { font-size: 2.6em; color: #fff; }
 .pop-text.damage.critical { font-size: 3.4em; color: #ffe14d; }
-.pop-text.label-critical { font-size: 1.6em; color: #ff8a3d; letter-spacing: .05em; }
 .pop-text.player-damage { font-size: 2.2em; color: #ff6b6b; }
-.pop-text.verdict-good { font-size: 2.4em; color: #7cf09a; }
+.pop-text.damage.big { font-size: 4.2em; -webkit-text-stroke: 5px #2b2236; text-shadow: 0 .05em 0 #2b2236, 0 0 .25em rgba(255, 120, 60, .9); }
+.pop-text.damage.big.critical { font-size: 5.4em; color: #ffe14d; text-shadow: 0 .05em 0 #2b2236, 0 0 .3em rgba(255, 60, 30, 1), 0 0 .6em rgba(255, 200, 60, .8); }
+.pop-text.label-critical { font-size: 2.2em; color: #ffb347; -webkit-text-stroke: 4px #5a1606; text-shadow: 0 0 .4em rgba(255, 80, 30, .9); }
+/* 叩きつける「正解！」 */
+.slam-text {
+  position: absolute; z-index: 16; pointer-events: none; white-space: nowrap; font-weight: 900; font-size: 5em; letter-spacing: .04em;
+  -webkit-text-stroke: 5px #4a1e06; paint-order: stroke fill;
+}
+.slam-text.slam-good { color: #fff3a8; text-shadow: 0 .06em 0 #b8741a, 0 0 .25em rgba(255, 210, 80, .95), 0 0 .6em rgba(255, 150, 40, .7); }
+.shockwave { position: absolute; z-index: 14; pointer-events: none; border-radius: 50%; border: .5em solid; box-shadow: 0 0 1.2em rgba(255, 230, 150, .8), inset 0 0 1em rgba(255, 230, 150, .6); }
+.speed-lines {
+  position: absolute; z-index: 13; pointer-events: none; border-radius: 50%;
+  background: repeating-conic-gradient(rgba(255, 255, 255, .9) 0 1.2deg, transparent 1.2deg 7deg);
+  -webkit-mask: radial-gradient(circle, transparent 28%, #000 46%, transparent 70%);
+  mask: radial-gradient(circle, transparent 28%, #000 46%, transparent 70%);
+}
+.impact {
+  position: absolute; z-index: 14; pointer-events: none;
+  background: radial-gradient(circle, #fff 0 18%, rgba(160, 255, 230, .9) 30%, transparent 62%);
+  clip-path: polygon(50% 0, 60% 38%, 100% 50%, 60% 62%, 50% 100%, 40% 62%, 0 50%, 40% 38%);
+}
+.impact.critical { background: radial-gradient(circle, #fff 0 18%, rgba(255, 214, 77, .95) 32%, transparent 64%); }
 .pop-text.verdict-bad { font-size: 2.4em; color: #ff7b7b; }
 .slash {
   position: absolute; height: 10px; z-index: 12; pointer-events: none; border-radius: 50%;
@@ -346,6 +366,7 @@ button { font: inherit; color: inherit; }
   .enemy-plate { width: 62%; left: 58%; top: calc(5% + env(safe-area-inset-top)); }
   .speech { left: auto; right: 2%; top: 14%; font-size: .9em; }
   .combo { top: 30%; }
+  .slam-text { font-size: 3.4em; -webkit-text-stroke-width: 4px; }
   /* 答えのボタンは親指の届く下側に、押しやすい大きさで並べる */
   .hud { padding: .5em .7em calc(.7em + env(safe-area-inset-bottom)); --corner-size: 3em; }
   .panel-row { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: .55em; }

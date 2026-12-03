@@ -109,9 +109,13 @@ describe('問題データ', () => {
 
   it('○×問題は、選択肢が「○」「×」の順になっている', () => {
     for (const q of QUESTIONS) {
-      if (q.type !== 'choice' || !q.text.startsWith('○か×か')) continue;
+      if (q.type !== 'choice' || !(q.choices.includes('○') || q.choices.includes('×'))) continue;
       expect(q.choices, q.id).toEqual(['○', '×']);
     }
+  });
+
+  it('問題文の先頭に「○か×か：」を付けない（選択肢の○×で分かるため）', () => {
+    for (const q of QUESTIONS) expect(q.text.startsWith('○か×か'), q.id).toBe(false);
   });
 
   it('すべての問題に問題文・解説・出典がある', () => {

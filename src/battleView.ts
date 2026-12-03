@@ -11,7 +11,7 @@ import {
   type Response,
 } from './battle';
 import type { GenreId, QuizQuestion } from './questions';
-import { ParticleLayer, popText, reducedMotion, screenFlash, shake, slash, typewriter, wait } from './effects';
+import { ParticleLayer, impact, popText, reducedMotion, screenFlash, shake, shockwave, slamText, slash, speedLines, typewriter, wait } from './effects';
 
 // ===== 素材 =====
 export const asset = (name: string) => `${import.meta.env.BASE_URL}assets/${name}`;
@@ -41,6 +41,8 @@ export type BattleOptions = {
   hints?: boolean;
   /** 最初の一巡は渡した順に出す（まだ答えていない問題を先に並べて渡すとき） */
   inOrder?: boolean;
+  /** 派手な演出を出すか（プレイテストで ?fx=off にしたときは短くする）。省略すると出す */
+  fx?: boolean;
 };
 
 export type BattleOutcome = {
@@ -68,6 +70,7 @@ const messageEl = $('messageBody');
 const answersEl = $('answers');
 const particles = new ParticleLayer($<HTMLCanvasElement>('fx'));
 const ENEMY_COLORS = ['#f0743a', '#ffb36b', '#f6e2b3', '#e04fd0', '#3fe0e0'];
+const GOLD_COLORS = ['#fff3a8', '#ffd24d', '#ffffff', '#7cf09a'];
 
 const pick = <T>(items: T[]) => items[Math.floor(Math.random() * items.length)];
 export const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -403,45 +406,92 @@ function markAnswers(chosen: HTMLButtonElement | null) {
   }
 }
 
+/** 「正解！」を画面の真ん中に叩きつける。着地に合わせて揺れ・フラッシュ・衝撃波・集中線を出す */
+async function slamCorrect(big: boolean) {
+  const c = centerOf(field);
+  const x = c.x, y = c.top + c.height * 0.4;
+  const verdict = slamText(pops, '正解！', x, y, 'slam-good', big ? 380 : 150);
+  await verdict.landed;
+  shake(game, big ? 14 : 6, 320);
+  if (big) {
+    screenFlash(game, 'rgba(255, 255, 235, .75)', 240);
+    shockwave(pops, x, y, c.width * 0.75);
+    speedLines(pops, x, y, Math.max(c.width, c.height) * 1.5);
+    particles.burst(x, y, GOLD_COLORS, 34, 9);
+  }
+  return verdict.done;
+}
+
+/** 敵をのけぞらせる（中央寄せの translateX(-50%) を保ったまま動かす） */
+function knockback(strength: number) {
+  if (reducedMotion()) return;
+  const k = strength;
+  enemyWrap.animate(
+    [
+      { transform: 'translateX(-50%)' },
+      { transform: `translateX(calc(-50% + ${k * 0.6}%)) translateY(${-k * 0.4}%) rotate(${k * 0.5}deg) scale(${1 - k * 0.012})`, offset: 0.25 },
+      { transform: `translateX(calc(-50% - ${k * 0.2}%)) rotate(${-k * 0.15}deg)`, offset: 0.6 },
+      { transform: 'translateX(-50%)' },
+    ],
+    { duration: 320, easing: 'ease-out' },
+  );
+}
+
 async function playOutcome() {
   if (!state?.lastResult || !opts) return;
   const r = state.lastResult;
-  const fieldCenter = centerOf(field);
-  const verdictAt = [fieldCenter.left + fieldCenter.width * 0.2, fieldCenter.top + fieldCenter.height * 0.45] as const;
+  const big = opts.fx !== false;
   // 試験と適性検査は、敵がいないので〇×の判定だけ見せる
   if (isTest()) {
-    popText(pops, r.correct ? '正解！' : r.timedOut ? '時間切れ！' : 'ざんねん！', ...verdictAt, r.correct ? 'verdict-good' : 'verdict-bad');
+    if (r.correct) await slamCorrect(big);
+    else {
+      const c = centerOf(field);
+      popText(pops, r.timedOut ? '時間切れ！' : 'ざんねん！', c.left + c.width * 0.2, c.top + c.height * 0.45, 'verdict-bad');
+      await wait(700);
+    }
     updateSheet();
-    await wait(700);
     return;
   }
   if (r.correct) {
-    popText(pops, '正解！', ...verdictAt, 'verdict-good');
+    // 1. 「正解！」をダン！と出す
+    const verdictDone = slamCorrect(big);
+    await wait(big ? 520 : 200);
+    // 2. 斬撃を何発か入れる。当たるたびに光らせ、のけぞらせ、粒を散らす
     const attackLine = say(`あなたの ${pick(ATTACK_NAMES)}！`, 22);
-    await wait(260);
     const e = centerOf(enemyImg);
-    slash(pops, e.x, e.y, e.width * 0.8, r.critical);
-    await wait(r.critical ? 300 : 140);
-    enemyImg.classList.add('hit');
+    const hits = !big ? 1 : r.critical ? 4 : 2;
+    const GAP = 110;
+    slash(pops, e.x, e.y, e.width * 0.9, r.critical, hits, GAP);
     setSprite('hurt');
-    particles.burst(e.x, e.y, ENEMY_COLORS, r.critical ? 46 : 24, r.critical ? 9 : 6);
-    if (r.critical) {
-      popText(pops, 'CRITICAL!', e.x, e.y - e.height * 0.32, 'label-critical');
-      shake(game, 16, 450);
+    for (let i = 0; i < hits; i++) {
+      await wait(i === 0 ? 140 : GAP);
+      const jx = e.x + (Math.random() - 0.5) * e.width * 0.25;
+      const jy = e.y + (Math.random() - 0.5) * e.height * 0.2;
+      impact(pops, jx, jy, e.width * (r.critical ? 0.75 : 0.55), r.critical);
+      enemyImg.classList.add('hit');
+      setTimeout(() => enemyImg.classList.remove('hit'), 70);
+      knockback(r.critical ? 9 : 6);
+      particles.burst(jx, jy, ENEMY_COLORS, r.critical ? 30 : 18, r.critical ? 10 : 7);
+      shake(game, r.critical ? 12 : 7, 220);
     }
-    popText(pops, String(r.damageToEnemy), e.x + e.width * 0.12, e.y - e.height * 0.08, `damage${r.critical ? ' critical' : ''}`);
-    shake(enemyWrap, r.critical ? 22 : 12, 380);
+    // 3. ダメージを大きく出す。クリティカルは画面ごと寄せて揺らす
+    if (r.critical) {
+      screenFlash(game, 'rgba(255, 214, 77, .6)', 320);
+      if (big && !reducedMotion()) field.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.06)', offset: 0.3 }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' });
+      shake(game, 20, 480);
+      popText(pops, 'CRITICAL!!', e.x, e.y - e.height * 0.34, 'label-critical');
+    }
+    popText(pops, String(r.damageToEnemy), e.x + e.width * 0.14, e.y - e.height * 0.1, `damage big${r.critical ? ' critical' : ''}`);
     updateBars();
     showCombo(r.combo);
-    await wait(130);
-    enemyImg.classList.remove('hit');
-    await Promise.all([attackLine, wait(500)]);
+    await Promise.all([attackLine, verdictDone, wait(big ? 560 : 300)]);
     setSprite('idle');
     return;
   }
 
   comboEl.hidden = true;
-  popText(pops, r.timedOut ? '時間切れ！' : 'ざんねん！', ...verdictAt, 'verdict-bad');
+  const fc = centerOf(field);
+  popText(pops, r.timedOut ? '時間切れ！' : 'ざんねん！', fc.left + fc.width * 0.2, fc.top + fc.height * 0.45, 'verdict-bad');
   speech.textContent = pick(opts.taunts);
   speech.hidden = false;
   setSprite('attack');
