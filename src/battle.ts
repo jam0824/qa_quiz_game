@@ -52,6 +52,8 @@ export type BattleConfig = {
   timeLimit: { choice: number; order: number; match: number };
   pointsPerCorrect: number;
   clearBonus: number;
+  /** 昇格試験：決まった問題数に答えたら、合格ライン以上の正解で合格。HPは減らず、貢献度ももらえない */
+  exam?: { questions: number; pass: number };
 };
 
 export const DEFAULT_CONFIG: BattleConfig = {
@@ -157,9 +159,15 @@ function drawNext(pool: Question[], queue: Question[], lastId: string | null, rn
   return { question: next[0], queue: next.slice(1) };
 }
 
-export function createBattle(questions: Question[], config: BattleConfig = DEFAULT_CONFIG, rng: () => number = Math.random): BattleState {
+/** keepOrder：最初の一巡は渡した順に出す（まだ答えていない問題を先に出すため）。二巡目からは混ぜる */
+export function createBattle(
+  questions: Question[],
+  config: BattleConfig = DEFAULT_CONFIG,
+  rng: () => number = Math.random,
+  { keepOrder = false }: { keepOrder?: boolean } = {},
+): BattleState {
   if (questions.length === 0) throw new Error('問題が1問もありません');
-  const { question, queue } = drawNext(questions, [], null, rng);
+  const { question, queue } = keepOrder ? { question: questions[0], queue: questions.slice(1) } : drawNext(questions, [], null, rng);
   return {
     config,
     phase: 'question',
@@ -194,7 +202,7 @@ export function isCorrect(question: Question, response: Response): boolean {
 function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapsedSec: number): BattleState {
   const c = state.config;
   if (!correct) {
-    const damageToPlayer = c.enemyAttack;
+    const damageToPlayer = c.exam ? 0 : c.enemyAttack;
     return {
       ...state,
       phase: 'feedback',
@@ -235,14 +243,27 @@ export function timeoutQuestion(state: BattleState): BattleState {
 /** フィードバックの後に進める：決着がついていれば勝敗へ、そうでなければ次の問題へ */
 export function proceed(state: BattleState): BattleState {
   if (state.phase !== 'feedback') return state;
+  const exam = state.config.exam;
+  if (exam) {
+    // 合否が決まったら、残りの問題は出さずに終える
+    const left = exam.questions - state.answeredCount;
+    if (state.correctCount >= exam.pass && (exam.pass > 0 || left <= 0)) return { ...state, phase: 'won' };
+    if (state.correctCount + left < exam.pass || left <= 0) return { ...state, phase: 'lost' };
+  }
+  if (exam) return nextQuestion(state);
   if (state.enemyHp <= 0) return { ...state, phase: 'won' };
   if (state.playerHp <= 0) return { ...state, phase: 'lost' };
+  return nextQuestion(state);
+}
+
+function nextQuestion(state: BattleState): BattleState {
   const { question, queue } = drawNext(state.pool, state.queue, state.current.question.id, state.rng);
   return { ...state, phase: 'question', queue, current: present(question, state.config, state.rng), lastResult: null };
 }
 
 export function calcRewards(state: BattleState) {
   const c = state.config;
+  if (c.exam) return { correctCount: state.correctCount, points: 0 };
   return {
     correctCount: state.correctCount,
     points: state.correctCount * c.pointsPerCorrect + (state.phase === 'won' ? c.clearBonus : 0),

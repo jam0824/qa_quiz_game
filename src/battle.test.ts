@@ -145,6 +145,17 @@ describe('出題', () => {
     expect(new Set(seen).size).toBe(5);
   });
 
+  it('渡した順のまま出すよう指定すると、最初の一巡は渡した順に出る（まだ見ていない問題を先に出すため）', () => {
+    const questions = [choiceQ('a'), choiceQ('b'), choiceQ('c')];
+    let s = createBattle(questions, config, () => 0, { keepOrder: true });
+    const ids = [s.current.question.id];
+    for (let i = 0; i < 2; i++) {
+      s = proceed(answerWrongly(s));
+      ids.push(s.current.question.id);
+    }
+    expect(ids).toEqual(['a', 'b', 'c']);
+  });
+
   it('四択は選択肢の並びを混ぜ、○×は並びを変えない', () => {
     // 先頭を末尾に回す乱数で、混ぜたかどうかを判定する
     const s1 = createBattle([choiceQ('1')], config, () => 0);
@@ -247,5 +258,53 @@ describe('報酬', () => {
     s = proceed(answerWrongly(s));
     expect(s.phase).toBe('lost');
     expect(calcRewards(s)).toEqual({ correctCount: 1, points: config.pointsPerCorrect });
+  });
+});
+
+describe('昇格試験（決まった問題数で合否を決める）', () => {
+  const EXAM: BattleConfig = { ...DEFAULT_CONFIG, exam: { questions: 3, pass: 2 } };
+  const questions = [choiceQ('1'), choiceQ('2'), choiceQ('3'), choiceQ('4')];
+  const right = (s: BattleState) => proceed(answerQuestion(s, { type: 'choice', index: 0 }, 5));
+  const wrong = (s: BattleState) => proceed(answerQuestion(s, { type: 'choice', index: 1 }, 5));
+
+  it('試験ではまちがえてもHPが減らない', () => {
+    const s = answerQuestion(createBattle(questions, EXAM), { type: 'choice', index: 1 }, 5);
+    expect(s.playerHp).toBe(EXAM.playerMaxHp);
+    expect(s.lastResult?.damageToPlayer).toBe(0);
+  });
+
+  it('合否が決まるまでは、次の問題へ進む', () => {
+    const s = wrong(right(createBattle(questions, EXAM)));
+    expect(s.phase).toBe('question');
+    expect(s.answeredCount).toBe(2);
+  });
+
+  it('合格ライン以上に正解すると合格（勝ち）になる', () => {
+    const s = wrong(right(right(createBattle(questions, EXAM))));
+    expect(s.phase).toBe('won');
+  });
+
+  it('合格ラインに届かないと不合格（負け）になる', () => {
+    const s = wrong(wrong(right(createBattle(questions, EXAM))));
+    expect(s.phase).toBe('lost');
+  });
+
+  it('合格ラインに届いた時点で、残りの問題を出さずに合格になる', () => {
+    const exam: BattleConfig = { ...DEFAULT_CONFIG, exam: { questions: 4, pass: 2 } };
+    const s = right(right(createBattle(questions, exam)));
+    expect(s.phase).toBe('won');
+    expect(s.answeredCount).toBe(2);
+  });
+
+  it('残りを全部正解しても合格ラインに届かなくなった時点で、不合格になる', () => {
+    const exam: BattleConfig = { ...DEFAULT_CONFIG, exam: { questions: 4, pass: 3 } };
+    const s = wrong(wrong(createBattle(questions, exam)));
+    expect(s.phase).toBe('lost');
+    expect(s.answeredCount).toBe(2);
+  });
+
+  it('試験では貢献度をもらえない', () => {
+    const s = right(right(right(createBattle(questions, EXAM))));
+    expect(calcRewards(s).points).toBe(0);
   });
 });

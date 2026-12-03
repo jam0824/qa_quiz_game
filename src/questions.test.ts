@@ -1,8 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { QUESTIONS as OTHERS } from './questions';
 import { FL_QUESTIONS } from './questions-fl';
-
-const QUESTIONS = [...OTHERS, ...FL_QUESTIONS];
+import { ALL_QUESTIONS as QUESTIONS } from './pool';
 
 describe('問題データ', () => {
   it('問題のIDが重複していない', () => {
@@ -41,6 +39,13 @@ describe('問題データ', () => {
     for (const q of FL_QUESTIONS) {
       expect(q.genre, q.id).toBe('basic');
       expect(q.source, q.id).toMatch(/^Foundation Level（CTFL）v4\.0 [1-6](\.\d+)* \S/);
+    }
+  });
+
+  it('○×問題は、選択肢が「○」「×」の順になっている', () => {
+    for (const q of QUESTIONS) {
+      if (q.type !== 'choice' || !q.text.startsWith('○か×か')) continue;
+      expect(q.choices, q.id).toEqual(['○', '×']);
     }
   });
 

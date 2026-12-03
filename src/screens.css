@@ -1,0 +1,370 @@
+/* 戦闘以外の画面（タイトル・ギルド・地図など）。戦闘の style.css の上に重ねる */
+.screen { position: absolute; inset: 0; z-index: 40; background: var(--night); user-select: auto; }
+.screen:empty, .game.in-battle .screen { display: none; }
+.mock > * { position: absolute; }
+.m-bg { inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.m-shade { inset: 0; background: rgba(20, 14, 32, .58); }
+.m-bg.boss { filter: brightness(.35) saturate(.4) hue-rotate(260deg); }
+.m-bg.boss.final { filter: brightness(.2) saturate(.6) hue-rotate(280deg); }
+.m-lose { color: var(--bad); }
+.mock .big-button:disabled { opacity: .55; cursor: default; font-size: .9em; }
+
+.mock .big-button {
+  display: inline-block; padding: .55em 1.6em; font-weight: 900; font-size: 1.1em;
+  background: linear-gradient(#2f7f6c, #1f5a4c); color: #fff8e0; text-shadow: 0 1px 0 rgba(0, 0, 0, .4);
+  border: .22em solid transparent; border-image: var(--brass) 1; cursor: pointer;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 246, 220, .5), 0 4px 0 #8a6220;
+}
+.mock .big-button.sub { background: linear-gradient(#6b5a44, #4a3c2c); }
+.m-center { inset: 0; display: grid; place-items: center; padding-bottom: 6%; }
+.m-card { width: min(88%, 34em); padding: 1.1em 1.6em 1.4em; text-align: center; --corner-size: 3.2em; }
+.m-card h2 { margin: .1em 0 .5em; font-size: 1.6em; }
+.m-note { font-size: .85em; color: #6b5a44; line-height: 1.6; margin: .5em 0 .9em; }
+.m-bottom { left: 2%; right: 2%; bottom: 3%; }
+.m-dl { display: grid; grid-template-columns: auto 1fr; gap: .25em 1em; margin: .4em 0; font-weight: 800; text-align: left; }
+.m-dl dt { color: #6b5a44; }
+.m-dl dd { margin: 0; }
+.m-dl.big { font-size: 1.15em; }
+.m-stars { color: #e0a21c; letter-spacing: .05em; }
+.m-stars .off { color: rgba(107, 90, 68, .3); }
+
+/* 会話ウィンドウ（女神） */
+.m-talk { display: flex; align-items: center; gap: 1em; padding: .6em 1.2em; }
+.m-goddess { width: 5.5em; height: 5.5em; object-fit: contain; flex: none; }
+.m-talk-body b { color: #7b4bd1; font-size: .95em; }
+.m-talk-body p { margin: .15em 0 0; font-weight: 800; font-size: 1.1em; line-height: 1.6; }
+
+/* 話し手・語り・チュートリアル */
+.m-clerk { color: #1f7f6c !important; }
+.m-narration { display: grid; gap: .5em; padding: .9em 1.4em; background: rgba(20, 14, 32, .88); color: #fff; border-image: var(--brass) 1; }
+.m-narration p { margin: 0; font-weight: 800; font-size: 1.2em; line-height: 1.8; }
+.mock .m-next-btn, .m-next-btn {
+  justify-self: end; padding: .3em 1.2em; font-weight: 900; cursor: pointer; color: #fff8e0;
+  background: linear-gradient(#2f7f6c, #1f5a4c); border: 2px solid #dcb04e; border-radius: 6px;
+}
+.m-skip { right: 3%; bottom: calc(3% + 7.5em); }
+.m-goddess-big { left: 50%; top: 6%; height: 52%; transform: translateX(-50%); filter: drop-shadow(0 0 30px rgba(51, 209, 176, .6)); }
+.m-world { width: min(88%, 36em); text-align: left; }
+.m-world h2 { text-align: center; }
+.m-world ul { margin: 0 0 .9em; padding-left: 1.3em; font-weight: 800; line-height: 1.9; }
+.m-world .big-button { display: block; margin: 0 auto; }
+.m-place {
+  left: 0; right: 0; top: 8%; text-align: center; font-size: 2.6em; font-weight: 900; color: #fff3a8; letter-spacing: .2em;
+  -webkit-text-stroke: 4px #5a2a10; paint-order: stroke fill;
+}
+.m-form { padding: 0 0 1.2em; }
+.m-form label { display: grid; gap: .3em; padding: 1em 1.6em 0; font-weight: 800; text-align: left; }
+.m-issue { display: grid; justify-items: center; gap: .2em; }
+.m-howto { margin: .6em 0 .9em; padding-left: 1.4em; text-align: left; font-weight: 800; line-height: 1.9; }
+.m-howto b { color: #7a3a12; }
+/* 適性検査の水晶 */
+.m-crystal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: .4em; }
+.m-crystal-gem {
+  width: 7em; aspect-ratio: 1; transform: rotate(45deg); border-radius: 18%;
+  background: radial-gradient(circle at 35% 30%, #e8fffa, #6fe6cf 35%, #1f8f7c 75%);
+  box-shadow: 0 0 30px 8px rgba(111, 230, 207, .8), inset 0 0 20px rgba(255, 255, 255, .7);
+}
+.m-crystal span { margin-top: 1.2em; padding: .1em 1em; font-weight: 900; color: #fff3a8; background: rgba(20, 14, 32, .75); border-radius: 999px; }
+/* はじめての戦闘の案内（読ませずに指し示す） */
+.m-hint {
+  position: absolute; right: 3%; bottom: 46%; z-index: 20; max-width: 22em; padding: .5em 1em; text-align: center;
+  font-weight: 900; color: #3a1c08; background: #fff3a8; border: 3px solid #e0a21c; border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .4); animation: m-bob 1.2s ease-in-out infinite;
+}
+.m-hint small { font-weight: 800; color: #6b5a44; }
+.m-hint::after { content: ""; position: absolute; left: 50%; top: 100%; transform: translateX(-50%); border: .6em solid transparent; border-top-color: #e0a21c; }
+@keyframes m-bob { 50% { transform: translateY(-4px); } }
+
+/* 1 タイトル */
+.m-title { inset: 0; display: grid; place-content: center; text-align: center; gap: .6em; }
+.m-logo {
+  font-size: 4em; font-weight: 900; letter-spacing: .06em; color: #fff3a8;
+  -webkit-text-stroke: 4px #5a2a10; paint-order: stroke fill; text-shadow: 0 6px 0 rgba(0, 0, 0, .35);
+}
+.m-sub { justify-self: center; color: #fff; font-weight: 800; font-size: 1.1em; padding: .3em 1.2em; border-radius: 999px; background: rgba(20, 14, 32, .62); }
+.m-title-buttons { display: flex; gap: 1em; justify-content: center; margin-top: 1.4em; }
+
+/* 5 ギルド登録（名前の入力） */
+.m-input {
+  width: 100%; font: inherit; font-size: 1.4em; font-weight: 900; text-align: center; padding: .3em;
+  background: #fffaf0; border: 3px solid #b07e25; border-radius: 6px; color: var(--ink);
+}
+
+/* 8 ギルド */
+.m-guild { left: 3%; right: 3%; top: 4%; display: grid; grid-template-columns: 1fr 1fr; gap: 1.5em; align-items: start; }
+.m-plate { padding: .7em 1.2em; }
+.m-plate-name { font-size: 1.6em; font-weight: 900; }
+/* ランクの札：英字を大きく。上のランクほど色が豪華になる */
+.m-rank {
+  white-space: nowrap; display: inline-flex; align-items: baseline; gap: .15em; margin: .2em 0 .3em; padding: .05em .7em .1em; font-weight: 900; color: #fff8e0;
+  background: var(--rank-bg, linear-gradient(#2f7f6c, #1f5a4c)); border-radius: 6px; box-shadow: 0 0 0 2px #dcb04e;
+}
+.m-rank b { font-size: 1.5em; line-height: 1; font-family: Georgia, "Times New Roman", serif; }
+.m-rank.sm { margin: 0; padding: 0 .45em; font-size: .85em; vertical-align: middle; }
+.m-rank.sm b { font-size: 1.3em; }
+.r-F, .r-E { --rank-bg: linear-gradient(#8a6b4a, #5e4630); }
+.r-D, .r-C { --rank-bg: linear-gradient(#2f7f6c, #1f5a4c); }
+.r-B, .r-A { --rank-bg: linear-gradient(#3c5fb8, #263f80); }
+.r-S { --rank-bg: linear-gradient(#c0392b, #7a1f16); }
+.m-points { font-weight: 800; }
+.m-points b { font-size: 1.3em; }
+.m-next .bar { height: .9em; margin: .35em 0 .2em; }
+.m-next-fill { background: linear-gradient(#f1cf6e, #b07e25); }
+.m-next small { color: #6b5a44; font-weight: 700; }
+.m-menu { display: grid; gap: .6em; }
+.m-menu-btn {
+  display: grid; text-align: left; padding: .6em 1.2em; cursor: pointer;
+  background: linear-gradient(#2f7f6c, #1f5a4c); color: #fff8e0;
+  border: .22em solid transparent; border-image: var(--brass) 1;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 246, 220, .5), 0 4px 0 #8a6220;
+}
+.m-menu-btn span { font-size: 1.3em; font-weight: 900; }
+.m-menu-btn small { opacity: .85; font-weight: 700; }
+.m-menu-btn.main { background: linear-gradient(#d0732a, #9a4a17); }
+.m-menu-btn.main span { font-size: 1.6em; }
+.m-menu-btn.exam { background: linear-gradient(#c0392b, #7a1f16); box-shadow: inset 0 0 0 1.5px rgba(255, 246, 220, .5), 0 4px 0 #8a6220, 0 0 .8em #ffd86b; }
+
+/* 上のバー（戻る＋見出し） */
+.m-topbar { left: 2%; top: 3%; right: 2%; display: flex; align-items: center; gap: 1em; z-index: 3; }
+.m-back {
+  padding: .35em .9em; font-weight: 900; cursor: pointer; color: #fff8e0;
+  background: rgba(27, 22, 40, .8); border: 2px solid #dcb04e; border-radius: 6px;
+}
+.m-progress { font-weight: 900; color: #3a1c08; background: rgba(255, 243, 168, .9); padding: .15em .7em; border-radius: 999px; }
+.m-heading {
+  font-size: 1.5em; font-weight: 900; color: #fff3a8;
+  -webkit-text-stroke: 3px #3a1c08; paint-order: stroke fill;
+}
+
+/* 9 世界地図 */
+.m-pin {
+  position: absolute; transform: translate(-50%, -100%); display: grid; justify-items: center; gap: .1em; cursor: pointer;
+  padding: .3em .7em; border-radius: 8px; border: 2px solid #dcb04e;
+  background: rgba(27, 22, 40, .82); color: #fff; font-weight: 900; z-index: 2;
+}
+.m-pin::before {
+  content: ""; position: absolute; left: 50%; top: 100%; width: 0; height: 0; transform: translateX(-50%);
+  border: .45em solid transparent; border-top-color: #dcb04e;
+}
+.m-pin-genre { font-size: 1em; white-space: nowrap; }
+.m-pin-state { font-size: .72em; color: #ffd98a; white-space: nowrap; }
+.m-pin-state:empty { display: none; }
+.m-pin.cleared { border-color: #5fcf75; }
+.m-pin.cleared .m-pin-state { color: #8ff0a2; }
+.m-pin.open { border-color: #ff6b5b; box-shadow: 0 0 12px 2px rgba(255, 90, 80, .7); }
+.m-pin.open .m-pin-state { color: #ff9a8f; }
+.m-pin.locked { opacity: .9; }
+.m-pin.selected { outline: 3px solid #33d1b0; outline-offset: 3px; }
+.m-pin.final { background: rgba(60, 10, 50, .9); border-color: #e04fd0; cursor: default; }
+.m-pin.final .m-pin-state { color: #f1b6ea; }
+.m-side { right: 1.2%; top: 12%; width: 23%; padding: .8em 1.1em 1.1em; z-index: 3; }
+.m-side-label { font-size: .8em; font-weight: 800; color: #6b5a44; }
+.m-side h3 { margin: .1em 0 0; font-size: 1.5em; }
+.m-side-place { font-weight: 800; color: #1f5a4c; margin-bottom: .3em; }
+.m-side .m-dl { font-size: .88em; }
+.m-side .big-button { width: 100%; margin-top: .5em; }
+
+/* 10 クエスト一覧／16 ギルド名簿 */
+.m-list { left: 50%; top: 14%; max-height: 81%; transform: translateX(-50%); width: min(92%, 42em); padding: .8em 1em; display: grid; align-content: start; gap: .45em; overflow: auto; }
+.m-list::after { inset: 0; }
+.m-row {
+  display: grid; grid-template-columns: 2em 1fr auto; align-items: center; gap: .6em; padding: .55em .9em; cursor: pointer;
+  text-align: left; font-weight: 900; font-size: 1.05em;
+  background: rgba(255, 250, 235, .75); border: 2px solid #c9a35a; border-radius: 6px;
+}
+.m-row-mark { text-align: center; color: var(--good); }
+.m-row.done .m-row-name { color: #6b5a44; }
+.m-row.selected { border-color: #33d1b0; box-shadow: 0 0 0 2px #33d1b0, 0 0 10px rgba(51, 209, 176, .6); background: #fffaf0; }
+.m-row.boss { background: rgba(60, 10, 50, .85); color: #f1b6ea; border-color: #e04fd0; }
+.m-row.boss small { margin-left: 1em; font-size: .75em; color: #f1b6ea; }
+.m-row.boss.open { box-shadow: 0 0 0 2px #ff6b5b, 0 0 12px rgba(255, 90, 80, .8); background: rgba(90, 10, 40, .9); }
+.m-row:disabled { cursor: default; }
+
+.m-roster { gap: .15em; }
+.m-roster-head, .m-roster-row { display: grid; grid-template-columns: 3em 1fr 6em 6em; gap: .6em; padding: .4em .8em; font-weight: 800; }
+.m-roster-head { font-size: .82em; color: #6b5a44; border-bottom: 2px solid #c9a35a; }
+.m-roster-row span:last-child, .m-roster-head span:last-child { text-align: right; }
+.m-roster-row:nth-child(even) { background: rgba(201, 163, 90, .15); }
+.m-roster-row:nth-child(2) > span:first-child, .m-roster-row:nth-child(3) > span:first-child, .m-roster-row:nth-child(4) > span:first-child { color: #b07e25; font-size: 1.2em; }
+.m-roster-row.me { margin-top: .6em; background: #d8f3ec; box-shadow: 0 0 0 2px #33d1b0; border-radius: 4px; }
+
+/* 11 クエスト受注 */
+.m-accept { width: min(90%, 40em); padding: 0 0 1.2em; }
+.m-accept-head { background: linear-gradient(#7a4a24, #5a3418); color: #fff3a8; font-weight: 900; letter-spacing: .3em; padding: .35em; }
+.m-accept-body { display: grid; grid-template-columns: 11em 1fr; gap: 1em; align-items: center; padding: .6em 1.4em 0; text-align: left; }
+.m-accept-body h2 { font-size: 1.35em; margin: 0 0 .3em; }
+.m-accept-enemy { width: 100%; filter: drop-shadow(0 6px 6px rgba(0, 0, 0, .3)); }
+.m-accept-buttons { display: flex; gap: 1em; justify-content: center; margin-top: .6em; }
+
+/* 13 結果 */
+.m-result { display: grid; grid-template-columns: auto auto; gap: 1.5em; justify-content: center; align-items: center; margin-bottom: .8em; }
+.m-rankup { padding: .6em 1em; font-weight: 900; color: #7a3a12; background: #fff3a8; border: 2px dashed #dcb04e; border-radius: 8px; line-height: 1.7; }
+
+/* 14 昇格試験・15 昇格 */
+.m-exam-emblem { font-size: 2.2em; }
+.m-pass { font-size: 1.1em; font-weight: 900; color: #3a1c08; background: #fff3a8; padding: .15em 1em; border-radius: 999px; box-shadow: 0 0 0 2px #dcb04e; }
+.m-rays { inset: 0; background: repeating-conic-gradient(from 0deg at 50% 45%, rgba(255, 230, 150, .12) 0 6deg, transparent 6deg 18deg); }
+.m-rankup-big { display: grid; justify-items: center; gap: .8em; text-align: center; }
+.m-rankup-label { font-size: 1.4em; font-weight: 900; color: #fff; letter-spacing: .5em; text-shadow: 0 2px 6px rgba(0, 0, 0, .8); }
+.m-emblem {
+  display: grid; justify-items: center; line-height: 1;
+  font-size: 3em; font-weight: 900; color: #fff3a8; padding: .25em 1em .3em;
+  -webkit-text-stroke: 3px #5a2a10; paint-order: stroke fill;
+  background: var(--rank-bg, linear-gradient(#2f7f6c, #1f5a4c));
+  border: .12em solid transparent; border-image: var(--brass) 1;
+}
+.m-emblem b { font-size: 2.4em; font-family: Georgia, "Times New Roman", serif; }
+.m-emblem span { font-size: .5em; letter-spacing: .3em; }
+.m-rank-steps { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .4em; max-width: 46em; color: rgba(255, 255, 255, .55); font-weight: 900; font-size: 1.4em; font-family: Georgia, "Times New Roman", serif; }
+.m-rank-steps i { font-style: normal; }
+.m-rank-steps .past { color: rgba(255, 255, 255, .85); }
+.m-rank-steps .now { color: #fff3a8; padding: .1em .5em; border: 2px solid #dcb04e; border-radius: 999px; }
+
+/* 17 冒険者カード */
+.m-license { left: 50%; top: 14%; max-height: 81%; transform: translateX(-50%); width: min(92%, 50em); padding: 1em 1.4em; display: grid; grid-template-columns: 1fr 1.3fr; gap: 1.6em; }
+.m-license::after { inset: 0; }
+.m-license-label { font-size: .75em; font-weight: 900; letter-spacing: .15em; color: #1f5a4c; margin: .4em 0 .2em; }
+.m-license-left .m-dl { font-size: .95em; }
+.m-bosses { display: flex; gap: .25em; }
+.m-bosses span {
+  width: 1.8em; height: 1.8em; display: grid; font-size: .9em; place-items: center; border-radius: 50%;
+  background: rgba(107, 90, 68, .2); color: #8a7656; font-weight: 900;
+}
+.m-bosses .got { background: #fff3a8; box-shadow: 0 0 0 2px #dcb04e; }
+.m-bosses .final { background: rgba(60, 10, 50, .8); color: #f1b6ea; }
+.m-license-right { display: grid; align-content: start; gap: .35em; }
+.m-acc { display: grid; grid-template-columns: 7.5em 1fr 3em; align-items: center; gap: .6em; font-weight: 800; font-size: .92em; }
+.m-acc .bar { height: .85em; }
+.m-acc b { text-align: right; }
+.m-acc-fill { background: linear-gradient(#3fc6a8, #1f7f6c); }
+
+/* 18 ボス登場 */
+.m-boss-glitch {
+  inset: 0; mix-blend-mode: screen; opacity: .35;
+  background: repeating-linear-gradient(0deg, rgba(224, 79, 208, .5) 0 2px, transparent 2px 7px),
+              repeating-conic-gradient(#000 0 25%, rgba(224, 79, 208, .4) 0 50%) 0 0 / 3em 3em;
+  -webkit-mask: radial-gradient(ellipse at 50% 45%, transparent 30%, #000 75%); mask: radial-gradient(ellipse at 50% 45%, transparent 30%, #000 75%);
+}
+.m-boss { left: 50%; top: 6%; height: 58%; transform: translateX(-50%); filter: brightness(.45) saturate(1.6) hue-rotate(250deg) drop-shadow(0 0 22px rgba(224, 79, 208, .9)); }
+.m-boss-name {
+  left: 0; right: 0; top: 60%; text-align: center; font-size: 3em; font-weight: 900; color: #f6d0f0;
+  -webkit-text-stroke: 4px #2a0a24; paint-order: stroke fill; letter-spacing: .06em;
+}
+.m-boss-name small { display: block; font-size: .35em; letter-spacing: .6em; color: #e04fd0; -webkit-text-stroke: 0; }
+
+/* 戦闘の場面（ゲーム本体の部品に、ボスと試験の見た目を足す） */
+.field .m-boss-glitch { position: absolute; z-index: 0; }
+.m-enemy-boss { filter: brightness(.55) saturate(1.6) hue-rotate(250deg) drop-shadow(0 0 18px rgba(224, 79, 208, .9)); }
+.m-enemy-final { filter: brightness(.35) saturate(2) hue-rotate(290deg) drop-shadow(0 0 26px rgba(255, 60, 200, 1)); transform: scale(1.12); }
+.m-boss-glitch.final { opacity: .6; }
+.m-boss.final { height: 64%; filter: brightness(.3) saturate(2) hue-rotate(290deg) drop-shadow(0 0 30px rgba(255, 60, 200, 1)); }
+.m-boss-go { right: 3%; bottom: calc(3% + 7.5em); display: flex; gap: .8em; }
+.m-exam-sheet {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: .2em;
+  padding: .7em 2.2em; font-weight: 800; text-align: center;
+  background: var(--paper) var(--img-parchment, none); background-size: 256px; border: .3em solid transparent; border-image: var(--brass) 1;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .45);
+}
+.m-exam-sheet small { color: #6b5a44; letter-spacing: .2em; }
+.m-exam-sheet b { font-size: 2em; color: #7a3a12; }
+
+/* 19 エンディング */
+.m-ending { text-align: left; }
+.m-ending h2 { text-align: center; }
+.m-ending ol { margin: 0; padding-left: 1.6em; font-weight: 800; font-size: 1.1em; line-height: 2; }
+.m-sign { text-align: right; font-weight: 800; color: #6b5a44; margin: .8em 0 0; }
+
+/* ===== 縦持ちのスマホ ===== */
+@media (max-aspect-ratio: 4/5) {
+  .m-logo { font-size: 2.2em; }
+  .m-sub { margin: 0 1em; font-size: .9em; border-radius: 10px; }
+  .m-title-buttons { flex-direction: column; align-items: center; }
+  .m-center { padding: 0 0 34%; }
+  .m-bottom { bottom: calc(2% + env(safe-area-inset-bottom)); }
+  .m-talk { padding: .5em .8em; gap: .6em; }
+  .m-goddess { width: 4em; height: 4em; }
+  .m-talk-body p { font-size: 1em; }
+
+  .m-guild { grid-template-columns: 1fr; top: calc(2% + env(safe-area-inset-top)); gap: 1em; }
+
+  .m-topbar { top: calc(1.5% + env(safe-area-inset-top)); flex-wrap: wrap; gap: .4em .8em; }
+  .m-heading { font-size: 1.25em; }
+
+  /* 地図は縦に詰めて、ピンを小さくする */
+  .m-pin { padding: .2em .4em; font-size: .78em; }
+  .m-pin-state { font-size: .8em; }
+  .m-side { left: 2%; right: 2%; top: auto; bottom: calc(2% + env(safe-area-inset-bottom)); width: auto; }
+  .m-side .m-dl { display: none; }
+
+  .m-list { top: 11%; width: 94%; }
+  .m-row { font-size: .95em; padding: .5em .6em; }
+  .m-row.boss small { display: block; margin-left: 0; }
+  .m-roster-head, .m-roster-row { grid-template-columns: 2.2em 1fr 4.6em 4.6em; gap: .3em; font-size: .9em; }
+
+  .m-accept-body { grid-template-columns: 1fr; justify-items: center; }
+  .m-accept-enemy { width: 9em; }
+  .m-exam-emblem { font-size: 1.4em; }
+  .m-menu { gap: .4em; }
+  .m-menu-btn { padding: .4em 1em; }
+
+  .m-result { grid-template-columns: 1fr; gap: .6em; }
+
+  .m-emblem { font-size: 2.2em; }
+
+  .m-license { top: 11%; width: 94%; grid-template-columns: 1fr; gap: .6em; overflow: auto; }
+
+  .m-boss { top: 8%; height: 44%; }
+  .m-boss.final { height: 46%; }
+  .m-hint { right: 4%; left: 4%; bottom: 61%; max-width: none; }
+  .m-goddess-big { height: 40%; }
+  .m-skip, .m-boss-go { bottom: calc(3% + 9em + env(safe-area-inset-bottom)); }
+  .m-place { font-size: 1.9em; }
+  .m-narration p { font-size: 1.05em; }
+  .m-boss-name { top: 52%; font-size: 1.9em; }
+}
+
+/* 世界地図：PCは左に地図・右に地域の説明。スマホは地図を横に流す */
+.m-mapscroll { left: 0; top: 0; bottom: 0; width: 75%; display: grid; align-items: end; overflow: hidden; background: #f0dfb4; }
+.m-map { position: relative; width: 100%; aspect-ratio: 16 / 9; }
+.m-map .m-bg { position: absolute; }
+[data-screen="map"] { background: #f0dfb4; }
+@media (max-aspect-ratio: 4/5) {
+  .m-mapscroll { width: auto; right: 0; top: 9%; bottom: auto; height: 62%; display: block; overflow-x: auto; overflow-y: hidden; }
+  .m-map { height: 100%; width: auto; }
+}
+
+/* ===== ゲームで足した部品 ===== */
+.m-pin.final { cursor: pointer; }
+.m-pin.final:not(.open) { cursor: default; }
+.m-row .m-row-sub { display: block; font-size: .75em; color: #6b5a44; font-weight: 700; }
+.m-error { color: var(--bad); font-weight: 800; font-size: .85em; min-height: 1.2em; margin: .3em 0 0; }
+.m-ghost { margin-top: 1em; padding: .2em .8em; font-size: .8em; font-weight: 800; cursor: pointer; color: rgba(255, 255, 255, .7); background: none; border: 1px solid rgba(255, 255, 255, .35); border-radius: 6px; }
+.m-confirm { inset: 0; display: grid; place-items: center; background: rgba(20, 14, 32, .7); z-index: 50; }
+.m-extra { display: grid; gap: .5em; }
+.m-accept-enemy.tinted, .m-boss { will-change: filter; }
+
+/* 戦闘画面：ボスの背景のノイズと、試験の札・水晶 */
+#bossGlitch { position: absolute; z-index: 0; display: none; }
+.game[data-battle="boss"] #bossGlitch, .game[data-battle="final"] #bossGlitch { display: block; }
+.game[data-battle="final"] #bossGlitch { opacity: .6; }
+.m-exam-sheet b span { font-size: .5em; color: #6b5a44; }
+.game[data-battle="boss"] .enemy-wrap, .game[data-battle="final"] .enemy-wrap { width: 52%; }
+@media (max-aspect-ratio: 4/5) {
+  .game[data-battle="boss"] .enemy-wrap, .game[data-battle="final"] .enemy-wrap { width: 92%; }
+}
+.m-boss-name.long { font-size: 2.2em; top: 56%; }
+.m-emblem span { white-space: nowrap; }
+@media (max-aspect-ratio: 4/5) {
+  .m-boss-name.long { font-size: 1.5em; top: 50%; }
+}
+.mock .big-button { white-space: nowrap; }
+@media (max-aspect-ratio: 4/5) {
+  .m-accept-buttons { flex-wrap: wrap; gap: .6em; }
+  .mock .m-accept-buttons .big-button { padding: .5em 1.1em; font-size: 1em; }
+}
+
+/* 地域の難しさの目安（入門・中級・上級） */
+.m-lv { display: inline-block; font-style: normal; font-size: .72em; font-weight: 800; line-height: 1; padding: .2em .4em; margin-right: .35em; border-radius: 4px; vertical-align: .1em; color: #fff; }
+.m-lv.lv-easy { background: #3f9d52; }
+.m-lv.lv-mid { background: #c98a1b; }
+.m-lv.lv-hard { background: #c0473b; }

@@ -1,0 +1,683 @@
+// 戦闘の画面。runBattle で始め、決着がつくと結果を返す
+import {
+  createBattle,
+  answerQuestion,
+  timeoutQuestion,
+  proceed,
+  calcRewards,
+  isOxQuestion,
+  type BattleConfig,
+  type BattleState,
+  type Response,
+} from './battle';
+import type { GenreId, QuizQuestion } from './questions';
+import { ParticleLayer, popText, reducedMotion, screenFlash, shake, slash, typewriter, wait } from './effects';
+
+// ===== 素材 =====
+export const asset = (name: string) => `${import.meta.env.BASE_URL}assets/${name}`;
+
+const SPRITES = { idle: 'enemy_shiyou.png', attack: 'enemy_shiyou_attack.png', hurt: 'enemy_shiyou_hurt.png' };
+const ATTACK_NAMES = ['鋭い指摘', 'バグ報告', '再現手順の提示', 'エビデンス提出', '境界値の一撃', '根本原因の分析'];
+/** ○×問題のボタンに出す画像（choices の添字順） */
+const OX_MARKS = ['ui_maru.png', 'ui_batsu.png'];
+
+/** 戦闘の種類：クエスト・地域のボス・最後のボス・昇格試験・適性検査（チュートリアルの1問） */
+export type BattleKind = 'quest' | 'boss' | 'final' | 'exam' | 'check';
+
+export type BattleOptions = {
+  kind: BattleKind;
+  questions: QuizQuestion[];
+  config: BattleConfig;
+  /** 敵の呼び名（「〇〇の 開き直り！」などに使う） */
+  enemy: string;
+  taunts: string[];
+  /** 敵の色を変える CSS の filter */
+  tint?: string;
+  /** 背景の色を変える CSS の filter（地域ごと・ボス戦で雰囲気を変える） */
+  bgFilter?: string;
+  /** 昇格試験の見出し（例：Eランク昇格試験） */
+  examTitle?: string;
+  /** はじめての戦闘で出す、短い案内 */
+  hints?: boolean;
+  /** 最初の一巡は渡した順に出す（まだ答えていない問題を先に並べて渡すとき） */
+  inOrder?: boolean;
+};
+
+export type BattleOutcome = {
+  won: boolean;
+  state: BattleState;
+  points: number;
+  /** 答えた問題とそのジャンル・正誤（冒険者カードの正解率と、同じ問題を続けて出さないために使う） */
+  answers: { id: string; genre: GenreId; correct: boolean }[];
+};
+
+// ===== 画面の部品 =====
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const game = $('game');
+const field = $('field');
+const bgImg = $<HTMLImageElement>('fieldBg');
+const enemyWrap = $('enemyWrap');
+const enemyImg = $<HTMLImageElement>('enemy');
+const speech = $('speech');
+const enemyPlate = $('enemyPlate');
+const comboEl = $('combo');
+const pops = $('pops');
+const sheet = $('examSheet');
+const hintEl = $('hint');
+const messageEl = $('messageBody');
+const answersEl = $('answers');
+const particles = new ParticleLayer($<HTMLCanvasElement>('fx'));
+const ENEMY_COLORS = ['#f0743a', '#ffb36b', '#f6e2b3', '#e04fd0', '#3fe0e0'];
+
+const pick = <T>(items: T[]) => items[Math.floor(Math.random() * items.length)];
+export const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+// ===== 状態 =====
+let opts: BattleOptions | null = null;
+let state: BattleState | null = null;
+let finish: ((o: BattleOutcome) => void) | null = null;
+let answers: BattleOutcome['answers'] = [];
+let busy = false;
+let orderPicked: string[] = [];
+/** 直前の答え（解説で「あなたの答え」を見せるため。時間切れなら null） */
+let lastResponse: Response | null = null;
+// 組み合わせ問題：結んだ組（左→右）と、いま選んでいる項目
+const matchLinks = new Map<string, string>();
+let matchSelected: { side: 'left' | 'right'; value: string } | null = null;
+const MATCH_KEYS = ['A', 'B', 'C', 'D', 'E', 'F'];
+let timerStart = 0;
+let timerFrame = 0;
+
+const isTest = () => opts?.kind === 'exam' || opts?.kind === 'check';
+
+// ===== 表示の更新 =====
+function setBar(fillId: string, lagId: string | null, ratio: number, instant = false) {
+  const width = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
+  const els = [$(fillId), ...(lagId ? [$(lagId)] : [])];
+  for (const el of els) {
+    if (instant) el.style.transition = 'none';
+    el.style.width = width;
+    if (instant) {
+      void el.offsetWidth; // すぐに反映させてから、アニメーションを戻す
+      el.style.transition = '';
+    }
+  }
+}
+
+function updateBars(instant = false) {
+  if (!state) return;
+  const c = state.config;
+  setBar('enemyFill', 'enemyLag', state.enemyHp / c.enemyMaxHp, instant);
+  setBar('hpFill', 'hpLag', state.playerHp / c.playerMaxHp, instant);
+  $('hpText').textContent = `${state.playerHp} / ${c.playerMaxHp}`;
+}
+
+function setSprite(kind: keyof typeof SPRITES) {
+  enemyImg.src = asset(SPRITES[kind]);
+}
+
+function setMessage(html: string) {
+  messageEl.innerHTML = html;
+}
+
+/** 敵の名前をかぎ括弧で囲む。ボスの名前は「ルートコーズの「…」」と括弧を含むので、そのまま出す */
+const quoted = (name: string) => (name.includes('「') ? name : `「${name}」`);
+
+async function say(text: string, msPerChar = 28) {
+  setMessage('<p id="messageText"></p>');
+  await typewriter($('messageText'), text, msPerChar);
+}
+
+/** ゲーム画面の中での、要素の中心の座標 */
+function centerOf(el: HTMLElement) {
+  const g = game.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  return { x: r.left - g.left + r.width / 2, y: r.top - g.top + r.height / 2, width: r.width, height: r.height, left: r.left - g.left, top: r.top - g.top };
+}
+
+function showHint(html: string | null) {
+  hintEl.hidden = !html || !opts?.hints;
+  if (html) hintEl.innerHTML = html;
+}
+
+/** 昇格試験の札：何問目か、何問正解したか、合格まであと何問か */
+function updateSheet() {
+  if (!state || !opts) return;
+  if (opts.kind === 'check') {
+    sheet.className = 'm-crystal';
+    sheet.innerHTML = '<div class="m-crystal-gem"></div><span>適性検査</span>';
+    return;
+  }
+  const exam = state.config.exam!;
+  const n = Math.min(state.answeredCount + (state.phase === 'question' ? 1 : 0), exam.questions);
+  const need = Math.max(0, exam.pass - state.correctCount);
+  const left = exam.questions - state.answeredCount;
+  const status =
+    need === 0 ? '合格ライン到達！' : need > left ? `合格ラインに届かない……` : `合格まで あと${need}問`;
+  sheet.className = 'm-exam-sheet';
+  sheet.innerHTML = `<small>${esc(opts.examTitle ?? '昇格試験')}</small><b>第${n}問 <span>/ ${exam.questions}</span></b>正解 ${state.correctCount}問 ― ${status}`;
+}
+
+// ===== 制限時間（左上の円が減っていく） =====
+const timerBox = $('timerBox');
+function drawTimer(left: number, limit: number) {
+  $('timeRing').style.strokeDashoffset = String(100 * (1 - left / limit));
+  $('timeText').textContent = String(Math.ceil(left));
+  timerBox.classList.toggle('danger', left <= 5);
+}
+
+function startTimer(limit: number) {
+  timerStart = performance.now();
+  const loop = () => {
+    const elapsed = (performance.now() - timerStart) / 1000;
+    const left = Math.max(0, limit - elapsed);
+    drawTimer(left, limit);
+    if (left <= 0) {
+      onTimeout();
+      return;
+    }
+    timerFrame = requestAnimationFrame(loop);
+  };
+  loop();
+}
+
+function stopTimer() {
+  cancelAnimationFrame(timerFrame);
+  timerBox.classList.remove('danger');
+  return (performance.now() - timerStart) / 1000;
+}
+
+// ===== 出題 =====
+async function showQuestion() {
+  if (!state) return;
+  const p = state.current;
+  orderPicked = [];
+  matchLinks.clear();
+  matchSelected = null;
+  answersEl.innerHTML = '';
+  answersEl.className = 'window answers';
+  drawTimer(p.timeLimit, p.timeLimit);
+  timerBox.hidden = false;
+  if (isTest()) updateSheet();
+  await say(p.question.text, 18);
+  renderAnswers();
+  startTimer(p.timeLimit);
+}
+
+function renderAnswers() {
+  if (!state) return;
+  const p = state.current;
+  const q = p.question;
+  const ox = isOxQuestion(q);
+  answersEl.classList.remove('feedback');
+  answersEl.classList.toggle('order', q.type === 'order');
+  answersEl.classList.toggle('ox', ox);
+  answersEl.classList.toggle('match', q.type === 'match');
+  if (q.type === 'match') {
+    renderMatch();
+    return;
+  }
+  if (q.type === 'choice') {
+    const label = (idx: number) =>
+      ox ? `<img class="ox-mark" src="${asset(OX_MARKS[idx])}" alt="${esc(q.choices[idx])}">` : `<span>${esc(q.choices[idx])}</span>`;
+    answersEl.innerHTML = p.choiceOrder
+      .map((idx, i) => `<button class="choice${ox ? ' ox' : ''}" data-index="${idx}"><span class="key">${i + 1}</span>${label(idx)}</button>`)
+      .join('');
+    answersEl.querySelectorAll<HTMLButtonElement>('[data-index]').forEach(btn =>
+      btn.addEventListener('click', () => submit({ type: 'choice', index: Number(btn.dataset.index) }, btn)),
+    );
+    return;
+  }
+  const picked = orderPicked.length
+    ? orderPicked.map(item => `<span class="chip">${esc(item)}</span>`).join('<span>→</span>') +
+      '<button class="undo" data-undo>↶ 1つ戻す</button>'
+    : '<span class="hint">選んだ順にここへ並ぶよ</span>';
+  answersEl.innerHTML = `<div class="order-picked">${picked}</div>${p.orderItems
+    .map((item, i) => `<button class="choice" data-item="${esc(item)}" ${orderPicked.includes(item) ? 'disabled' : ''}><span class="key">${i + 1}</span><span>${esc(item)}</span></button>`)
+    .join('')}`;
+  answersEl.querySelectorAll<HTMLButtonElement>('[data-item]').forEach(btn => btn.addEventListener('click', () => pickOrder(btn.dataset.item!)));
+  answersEl.querySelector('[data-undo]')?.addEventListener('click', undoOrder);
+}
+
+/** 組み合わせ問題で、最後に結んだ1組をほどく（選びかけの項目があれば、その選択だけ消す） */
+function undoMatch() {
+  if (!state || busy || state.phase !== 'question') return;
+  if (matchSelected) matchSelected = null;
+  else {
+    const last = [...matchLinks.keys()].pop();
+    if (last !== undefined) matchLinks.delete(last);
+  }
+  renderAnswers();
+}
+
+/** 並べ替え問題で、最後に選んだ1つを戻す */
+function undoOrder() {
+  if (!state || busy || state.phase !== 'question') return;
+  orderPicked.pop();
+  renderAnswers();
+}
+
+function pickOrder(item: string) {
+  if (!state || busy || state.phase !== 'question' || state.current.question.type !== 'order') return;
+  if (orderPicked.includes(item)) return;
+  orderPicked.push(item);
+  if (orderPicked.length === state.current.question.items.length) {
+    submit({ type: 'order', sequence: orderPicked.slice() }, null);
+  } else {
+    renderAnswers();
+  }
+}
+
+// ===== 組み合わせ問題（左右の項目を線で結ぶ） =====
+const linkedLeftOf = (right: string) => [...matchLinks].find(([, r]) => r === right)?.[0];
+
+function renderMatch() {
+  if (!state) return;
+  const p = state.current;
+  const item = (side: 'left' | 'right', value: string, key: string, link: string | undefined) => {
+    const linkIndex = link === undefined ? -1 : p.matchLeft.indexOf(link);
+    const selected = matchSelected?.side === side && matchSelected.value === value;
+    return `<button class="choice match-item${selected ? ' selected' : ''}" data-side="${side}" data-value="${esc(value)}"${
+      linkIndex >= 0 ? ` data-link="${linkIndex}"` : ''
+    }><span class="key">${key}</span><span>${esc(value)}</span></button>`;
+  };
+  answersEl.innerHTML = `<div class="match">
+    <svg class="match-lines" aria-hidden="true"></svg>
+    <div class="match-col">${p.matchLeft.map((l, i) => item('left', l, String(i + 1), matchLinks.has(l) ? l : undefined)).join('')}</div>
+    <div class="match-col">${p.matchRight.map((r, i) => item('right', r, MATCH_KEYS[i], linkedLeftOf(r))).join('')}</div>
+  </div>`;
+  answersEl.querySelectorAll<HTMLButtonElement>('.match-item').forEach(btn =>
+    btn.addEventListener('click', () => pickMatch(btn.dataset.side as 'left' | 'right', btn.dataset.value!)),
+  );
+  drawMatchLines();
+}
+
+/** 結んだ組を線で描く。答え合わせの後は、正しい組み合わせを緑、まちがえて結んだ組を赤の点線で描く */
+function drawMatchLines() {
+  const box = answersEl.querySelector<HTMLElement>('.match');
+  const svg = box?.querySelector('svg');
+  const q = state?.current.question;
+  if (!state || !box || !svg || q?.type !== 'match') return;
+  const b = box.getBoundingClientRect();
+  svg.setAttribute('viewBox', `0 0 ${b.width} ${b.height}`);
+  const find = (side: string, value: string) =>
+    [...box.querySelectorAll<HTMLElement>(`[data-side="${side}"]`)].find(el => el.dataset.value === value)!.getBoundingClientRect();
+  const isAnswer = (l: string, r: string) => q.pairs.some(([x, y]) => x === l && y === r);
+  const lines: [string, string, string][] =
+    state.phase === 'question'
+      ? [...matchLinks].map(([l, r]) => [l, r, `c${state!.current.matchLeft.indexOf(l)}`])
+      : [...[...matchLinks].filter(([l, r]) => !isAnswer(l, r)).map(([l, r]): [string, string, string] => [l, r, 'ng']), ...q.pairs.map(([l, r]): [string, string, string] => [l, r, 'ok'])];
+  svg.innerHTML = lines
+    .map(([l, r, cls]) => {
+      const a = find('left', l);
+      const c = find('right', r);
+      const x1 = a.right - b.left, y1 = a.top + a.height / 2 - b.top;
+      const x2 = c.left - b.left, y2 = c.top + c.height / 2 - b.top;
+      return `<g class="${cls}"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><circle cx="${x1}" cy="${y1}" r="4"/><circle cx="${x2}" cy="${y2}" r="4"/></g>`;
+    })
+    .join('');
+}
+window.addEventListener('resize', drawMatchLines);
+
+/** 項目を押したとき：反対側の項目を選んでいれば結ぶ。結んである項目を押すと外す */
+function pickMatch(side: 'left' | 'right', value: string) {
+  if (!state || busy || state.phase !== 'question') return;
+  const q = state.current.question;
+  if (q.type !== 'match') return;
+  const unlink = (s: 'left' | 'right', v: string) => {
+    const left = s === 'left' ? v : linkedLeftOf(v);
+    if (left !== undefined) matchLinks.delete(left);
+  };
+  if (matchSelected && matchSelected.side !== side) {
+    const left = side === 'left' ? value : matchSelected.value;
+    const right = side === 'right' ? value : matchSelected.value;
+    unlink('left', left);
+    unlink('right', right);
+    matchLinks.set(left, right);
+    matchSelected = null;
+  } else {
+    unlink(side, value);
+    const same = matchSelected?.side === side && matchSelected.value === value;
+    matchSelected = same ? null : { side, value };
+  }
+  renderMatch();
+  if (matchLinks.size === q.pairs.length) submit({ type: 'match', pairs: [...matchLinks] }, null);
+}
+
+// ===== 解答と演出 =====
+function record() {
+  if (!state?.lastResult) return;
+  const q = state.current.question as QuizQuestion;
+  answers.push({ id: q.id, genre: q.genre, correct: state.lastResult.correct });
+}
+
+async function submit(response: Response, chosen: HTMLButtonElement | null) {
+  if (!state || busy || state.phase !== 'question') return;
+  busy = true;
+  const elapsed = stopTimer();
+  lastResponse = response;
+  state = answerQuestion(state, response, elapsed);
+  record();
+  if (state.current.question.type === 'order') renderAnswers();
+  markAnswers(chosen);
+  await playOutcome();
+  showFeedback();
+  busy = false;
+}
+
+async function onTimeout() {
+  if (!state || busy || state.phase !== 'question') return;
+  busy = true;
+  stopTimer();
+  lastResponse = null;
+  state = timeoutQuestion(state);
+  record();
+  markAnswers(null);
+  await playOutcome();
+  showFeedback();
+  busy = false;
+}
+
+function markAnswers(chosen: HTMLButtonElement | null) {
+  if (!state) return;
+  const q = state.current.question;
+  answersEl.querySelectorAll<HTMLButtonElement>('button').forEach(btn => {
+    btn.disabled = true;
+    if (q.type === 'choice') {
+      const isAnswer = Number(btn.dataset.index) === q.answer;
+      if (isAnswer) btn.classList.add('correct');
+      else if (btn === chosen) btn.classList.add('wrong');
+      else btn.classList.add('dim');
+    }
+  });
+  if (q.type === 'order') {
+    const box = answersEl.querySelector('.order-picked');
+    box?.classList.add(state.lastResult?.correct ? 'correct' : 'wrong');
+  }
+  if (q.type === 'match') {
+    answersEl.querySelectorAll<HTMLElement>('[data-side="left"]').forEach(el => {
+      const ok = q.pairs.some(([l, r]) => l === el.dataset.value && matchLinks.get(l) === r);
+      el.classList.add(ok ? 'correct' : 'wrong');
+    });
+    drawMatchLines();
+  }
+}
+
+async function playOutcome() {
+  if (!state?.lastResult || !opts) return;
+  const r = state.lastResult;
+  const fieldCenter = centerOf(field);
+  const verdictAt = [fieldCenter.left + fieldCenter.width * 0.2, fieldCenter.top + fieldCenter.height * 0.45] as const;
+  // 試験と適性検査は、敵がいないので〇×の判定だけ見せる
+  if (isTest()) {
+    popText(pops, r.correct ? '正解！' : r.timedOut ? '時間切れ！' : 'ざんねん！', ...verdictAt, r.correct ? 'verdict-good' : 'verdict-bad');
+    updateSheet();
+    await wait(700);
+    return;
+  }
+  if (r.correct) {
+    popText(pops, '正解！', ...verdictAt, 'verdict-good');
+    const attackLine = say(`あなたの ${pick(ATTACK_NAMES)}！`, 22);
+    await wait(260);
+    const e = centerOf(enemyImg);
+    slash(pops, e.x, e.y, e.width * 0.8, r.critical);
+    await wait(r.critical ? 300 : 140);
+    enemyImg.classList.add('hit');
+    setSprite('hurt');
+    particles.burst(e.x, e.y, ENEMY_COLORS, r.critical ? 46 : 24, r.critical ? 9 : 6);
+    if (r.critical) {
+      popText(pops, 'CRITICAL!', e.x, e.y - e.height * 0.32, 'label-critical');
+      shake(game, 16, 450);
+    }
+    popText(pops, String(r.damageToEnemy), e.x + e.width * 0.12, e.y - e.height * 0.08, `damage${r.critical ? ' critical' : ''}`);
+    shake(enemyWrap, r.critical ? 22 : 12, 380);
+    updateBars();
+    showCombo(r.combo);
+    await wait(130);
+    enemyImg.classList.remove('hit');
+    await Promise.all([attackLine, wait(500)]);
+    setSprite('idle');
+    return;
+  }
+
+  comboEl.hidden = true;
+  popText(pops, r.timedOut ? '時間切れ！' : 'ざんねん！', ...verdictAt, 'verdict-bad');
+  speech.textContent = pick(opts.taunts);
+  speech.hidden = false;
+  setSprite('attack');
+  const lunge = reducedMotion()
+    ? Promise.resolve()
+    : enemyWrap.animate(
+        [
+          { transform: 'translateX(-50%) scale(1)' },
+          { transform: 'translateX(-50%) translateY(6%) scale(1.22)', offset: 0.35 },
+          { transform: 'translateX(-50%) scale(1)' },
+        ],
+        { duration: 520, easing: 'ease-in-out' },
+      ).finished;
+  const line = say(`${quoted(opts.enemy)}の 開き直り！`, 22);
+  await wait(200);
+  screenFlash(game, 'rgba(255, 50, 50, .55)');
+  shake(game, 14, 420);
+  const hp = centerOf($('hpFill').parentElement!);
+  popText(pops, `-${r.damageToPlayer}`, hp.left + hp.width * 0.3, hp.y - hp.height * 1.5, 'player-damage');
+  updateBars();
+  await Promise.all([lunge, line, wait(700)]);
+  setSprite('idle');
+  speech.hidden = true;
+}
+
+function showCombo(combo: number) {
+  if (combo < 2) {
+    comboEl.hidden = true;
+    return;
+  }
+  comboEl.hidden = false;
+  comboEl.textContent = `${combo} COMBO!`;
+  comboEl.animate([{ transform: 'scale(1.6) rotate(-8deg)' }, { transform: 'scale(1) rotate(-4deg)' }], { duration: 300, easing: 'ease-out', fill: 'forwards' });
+}
+
+/** 解説の窓に出す「正解」と「あなたの答え」 */
+function answerLines(): string {
+  if (!state?.lastResult) return '';
+  const q = state.current.question;
+  const r = lastResponse;
+  const wrong = !state.lastResult.correct && r !== null;
+  if (q.type === 'choice') {
+    const show = (idx: number) =>
+      isOxQuestion(q) ? `<img class="inline-mark" src="${asset(OX_MARKS[idx])}" alt="${esc(q.choices[idx])}">` : esc(q.choices[idx]);
+    const yours = wrong && r.type === 'choice' ? `<span class="yours">あなたの答え：${show(r.index)}</span>` : '';
+    return `<span>正解：${show(q.answer)}</span>${yours}`;
+  }
+  if (q.type === 'order') {
+    const yours = wrong && r.type === 'order' ? `<span class="yours">あなたの答え：${esc(r.sequence.join(' → '))}</span>` : '';
+    return `<span>正解：${esc(q.items.join(' → '))}</span>${yours}`;
+  }
+  // 組み合わせ：正しい組を並べ、まちがえた組にはあなたの結び先を添える
+  const given = new Map(r?.type === 'match' ? r.pairs : []);
+  const items = q.pairs.map(([left, right]) => {
+    const mine = given.get(left);
+    const ng = mine !== right;
+    const note = ng && mine !== undefined ? ` <small>（あなた：${esc(mine)}）</small>` : '';
+    return `<li${ng ? ' class="ng"' : ''}>${esc(left)} ― ${esc(right)}${note}</li>`;
+  });
+  return `<span>正解：</span><ul class="pairs">${items.join('')}</ul>`;
+}
+
+/** 解説のあとに次へ進むと、決着がつくか */
+function willEnd() {
+  if (!state) return false;
+  const next = proceed(state).phase;
+  return next === 'won' || next === 'lost';
+}
+
+function showFeedback() {
+  if (!state?.lastResult || !opts) return;
+  const r = state.lastResult;
+  const q = state.current.question;
+  const verdict = r.correct
+    ? `<span class="verdict good">正解！${r.critical && !isTest() ? ' クリティカル！' : ''}${r.combo >= 2 && !isTest() ? ` ${r.combo}コンボ！` : ''}</span>`
+    : `<span class="verdict bad">${r.timedOut ? '時間切れ…' : '不正解…'}</span>`;
+  setMessage(`<div class="answer-line">${verdict}${answerLines()}</div>
+    <div class="explain">${esc(q.explain)}</div>
+    <div class="source">出典：${esc(q.source)}</div>`);
+  if (opts.kind === 'check') showHint(r.correct ? '答えたあとは、解説と出典が出るよ' : 'まちがえても大丈夫。解説で覚えよう');
+  else showHint(null);
+  const next = document.createElement('button');
+  next.className = 'choice next';
+  next.id = 'nextBtn';
+  next.innerHTML = opts.kind === 'check' ? '次へ ▶' : willEnd() ? '結果へ ▶' : '次の問題へ ▶';
+  next.addEventListener('click', goNext);
+  // 答えのボタンは片づけて、解説の窓を答えの欄まで広げる（正解とあなたの答えは窓の中に書く）
+  answersEl.innerHTML = '';
+  answersEl.classList.add('feedback');
+  answersEl.appendChild(next);
+  next.focus({ preventScroll: true });
+}
+
+async function goNext() {
+  if (!state || busy || state.phase !== 'feedback') return;
+  busy = true;
+  showHint(null);
+  state = proceed(state);
+  if (state.phase === 'won') await victory();
+  else if (state.phase === 'lost') await defeat();
+  else await showQuestion();
+  busy = false;
+}
+
+// ===== 勝敗 =====
+function end(won: boolean) {
+  if (!state || !finish) return;
+  const done = finish;
+  finish = null;
+  timerBox.hidden = true;
+  // 戦闘の画面は次の画面の下に残るので、押せるボタンを片づけておく（キーボードで触れないように）
+  answersEl.innerHTML = '';
+  done({ won, state, points: calcRewards(state).points, answers });
+}
+
+async function victory() {
+  if (!state || !opts) return;
+  timerBox.hidden = true;
+  if (isTest()) {
+    end(true);
+    return;
+  }
+  enemyPlate.hidden = true;
+  comboEl.hidden = true;
+  const e = centerOf(enemyImg);
+  const box = enemyImg.getBoundingClientRect();
+  const size = Math.min(box.width, box.height); // object-fit: contain で表示される正方形の大きさ
+  particles.dissolve(enemyImg, { x: e.x - size / 2, y: e.y - size / 2, width: size, height: size });
+  enemyImg.classList.add('hidden-enemy');
+  const sayLine = say(`${quoted(opts.enemy)}を たおした！`);
+  const banner = document.createElement('div');
+  banner.className = 'banner';
+  banner.textContent = opts.kind === 'quest' ? '討伐成功！' : 'ルートコーズ撃破！';
+  game.appendChild(banner);
+  banner.animate([{ transform: 'scale(2.4)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: 0.3 }, { transform: 'scale(1)', opacity: 1 }], { duration: 1500, easing: 'ease-out' });
+  await Promise.all([sayLine, wait(1700)]);
+  banner.remove();
+  end(true);
+}
+
+async function defeat() {
+  timerBox.hidden = true;
+  if (isTest()) {
+    end(false);
+    return;
+  }
+  game.classList.add('defeated');
+  comboEl.hidden = true;
+  await say('あなたは 力尽きた……');
+  await wait(900);
+  end(false);
+}
+
+// ===== 開始 =====
+/** 戦闘を始める。決着がつくと結果を返す（画面は戦闘のまま残る） */
+export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
+  opts = o;
+  answers = [];
+  busy = true;
+  state = createBattle(o.questions, o.config, Math.random, { keepOrder: o.inOrder });
+  const result = new Promise<BattleOutcome>(resolve => (finish = resolve));
+
+  game.classList.remove('defeated');
+  game.dataset.battle = o.kind;
+  bgImg.src = asset(isTest() ? 'bg_guild.png' : 'bg_field.png');
+  bgImg.style.filter = !isTest() && o.bgFilter && o.bgFilter !== 'none' ? o.bgFilter : '';
+  comboEl.hidden = true;
+  speech.hidden = true;
+  answersEl.innerHTML = '';
+  answersEl.className = 'window answers';
+  setMessage('');
+  showHint(null);
+  setSprite('idle');
+  enemyWrap.style.filter = o.tint && o.tint !== 'none' ? o.tint : '';
+  enemyWrap.hidden = isTest();
+  sheet.hidden = !isTest();
+  enemyPlate.hidden = true;
+  timerBox.hidden = true;
+  $('hpBox').style.visibility = isTest() ? 'hidden' : '';
+  updateBars(true);
+  particles.resize();
+
+  if (isTest()) {
+    updateSheet();
+    await say(o.kind === 'check' ? '水晶に手をかざすと、問題が浮かんできた……！' : `${o.examTitle ?? '昇格試験'}、はじめ！`);
+    await wait(400);
+  } else {
+    enemyImg.classList.add('hidden-enemy');
+    await wait(250);
+    enemyImg.classList.remove('hidden-enemy');
+    enemyImg.classList.add('glitch');
+    await wait(450);
+    enemyImg.classList.remove('glitch');
+    enemyPlate.hidden = false;
+    await say(o.kind === 'quest' ? `バグ「${o.enemy}」が あらわれた！` : `${o.enemy}が 立ちはだかる！`);
+    await wait(450);
+  }
+  busy = false;
+  if (o.kind === 'check') showHint('正しいと思うほうを押してね<br><small>左上の円が残り時間</small>');
+  else if (o.hints) showHint('正解すると攻撃！<br><small>まちがえるか時間切れで反撃される</small>');
+  await showQuestion();
+  return result;
+}
+
+// ===== キーボード操作 =====
+window.addEventListener('keydown', e => {
+  if (!state || !finish || !game.classList.contains('in-battle')) return;
+  if (state.phase === 'feedback' && (e.key === 'Enter' || e.key === ' ')) {
+    e.preventDefault();
+    goNext();
+    return;
+  }
+  if (state.phase !== 'question' || busy) return;
+  if (e.key === 'Backspace') {
+    if (state.current.question.type === 'order') undoOrder();
+    else undoMatch();
+    return;
+  }
+  // 組み合わせ問題は、左を数字・右をアルファベットで選ぶ
+  if (state.current.question.type === 'match') {
+    const { matchLeft, matchRight } = state.current;
+    const left = matchLeft[Number(e.key) - 1];
+    const right = matchRight[MATCH_KEYS.indexOf(e.key.toUpperCase())];
+    if (left !== undefined) pickMatch('left', left);
+    else if (right !== undefined) pickMatch('right', right);
+    return;
+  }
+  const n = Number(e.key);
+  if (!Number.isInteger(n) || n < 1) return;
+  const buttons = answersEl.querySelectorAll<HTMLButtonElement>('button.choice');
+  const btn = buttons[n - 1];
+  if (btn && !btn.disabled) btn.click();
+});
+
+/** 戦闘で使う画像の名前（先に読み込んでおくため） */
+export const BATTLE_IMAGES = [...Object.values(SPRITES), ...OX_MARKS, 'bg_field.png', 'bg_guild.png'];
+
+// 開発中だけ：通しの確認で正解を押せるよう、いまの戦闘の状態を見られるようにする（本番のビルドには入らない）
+if (import.meta.env.DEV) (window as unknown as { __battle: () => BattleState | null }).__battle = () => state;

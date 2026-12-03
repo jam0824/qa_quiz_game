@@ -261,6 +261,7 @@ button { font: inherit; color: inherit; }
 }
 .order-picked .chip { background: var(--circuit); color: #fff; border-radius: 4px; padding: .1em .45em; }
 .order-picked .hint { color: #8a7656; font-weight: 600; }
+.order-picked .undo { margin-left: auto; font: inherit; font-size: .85em; font-weight: 700; color: var(--circuit); background: #fff; border: 2px solid var(--circuit); border-radius: 6px; padding: .1em .6em; cursor: pointer; }
 .order-picked.correct { border-style: solid; border-color: var(--good); background: #c9f2cf; }
 .order-picked.wrong { border-style: solid; border-color: var(--bad); background: #f8c9c4; }
 

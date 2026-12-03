@@ -1,30 +1,31 @@
-import {
-  createBattle,
-  answerQuestion,
-  timeoutQuestion,
-  proceed,
-  calcRewards,
-  isOxQuestion,
-  DEFAULT_CONFIG,
-  type BattleState,
-  type Response,
-} from './battle';
+// 画面の流れ：タイトル → オープニング → チュートリアル → ギルドを中心にクエスト・昇格試験・ボス → エンディング
+import { DEFAULT_CONFIG } from './battle';
+import { runBattle, asset, esc, BATTLE_IMAGES, type BattleOptions, type BattleOutcome } from './battleView';
+import { REGIONS, FINAL_BOSS, battleConfigFor, regionOf, type Quest, type Region } from './content';
+import { ALL_QUESTIONS, freshOrder, pickQuestions, questFirst, questionsFor } from './pool';
 import { FL_QUESTIONS } from './questions-fl';
-import { ParticleLayer, popText, reducedMotion, screenFlash, shake, slash, typewriter, wait } from './effects';
+import type { GenreId, QuizQuestion } from './questions';
+import {
+  RANKS,
+  EXAM,
+  EXAM_POINTS,
+  newSave,
+  nextRank,
+  canTakeExam,
+  applyQuest,
+  applyFinal,
+  recordAnswers,
+  countAnswers,
+  applyExam,
+  bossUnlocked,
+  finalUnlocked,
+  examGenres,
+  isCleared,
+  loadSave,
+  storeSave,
+  type Save,
+} from './progress';
 
-// ===== 素材と敵の設定 =====
-const asset = (name: string) => `${import.meta.env.BASE_URL}assets/${name}`;
-
-const ENEMY = {
-  name: '仕様です',
-  sprites: { idle: 'enemy_shiyou.png', attack: 'enemy_shiyou_attack.png', hurt: 'enemy_shiyou_hurt.png' },
-  colors: ['#f0743a', '#ffb36b', '#f6e2b3', '#e04fd0', '#3fe0e0'],
-  taunts: ['仕様です！', 'それ、仕様です！', 'ローカルでは動きます！', '想定外の使い方です！', '仕様書に書いてないので仕様です！'],
-};
-const ATTACK_NAMES = ['鋭い指摘', 'バグ報告', '再現手順の提示', 'エビデンス提出', '境界値の一撃'];
-const GODDESS = { smile: 'goddess_face_smile.png', panic: 'goddess_face_panic.png' };
-/** ○×問題のボタンに出す画像（choices の添字順） */
-const OX_MARKS = ['ui_maru.png', 'ui_batsu.png'];
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
 const UI_IMAGES = {
   '--img-parchment': 'ui_parchment.png',
@@ -33,578 +34,605 @@ const UI_IMAGES = {
   '--img-corner-bl': 'ui_corner_bl.png',
   '--img-corner-br': 'ui_corner_br.png',
 };
+for (const [name, file] of Object.entries(UI_IMAGES)) document.documentElement.style.setProperty(name, `url("${asset(file)}")`);
 
-// ===== 画面の部品 =====
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const game = $('game');
-const field = $('field');
-const enemyWrap = $('enemyWrap');
-const enemyImg = $<HTMLImageElement>('enemy');
-const speech = $('speech');
-const enemyPlate = $('enemyPlate');
-const comboEl = $('combo');
-const pops = $('pops');
-const overlay = $('overlay');
-const messageEl = $('messageBody');
-const answersEl = $('answers');
-const particles = new ParticleLayer($<HTMLCanvasElement>('fx'));
-
-const pick = <T>(items: T[]) => items[Math.floor(Math.random() * items.length)];
-const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const game = document.getElementById('game')!;
+const screen = document.getElementById('screen')!;
 
 // ===== 状態 =====
-let state: BattleState | null = null;
-let busy = false;
-let orderPicked: string[] = [];
-/** 直前の答え（解説で「あなたの答え」を見せるため。時間切れなら null） */
-let lastResponse: Response | null = null;
-// 組み合わせ問題：結んだ組（左→右）と、いま選んでいる項目
-const matchLinks = new Map<string, string>();
-let matchSelected: { side: 'left' | 'right'; value: string } | null = null;
-const MATCH_KEYS = ['A', 'B', 'C', 'D', 'E', 'F'];
-let timerStart = 0;
-let timerFrame = 0;
+let save: Save = loadSave() ?? newSave('');
+const persist = (s: Save) => {
+  save = s;
+  storeSave(s);
+};
 
-// ===== 表示の更新 =====
-function setBar(fillId: string, lagId: string | null, ratio: number, instant = false) {
-  const width = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
-  const els = [$(fillId), ...(lagId ? [$(lagId)] : [])];
-  for (const el of els) {
-    if (instant) el.style.transition = 'none';
-    el.style.width = width;
-    if (instant) {
-      void el.offsetWidth; // すぐに反映させてから、アニメーションを戻す
-      el.style.transition = '';
-    }
-  }
+// ===== 画面を出す =====
+type Handlers = Record<string, (el: HTMLElement) => void>;
+/** 画面を描き、data-act の付いた要素が押されたら handlers の同じ名前の関数を呼ぶ */
+function render(id: string, html: string, handlers: Handlers = {}) {
+  game.classList.remove('in-battle');
+  screen.dataset.screen = id;
+  screen.innerHTML = html;
+  screen.querySelectorAll<HTMLElement>('[data-act]').forEach(el =>
+    el.addEventListener('click', () => {
+      const fn = handlers[el.dataset.act!];
+      if (fn && !(el as HTMLButtonElement).disabled) fn(el);
+    }),
+  );
+  screen.querySelector<HTMLElement>('[data-focus]')?.focus({ preventScroll: true });
 }
 
-function updateBars(instant = false) {
-  if (!state) return;
-  const c = state.config;
-  setBar('enemyFill', 'enemyLag', state.enemyHp / c.enemyMaxHp, instant);
-  setBar('hpFill', 'hpLag', state.playerHp / c.playerMaxHp, instant);
-  $('hpText').textContent = `${state.playerHp} / ${c.playerMaxHp}`;
+async function fight(o: BattleOptions): Promise<BattleOutcome> {
+  screen.innerHTML = '';
+  game.classList.add('in-battle');
+  const out = await runBattle(o);
+  // 答えた問題を覚えておき、次からはまだ答えていない問題を先に出す
+  if (o.kind !== 'check') persist(recordAnswers(save, out.answers));
+  return out;
 }
 
-function setSprite(kind: keyof typeof ENEMY.sprites) {
-  enemyImg.src = asset(ENEMY.sprites[kind]);
+/** 戦闘に渡す問題：まだ答えていない問題 → 前回まちがえた問題 → 正解した問題の順 */
+const fresh = (questions: QuizQuestion[]) => freshOrder(questions, save.seen);
+
+// ===== 部品 =====
+const btn = (act: string, label: string, cls = 'big-button', extra = '') => `<button class="${cls}" data-act="${act}" ${extra}>${label}</button>`;
+const rankBadge = (r: string, size = '') => `<span class="m-rank r-${r} ${size}"><b>${r}</b>ランク</span>`;
+const face = (who: 'smile' | 'panic' | 'clerk') =>
+  `<img class="m-goddess" src="${asset(who === 'clerk' ? 'receptionist_face_smile.png' : `goddess_face_${who}.png`)}" alt="${who === 'clerk' ? '受付嬢' : '女神'}">`;
+/** 女神：話の節目（転生・ボス・エンディング・戦いの感想） */
+const talk = (text: string, mood: 'smile' | 'panic' = 'smile') => `
+  <div class="m-bottom"><div class="window m-talk">${face(mood)}<div class="m-talk-body"><b>女神</b><p>${text}</p></div></div></div>`;
+/** 受付嬢：ギルドの仕組み（登録・ランク・依頼・昇格試験） */
+const clerk = (text: string) => `
+  <div class="m-bottom"><div class="window m-talk">${face('clerk')}<div class="m-talk-body"><b class="m-clerk">受付嬢</b><p>${text}</p></div></div></div>`;
+const backBtn = (act: string, label: string) => `<button class="m-back" data-act="${act}">◀ ${label}</button>`;
+const stars = (n: number) => '★'.repeat(n) + '<span class="off">' + '★'.repeat(4 - n) + '</span>';
+const dimBg = (img = 'bg_field.png') => `<img class="m-bg dim" src="${asset(img)}" alt=""><div class="m-shade"></div>`;
+const center = (html: string) => `<div class="m-center">${html}</div>`;
+const pick = <T>(items: T[]) => items[Math.floor(Math.random() * items.length)];
+const nameOf = () => esc(save.name || '名無しの転生者');
+
+function playerPlate(s: Save) {
+  const next = nextRank(s.rank);
+  const need = EXAM_POINTS[s.rank];
+  const note = !next || need === null
+    ? '最高ランクに到達！'
+    : canTakeExam(s)
+    ? `${next}ランクの昇格試験を受けられる！`
+    : `${next}ランクの昇格試験まで あと ${(need - s.points).toLocaleString()}`;
+  return `
+  <div class="window m-plate">
+    <div class="m-plate-name">${nameOf()}</div>
+    ${rankBadge(s.rank)}
+    <div class="m-points">貢献度 <b>${s.points.toLocaleString()}</b></div>
+    <div class="m-next"><div class="bar"><div class="bar-fill m-next-fill" style="width:${need ? Math.min(s.points / need, 1) * 100 : 100}%"></div></div>
+    <small>${note}</small></div>
+  </div>`;
 }
 
-function setMessage(html: string) {
-  messageEl.innerHTML = html;
+// ===== 1 タイトル =====
+function title() {
+  const hasSave = !!loadSave();
+  render('title', `
+    <img class="m-bg" src="${asset('bg_field.png')}" alt="">
+    <div class="m-title">
+      <div class="m-logo">QA転生クエスト</div>
+      <div class="m-sub">テストせずにリリースされた異世界で、バグを退治せよ</div>
+      <div class="m-title-buttons">
+        ${hasSave ? btn('cont', 'つづきから', 'big-button', 'data-focus') + btn('new', 'はじめから', 'big-button sub') : btn('new', 'はじめから', 'big-button', 'data-focus')}
+      </div>
+    </div>`, {
+    cont: () => guild(),
+    new: () => (hasSave ? confirmNew() : prologue()),
+  });
 }
 
-async function say(text: string, msPerChar = 28) {
-  setMessage('<p id="messageText"></p>');
-  await typewriter($('messageText'), text, msPerChar);
+function confirmNew() {
+  render('confirm', `
+    <img class="m-bg" src="${asset('bg_field.png')}" alt="">
+    <div class="m-confirm">${`<div class="window m-card">
+      <h2>はじめから遊ぶ？</h2>
+      <p class="m-note">いまの記録（${nameOf()}・${save.rank}ランク・貢献度 ${save.points.toLocaleString()}）は消えてしまう。</p>
+      <div class="m-accept-buttons">${btn('back', 'やめる', 'big-button sub', 'data-focus')}${btn('ok', '消してはじめる')}</div>
+    </div>`}</div>`, {
+    back: title,
+    ok: () => {
+      save = newSave('');
+      prologue();
+    },
+  });
 }
 
-/** ゲーム画面の中での、要素の中心の座標 */
-function centerOf(el: HTMLElement) {
-  const g = game.getBoundingClientRect();
-  const r = el.getBoundingClientRect();
-  return { x: r.left - g.left + r.width / 2, y: r.top - g.top + r.height / 2, width: r.width, height: r.height, left: r.left - g.left, top: r.top - g.top };
+// ===== 2〜4 オープニング（不幸な死 → 白い空間で女神が謝る → 転生特典 → 到着） =====
+function prologue() {
+  render('prologue', `
+    <img class="m-bg" src="${asset('bg_office_night.png')}" alt="">
+    <div class="m-bottom"><div class="window m-narration"><p>リリース前夜、午前2時。テスト結果は真っ赤のまま。<br>……ちょっとだけ、目を閉じよう。</p>${btn('next', '次へ ▶', 'm-next-btn', 'data-focus')}</div></div>`, { next: voidApology });
 }
 
-// ===== 制限時間（左上の円が減っていく） =====
-const timerBox = $('timerBox');
-function drawTimer(left: number, limit: number) {
-  $('timeRing').style.strokeDashoffset = String(100 * (1 - left / limit));
-  $('timeText').textContent = String(Math.ceil(left));
-  timerBox.classList.toggle('danger', left <= 5);
+function voidApology() {
+  render('void', `
+    <img class="m-bg" src="${asset('bg_void.png')}" alt="">
+    <img class="m-goddess-big" src="${asset('goddess_face_panic.png')}" alt="女神">
+    ${talk('あっ、起きた？ ご、ごめんね！ ワタシの作った世界のバグがそっちにはみ出して、キミを巻き込んじゃったの……！', 'panic')}
+    <div class="m-skip">${btn('next', '次へ ▶', 'm-next-btn', 'data-focus')}</div>`, { next: voidWorld });
 }
 
-function startTimer(limit: number) {
-  timerStart = performance.now();
-  const loop = () => {
-    const elapsed = (performance.now() - timerStart) / 1000;
-    const left = Math.max(0, limit - elapsed);
-    drawTimer(left, limit);
-    if (left <= 0) {
-      onTimeout();
+function voidWorld() {
+  render('void-world', `
+    <img class="m-bg" src="${asset('bg_void.png')}" alt="">
+    ${center(`<div class="window m-card m-world">
+      <h2>女神の世界</h2>
+      <ul>
+        <li>ワタシが作った、まるごとシミュレーションの世界</li>
+        <li>テストせずにリリースしたら、バグが魔物になって湧いちゃった</li>
+        <li>おわびの特典：<b>キミのテストの知識</b>を、そのまま持っていける</li>
+      </ul>
+      ${btn('next', '転生する', 'big-button', 'data-focus')}
+    </div>`)}
+    ${talk('お願い、テストのプロさん。その知識で、ワタシの世界のバグを退治して！')}`, { next: arrive });
+}
+
+function arrive() {
+  render('arrive', `
+    <img class="m-bg" src="${asset('bg_town.png')}" alt="">
+    <div class="m-place">始まりの町</div>
+    ${talk('着いた！ まずは冒険者ギルドで登録してね。登録しないと、依頼を受けられないの。')}
+    <div class="m-skip">${btn('next', 'ギルドへ入る ▶', 'm-next-btn', 'data-focus')}</div>`, { next: register });
+}
+
+// ===== 5〜7 チュートリアル（受付で登録 → 適性検査 → ギルドカード → 最初の依頼） =====
+function register() {
+  render('register', `
+    ${dimBg('bg_guild.png')}
+    ${center(`<form class="window m-card m-form" id="regForm">
+      <div class="m-accept-head">冒険者 登録用紙</div>
+      <label>お名前<input class="m-input" id="nameInput" maxlength="12" autocomplete="off" placeholder="12文字まで" value="${esc(save.name)}"></label>
+      <p class="m-error" id="nameError"></p>
+      <p class="m-note">ギルドの名簿に、この名前で載ります</p>
+      <button class="big-button" type="submit">登録する</button>
+    </form>`)}
+    ${clerk('ようこそ、冒険者ギルドへ。新規のご登録ですね。こちらの用紙に、お名前をお願いします。')}`);
+  const input = document.getElementById('nameInput') as HTMLInputElement;
+  input.focus();
+  document.getElementById('regForm')!.addEventListener('submit', e => {
+    e.preventDefault();
+    const name = input.value.trim();
+    if (!name) {
+      document.getElementById('nameError')!.textContent = 'お名前を書いてください';
+      input.focus();
       return;
     }
-    timerFrame = requestAnimationFrame(loop);
-  };
-  loop();
-}
-
-function stopTimer() {
-  cancelAnimationFrame(timerFrame);
-  timerBox.classList.remove('danger');
-  return (performance.now() - timerStart) / 1000;
-}
-
-// ===== 出題 =====
-async function showQuestion() {
-  if (!state) return;
-  const p = state.current;
-  orderPicked = [];
-  matchLinks.clear();
-  matchSelected = null;
-  answersEl.innerHTML = '';
-  drawTimer(p.timeLimit, p.timeLimit);
-  timerBox.hidden = false;
-  await say(p.question.text, 18);
-  renderAnswers();
-  startTimer(p.timeLimit);
-}
-
-function renderAnswers() {
-  if (!state) return;
-  const p = state.current;
-  const q = p.question;
-  const ox = isOxQuestion(q);
-  answersEl.classList.remove('feedback');
-  answersEl.classList.toggle('order', q.type === 'order');
-  answersEl.classList.toggle('ox', ox);
-  answersEl.classList.toggle('match', q.type === 'match');
-  if (q.type === 'match') {
-    renderMatch();
-    return;
-  }
-  if (q.type === 'choice') {
-    const label = (idx: number) =>
-      ox ? `<img class="ox-mark" src="${asset(OX_MARKS[idx])}" alt="${esc(q.choices[idx])}">` : `<span>${esc(q.choices[idx])}</span>`;
-    answersEl.innerHTML = p.choiceOrder
-      .map((idx, i) => `<button class="choice${ox ? ' ox' : ''}" data-index="${idx}"><span class="key">${i + 1}</span>${label(idx)}</button>`)
-      .join('');
-    answersEl.querySelectorAll<HTMLButtonElement>('[data-index]').forEach(btn =>
-      btn.addEventListener('click', () => submit({ type: 'choice', index: Number(btn.dataset.index) }, btn)),
-    );
-    return;
-  }
-  const picked = orderPicked.length
-    ? orderPicked.map(item => `<span class="chip">${esc(item)}</span>`).join('<span>→</span>')
-    : '<span class="hint">選んだ順にここへ並ぶよ（Backspaceでやり直し）</span>';
-  answersEl.innerHTML = `<div class="order-picked">${picked}</div>${p.orderItems
-    .map((item, i) => `<button class="choice" data-item="${esc(item)}" ${orderPicked.includes(item) ? 'disabled' : ''}><span class="key">${i + 1}</span><span>${esc(item)}</span></button>`)
-    .join('')}`;
-  answersEl.querySelectorAll<HTMLButtonElement>('[data-item]').forEach(btn => btn.addEventListener('click', () => pickOrder(btn.dataset.item!)));
-}
-
-function pickOrder(item: string) {
-  if (!state || busy || state.phase !== 'question' || state.current.question.type !== 'order') return;
-  if (orderPicked.includes(item)) return;
-  orderPicked.push(item);
-  if (orderPicked.length === state.current.question.items.length) {
-    submit({ type: 'order', sequence: orderPicked.slice() }, null);
-  } else {
-    renderAnswers();
-  }
-}
-
-/** 並べ替え・組み合わせの途中の答えを、最初からやり直す */
-function resetAnswer() {
-  if (!state || busy || state.phase !== 'question') return;
-  orderPicked = [];
-  matchLinks.clear();
-  matchSelected = null;
-  renderAnswers();
-}
-
-// ===== 組み合わせ問題（左右の項目を線で結ぶ） =====
-const linkedLeftOf = (right: string) => [...matchLinks].find(([, r]) => r === right)?.[0];
-
-function renderMatch() {
-  if (!state) return;
-  const p = state.current;
-  const item = (side: 'left' | 'right', value: string, key: string, link: string | undefined) => {
-    const linkIndex = link === undefined ? -1 : p.matchLeft.indexOf(link);
-    const selected = matchSelected?.side === side && matchSelected.value === value;
-    return `<button class="choice match-item${selected ? ' selected' : ''}" data-side="${side}" data-value="${esc(value)}"${
-      linkIndex >= 0 ? ` data-link="${linkIndex}"` : ''
-    }><span class="key">${key}</span><span>${esc(value)}</span></button>`;
-  };
-  answersEl.innerHTML = `<div class="match">
-    <svg class="match-lines" aria-hidden="true"></svg>
-    <div class="match-col">${p.matchLeft.map((l, i) => item('left', l, String(i + 1), matchLinks.has(l) ? l : undefined)).join('')}</div>
-    <div class="match-col">${p.matchRight.map((r, i) => item('right', r, MATCH_KEYS[i], linkedLeftOf(r))).join('')}</div>
-  </div>`;
-  answersEl.querySelectorAll<HTMLButtonElement>('.match-item').forEach(btn =>
-    btn.addEventListener('click', () => pickMatch(btn.dataset.side as 'left' | 'right', btn.dataset.value!)),
-  );
-  drawMatchLines();
-}
-
-/** 結んだ組を線で描く。答え合わせの後は、正しい組み合わせを緑、まちがえて結んだ組を赤の点線で描く */
-function drawMatchLines() {
-  const box = answersEl.querySelector<HTMLElement>('.match');
-  const svg = box?.querySelector('svg');
-  const q = state?.current.question;
-  if (!state || !box || !svg || q?.type !== 'match') return;
-  const b = box.getBoundingClientRect();
-  svg.setAttribute('viewBox', `0 0 ${b.width} ${b.height}`);
-  const find = (side: string, value: string) =>
-    [...box.querySelectorAll<HTMLElement>(`[data-side="${side}"]`)].find(el => el.dataset.value === value)!.getBoundingClientRect();
-  const isAnswer = (l: string, r: string) => q.pairs.some(([x, y]) => x === l && y === r);
-  const lines: [string, string, string][] =
-    state.phase === 'question'
-      ? [...matchLinks].map(([l, r]) => [l, r, `c${state!.current.matchLeft.indexOf(l)}`])
-      : [...[...matchLinks].filter(([l, r]) => !isAnswer(l, r)).map(([l, r]): [string, string, string] => [l, r, 'ng']), ...q.pairs.map(([l, r]): [string, string, string] => [l, r, 'ok'])];
-  svg.innerHTML = lines
-    .map(([l, r, cls]) => {
-      const a = find('left', l);
-      const c = find('right', r);
-      const x1 = a.right - b.left, y1 = a.top + a.height / 2 - b.top;
-      const x2 = c.left - b.left, y2 = c.top + c.height / 2 - b.top;
-      return `<g class="${cls}"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><circle cx="${x1}" cy="${y1}" r="4"/><circle cx="${x2}" cy="${y2}" r="4"/></g>`;
-    })
-    .join('');
-}
-window.addEventListener('resize', drawMatchLines);
-
-/** 項目を押したとき：反対側の項目を選んでいれば結ぶ。結んである項目を押すと外す */
-function pickMatch(side: 'left' | 'right', value: string) {
-  if (!state || busy || state.phase !== 'question') return;
-  const q = state.current.question;
-  if (q.type !== 'match') return;
-  const unlink = (s: 'left' | 'right', v: string) => {
-    const left = s === 'left' ? v : linkedLeftOf(v);
-    if (left !== undefined) matchLinks.delete(left);
-  };
-  if (matchSelected && matchSelected.side !== side) {
-    const left = side === 'left' ? value : matchSelected.value;
-    const right = side === 'right' ? value : matchSelected.value;
-    unlink('left', left);
-    unlink('right', right);
-    matchLinks.set(left, right);
-    matchSelected = null;
-  } else {
-    unlink(side, value);
-    const same = matchSelected?.side === side && matchSelected.value === value;
-    matchSelected = same ? null : { side, value };
-  }
-  renderMatch();
-  if (matchLinks.size === q.pairs.length) submit({ type: 'match', pairs: [...matchLinks] }, null);
-}
-
-// ===== 解答と演出 =====
-async function submit(response: Response, chosen: HTMLButtonElement | null) {
-  if (!state || busy || state.phase !== 'question') return;
-  busy = true;
-  const elapsed = stopTimer();
-  lastResponse = response;
-  state = answerQuestion(state, response, elapsed);
-  if (state.current.question.type === 'order') renderAnswers();
-  markAnswers(chosen);
-  await playOutcome();
-  showFeedback();
-  busy = false;
-}
-
-async function onTimeout() {
-  if (!state || busy || state.phase !== 'question') return;
-  busy = true;
-  stopTimer();
-  lastResponse = null;
-  state = timeoutQuestion(state);
-  markAnswers(null);
-  await playOutcome();
-  showFeedback();
-  busy = false;
-}
-
-function markAnswers(chosen: HTMLButtonElement | null) {
-  if (!state) return;
-  const q = state.current.question;
-  answersEl.querySelectorAll<HTMLButtonElement>('button').forEach(btn => {
-    btn.disabled = true;
-    if (q.type === 'choice') {
-      const isAnswer = Number(btn.dataset.index) === q.answer;
-      if (isAnswer) btn.classList.add('correct');
-      else if (btn === chosen) btn.classList.add('wrong');
-      else btn.classList.add('dim');
-    }
+    persist(newSave(name));
+    checkTest();
   });
-  if (q.type === 'order') {
-    const box = answersEl.querySelector('.order-picked');
-    box?.classList.add(state.lastResult?.correct ? 'correct' : 'wrong');
-  }
-  if (q.type === 'match') {
-    answersEl.querySelectorAll<HTMLElement>('[data-side="left"]').forEach(el => {
-      const ok = q.pairs.some(([l, r]) => l === el.dataset.value && matchLinks.get(l) === r);
-      el.classList.add(ok ? 'correct' : 'wrong');
-    });
-    drawMatchLines();
-  }
 }
 
-async function playOutcome() {
-  if (!state?.lastResult) return;
-  const r = state.lastResult;
-  const fieldCenter = centerOf(field);
-  if (r.correct) {
-    popText(pops, '正解！', fieldCenter.left + fieldCenter.width * 0.2, fieldCenter.top + fieldCenter.height * 0.45, 'verdict-good');
-    const attackLine = say(`あなたの ${pick(ATTACK_NAMES)}！`, 22);
-    await wait(260);
-    const e = centerOf(enemyImg);
-    slash(pops, e.x, e.y, e.width * 0.8, r.critical);
-    await wait(r.critical ? 300 : 140);
-    enemyImg.classList.add('hit');
-    setSprite('hurt');
-    particles.burst(e.x, e.y, ENEMY.colors, r.critical ? 46 : 24, r.critical ? 9 : 6);
-    if (r.critical) {
-      popText(pops, 'CRITICAL!', e.x, e.y - e.height * 0.32, 'label-critical');
-      shake(game, 16, 450);
-    }
-    popText(pops, String(r.damageToEnemy), e.x + e.width * 0.12, e.y - e.height * 0.08, `damage${r.critical ? ' critical' : ''}`);
-    shake(enemyWrap, r.critical ? 22 : 12, 380);
-    updateBars();
-    showCombo(r.combo);
-    await wait(130);
-    enemyImg.classList.remove('hit');
-    await Promise.all([attackLine, wait(500)]);
-    setSprite('idle');
-    return;
-  }
-
-  comboEl.hidden = true;
-  popText(pops, r.timedOut ? '時間切れ！' : 'ざんねん！', fieldCenter.left + fieldCenter.width * 0.2, fieldCenter.top + fieldCenter.height * 0.45, 'verdict-bad');
-  speech.textContent = pick(ENEMY.taunts);
-  speech.hidden = false;
-  setSprite('attack');
-  const lunge = reducedMotion()
-    ? Promise.resolve()
-    : enemyWrap.animate(
-        [
-          { transform: 'translateX(-50%) scale(1)' },
-          { transform: 'translateX(-50%) translateY(6%) scale(1.22)', offset: 0.35 },
-          { transform: 'translateX(-50%) scale(1)' },
-        ],
-        { duration: 520, easing: 'ease-in-out' },
-      ).finished;
-  const line = say(`${ENEMY.name}の 開き直り！`, 22);
-  await wait(200);
-  screenFlash(game, 'rgba(255, 50, 50, .55)');
-  shake(game, 14, 420);
-  const hp = centerOf($('hpFill').parentElement!);
-  popText(pops, `-${r.damageToPlayer}`, hp.left + hp.width * 0.3, hp.y - hp.height * 1.5, 'player-damage');
-  updateBars();
-  await Promise.all([lunge, line, wait(700)]);
-  setSprite('idle');
-  speech.hidden = true;
-}
-
-function showCombo(combo: number) {
-  if (combo < 2) {
-    comboEl.hidden = true;
-    return;
-  }
-  comboEl.hidden = false;
-  comboEl.textContent = `${combo} COMBO!`;
-  comboEl.animate([{ transform: 'scale(1.6) rotate(-8deg)' }, { transform: 'scale(1) rotate(-4deg)' }], { duration: 300, easing: 'ease-out', fill: 'forwards' });
-}
-
-/** 解説の窓に出す「正解」と「あなたの答え」 */
-function answerLines(): string {
-  if (!state?.lastResult) return '';
-  const q = state.current.question;
-  const r = lastResponse;
-  const wrong = !state.lastResult.correct && r !== null;
-  if (q.type === 'choice') {
-    const show = (idx: number) =>
-      isOxQuestion(q) ? `<img class="inline-mark" src="${asset(OX_MARKS[idx])}" alt="${esc(q.choices[idx])}">` : esc(q.choices[idx]);
-    const yours = wrong && r.type === 'choice' ? `<span class="yours">あなたの答え：${show(r.index)}</span>` : '';
-    return `<span>正解：${show(q.answer)}</span>${yours}`;
-  }
-  if (q.type === 'order') {
-    const yours = wrong && r.type === 'order' ? `<span class="yours">あなたの答え：${esc(r.sequence.join(' → '))}</span>` : '';
-    return `<span>正解：${esc(q.items.join(' → '))}</span>${yours}`;
-  }
-  // 組み合わせ：正しい組を並べ、まちがえた組にはあなたの結び先を添える
-  const given = new Map(r?.type === 'match' ? r.pairs : []);
-  const items = q.pairs.map(([left, right]) => {
-    const mine = given.get(left);
-    const ng = mine !== right;
-    const note = ng && mine !== undefined ? ` <small>（あなた：${esc(mine)}）</small>` : '';
-    return `<li${ng ? ' class="ng"' : ''}>${esc(left)} ― ${esc(right)}${note}</li>`;
+async function checkTest() {
+  // 答え方を覚える1問。○×で、はじめてでも答えやすいもの
+  const q = FL_QUESTIONS.find(x => x.id === 'fl-12') ?? FL_QUESTIONS[0];
+  await fight({
+    kind: 'check', questions: [q], enemy: '', taunts: [],
+    config: { ...DEFAULT_CONFIG, exam: { questions: 1, pass: 0 } }, hints: true,
   });
-  return `<span>正解：</span><ul class="pairs">${items.join('')}</ul>`;
+  license();
 }
 
-function showFeedback() {
-  if (!state?.lastResult) return;
-  const r = state.lastResult;
-  const q = state.current.question;
-  const verdict = r.correct
-    ? `<span class="verdict good">正解！${r.critical ? ' クリティカル！' : ''}${r.combo >= 2 ? ` ${r.combo}コンボ！` : ''}</span>`
-    : `<span class="verdict bad">${r.timedOut ? '時間切れ…' : '不正解…'}</span>`;
-  setMessage(`<div class="answer-line">${verdict}${answerLines()}</div>
-    <div class="explain">${esc(q.explain)}</div>
-    <div class="source">出典：${esc(q.source)}</div>`);
-  const next = document.createElement('button');
-  next.className = 'choice next';
-  next.id = 'nextBtn';
-  next.innerHTML = state.enemyHp <= 0 || state.playerHp <= 0 ? '結果へ ▶' : '次の問題へ ▶';
-  next.addEventListener('click', goNext);
-  // 答えのボタンは片づけて、解説の窓を答えの欄まで広げる（正解とあなたの答えは窓の中に書く）
-  answersEl.innerHTML = '';
-  answersEl.classList.add('feedback');
-  answersEl.appendChild(next);
-  next.focus({ preventScroll: true });
+function license() {
+  render('license', `
+    ${dimBg('bg_guild.png')}
+    ${center(`<div class="window m-card m-issue">
+      <div class="m-license-label">GUILD LICENSE</div>
+      <div class="m-plate-name">${nameOf()}</div>
+      ${rankBadge('F')}
+      <ol class="m-howto">
+        <li>依頼をこなすと<b>貢献度</b>が貯まる</li>
+        <li>貯まると<b>昇格試験</b>を受けられる</li>
+        <li>合格すると<b>ランクが上がる</b>（F → S）</li>
+      </ol>
+      ${btn('next', '受け取る', 'big-button', 'data-focus')}
+    </div>`)}
+    ${clerk('こちらがギルドカードです。最初はみなさん Fランクから。くわしい仕組みは、そのときどきにご案内しますね。')}`, {
+    next: () => accept(REGIONS[0], REGIONS[0].quests[0], { first: true }),
+  });
 }
 
-async function goNext() {
-  if (!state || busy || state.phase !== 'feedback') return;
-  busy = true;
-  state = proceed(state);
-  if (state.phase === 'won') await victory();
-  else if (state.phase === 'lost') await defeat();
-  else await showQuestion();
-  busy = false;
+// ===== 8 ギルド =====
+function guildLine(): string {
+  const next = nextRank(save.rank);
+  if (canTakeExam(save) && next) return `貢献度が届きましたね。${next}ランクの昇格試験を受けられますよ。`;
+  if (save.finalDefeated) return 'おかえりなさい、英雄さん。……とはいえ小さなバグの依頼は、まだまだ届いていますよ？';
+  if (finalUnlocked(save)) return '世界の中心に、最後のルートコーズが現れました。地図から向かえます。どうか、ご無事で。';
+  const boss = REGIONS.find(r => bossUnlocked(save, r.genre) && !save.bosses.includes(r.genre));
+  if (boss) return `緊急のお知らせです。${boss.place}に、ルートコーズが現れました。地図から挑めます。`;
+  return pick([
+    'おかえりなさい。依頼は「クエストへ」から、地図で地域を選んでくださいね。',
+    'どの地域の依頼も受けられますよ。苦手なジャンルから攻めるのも手です。',
+    '地域の依頼を4つ全部こなすと、その地域のルートコーズが現れるそうです。',
+  ]);
 }
 
-// ===== 勝敗 =====
-function resultCard(won: boolean) {
-  if (!state) return '';
-  const rewards = calcRewards(state);
-  const face = won ? GODDESS.smile : GODDESS.panic;
-  const line = won
-    ? '<b>女神</b><br>さすがテストのプロ！ この調子で、世界中のバグもよろしくね〜。<br>……え、ワタシのコード？ 見なくていいよ!?'
-    : '<b>女神</b><br>ちょっと!? テストのプロでしょ!? <br>もう1回！ もう1回だけお願い！';
-  return `<div class="window card">
-    <h2>${won ? '討伐成功！' : 'クエスト失敗……'}</h2>
-    <div class="goddess"><img src="${asset(face)}" alt="女神"><div class="bubble">${line}</div></div>
-    <dl class="stats">
-      <dt>正解数</dt><dd>${rewards.correctCount} / ${state.answeredCount}</dd>
-      <dt>最大コンボ</dt><dd>${state.maxCombo}</dd>
-      <dt>獲得した貢献度</dt><dd><span id="points">0</span></dd>
-    </dl>
-    <button class="big-button" id="retryBtn">もう一度戦う</button>
-  </div>`;
+function guild(line = guildLine()) {
+  const next = nextRank(save.rank);
+  render('guild', `
+    <img class="m-bg" src="${asset('bg_guild.png')}" alt="">
+    <div class="m-guild">
+      ${playerPlate(save)}
+      <div class="m-menu">
+        ${canTakeExam(save) && next ? `<button class="m-menu-btn exam" data-act="exam"><span>${next}ランク昇格試験</span><small>受けられるようになった！</small></button>` : ''}
+        <button class="m-menu-btn main" data-act="map" data-focus><span>クエストへ</span><small>世界地図で地域を選ぶ</small></button>
+        <button class="m-menu-btn" data-act="roster"><span>ギルド名簿</span><small>ほかの転生者と比べる</small></button>
+        <button class="m-menu-btn" data-act="card"><span>冒険者カード</span><small>自分の記録を見る</small></button>
+      </div>
+    </div>
+    ${clerk(line)}`, {
+    exam: examConfirm,
+    map: () => worldMap(),
+    roster,
+    card,
+  });
 }
 
-function countUp(el: HTMLElement, to: number, ms = 900) {
-  const start = performance.now();
-  const step = () => {
-    const t = Math.min(1, (performance.now() - start) / ms);
-    el.textContent = String(Math.round(to * (1 - (1 - t) ** 3)));
-    if (t < 1) requestAnimationFrame(step);
-  };
-  step();
+// ===== 9 世界地図 =====
+let mapSelected: GenreId | 'final' = 'basic';
+const LEVEL_CLASS: Record<Region['level'], string> = { 入門: 'easy', 中級: 'mid', 上級: 'hard' };
+const LEVEL_NOTE: Record<Region['level'], string> = {
+  入門: '入門（まずはここ）',
+  中級: '中級（専門分野）',
+  上級: '上級（応用編）',
+};
+
+function worldMap(selected: GenreId | 'final' = mapSelected) {
+  mapSelected = selected;
+  const bossState = (r: Region) => (save.bosses.includes(r.genre) ? 'cleared' : bossUnlocked(save, r.genre) ? 'open' : 'locked');
+  const finalOpen = finalUnlocked(save);
+  const r = selected === 'final' ? undefined : regionOf(selected);
+  const done = (reg: Region) => reg.quests.filter(q => isCleared(save, q.id)).length;
+  render('map', `
+    <div class="m-mapscroll"><div class="m-map">
+    <img class="m-bg" src="${asset('map_world.png')}" alt="">
+    ${REGIONS.map(g => `
+      <button class="m-pin ${bossState(g)}${g.genre === selected ? ' selected' : ''}" style="left:${g.x}%;top:${g.y}%" data-act="pin" data-genre="${g.genre}">
+        <span class="m-pin-genre"><i class="m-lv lv-${LEVEL_CLASS[g.level]}">${g.level}</i>${g.label}</span>
+        <span class="m-pin-state">${bossState(g) === 'cleared' ? '✔ ボス撃破' : bossState(g) === 'open' ? 'ボス出現中' : `${done(g)} / 4`}</span>
+      </button>`).join('')}
+    <button class="m-pin final${finalOpen ? ' open' : ''}${selected === 'final' ? ' selected' : ''}" style="left:50%;top:30%" data-act="pin" data-genre="final"><span class="m-pin-genre">最後のルートコーズ</span><span class="m-pin-state">${save.finalDefeated ? '✔ 撃破' : finalOpen ? '挑める！' : '🔒 全地域のボスを倒すと開く'}</span></button>
+    </div></div>
+    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">世界地図</div><div class="m-progress">ボス撃破 ${save.bosses.length} / ${REGIONS.length}</div></div>
+    <div class="window m-side">
+      ${r ? `
+      <div class="m-side-label">選んでいる地域</div>
+      <h3>${r.label}</h3>
+      <div class="m-side-place">${r.place}</div>
+      <dl class="m-dl"><dt>難しさ</dt><dd>${LEVEL_NOTE[r.level]}</dd><dt>出題</dt><dd>${r.src}</dd><dt>クエスト</dt><dd>${done(r)} / 4 達成</dd><dt>ボス</dt><dd>${bossState(r) === 'cleared' ? '撃破' : bossState(r) === 'open' ? '出現中' : 'まだ'}</dd></dl>
+      ${r.level !== '入門' && !save.bosses.includes('basic') ? '<p class="m-note">はじめてなら、まずは「テストの基礎」がおすすめ</p>' : ''}
+      ${btn('go', 'この地域へ', 'big-button', 'data-focus')}` : `
+      <div class="m-side-label">世界の中心</div>
+      <h3>最後のルートコーズ</h3>
+      <div class="m-side-place">バグの大元</div>
+      <dl class="m-dl"><dt>出題</dt><dd>全部のジャンル</dd><dt>開く条件</dt><dd>8地域のボスを倒す（${save.bosses.length} / 8）</dd></dl>
+      ${finalOpen ? btn('final', '挑む', 'big-button', 'data-focus') : '<button class="big-button" disabled>まだ挑めない</button>'}`}
+    </div>`, {
+    back: () => guild(),
+    pin: el => worldMap(el.dataset.genre as GenreId | 'final'),
+    go: () => questList(r!),
+    final: () => bossIntro(null),
+  });
+  // スマホの地図は横に流すので、選んでいる地域が見える位置にしておく
+  const scroller = screen.querySelector<HTMLElement>('.m-mapscroll');
+  const pin = screen.querySelector<HTMLElement>('.m-pin.selected');
+  if (scroller && pin) scroller.scrollLeft = pin.offsetLeft - scroller.clientWidth / 2;
 }
 
-async function victory() {
-  if (!state) return;
-  timerBox.hidden = true;
-  enemyPlate.hidden = true;
-  comboEl.hidden = true;
-  const e = centerOf(enemyImg);
-  const box = enemyImg.getBoundingClientRect();
-  const size = Math.min(box.width, box.height); // object-fit: contain で表示される正方形の大きさ
-  particles.dissolve(enemyImg, { x: e.x - size / 2, y: e.y - size / 2, width: size, height: size });
-  enemyImg.classList.add('hidden-enemy');
-  const sayLine = say(`${ENEMY.name}を たおした！`);
-  const banner = document.createElement('div');
-  banner.className = 'banner';
-  banner.textContent = '討伐成功！';
-  game.appendChild(banner);
-  banner.animate([{ transform: 'scale(2.4)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: 0.3 }, { transform: 'scale(1)', opacity: 1 }], { duration: 1500, easing: 'ease-out' });
-  await Promise.all([sayLine, wait(1700)]);
-  banner.remove();
-  showResult(true);
+// ===== 10 クエスト一覧 =====
+function questList(r: Region) {
+  const beaten = save.bosses.includes(r.genre);
+  const open = beaten || bossUnlocked(save, r.genre);
+  const firstTodo = r.quests.findIndex(q => !isCleared(save, q.id));
+  render('quests', `
+    ${dimBg()}
+    <div class="m-topbar">${backBtn('back', '世界地図へ')}<div class="m-heading"><i class="m-lv lv-${LEVEL_CLASS[r.level]}">${r.level}</i>${r.label} ― ${r.place}</div></div>
+    <div class="window m-list">
+      ${r.quests.map((q, i) => `
+        <button class="m-row ${isCleared(save, q.id) ? 'done' : ''}${i === firstTodo ? ' selected' : ''}" data-act="quest" data-i="${i}" ${i === firstTodo ? 'data-focus' : ''}>
+          <span class="m-row-mark">${isCleared(save, q.id) ? '✔' : ''}</span>
+          <span class="m-row-name">${q.name}</span>
+          <span class="m-stars">${stars(q.stars)}</span>
+        </button>`).join('')}
+      <button class="m-row boss${open ? ' open' : ''}${open && !beaten ? ' selected' : ''}" ${open ? 'data-act="boss"' : 'disabled'} ${open && !beaten && firstTodo < 0 ? 'data-focus' : ''}>
+        <span class="m-row-mark">${beaten ? '✔' : '👑'}</span>
+        <span class="m-row-name">${open ? r.boss.name : 'ルートコーズ'}${beaten ? '<small>撃破ずみ（何度でも挑める）</small>' : open ? '<small>出現中！</small>' : '<small>🔒 ほかの4つを達成すると開く</small>'}</span>
+        <span class="m-stars">${stars(4)}</span>
+      </button>
+    </div>`, {
+    back: () => worldMap(r.genre),
+    quest: el => accept(r, r.quests[Number(el.dataset.i)]),
+    boss: () => bossIntro(r),
+  });
 }
 
-async function defeat() {
-  timerBox.hidden = true;
-  game.classList.add('defeated');
-  comboEl.hidden = true;
-  await say('あなたは 力尽きた……');
-  await wait(900);
-  showResult(false);
+// ===== 11 クエスト受注 =====
+function accept(r: Region, q: Quest, o: { first?: boolean } = {}) {
+  const c = battleConfigFor('quest', q.stars);
+  render('accept', `
+    ${dimBg(o.first ? 'bg_guild.png' : 'bg_field.png')}
+    ${center(`<div class="window m-card m-accept">
+      <div class="m-accept-head">討伐依頼</div>
+      <div class="m-accept-body">
+        <img class="m-accept-enemy" src="${asset('enemy_shiyou.png')}" alt="" style="filter:${r.tint === 'none' ? 'none' : r.tint}">
+        <div>
+          <h2>${q.name}</h2>
+          <dl class="m-dl"><dt>ジャンル</dt><dd>${r.label}（${r.src}）</dd><dt>難しさ</dt><dd class="m-stars">${stars(q.stars)}</dd><dt>報酬</dt><dd>正解1問につき貢献度 ${c.pointsPerCorrect}、討伐で +${c.clearBonus}</dd></dl>
+          <p class="m-note">${q.note}</p>
+        </div>
+      </div>
+      <div class="m-accept-buttons">${o.first ? '' : btn('back', 'やめる', 'big-button sub')}${btn('go', '挑む', 'big-button', 'data-focus')}</div>
+    </div>`)}
+    ${o.first ? clerk('さっそくですが、初心者向けの依頼があります。草原に出る小さなバグの退治です。') : ''}`, {
+    back: () => questList(r),
+    go: () => questBattle(r, q, o.first),
+  });
 }
 
-function showResult(won: boolean) {
-  if (!state) return;
-  overlay.innerHTML = resultCard(won);
-  countUp($('points'), calcRewards(state).points);
-  const retry = $<HTMLButtonElement>('retryBtn');
-  retry.addEventListener('click', startBattle);
-  retry.focus({ preventScroll: true });
+async function questBattle(r: Region, q: Quest, first = false) {
+  const before = save;
+  const out = await fight({
+    kind: 'quest', questions: questFirst(questionsFor(r.genre), q.focus, save.seen), inOrder: true, config: battleConfigFor('quest', q.stars),
+    enemy: q.enemy, taunts: q.taunts, tint: r.tint, bgFilter: r.tint, hints: first,
+  });
+  persist(applyQuest(save, outcomeOf(out, q.id, r.genre, false)));
+  const notes: string[] = [];
+  const next = nextRank(save.rank);
+  if (!canTakeExam(before) && canTakeExam(save) && next) notes.push(`貢献度が ${EXAM_POINTS[save.rank]} に届いた！<br>${rankBadge(next, 'sm')} 昇格試験を<br>受けられるようになった`);
+  if (!bossUnlocked(before, r.genre) && bossUnlocked(save, r.genre)) notes.push(`${r.place}に<br>ルートコーズが現れた！`);
+  const toGuild = () => guild(first ? (out.won
+    ? '初依頼の達成、おつかれさまでした！ ほかの依頼は「クエストへ」から、地図で選べますよ。'
+    : 'おかえりなさい。依頼は何度でも受け直せますから、気を落とさずに。') : undefined);
+  result(out, {
+    head: out.won ? '討伐成功！' : '討伐失敗……',
+    notes,
+    line: out.won
+      ? pick(['さすがテストのプロ！ ……え、ワタシのコード？ 見なくていいよ!?', 'やった！ この調子で、ほかのバグもよろしくね〜。', 'いい指摘！ ワタシのバグ、ちょっと減った気がする！'])
+      : pick(['ドンマイ！ 解説を読んだら、次はきっと勝てるよ。……バグが強いのはワタシのせいだけど。', 'ちょっと!? テストのプロでしょ!? もう1回！ もう1回だけお願い！']),
+    buttons: [
+      ['retry', 'もう一度', 'sub', () => questBattle(r, q, first)],
+      ...(first ? [] : [['list', '依頼一覧へ', 'sub', () => questList(r)] as const]),
+      ['guild', 'ギルドへ戻る', '', toGuild],
+    ],
+  });
+}
+
+const outcomeOf = (out: BattleOutcome, questId: string, genre: GenreId, boss: boolean) => ({
+  questId, genre, boss, won: out.won, points: out.points, answered: out.state.answeredCount, correct: out.state.correctCount,
+});
+
+// ===== 13 結果 =====
+type ResultOpts = {
+  head: string;
+  notes: string[];
+  line: string;
+  stats?: [string, string][];
+  buttons: (readonly [string, string, string, () => void])[];
+};
+function result(out: BattleOutcome, o: ResultOpts) {
+  const stats = o.stats ?? [
+    ['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`],
+    ['最大コンボ', String(out.state.maxCombo)],
+    ['獲得した貢献度', `+ ${out.points}`],
+  ];
+  const handlers: Handlers = {};
+  for (const [act, , , fn] of o.buttons) handlers[act] = fn;
+  render('result', `
+    ${dimBg(out.state.config.exam ? 'bg_guild.png' : 'bg_field.png')}
+    ${center(`<div class="window m-card">
+      <h2 class="${out.won ? '' : 'm-lose'}">${o.head}</h2>
+      <div class="m-result">
+        <dl class="m-dl big">${stats.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+        ${o.notes.length ? `<div class="m-extra">${o.notes.map(n => `<div class="m-rankup">${n}</div>`).join('')}</div>` : ''}
+      </div>
+      <div class="m-accept-buttons">${o.buttons.map(([act, label, cls], i) => btn(act, label, `big-button ${cls}`, i === o.buttons.length - 1 ? 'data-focus' : '')).join('')}</div>
+    </div>`)}
+    ${talk(o.line, out.won ? 'smile' : 'panic')}`, handlers);
+}
+
+// ===== 14 昇格試験・15 昇格 =====
+function examConfirm() {
+  const next = nextRank(save.rank)!;
+  const genres = examGenres(save).map(g => regionOf(g).label).join('、');
+  render('exam', `
+    ${dimBg('bg_guild.png')}
+    ${center(`<div class="window m-card m-accept">
+      <div class="m-accept-head">昇格試験</div>
+      <div class="m-accept-body">
+        <div class="m-emblem r-${next} m-exam-emblem"><b>${next}</b><span>ランク</span></div>
+        <div>
+          <h2>${next}ランク昇格試験</h2>
+          <dl class="m-dl"><dt>出題</dt><dd>${genres}</dd><dt>問題数</dt><dd>最大${EXAM.questions}問</dd><dt>合格</dt><dd>${EXAM.pass}問 正解した時点で合格</dd><dt>落ちたら</dt><dd>何も失わない。また受けられる</dd></dl>
+          <p class="m-note">これまでに遊んだジャンルから、まだ見ていない問題を中心に出る。HPは減らない。</p>
+        </div>
+      </div>
+      <div class="m-accept-buttons">${btn('back', 'あとで', 'big-button sub')}${btn('go', '受ける', 'big-button', 'data-focus')}</div>
+    </div>`)}
+    ${clerk(`昇格試験は最大${EXAM.questions}問。${EXAM.pass}問正解したら、その場で合格です。落ちても何も失いませんから、気楽にどうぞ。`)}`, {
+    back: () => guild(),
+    go: examBattle,
+  });
+}
+
+async function examBattle() {
+  const next = nextRank(save.rank)!;
+  const out = await fight({
+    kind: 'exam', questions: pickQuestions(examGenres(save), EXAM.questions, Math.random, save.seen), enemy: '', taunts: [],
+    config: { ...DEFAULT_CONFIG, exam: EXAM }, examTitle: `${next}ランク昇格試験`,
+  });
+  persist(countAnswers(save, out.answers));
+  if (out.won) {
+    persist(applyExam(save, true));
+    rankUp();
+    return;
+  }
+  result(out, {
+    head: '昇格試験 不合格……',
+    stats: [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`], ['合格ライン', `${EXAM.pass}問`], ['失ったもの', 'なし']],
+    notes: ['いつでも<br>また受けられる'],
+    line: `${EXAM.pass - out.state.correctCount === 1 ? 'あと1問だったのに〜！' : 'うーん、惜しい！'} 解説を読んで、また挑もう！`,
+    buttons: [['retry', 'もう一度受ける', 'sub', examBattle], ['guild', 'ギルドへ戻る', '', () => guild()]],
+  });
+}
+
+function rankUp() {
+  const now = RANKS.indexOf(save.rank);
+  render('rankup', `
+    ${dimBg('bg_guild.png')}
+    <div class="m-rays"></div>
+    ${center(`<div class="m-rankup-big">
+      <div class="m-pass">昇格試験 合格！</div>
+      <div class="m-rankup-label">ランクアップ</div>
+      <div class="m-emblem r-${save.rank}"><b>${save.rank}</b><span>ランク</span></div>
+      <div class="m-rank-steps">${RANKS.map((r, i) => `<span class="${i < now ? 'past' : i === now ? 'now' : ''}">${r}</span>`).join('<i>›</i>')}</div>
+      ${btn('next', 'つづける', 'big-button', 'data-focus')}
+    </div>`)}`, {
+    next: () => guild(save.rank === 'S' ? 'Sランク……！ ギルドの歴史に名前が残りますよ。' : `${save.rank}ランクへの昇格、おめでとうございます！ これからも頼りにしていますね。`),
+  });
+}
+
+// ===== 18 ボス登場・ボス戦 =====
+/** r が null なら最後のルートコーズ */
+function bossIntro(r: Region | null) {
+  const final = r === null;
+  const boss = r ? r.boss : FINAL_BOSS;
+  const short = boss.name.replace(/^ルートコーズの/, '');
+  render('boss', `
+    <img class="m-bg boss${final ? ' final' : ''}" src="${asset('bg_field.png')}" alt="">
+    <div class="m-boss-glitch${final ? ' final' : ''}"></div>
+    <img class="m-boss${final ? ' final' : ''}" src="${asset('enemy_shiyou_attack.png')}" alt=""${r && r.tint !== 'none' ? ` style="filter:${r.tint} brightness(.45) saturate(1.6) hue-rotate(250deg) ${BOSS_GLOW}"` : ''}>
+    <div class="m-boss-name${short.length > 9 ? ' long' : ''}"><small>ルートコーズ</small>${short}</div>
+    <div class="m-boss-go">${btn('back', 'にげる', 'big-button sub')} ${btn('go', '戦う', 'big-button', 'data-focus')}</div>
+    ${talk(boss.line, 'panic')}`, {
+    back: () => (r ? questList(r) : worldMap('final')),
+    go: () => (r ? bossBattle(r) : finalBattle()),
+  });
+}
+
+const BOSS_GLOW = 'drop-shadow(0 0 18px rgba(224, 79, 208, .9))';
+
+async function bossBattle(r: Region) {
+  const before = save;
+  const out = await fight({
+    kind: 'boss', questions: questFirst(questionsFor(r.genre), r.boss.focus, save.seen), inOrder: true, config: battleConfigFor('boss'),
+    enemy: r.boss.name, taunts: r.boss.taunts, bgFilter: `${r.tint === 'none' ? '' : r.tint} brightness(.4) saturate(1.2)`, tint: `${r.tint === 'none' ? '' : r.tint} hue-rotate(250deg) brightness(.55) saturate(1.6) ${BOSS_GLOW}`,
+  });
+  persist(applyQuest(save, outcomeOf(out, r.boss.id, r.genre, true)));
+  const notes: string[] = [];
+  if (out.won && !before.bosses.includes(r.genre)) notes.push(`${r.place}の<br>バグが止まった！`);
+  if (!finalUnlocked(before) && finalUnlocked(save)) notes.push('世界の中心への<br>道が開いた！');
+  if (!canTakeExam(before) && canTakeExam(save)) notes.push(`${rankBadge(nextRank(save.rank)!, 'sm')} 昇格試験を<br>受けられるようになった`);
+  result(out, {
+    head: out.won ? 'ルートコーズ撃破！' : '討伐失敗……',
+    notes,
+    line: out.won
+      ? finalUnlocked(save) && !save.finalDefeated
+        ? 'これで全部の地域……！ あとは世界の中心。ワタシの、いちばん古いやらかしが待ってる。'
+        : `${r.place}、静かになったね……。ほかの地域にも、ワタシの「やらかし」が眠ってるの。`
+      : 'ルートコーズは手強いね……。もう一回いこ！',
+    buttons: [
+      ['retry', 'もう一度', 'sub', () => bossBattle(r)],
+      ['guild', 'ギルドへ', 'sub', () => guild()],
+      ['map', '世界地図へ', '', () => worldMap(finalUnlocked(save) && !save.finalDefeated ? 'final' : r.genre)],
+    ],
+  });
+}
+
+async function finalBattle() {
+  const out = await fight({
+    kind: 'final', questions: fresh(ALL_QUESTIONS), inOrder: true, config: battleConfigFor('final'),
+    enemy: FINAL_BOSS.name, taunts: FINAL_BOSS.taunts, bgFilter: 'hue-rotate(250deg) brightness(.35) saturate(1.5)', tint: `brightness(.4) saturate(2) hue-rotate(290deg) drop-shadow(0 0 26px rgba(255, 60, 200, 1))`,
+  });
+  persist(applyFinal(save, out.won, out.points, out.answers));
+  if (out.won) {
+    ending();
+    return;
+  }
+  result(out, {
+    head: '討伐失敗……',
+    notes: [],
+    line: 'あとちょっとだったのに……！ ワタシも応援してるから！',
+    buttons: [['retry', 'もう一度', 'sub', finalBattle], ['map', '世界地図へ', '', () => worldMap('final')]],
+  });
+}
+
+// ===== 19 エンディング =====
+function ending() {
+  render('ending', `
+    ${dimBg()}
+    ${center(`<div class="window m-card m-ending">
+      <h2>再発防止策</h2>
+      <ol>
+        <li>リリースの前に、ちゃんとテストする</li>
+        <li>レビューを「あとで見る」にしない</li>
+        <li>「仕様です」で片づけず、根本原因を探す</li>
+        <li>テストの専門家を、最初からチームに入れる</li>
+      </ol>
+      <p class="m-sign">― 世界の開発者　女神（反省中）</p>
+      <div class="m-accept-buttons">${btn('next', 'ギルドへ戻る', 'big-button', 'data-focus')}</div>
+    </div>`)}
+    ${talk(`ほんとにありがとう、${nameOf()}……！ 次の世界は、最初からキミと一緒に作りたいな。`)}`, {
+    next: () => guild(),
+  });
+}
+
+// ===== 16 ギルド名簿 =====
+// ほかの転生者（いまは決まった顔ぶれ。記録の保存先ができたら差し替える）
+const OTHERS: [string, string, number][] = [
+  ['境界値マニア', 'S', 9820], ['デシジョン姫', 'A', 7540], ['探索の旅人', 'A', 6123], ['リグレ職人', 'B', 3012],
+  ['ペアワイズ', 'B', 2580], ['静的解析おじさん', 'C', 1710], ['名無しの転生者', 'D', 950], ['はじめてのQA', 'E', 420], ['見習いテスター', 'F', 60],
+];
+function roster() {
+  const rows = [...OTHERS.map(([n, r, p]) => ({ name: esc(n), rank: r, points: p, me: false })), { name: `${nameOf()}（あなた）`, rank: save.rank, points: save.points, me: true }]
+    .sort((a, b) => b.points - a.points || Number(a.me) - Number(b.me));
+  render('roster', `
+    ${dimBg('bg_guild.png')}
+    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">ギルド名簿</div></div>
+    <div class="window m-list m-roster">
+      <div class="m-roster-head"><span>#</span><span>名前</span><span>ランク</span><span>貢献度</span></div>
+      ${rows.map((x, i) => `<div class="m-roster-row${x.me ? ' me' : ''}"><span>${i + 1}</span><span>${x.name}</span><span>${rankBadge(x.rank, 'sm')}</span><span>${x.points.toLocaleString()}</span></div>`).join('')}
+    </div>`, { back: () => guild() });
+}
+
+// ===== 17 冒険者カード =====
+function card() {
+  const total = REGIONS.reduce((a, r) => ({ answered: a.answered + save.stats[r.genre].answered, correct: a.correct + save.stats[r.genre].correct }), { answered: 0, correct: 0 });
+  const rate = (s: { answered: number; correct: number }) => (s.answered ? Math.round((s.correct / s.answered) * 100) : null);
+  const all = rate(total);
+  render('card', `
+    ${dimBg('bg_guild.png')}
+    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">冒険者カード</div></div>
+    <div class="window m-license">
+      <div class="m-license-left">
+        <div class="m-license-label">GUILD LICENSE</div>
+        <div class="m-plate-name">${nameOf()}</div>
+        ${rankBadge(save.rank)}
+        <dl class="m-dl"><dt>貢献度</dt><dd>${save.points.toLocaleString()}</dd><dt>クエスト</dt><dd>${save.clearedQuests.filter(id => !id.endsWith('-boss')).length} 達成</dd><dt>正解率</dt><dd>${all === null ? '―' : `${all}%（${total.correct} / ${total.answered}）`}</dd></dl>
+        <div class="m-license-label">倒したルートコーズ</div>
+        <div class="m-bosses">${REGIONS.map(r => `<span class="${save.bosses.includes(r.genre) ? 'got' : ''}" title="${r.label}">${save.bosses.includes(r.genre) ? '👑' : '？'}</span>`).join('')}<span class="final${save.finalDefeated ? ' got' : ''}">${save.finalDefeated ? '👑' : '？'}</span></div>
+      </div>
+      <div class="m-license-right">
+        <div class="m-license-label">ジャンルごとの正解率</div>
+        ${REGIONS.map(r => {
+          const v = rate(save.stats[r.genre]);
+          return `<div class="m-acc"><span>${r.label}</span><div class="bar"><div class="bar-fill m-acc-fill" style="width:${v ?? 0}%"></div></div><b>${v === null ? '―' : `${v}%`}</b></div>`;
+        }).join('')}
+      </div>
+    </div>`, { back: () => guild() });
 }
 
 // ===== 開始 =====
-function showTitle() {
-  overlay.innerHTML = `<div class="window card">
-    <h1>QA転生クエスト</h1>
-    <p class="lead">テストせずにリリースされた異世界。<br>バグが魔物になって、あちこちに湧いている……！</p>
-    <div class="vs">討伐依頼：バグ「${ENEMY.name}」をたおせ</div>
-    <div class="genre">出題ジャンル：テストの基礎（Foundation Level）</div>
-    <button class="big-button" id="startBtn">クエスト開始</button>
-    <div class="keys">クイズに正解すると攻撃。早く答えるほどクリティカル、連続正解でコンボ。<br>間違えるか時間切れで反撃される。<br>操作：クリック／数字キー（組み合わせは右側をA〜D）、次へはEnter</div>
-  </div>`;
-  const btn = $<HTMLButtonElement>('startBtn');
-  btn.addEventListener('click', startBattle);
-  btn.focus({ preventScroll: true });
-}
-
-async function startBattle() {
-  if (busy) return;
-  busy = true;
-  overlay.innerHTML = '';
-  state = createBattle(FL_QUESTIONS, DEFAULT_CONFIG);
-  game.classList.remove('defeated');
-  comboEl.hidden = true;
-  speech.hidden = true;
-  answersEl.innerHTML = '';
-  setSprite('idle');
-  updateBars(true);
-  enemyPlate.hidden = true;
-  timerBox.hidden = true;
-  enemyImg.classList.add('hidden-enemy');
-  particles.resize();
-  await wait(250);
-  enemyImg.classList.remove('hidden-enemy');
-  enemyImg.classList.add('glitch');
-  await wait(450);
-  enemyImg.classList.remove('glitch');
-  enemyPlate.hidden = false;
-  await say(`バグ「${ENEMY.name}」が あらわれた！`);
-  await wait(450);
-  busy = false;
-  await showQuestion();
-}
-
-// ===== キーボード操作 =====
-window.addEventListener('keydown', e => {
-  const startOrRetry = document.getElementById('startBtn') ?? document.getElementById('retryBtn');
-  if (startOrRetry && (e.key === 'Enter' || e.key === ' ')) {
-    e.preventDefault();
-    startOrRetry.click();
-    return;
-  }
-  if (!state) return;
-  if (state.phase === 'feedback' && (e.key === 'Enter' || e.key === ' ')) {
-    e.preventDefault();
-    goNext();
-    return;
-  }
-  if (state.phase !== 'question' || busy) return;
-  if (e.key === 'Backspace') {
-    resetAnswer();
-    return;
-  }
-  // 組み合わせ問題は、左を数字・右をアルファベットで選ぶ
-  if (state.current.question.type === 'match') {
-    const { matchLeft, matchRight } = state.current;
-    const left = matchLeft[Number(e.key) - 1];
-    const right = matchRight[MATCH_KEYS.indexOf(e.key.toUpperCase())];
-    if (left !== undefined) pickMatch('left', left);
-    else if (right !== undefined) pickMatch('right', right);
-    return;
-  }
-  const n = Number(e.key);
-  if (!Number.isInteger(n) || n < 1) return;
-  const buttons = answersEl.querySelectorAll<HTMLButtonElement>('button.choice');
-  const btn = buttons[n - 1];
-  if (btn && !btn.disabled) btn.click();
-});
-
 // 画像を読み込んでから始める
 function preload() {
-  const names = [...Object.values(ENEMY.sprites), ...Object.values(GODDESS), ...Object.values(UI_IMAGES), ...OX_MARKS, 'bg_field.png'];
+  const names = [
+    ...BATTLE_IMAGES, ...Object.values(UI_IMAGES), 'goddess_face_smile.png', 'goddess_face_panic.png', 'receptionist_face_smile.png',
+    'bg_office_night.png', 'bg_void.png', 'bg_town.png', 'map_world.png',
+  ];
   return Promise.all(
     names.map(name => new Promise<void>(resolve => {
       const img = new Image();
@@ -614,6 +642,20 @@ function preload() {
   );
 }
 
-for (const [name, file] of Object.entries(UI_IMAGES)) document.documentElement.style.setProperty(name, `url("${asset(file)}")`);
-updateBars(true);
-preload().then(showTitle);
+// 開発中の確認用：URL に #guild などを付けると、その画面から始める（記録が無ければタイトル）。
+// ?seed を付けると、途中まで進めた記録を入れてから始める（撮影用。本番のビルドには入らない）
+const DEV_JUMP: Record<string, () => void> = {
+  guild: () => guild(), map: () => worldMap(), card, roster, ending, exam: examConfirm,
+  quests: () => questList(REGIONS[0]), quest: () => questBattle(REGIONS[0], REGIONS[0].quests[1]), boss: () => bossIntro(REGIONS[0]),
+};
+if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) {
+  let s = newSave('テスト太郎');
+  for (const q of REGIONS[0].quests) s = applyQuest(s, { questId: q.id, genre: 'basic', won: true, points: 60, answered: 5, correct: 4, boss: false });
+  for (const g of ['ai', 'mgmt'] as GenreId[]) s = applyQuest(s, { questId: `${g}-1`, genre: g, won: true, points: 50, answered: 5, correct: 3, boss: false });
+  persist(applyExam(s, true));
+}
+preload().then(() => {
+  const jump = DEV_JUMP[location.hash.slice(1)];
+  if (jump && loadSave()) jump();
+  else title();
+});

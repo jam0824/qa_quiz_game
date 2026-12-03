@@ -1,0 +1,82 @@
+import { describe, it, expect } from 'vitest';
+import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst } from './pool';
+import { REGIONS, battleConfigFor } from './content';
+
+describe('ジャンルごとの問題の山', () => {
+  it('8ジャンルどれにも、1回の戦闘で使い回しが目立たない数（10問以上）の問題がある', () => {
+    for (const r of REGIONS) expect(questionsFor(r.genre).length, r.genre).toBeGreaterThanOrEqual(10);
+  });
+
+  it('ジャンルの山には、そのジャンルの問題だけが入っている', () => {
+    for (const r of REGIONS) {
+      for (const q of questionsFor(r.genre)) expect(q.genre, q.id).toBe(r.genre);
+    }
+  });
+
+  it('全部の問題は、各ジャンルの山を合わせたもの', () => {
+    const total = REGIONS.reduce((n, r) => n + questionsFor(r.genre).length, 0);
+    expect(ALL_QUESTIONS).toHaveLength(total);
+  });
+
+  it('複数のジャンルから、指定した数だけ重ならずに選ぶ', () => {
+    const picked = pickQuestions(['basic', 'ai'], 10, () => 0.5);
+    expect(picked).toHaveLength(10);
+    expect(new Set(picked.map(q => q.id)).size).toBe(10);
+    for (const q of picked) expect(['basic', 'ai']).toContain(q.genre);
+  });
+
+  it('問題が足りなければ、あるだけ返す', () => {
+    const n = questionsFor('ai').length;
+    expect(pickQuestions(['ai'], n + 5)).toHaveLength(n);
+  });
+});
+
+describe('同じ問題ばかり出ないようにする', () => {
+  const qs = questionsFor('ai').slice(0, 4); // [0]〜[3]
+  const id = (i: number) => qs[i].id;
+
+  it('まだ答えたことのない問題を先に、答えた問題は後に並べる', () => {
+    const seen = { [id(0)]: { n: 1, ok: true }, [id(1)]: { n: 2, ok: true } };
+    const order = freshOrder(qs, seen, () => 0.5).map(q => q.id);
+    expect(order.slice(0, 2).sort()).toEqual([id(2), id(3)].sort());
+    expect(order.slice(2)).toEqual([id(0), id(1)]);
+  });
+
+  it('答えた問題のうち、前回まちがえた問題を、正解した問題より先に並べる', () => {
+    const seen = { [id(0)]: { n: 1, ok: true }, [id(1)]: { n: 2, ok: false }, [id(2)]: { n: 3, ok: true }, [id(3)]: { n: 4, ok: false } };
+    expect(freshOrder(qs, seen, () => 0.5).map(q => q.id)).toEqual([id(1), id(3), id(0), id(2)]);
+  });
+
+  it('クエストの名前に合った問題を、答えたことがあっても先に出す', () => {
+    const all = questionsFor('ai');
+    const focus = [all[5].id, all[2].id];
+    const seen = { [all[5].id]: { n: 1, ok: true } };
+    const order = questFirst(all, focus, seen, () => 0.5).map(q => q.id);
+    expect(order.slice(0, 2).sort()).toEqual([...focus].sort());
+    expect(order).toHaveLength(all.length);
+    expect(new Set(order).size).toBe(all.length);
+  });
+
+  it('昇格試験の出題も、まだ答えたことのない問題を先に選ぶ', () => {
+    const all = questionsFor('ai');
+    const seen = Object.fromEntries(all.slice(0, all.length - 3).map((q, i) => [q.id, { n: i, ok: true }]));
+    const picked = pickQuestions(['ai'], 3, () => 0.5, seen).map(q => q.id).sort();
+    expect(picked).toEqual(all.slice(-3).map(q => q.id).sort());
+  });
+});
+
+describe('戦闘の強さ', () => {
+  it('クエストは★が多いほど敵が硬く、ボーナスも多い', () => {
+    expect(battleConfigFor('quest', 2).enemyMaxHp).toBeGreaterThan(battleConfigFor('quest', 1).enemyMaxHp);
+    expect(battleConfigFor('quest', 2).clearBonus).toBeGreaterThan(battleConfigFor('quest', 1).clearBonus);
+  });
+
+  it('地域のボスは、どのクエストの敵より攻撃が痛い', () => {
+    expect(battleConfigFor('boss').enemyAttack).toBeGreaterThan(battleConfigFor('quest', 4).enemyAttack);
+  });
+
+  it('地域のボスはどのクエストより硬く、最後のボスはさらに硬い', () => {
+    expect(battleConfigFor('boss').enemyMaxHp).toBeGreaterThan(battleConfigFor('quest', 4).enemyMaxHp);
+    expect(battleConfigFor('final').enemyMaxHp).toBeGreaterThan(battleConfigFor('boss').enemyMaxHp);
+  });
+});

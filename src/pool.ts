@@ -1,0 +1,64 @@
+// ジャンルごとの問題の山（各ファイルの問題をまとめる）
+import { QUESTIONS, type GenreId, type QuizQuestion } from './questions';
+import { FL_QUESTIONS } from './questions-fl';
+import { MGMT_QUESTIONS } from './questions-mgmt';
+import { DESIGN_QUESTIONS } from './questions-design';
+import { TECH_QUESTIONS } from './questions-tech';
+import { AUTO_QUESTIONS } from './questions-auto';
+import { AGILE_QUESTIONS } from './questions-agile';
+import { AI_QUESTIONS } from './questions-ai';
+import { DOMAIN_QUESTIONS } from './questions-domain';
+
+export const ALL_QUESTIONS: QuizQuestion[] = [
+  ...FL_QUESTIONS,
+  ...QUESTIONS,
+  ...MGMT_QUESTIONS,
+  ...DESIGN_QUESTIONS,
+  ...TECH_QUESTIONS,
+  ...AUTO_QUESTIONS,
+  ...AGILE_QUESTIONS,
+  ...AI_QUESTIONS,
+  ...DOMAIN_QUESTIONS,
+];
+
+export const questionsFor = (genre: GenreId) => ALL_QUESTIONS.filter(q => q.genre === genre);
+
+/** 答えた問題の記録：答えた順番（大きいほど最近）と、そのとき正解したか */
+export type Seen = Record<string, { n: number; ok: boolean }>;
+
+/**
+ * 同じ問題ばかり出ないよう並べる：まだ答えたことのない問題（混ぜる）→ 前回まちがえた問題 → 正解した問題。
+ * 答えた問題どうしは、答えたのが古い順
+ */
+export function freshOrder<T extends { id: string }>(questions: readonly T[], seen: Seen, rng: () => number = Math.random): T[] {
+  const a = questions.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  const rank = (q: T) => {
+    const s = seen[q.id];
+    return s ? [s.ok ? 2 : 1, s.n] : [0, 0];
+  };
+  return a
+    .map((q, i) => ({ q, i, r: rank(q) }))
+    .sort((x, y) => x.r[0] - y.r[0] || x.r[1] - y.r[1] || x.i - y.i)
+    .map(x => x.q);
+}
+
+/** クエストで出す順：名前に合った問題（focus）を先に、残りは freshOrder の順 */
+export function questFirst<T extends { id: string }>(questions: readonly T[], focus: string[], seen: Seen, rng: () => number = Math.random): T[] {
+  const isFocus = (q: T) => focus.includes(q.id);
+  return [...freshOrder(questions.filter(isFocus), seen, rng), ...freshOrder(questions.filter(q => !isFocus(q)), seen, rng)];
+}
+
+/** いくつかのジャンルから、重ならないように count 問を選ぶ（昇格試験で使う）。まだ答えていない問題を先に選ぶ */
+export function pickQuestions(genres: GenreId[], count: number, rng: () => number = Math.random, seen: Seen = {}): QuizQuestion[] {
+  const chosen = freshOrder(ALL_QUESTIONS.filter(q => genres.includes(q.genre)), seen, rng).slice(0, count);
+  // 選んだ問題の中の順番は混ぜる（まちがえた問題がいつも後ろに固まらないように）
+  for (let i = chosen.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [chosen[i], chosen[j]] = [chosen[j], chosen[i]];
+  }
+  return chosen;
+}

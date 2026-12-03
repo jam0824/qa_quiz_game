@@ -6,14 +6,17 @@
   <meta name="description" content="QAエンジニア向けクイズRPG。テストせずにリリースされた異世界で、テストの知識でバグを退治しよう。">
   <title>QA転生クエスト</title>
   <link rel="stylesheet" href="/src/style.css">
+  <link rel="stylesheet" href="/src/screens.css">
 </head>
 <body>
   <main id="game" class="game" aria-live="polite">
     <section class="field" id="field">
-      <img class="bg" src="assets/bg_field.png" alt="">
+      <img class="bg" id="fieldBg" src="assets/bg_field.png" alt="">
+      <div class="m-boss-glitch" id="bossGlitch"></div>
+      <div id="examSheet" hidden></div>
       <div class="enemy-wrap" id="enemyWrap">
         <div class="enemy-shadow"></div>
-        <img class="enemy hidden-enemy" id="enemy" src="assets/enemy_shiyou.png" alt="敵：仕様です">
+        <img class="enemy hidden-enemy" id="enemy" src="assets/enemy_shiyou.png" alt="敵">
         <div class="speech" id="speech" hidden></div>
       </div>
       <div class="enemy-plate" id="enemyPlate" hidden>
@@ -31,7 +34,7 @@
 
     <section class="hud" id="hud">
       <div class="status">
-        <div class="status-item">
+        <div class="status-item" id="hpBox">
           <div class="label"><span>HP</span><span id="hpText">100 / 100</span></div>
           <div class="bar hp-bar"><div class="bar-lag" id="hpLag"></div><div class="bar-fill" id="hpFill"></div></div>
         </div>
@@ -44,7 +47,8 @@
 
     <canvas class="fx" id="fx"></canvas>
     <div class="pops" id="pops"></div>
-    <div class="overlay" id="overlay"></div>
+    <div class="m-hint" id="hint" hidden></div>
+    <div class="screen mock" id="screen"></div>
   </main>
   <script type="module" src="/src/main.ts"></script>
 </body>
