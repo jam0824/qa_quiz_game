@@ -14,6 +14,8 @@ import {
   canTakeExam,
   applyQuest,
   applyFinal,
+  restAtInn,
+  MAX_HP,
   recordAnswers,
   countAnswers,
   applyExam,
@@ -84,7 +86,9 @@ async function fight(o: BattleOptions): Promise<BattleOutcome> {
   await transition.run(fade, () => {
     screen.innerHTML = '';
     game.classList.add('in-battle');
-    battle = runBattle({ ...o, fx: FX });
+    // HPはクエスト・ボス・最後の戦いのあいだ持ち越す（昇格試験と適性検査は別勘定）
+    const carry = o.kind === 'quest' || o.kind === 'boss' || o.kind === 'final';
+    battle = runBattle({ ...o, fx: FX, startHp: carry ? save.hp : undefined });
   });
   const out = await battle;
   // 答えた問題を覚えておき、次からはまだ答えていない問題を先に出す
@@ -113,6 +117,9 @@ const stars = (n: number) => '★'.repeat(n) + '<span class="off">' + '★'.repe
 const dimBg = (img = 'bg_field.png') => `<img class="m-bg dim" src="${asset(img)}" alt=""><div class="m-shade"></div>`;
 /** 真ん中に置く窓。with-clerk は受付嬢の立ち絵の分だけ右に寄せる */
 const center = (html: string, cls = '') => `<div class="m-center ${cls}">${html}</div>`;
+/** HPの棒。3割を切ると赤くする */
+const hpGauge = (hp: number) =>
+  `<div class="m-hp${hp <= MAX_HP * 0.3 ? ' low' : ''}"><span>HP</span><div class="bar"><div class="bar-fill" style="width:${(hp / MAX_HP) * 100}%"></div></div><b>${hp} / ${MAX_HP}</b></div>`;
 const pick = <T>(items: T[]) => items[Math.floor(Math.random() * items.length)];
 const nameOf = () => esc(save.name || '名無しの転生者');
 
@@ -131,6 +138,7 @@ function playerPlate(s: Save) {
     <div class="m-points">貢献度 <b>${s.points.toLocaleString()}</b></div>
     <div class="m-next"><div class="bar"><div class="bar-fill m-next-fill" style="width:${need ? Math.min(s.points / need, 1) * 100 : 100}%"></div></div>
     <small>${note}</small></div>
+    ${hpGauge(s.hp)}
   </div>`;
 }
 
@@ -269,6 +277,7 @@ function license() {
 function guildLine(): string {
   const next = nextRank(save.rank);
   if (canTakeExam(save) && next) return `貢献度が届きましたね。${next}ランクの昇格試験を受けられますよ。`;
+  if (save.hp <= MAX_HP * 0.3) return 'ずいぶんお疲れですね……。次の依頼の前に、宿屋で休んでいってください。';
   if (save.finalDefeated) return 'おかえりなさい、英雄さん。……とはいえ小さなバグの依頼は、まだまだ届いていますよ？';
   if (finalUnlocked(save)) return '世界の中心に、最後のルートコーズが現れました。地図から向かえます。どうか、ご無事で。';
   const boss = REGIONS.find(r => bossUnlocked(save, r.genre) && !save.bosses.includes(r.genre));
@@ -290,6 +299,7 @@ function guild(line = guildLine()) {
       <div class="m-menu">
         ${canTakeExam(save) && next ? `<button class="m-menu-btn exam" data-act="exam"><span>${next}ランク昇格試験</span><small>受けられるようになった！</small></button>` : ''}
         <button class="m-menu-btn main" data-act="map" data-focus><span>クエストへ</span><small>世界地図で地域を選ぶ</small></button>
+        <button class="m-menu-btn" data-act="inn"><span>宿屋</span><small>${save.hp < MAX_HP ? `泊まってHPを回復する（いま ${save.hp} / ${MAX_HP}）` : 'HPは満タン'}</small></button>
         <button class="m-menu-btn" data-act="roster"><span>ギルド名簿</span><small>ほかの転生者と比べる</small></button>
         <button class="m-menu-btn" data-act="book"><span>コレクションブック</span><small>集めたカード ${collectionRate(save).owned} / ${CARD_TOTAL}</small></button>
         <button class="m-menu-btn" data-act="card"><span>ギルドカード</span><small>自分の記録を見る</small></button>
@@ -298,9 +308,32 @@ function guild(line = guildLine()) {
     ${clerk(line)}`, {
     exam: examConfirm,
     map: () => worldMap(),
+    inn: () => inn(),
     roster,
     book: () => book(),
     card: () => card(),
+  });
+}
+
+// ===== 宿屋 =====
+/** 泊まるとHPが満タンに戻る。HPはクエストのあいだ持ち越すので、回復はここだけ */
+function inn(rested = false) {
+  const full = save.hp >= MAX_HP;
+  render(rested ? 'inn-morning' : 'inn', `
+    ${dimBg('bg_town.png')}
+    ${center(`<div class="window m-card m-inn">
+      <h2>宿屋</h2>
+      ${hpGauge(save.hp)}
+      <p>${rested ? 'ぐっすり眠って、HPが全回復した！' : full ? 'HPは満タン。いまは休まなくても大丈夫そうだ。' : 'ひと晩泊まれば、HPが全回復する。'}</p>
+      <div class="m-accept-buttons">${rested || full
+        ? btn('back', 'ギルドへ戻る', 'big-button', 'data-focus')
+        : btn('back', 'やめる', 'big-button sub') + btn('stay', '泊まる', 'big-button', 'data-focus')}</div>
+    </div>`)}`, {
+    back: () => guild(),
+    stay: () => {
+      persist(restAtInn(save));
+      inn(true);
+    },
   });
 }
 
@@ -396,6 +429,7 @@ function accept(r: Region, q: Quest, o: { first?: boolean } = {}) {
         <div>
           <h2>${q.name}</h2>
           <dl class="m-dl"><dt>ジャンル</dt><dd>${r.label}（${r.src}）</dd><dt>難しさ</dt><dd class="m-stars">${stars(q.stars)}</dd><dt>報酬</dt><dd>正解1問につき貢献度 ${c.pointsPerCorrect}、討伐で +${c.clearBonus}</dd></dl>
+          ${hpGauge(save.hp)}
           <p class="m-note">${q.note}</p>
         </div>
       </div>
@@ -419,25 +453,29 @@ async function questBattle(r: Region, q: Quest, first = false) {
   if (!canTakeExam(before) && canTakeExam(save) && next) notes.push(`貢献度が ${EXAM_POINTS[save.rank]} に届いた！<br>${rankBadge(next, 'sm')} 昇格試験を<br>受けられるようになった`);
   if (!bossUnlocked(before, r.genre) && bossUnlocked(save, r.genre)) notes.push(`${r.place}に<br>ルートコーズが現れた！`);
   notes.unshift(...newCards(before, save).map(cardNote));
-  const toGuild = () => guild(first ? (out.won
-    ? '初依頼の達成、おつかれさまでした！ ほかの依頼は「クエストへ」から、地図で選べますよ。'
-    : 'おかえりなさい。依頼は何度でも受け直せますから、気を落とさずに。') : undefined);
+  const toGuild = () => guild(!out.won ? BACK_HURT
+    : first ? '初依頼の達成、おつかれさまでした！ ほかの依頼は「クエストへ」から、地図で選べますよ。' : undefined);
   result(out, {
     head: out.won ? '討伐成功！' : '討伐失敗……',
     notes,
     line: out.won
       ? pick(['さすがテストのプロ！ ……え、ワタシのコード？ 見なくていいよ!?', 'やった！ この調子で、ほかのバグもよろしくね〜。', 'いい指摘！ ワタシのバグ、ちょっと減った気がする！'])
       : pick(['ドンマイ！ 解説を読んだら、次はきっと勝てるよ。……バグが強いのはワタシのせいだけど。', 'ちょっと!? テストのプロでしょ!? もう1回！ もう1回だけお願い！']),
-    buttons: [
+    // 負けたらギルドへ運ばれる（その場でやり直さない）。勝てば残ったHPのまま次へ
+    buttons: out.won ? [
       ['retry', 'もう一度', 'sub', () => questBattle(r, q, first)],
       ...(first ? [] : [['list', '依頼一覧へ', 'sub', () => questList(r)] as const]),
       ['guild', 'ギルドへ戻る', '', toGuild],
-    ],
+    ] : [['guild', 'ギルドへ戻る', '', toGuild]],
   });
 }
 
+/** 負けてギルドへ運ばれたときの受付嬢の台詞 */
+const BACK_HURT = 'おかえりなさい……！ 倒れて運ばれてきたんですよ。手当てをしたので、HPは満タンです。';
+
 const outcomeOf = (out: BattleOutcome, questId: string, genre: GenreId, boss: boolean) => ({
   questId, genre, boss, won: out.won, points: out.points, answered: out.state.answeredCount, correct: out.state.correctCount,
+  hpLeft: out.state.playerHp,
 });
 
 // ===== 13 結果 =====
@@ -453,6 +491,7 @@ function result(out: BattleOutcome, o: ResultOpts) {
     ['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`],
     ['最大コンボ', String(out.state.maxCombo)],
     ['獲得した貢献度', `+ ${out.points}`],
+    ...(out.won && !out.state.config.exam ? [['残りHP', `${out.state.playerHp} / ${MAX_HP}`] as [string, string]] : []),
   ];
   const handlers: Handlers = {};
   for (const [act, , , fn] of o.buttons) handlers[act] = fn;
@@ -542,7 +581,7 @@ function bossIntro(r: Region | null) {
     <div class="m-boss-glitch${final ? ' final' : ''}"></div>
     <img class="m-boss${final ? ' final' : ''}" src="${asset('enemy_shiyou_attack.png')}" alt=""${r && r.tint !== 'none' ? ` style="filter:${r.tint} brightness(.45) saturate(1.6) hue-rotate(250deg) ${BOSS_GLOW}"` : ''}>
     <div class="m-boss-name${short.length > 9 ? ' long' : ''}"><small>ルートコーズ</small>${short}</div>
-    <div class="m-boss-go">${btn('back', 'にげる', 'big-button sub')} ${btn('go', '戦う', 'big-button', 'data-focus')}</div>
+    <div class="m-boss-go"><div class="window m-boss-hp">${hpGauge(save.hp)}</div>${btn('back', 'にげる', 'big-button sub')} ${btn('go', '戦う', 'big-button', 'data-focus')}</div>
     ${talk(boss.line, 'panic')}`, {
     back: () => (r ? questList(r) : worldMap('final')),
     go: () => (r ? bossBattle(r) : finalBattle()),
@@ -571,11 +610,11 @@ async function bossBattle(r: Region) {
         ? 'これで全部の地域……！ あとは世界の中心。ワタシの、いちばん古いやらかしが待ってる。'
         : `${r.place}、静かになったね……。ほかの地域にも、ワタシの「やらかし」が眠ってるの。`
       : 'ルートコーズは手強いね……。もう一回いこ！',
-    buttons: [
+    buttons: out.won ? [
       ['retry', 'もう一度', 'sub', () => bossBattle(r)],
       ['guild', 'ギルドへ', 'sub', () => guild()],
       ['map', '世界地図へ', '', () => worldMap(finalUnlocked(save) && !save.finalDefeated ? 'final' : r.genre)],
-    ],
+    ] : [['guild', 'ギルドへ戻る', '', () => guild(BACK_HURT)]],
   });
 }
 
@@ -584,7 +623,7 @@ async function finalBattle() {
     kind: 'final', questions: fresh(ALL_QUESTIONS), inOrder: true, config: battleConfigFor('final'),
     enemy: FINAL_BOSS.name, taunts: FINAL_BOSS.taunts, bgFilter: 'hue-rotate(250deg) brightness(.35) saturate(1.5)', tint: `brightness(.4) saturate(2) hue-rotate(290deg) drop-shadow(0 0 26px rgba(255, 60, 200, 1))`,
   });
-  persist(applyFinal(save, out.won, out.points, out.answers));
+  persist(applyFinal(save, out.won, out.points, out.answers, out.state.playerHp));
   if (out.won) {
     ending();
     return;
@@ -593,7 +632,7 @@ async function finalBattle() {
     head: '討伐失敗……',
     notes: [],
     line: 'あとちょっとだったのに……！ ワタシも応援してるから！',
-    buttons: [['retry', 'もう一度', 'sub', finalBattle], ['map', '世界地図へ', '', () => worldMap('final')]],
+    buttons: [['guild', 'ギルドへ戻る', '', () => guild(BACK_HURT)]],
   });
 }
 
@@ -801,13 +840,13 @@ function preload() {
 // 開発中の確認用：URL に #guild などを付けると、その画面から始める（記録が無ければタイトル）。
 // ?seed を付けると、途中まで進めた記録を入れてから始める（撮影用。本番のビルドには入らない）
 const DEV_JUMP: Record<string, () => void> = {
-  guild: () => guild(), map: () => worldMap(), card: () => card(), book, roster, ending, exam: examConfirm,
+  guild: () => guild(), inn: () => inn(), map: () => worldMap(), card: () => card(), book, roster, ending, exam: examConfirm,
   quests: () => questList(REGIONS[0]), quest: () => questBattle(REGIONS[0], REGIONS[0].quests[1]), boss: () => bossIntro(REGIONS[0]),
 };
 if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) {
   let s = newSave('テスト太郎');
-  for (const q of REGIONS[0].quests) s = applyQuest(s, { questId: q.id, genre: 'basic', won: true, points: 60, answered: 5, correct: 4, boss: false });
-  for (const g of ['ai', 'mgmt'] as GenreId[]) s = applyQuest(s, { questId: `${g}-1`, genre: g, won: true, points: 50, answered: 5, correct: 3, boss: false });
+  for (const q of REGIONS[0].quests) s = applyQuest(s, { questId: q.id, genre: 'basic', won: true, points: 60, answered: 5, correct: 4, boss: false, hpLeft: 100 });
+  for (const g of ['ai', 'mgmt'] as GenreId[]) s = applyQuest(s, { questId: `${g}-1`, genre: g, won: true, points: 50, answered: 5, correct: 3, boss: false, hpLeft: 100 });
   persist(applyExam(s, true));
 }
 preload().then(() => {

@@ -4,7 +4,7 @@ import { REGIONS, FINAL_BOSS } from './content';
 import { newSave, applyQuest, applyFinal } from './progress';
 
 const win = (questId: string, genre = 'basic' as const, boss = false) =>
-  ({ questId, genre, won: true, points: 50, answered: 4, correct: 4, boss });
+  ({ questId, genre, won: true, points: 50, answered: 4, correct: 4, boss, hpLeft: 100 });
 
 describe('カードの一覧', () => {
   it('コレクションブックの枠は全部で100', () => {
@@ -77,7 +77,7 @@ describe('カードを持っているか', () => {
   });
 
   it('最後のルートコーズに勝つと、そのカードが手に入る', () => {
-    const s = applyFinal(newSave('テスト太郎'), true, 300, []);
+    const s = applyFinal(newSave('テスト太郎'), true, 300, [], 100);
     expect(ownedCards(s)).toContain(cardOf(FINAL_BOSS.id)!.no);
   });
 

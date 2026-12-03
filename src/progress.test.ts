@@ -10,6 +10,9 @@ import {
   examGenres,
   recordAnswers,
   countAnswers,
+  applyFinal,
+  restAtInn,
+  MAX_HP,
   loadSave,
   storeSave,
   EXAM_POINTS,
@@ -19,7 +22,7 @@ import { REGIONS } from './content';
 import { questionsFor } from './pool';
 
 const quest = (over: Partial<Parameters<typeof applyQuest>[1]> = {}) => ({
-  questId: 'basic-1', genre: 'basic' as const, won: true, points: 90, answered: 8, correct: 6, boss: false, ...over,
+  questId: 'basic-1', genre: 'basic' as const, won: true, points: 90, answered: 8, correct: 6, boss: false, hpLeft: 100, ...over,
 });
 
 // localStorage の代わりの入れ物
@@ -74,6 +77,45 @@ describe('クエストの結果', () => {
     const s0 = newSave('a');
     applyQuest(s0, quest());
     expect(s0.points).toBe(0);
+  });
+});
+
+describe('HP（クエストのあいだは回復しない）', () => {
+  it('はじめは満タン', () => {
+    expect(newSave('a').hp).toBe(MAX_HP);
+  });
+
+  it('クエストに勝つと、減ったHPのまま次へ持ち越す', () => {
+    const s = applyQuest(newSave('a'), quest({ hpLeft: 50 }));
+    expect(s.hp).toBe(50);
+    expect(applyQuest(s, quest({ questId: 'basic-2', hpLeft: 25 })).hp).toBe(25);
+  });
+
+  it('ボスに勝ったときも持ち越す', () => {
+    expect(applyQuest(newSave('a'), quest({ questId: 'basic-boss', boss: true, hpLeft: 34 })).hp).toBe(34);
+  });
+
+  it('負けると（ギルドへ戻されて）満タンに戻る', () => {
+    const hurt = applyQuest(newSave('a'), quest({ hpLeft: 25 }));
+    expect(applyQuest(hurt, quest({ won: false, hpLeft: 0 })).hp).toBe(MAX_HP);
+  });
+
+  it('宿屋に泊まると満タンに戻る', () => {
+    const hurt = applyQuest(newSave('a'), quest({ hpLeft: 25 }));
+    expect(restAtInn(hurt).hp).toBe(MAX_HP);
+  });
+
+  it('最後のルートコーズも、勝てば持ち越し、負ければ満タンに戻る', () => {
+    const hurt = applyQuest(newSave('a'), quest({ hpLeft: 70 }));
+    expect(applyFinal(hurt, true, 300, [], 40).hp).toBe(40);
+    expect(applyFinal(hurt, false, 30, [], 0).hp).toBe(MAX_HP);
+  });
+
+  it('HPを記録していなかった前の保存データは、満タンで読み込む', () => {
+    const store = memory();
+    const { hp: _hp, ...old } = newSave('a');
+    store.setItem('qa-isekai-quest/save', JSON.stringify(old));
+    expect(loadSave(store)?.hp).toBe(MAX_HP);
   });
 });
 

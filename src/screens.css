@@ -118,6 +118,20 @@
 .m-next .bar { height: .9em; margin: .35em 0 .2em; }
 .m-next-fill { background: linear-gradient(#f1cf6e, #b07e25); }
 .m-next small { color: #6b5a44; font-weight: 700; }
+/* HPの棒（ギルドの名札・受注・ボスの前・宿屋）。3割を切ると赤くなる */
+.m-hp { display: grid; grid-template-columns: auto 1fr auto; gap: .5em; align-items: center; margin-top: .35em; font-weight: 800; }
+.m-hp span { font-family: Georgia, "Times New Roman", serif; color: #2f6b3c; }
+.m-hp .bar { height: .9em; }
+.m-hp .bar-fill { background: linear-gradient(var(--hp), #339a48); }
+.m-hp b { white-space: nowrap; }
+.m-hp.low span, .m-hp.low b { color: #b8342d; }
+.m-hp.low .bar-fill { background: linear-gradient(#f07a6e, #b8342d); }
+.m-boss-hp { grid-column: 1 / -1; padding: .3em 1em; }
+.m-boss-hp .m-hp { margin: 0; }
+/* 宿屋 */
+.m-inn { width: min(92%, 30em); }
+.m-inn .m-hp { font-size: 1.2em; margin: .2em 0 .6em; }
+.m-inn p { font-weight: 700; }
 .m-menu { display: grid; gap: .6em; }
 .m-menu-btn {
   display: grid; text-align: left; padding: .6em 1.2em; cursor: pointer;
@@ -268,7 +282,7 @@
 .m-enemy-final { filter: brightness(.35) saturate(2) hue-rotate(290deg) drop-shadow(0 0 26px rgba(255, 60, 200, 1)); transform: scale(1.12); }
 .m-boss-glitch.final { opacity: .6; }
 .m-boss.final { height: 64%; filter: brightness(.3) saturate(2) hue-rotate(290deg) drop-shadow(0 0 30px rgba(255, 60, 200, 1)); }
-.m-boss-go { right: 3%; bottom: calc(3% + 7.5em); display: flex; gap: .8em; }
+.m-boss-go { right: 3%; bottom: calc(3% + 7.5em); display: grid; grid-template-columns: auto auto; gap: .6em .8em; }
 .m-exam-sheet {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: .2em;
   padding: .7em 2.2em; font-weight: 800; text-align: center;

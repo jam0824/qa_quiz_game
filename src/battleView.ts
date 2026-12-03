@@ -43,6 +43,8 @@ export type BattleOptions = {
   inOrder?: boolean;
   /** 派手な演出を出すか（プレイテストで ?fx=off にしたときは短くする）。省略すると出す */
   fx?: boolean;
+  /** 始めるときのHP（前のクエストで減ったまま持ち越す）。省略すると満タン */
+  startHp?: number;
 };
 
 export type BattleOutcome = {
@@ -81,6 +83,8 @@ let state: BattleState | null = null;
 let finish: ((o: BattleOutcome) => void) | null = null;
 let answers: BattleOutcome['answers'] = [];
 let busy = false;
+/** この戦闘で敵がもう倒れたか（とどめの演出を二度流さないため） */
+let enemyDown = false;
 let orderPicked: string[] = [];
 /** 直前の答え（解説で「あなたの答え」を見せるため。時間切れなら null） */
 let lastResponse: Response | null = null;
@@ -484,6 +488,12 @@ async function playOutcome() {
     popText(pops, String(r.damageToEnemy), e.x + e.width * 0.14, e.y - e.height * 0.1, `damage big${r.critical ? ' critical' : ''}`);
     updateBars();
     showCombo(r.combo);
+    // とどめの一撃なら、解説を待たずにその場で倒れる
+    if (state.enemyHp <= 0) {
+      await Promise.all([attackLine, wait(big ? 420 : 200)]);
+      await knockOut();
+      return;
+    }
     await Promise.all([attackLine, verdictDone, wait(big ? 560 : 300)]);
     setSprite('idle');
     return;
@@ -607,13 +617,11 @@ function end(won: boolean) {
   done({ won, state, points: calcRewards(state).points, answers });
 }
 
-async function victory() {
-  if (!state || !opts) return;
+/** 敵を倒す演出（とどめの一撃の直後に流す）。解説を読んだあとは、そのまま結果へ進む */
+async function knockOut() {
+  if (!state || !opts || enemyDown) return;
+  enemyDown = true;
   timerBox.hidden = true;
-  if (isTest()) {
-    end(true);
-    return;
-  }
   enemyPlate.hidden = true;
   comboEl.hidden = true;
   const e = centerOf(enemyImg);
@@ -629,6 +637,12 @@ async function victory() {
   banner.animate([{ transform: 'scale(2.4)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: 0.3 }, { transform: 'scale(1)', opacity: 1 }], { duration: 1500, easing: 'ease-out' });
   await Promise.all([sayLine, wait(1700)]);
   banner.remove();
+}
+
+async function victory() {
+  if (!state || !opts) return;
+  timerBox.hidden = true;
+  if (!isTest()) await knockOut(); // ふつうはとどめの時点で倒れているので、ここでは何もしない
   end(true);
 }
 
@@ -651,7 +665,8 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   opts = o;
   answers = [];
   busy = true;
-  state = createBattle(o.questions, o.config, Math.random, { keepOrder: o.inOrder });
+  enemyDown = false;
+  state = createBattle(o.questions, o.config, Math.random, { keepOrder: o.inOrder, playerHp: o.startHp });
   const result = new Promise<BattleOutcome>(resolve => (finish = resolve));
 
   game.classList.remove('defeated');

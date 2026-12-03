@@ -125,6 +125,17 @@ describe('勝敗', () => {
     expect(s.phase).toBe('lost');
   });
 
+  it('前のクエストで減ったHPから始められる（満タンより多くはならない）', () => {
+    expect(createBattle([choiceQ('1')], config, fixedRng(), { playerHp: 40 }).playerHp).toBe(40);
+    expect(createBattle([choiceQ('1')], config, fixedRng(), { playerHp: 999 }).playerHp).toBe(config.playerMaxHp);
+  });
+
+  it('減ったHPで始めると、そのぶん早く負ける', () => {
+    let s = answerWrongly(createBattle([choiceQ('1')], config, fixedRng(), { playerHp: 25 }));
+    expect(s.playerHp).toBe(0);
+    expect(proceed(s).phase).toBe('lost');
+  });
+
   it('決着がついていなければ次の問題に進む', () => {
     let s = answerCorrectly(start([choiceQ('1'), choiceQ('2')]));
     s = proceed(s);

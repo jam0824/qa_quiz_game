@@ -159,19 +159,22 @@ function drawNext(pool: Question[], queue: Question[], lastId: string | null, rn
   return { question: next[0], queue: next.slice(1) };
 }
 
-/** keepOrder：最初の一巡は渡した順に出す（まだ答えていない問題を先に出すため）。二巡目からは混ぜる */
+/**
+ * keepOrder：最初の一巡は渡した順に出す（まだ答えていない問題を先に出すため）。二巡目からは混ぜる。
+ * playerHp：始めるときのHP（前のクエストで減ったまま持ち越す）。省略すると満タン
+ */
 export function createBattle(
   questions: Question[],
   config: BattleConfig = DEFAULT_CONFIG,
   rng: () => number = Math.random,
-  { keepOrder = false }: { keepOrder?: boolean } = {},
+  { keepOrder = false, playerHp }: { keepOrder?: boolean; playerHp?: number } = {},
 ): BattleState {
   if (questions.length === 0) throw new Error('問題が1問もありません');
   const { question, queue } = keepOrder ? { question: questions[0], queue: questions.slice(1) } : drawNext(questions, [], null, rng);
   return {
     config,
     phase: 'question',
-    playerHp: config.playerMaxHp,
+    playerHp: Math.min(playerHp ?? config.playerMaxHp, config.playerMaxHp),
     enemyHp: config.enemyMaxHp,
     combo: 0,
     maxCombo: 0,
