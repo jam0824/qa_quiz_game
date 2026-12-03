@@ -6,6 +6,7 @@ import {
   proceed,
   calcRewards,
   isOxQuestion,
+  cutChoices,
   DEFAULT_CONFIG,
   type BattleConfig,
   type BattleState,
@@ -317,5 +318,39 @@ describe('昇格試験（決まった問題数で合否を決める）', () => {
   it('試験では貢献度をもらえない', () => {
     const s = right(right(right(createBattle(questions, EXAM))));
     expect(calcRewards(s).points).toBe(0);
+  });
+});
+
+describe('手配書の討伐（1問勝負）', () => {
+  it('1問答えたら、正解なら勝ち・まちがいなら負けで終わる', () => {
+    const won = proceed(answerCorrectly(start([choiceQ('1'), choiceQ('2')], { oneShot: true })));
+    expect(won.phase).toBe('won');
+    const lost = proceed(answerWrongly(start([choiceQ('1'), choiceQ('2')], { oneShot: true })));
+    expect(lost.phase).toBe('lost');
+  });
+
+  it('時間切れも負け', () => {
+    expect(proceed(timeoutQuestion(start([choiceQ('1')], { oneShot: true }))).phase).toBe('lost');
+  });
+});
+
+describe('切り分け（道具）', () => {
+  it('4択なら、まちがいの選択肢を2つ消す。正解は消さない', () => {
+    const s = start([choiceQ('1', 2)]);
+    const hidden = cutChoices(s.current, fixedRng(0));
+    expect(hidden).toHaveLength(2);
+    expect(hidden).not.toContain(2);
+    expect(new Set(hidden).size).toBe(2);
+  });
+
+  it('3択なら1つだけ消す（2つ残す）', () => {
+    const q: Question = { id: '3', type: 'choice', text: '問題', choices: ['A', 'B', 'C'], answer: 0, explain: '解説', source: '出典' };
+    expect(cutChoices(start([q]).current, fixedRng(0.9))).toHaveLength(1);
+  });
+
+  it('○×・並べ替え・組み合わせには使えない（何も消さない）', () => {
+    expect(cutChoices(start([oxQ('1')]).current, fixedRng())).toEqual([]);
+    expect(cutChoices(start([orderQ('1')]).current, fixedRng())).toEqual([]);
+    expect(cutChoices(start([matchQ('1')]).current, fixedRng())).toEqual([]);
   });
 });

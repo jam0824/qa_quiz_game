@@ -2,6 +2,7 @@
 import type { GenreId } from './questions';
 import { REGIONS } from './content';
 import type { Seen } from './pool';
+import type { ItemId } from './items';
 
 // 階級はギルドのランク（F→S）。貢献度を貯めて昇格試験に受かると上がる。下がらない
 export const RANKS = ['F', 'E', 'D', 'C', 'B', 'A', 'S'] as const;
@@ -14,6 +15,11 @@ export const EXAM = { questions: 10, pass: 7 };
 
 /** プレイヤーのHPの最大。HPは地域の連戦のあいだだけ持ち越し、ギルドに戻ると満タンに戻る */
 export const MAX_HP = 100;
+
+/** 道具のカードの持ち枠：はじめは5枠。賞金で広げられ、最大8枠 */
+export const SLOTS = { start: 5, max: 8 };
+/** 道具のカードを手放したときにもらえる賞金（1枚あたり） */
+export const SELL_PRICE = 10;
 
 const GENRES: GenreId[] = ['basic', 'mgmt', 'design', 'tech', 'auto', 'agile', 'ai', 'domain'];
 
@@ -30,6 +36,16 @@ export type Save = {
   stats: Record<GenreId, { answered: number; correct: number }>;
   /** 答えた問題の記録（同じ問題ばかり出さないため） */
   seen: Seen;
+  /** 賞金（貢献度とは別。道具のカードを買うのに使う） */
+  money: number;
+  /** 持っている道具のカード（同じ種類も1枚ずつ。持ち枠の数まで） */
+  items: ItemId[];
+  /** 道具のカードの持ち枠の数 */
+  slots: number;
+  /** ギルドが貼っている手配書（まだ答えていない難しい問題のID） */
+  guildWanted: string[];
+  /** スナップショット：地域ごとの、次の出発で始める敵の番号 */
+  resume: Partial<Record<GenreId, number>>;
 };
 
 export function newSave(name: string): Save {
@@ -43,6 +59,11 @@ export function newSave(name: string): Save {
     finalDefeated: false,
     stats: Object.fromEntries(GENRES.map(g => [g, { answered: 0, correct: 0 }])) as Save['stats'],
     seen: {},
+    money: 0,
+    items: [],
+    slots: SLOTS.start,
+    guildWanted: [],
+    resume: {},
   };
 }
 
@@ -97,7 +118,7 @@ export const runStages = (genre: GenreId) => {
   const r = regionOf(genre);
   return [...r.quests.map(q => q.id), r.boss.id];
 };
-export const startRun = (genre: GenreId): Run => ({ genre, stage: 0, loot: [], hp: MAX_HP });
+export const startRun = (genre: GenreId, stage = 0): Run => ({ genre, stage, loot: [], hp: MAX_HP });
 /** 次に戦う敵 */
 export const runEnemy = (run: Run): string | undefined => runStages(run.genre)[run.stage];
 /** 敵を倒した：その敵のカードを拾い、残ったHPのまま次の敵へ進む */
@@ -107,6 +128,21 @@ export const winStage = (run: Run, hpLeft: number): Run => ({
   loot: [...run.loot, runEnemy(run)!],
   hp: Math.max(0, Math.min(MAX_HP, hpLeft)),
 });
+/** 道具「応急手当」：HPを回復する（最大は超えない） */
+export const healRun = (run: Run, amount: number): Run => ({ ...run, hp: Math.min(MAX_HP, run.hp + amount) });
+
+/** 道具「スナップショット」：次の出発を、この連戦の続き（次の敵）から始められるようにする */
+export const snapshotRun = (s: Save, run: Run): Save => ({ ...s, resume: { ...s.resume, [run.genre]: run.stage } });
+
+/** 出発する：スナップショットがあればその続きから、無ければ最初から。HPは満タン */
+export const resumeRun = (s: Save, genre: GenreId): Run => startRun(genre, s.resume[genre] ?? 0);
+
+/** スナップショットを使い終えた（出発した）ので消す */
+export const clearResume = (s: Save, genre: GenreId): Save => {
+  const { [genre]: _, ...rest } = s.resume;
+  return { ...s, resume: rest };
+};
+
 /** ルートコーズまで倒しきったか */
 export const runCleared = (run: Run) => run.stage >= runStages(run.genre).length;
 
@@ -176,7 +212,19 @@ export function loadSave(store: Store = localStorage): Save | null {
     if (!ok) return null;
     // 答えた問題の記録は後から足したので、無い保存データは空から始める
     const seen = d.seen && typeof d.seen === 'object' && !Array.isArray(d.seen) ? d.seen : {};
-    return { ...d, seen } as Save;
+    // 賞金・道具・持ち枠・手配書・スナップショットも後から足したので、無ければはじめの値にする
+    const num = (v: unknown, def: number) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : def);
+    const slots = Math.min(SLOTS.max, Math.max(SLOTS.start, num(d.slots, SLOTS.start)));
+    const items: ItemId[] = Array.isArray(d.items) ? d.items.filter((x: unknown) => typeof x === 'string') : [];
+    // 持ち枠より多く持ったまま閉じていたら、多い分は売ったことにする（束を開けた直後に閉じたとき）
+    const extra = Math.max(0, items.length - slots);
+    return {
+      ...d, seen, slots,
+      items: items.slice(0, slots),
+      money: num(d.money, 0) + extra * SELL_PRICE,
+      guildWanted: Array.isArray(d.guildWanted) ? d.guildWanted.filter((x: unknown) => typeof x === 'string') : [],
+      resume: d.resume && typeof d.resume === 'object' && !Array.isArray(d.resume) ? d.resume : {},
+    } as Save;
   } catch {
     return null;
   }

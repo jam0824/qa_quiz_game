@@ -1,0 +1,112 @@
+// 道具のカード：賞金で束を買って手に入れ、持ち枠に入れておく。持ち枠のカードがそのまま連戦の手札になる
+// コレクションのカード（100枚）とは別のもの。使うとなくなる
+import { SLOTS, SELL_PRICE, bankRun, type Run, type Save } from './progress';
+import { newCards, type Card } from './cards';
+
+export { SLOTS, SELL_PRICE };
+
+export type ItemId = 'cut' | 'debugger' | 'retry' | 'firstaid' | 'insurance' | 'snapshot';
+
+/** 使う場面：battle 戦闘中に問題が出ているとき、between 連戦で敵を倒したあと、home 連戦の途中でギルドへ帰るとき、passive 持っているだけで効く */
+export type ItemTiming = 'battle' | 'between' | 'home' | 'passive';
+
+export type Item = {
+  name: string;
+  /** 効き目（持ち物とショップに出す） */
+  effect: string;
+  timing: ItemTiming;
+  /** 束から出やすさ（大きいほど出やすい） */
+  weight: number;
+  image: string;
+};
+
+export const ITEMS: Record<ItemId, Item> = {
+  cut: {
+    name: '切り分け', timing: 'battle', weight: 24, image: 'items/cut.webp',
+    effect: '戦闘中に使う。まちがいの選択肢を2つ消す（3択なら1つ）。○×・並べ替え・組み合わせには使えない',
+  },
+  debugger: {
+    name: 'デバッガ', timing: 'battle', weight: 22, image: 'items/debugger.webp',
+    effect: '戦闘中に使う。いまの問題の制限時間を止める。止めた問題はクリティカルにならない',
+  },
+  retry: {
+    name: 'リトライ', timing: 'battle', weight: 18, image: 'items/retry.webp',
+    effect: '戦闘中に使う。次にまちがえたとき1回だけ、ダメージを受けずに答え直せる（時間切れは守れない）',
+  },
+  firstaid: {
+    name: '応急手当', timing: 'between', weight: 16, image: 'items/firstaid.webp',
+    effect: '連戦で敵を倒したあとに使う。HPが30回復する',
+  },
+  insurance: {
+    name: '保険', timing: 'passive', weight: 12, image: 'items/insurance.webp',
+    effect: '持っているだけで効く。連戦で倒れたとき、拾ったカードのうちレア度がいちばん高い1枚を守って持ち帰る',
+  },
+  snapshot: {
+    name: 'スナップショット', timing: 'home', weight: 8, image: 'items/snapshot.webp',
+    effect: '連戦の途中でギルドへ帰るときに使う。次の出発を、その続きの敵から始められる',
+  },
+};
+
+export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
+
+/** 応急手当で回復するHP */
+export const FIRST_AID_HP = 30;
+/** 束：1つの値段と、出てくる枚数 */
+export const PACK = { price: 60, size: 3 };
+const SLOT_PRICES = [200, 350, 500];
+
+/** 持ち枠を1つ広げる値段。もう広げられなければ null */
+export const slotPrice = (slots: number): number | null => (slots >= SLOTS.max ? null : SLOT_PRICES[slots - SLOTS.start] ?? null);
+
+/** 束から1枚引く（出やすさの重みつき） */
+export function drawItem(rng: () => number = Math.random): ItemId {
+  const total = ITEM_IDS.reduce((n, id) => n + ITEMS[id].weight, 0);
+  let r = rng() * total;
+  for (const id of ITEM_IDS) {
+    r -= ITEMS[id].weight;
+    if (r < 0) return id;
+  }
+  return ITEM_IDS[ITEM_IDS.length - 1];
+}
+
+/**
+ * 束を買う。出たカードはいったん全部持ち物に入る（枠を超えたら、そのあと sellItems で手放すカードを選ぶ）。
+ * 賞金が足りなければ null
+ */
+export function buyPack(s: Save, rng: () => number = Math.random): { save: Save; drawn: ItemId[] } | null {
+  if (s.money < PACK.price) return null;
+  const drawn = Array.from({ length: PACK.size }, () => drawItem(rng));
+  return { save: { ...s, money: s.money - PACK.price, items: [...s.items, ...drawn] }, drawn };
+}
+
+/** 持ち枠を1つ広げる。賞金が足りないか、もう広げられなければ null */
+export function buySlot(s: Save): Save | null {
+  const price = slotPrice(s.slots);
+  if (price === null || s.money < price) return null;
+  return { ...s, money: s.money - price, slots: s.slots + 1 };
+}
+
+/** 選んだカード（持ち物の中の位置）を手放して、1枚につき少しの賞金にする */
+export function sellItems(s: Save, indexes: number[]): Save {
+  const drop = new Set(indexes.filter(i => i >= 0 && i < s.items.length));
+  return { ...s, items: s.items.filter((_, i) => !drop.has(i)), money: s.money + drop.size * SELL_PRICE };
+}
+
+/** その種類のカードを1枚使う。持っていなければ何も変えない */
+export function useItem(s: Save, id: ItemId): Save {
+  const i = s.items.indexOf(id);
+  if (i < 0) return s;
+  return { ...s, items: s.items.filter((_, k) => k !== i) };
+}
+
+/**
+ * 連戦で倒れたとき：保険を持っていれば1枚使い、拾った新しいカードのうちレア度がいちばん高い1枚を持ち帰る
+ * （同じレア度なら、あとで拾ったほう）。新しいカードを拾っていなければ、保険は使わない
+ */
+export function fallWithInsurance(s: Save, run: Run): { save: Save; kept?: Card } {
+  if (!s.items.includes('insurance')) return { save: s };
+  const pending = newCards(s, bankRun(s, run));
+  if (!pending.length) return { save: s };
+  const kept = pending.reduce((best, c) => (c.rarity >= best.rarity ? c : best));
+  return { save: bankRun(useItem(s, 'insurance'), { ...run, loot: [kept.source!] }), kept };
+}

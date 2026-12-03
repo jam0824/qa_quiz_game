@@ -54,6 +54,8 @@ export type BattleConfig = {
   clearBonus: number;
   /** 昇格試験：決まった問題数に答えたら、合格ライン以上の正解で合格。HPは減らず、貢献度ももらえない */
   exam?: { questions: number; pass: number };
+  /** 手配書の討伐：1問だけ答え、正解なら勝ち・まちがいなら負けで終える */
+  oneShot?: boolean;
 };
 
 export const DEFAULT_CONFIG: BattleConfig = {
@@ -231,6 +233,17 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   };
 }
 
+/**
+ * 道具「切り分け」：まちがいの選択肢を消す。4択なら2つ、3択なら1つ（2つ残す）。
+ * ○×・並べ替え・組み合わせには使えない（空を返す）。返すのは消す選択肢の添字（元の choices の添字）
+ */
+export function cutChoices(p: PresentedQuestion, rng: () => number = Math.random): number[] {
+  const q = p.question;
+  if (q.type !== 'choice' || q.choices.length < 3) return [];
+  const wrong = shuffle(q.choices.map((_, i) => i).filter(i => i !== q.answer), rng);
+  return wrong.slice(0, Math.min(2, q.choices.length - 2));
+}
+
 /** 解答する。問題が出ていないときは何もしない */
 export function answerQuestion(state: BattleState, response: Response, elapsedSec: number): BattleState {
   if (state.phase !== 'question') return state;
@@ -246,6 +259,7 @@ export function timeoutQuestion(state: BattleState): BattleState {
 /** フィードバックの後に進める：決着がついていれば勝敗へ、そうでなければ次の問題へ */
 export function proceed(state: BattleState): BattleState {
   if (state.phase !== 'feedback') return state;
+  if (state.config.oneShot) return { ...state, phase: state.lastResult?.correct ? 'won' : 'lost' };
   const exam = state.config.exam;
   if (exam) {
     // 合否が決まったら、残りの問題は出さずに終える

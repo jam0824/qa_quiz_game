@@ -21,6 +21,10 @@ import {
   startRun,
   winStage,
   bankRun,
+  healRun,
+  snapshotRun,
+  resumeRun,
+  clearResume,
   type Run,
   finalUnlocked,
   examGenres,
@@ -31,6 +35,9 @@ import {
 } from './progress';
 import { CARDS, CARD_TOTAL, collectionRate, newCards, ownedCards, type Card } from './cards';
 import { createTransition, fadeFor, fxSetting } from './transition';
+import { ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, SLOTS, SELL_PRICE, buyPack, buySlot, sellItems, slotPrice, useItem, fallWithInsurance, type ItemId, type ItemTiming } from './items';
+import { BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
+import { SYLLABUS_LOS } from './syllabus-los';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
 const UI_IMAGES = {
@@ -81,20 +88,31 @@ function render(id: string, html: string, handlers: Handlers = {}, onShown?: () 
   });
 }
 
-async function fight(o: BattleOptions): Promise<BattleOutcome> {
+/** 戦いの結果と、その戦いで討伐した手配書 */
+type Fought = BattleOutcome & { hunted: Hunt[] };
+
+async function fight(o: BattleOptions): Promise<Fought> {
   let battle!: Promise<BattleOutcome>;
   const fade = fadeFor(currentScreen, 'battle');
   currentScreen = 'battle';
+  // 持ち枠の道具のカードが手札になる（試験と適性検査では使えない）
+  const hand = o.kind === 'exam' || o.kind === 'check' ? undefined : save.items;
   await transition.run(fade, () => {
     screen.innerHTML = '';
     game.classList.add('in-battle');
-    battle = runBattle({ ...o, fx: FX });
+    battle = runBattle({ ...o, fx: FX, hand, onUseItem: id => persist(useItem(save, id)) });
   });
   const out = await battle;
+  if (o.kind === 'check') return { ...out, hunted: [] };
+  // 手配書の問題に正解していたら賞金を払う（前にまちがえたかを見るので、答えを記録する前に）
+  const paid = payBounties(save, out.answers);
   // 答えた問題を覚えておき、次からはまだ答えていない問題を先に出す
-  if (o.kind !== 'check') persist(recordAnswers(save, out.answers));
-  return out;
+  persist(recordAnswers(paid.save, out.answers));
+  return { ...out, hunted: paid.hunted };
 }
+
+/** 賞金を受け取る */
+const earn = (n: number) => persist({ ...save, money: save.money + n });
 
 /** 戦闘に渡す問題：まだ答えていない問題 → 前回まちがえた問題 → 正解した問題の順 */
 const fresh = (questions: QuizQuestion[]) => freshOrder(questions, save.seen);
@@ -135,7 +153,7 @@ function playerPlate(s: Save) {
   <div class="window m-plate">
     <div class="m-plate-name">${nameOf()}</div>
     ${rankBadge(s.rank)}
-    <div class="m-points">貢献度 <b>${s.points.toLocaleString()}</b></div>
+    <div class="m-points">貢献度 <b>${s.points.toLocaleString()}</b><span class="m-money">賞金 <b>${s.money.toLocaleString()}</b></span></div>
     <div class="m-next"><div class="bar"><div class="bar-fill m-next-fill" style="width:${need ? Math.min(s.points / need, 1) * 100 : 100}%"></div></div>
     <small>${note}</small></div>
   </div>`;
@@ -287,6 +305,8 @@ function guildLine(): string {
 }
 
 function guild(line = guildLine()) {
+  // ギルドの手配書は、討伐されて減った分をギルドに来るたびに貼り直す
+  persist(refillGuildWanted(save));
   const next = nextRank(save.rank);
   render('guild', `
     <img class="m-bg" src="${asset('bg_guild.png')}" alt="">
@@ -296,9 +316,12 @@ function guild(line = guildLine()) {
       <div class="m-menu">
         ${canTakeExam(save) && next ? `<button class="m-menu-btn exam" data-act="exam"><span>${next}ランク昇格試験</span><small>受けられるようになった！</small></button>` : ''}
         <button class="m-menu-btn main" data-act="map" data-focus><span>クエストへ</span><small>世界地図で地域を選ぶ</small></button>
-        <button class="m-menu-btn" data-act="roster"><span>ギルド名簿</span><small>ほかの転生者と比べる</small></button>
+        <button class="m-menu-btn" data-act="wanted"><span>手配書</span><small>指名手配バグ ${save.guildWanted.length + ownPosters().length}件</small></button>
+        <button class="m-menu-btn" data-act="shop"><span>交換所</span><small>賞金で道具を買う</small></button>
+        <button class="m-menu-btn" data-act="items"><span>持ち物</span><small>道具のカード ${save.items.length} / ${save.slots}</small></button>
         <button class="m-menu-btn" data-act="book"><span>コレクションブック</span><small>集めたカード ${collectionRate(save).owned} / ${CARD_TOTAL}</small></button>
         <button class="m-menu-btn" data-act="card"><span>ギルドカード</span><small>自分の記録を見る</small></button>
+        <button class="m-menu-btn" data-act="roster"><span>ギルド名簿</span><small>ほかの転生者と比べる</small></button>
       </div>
     </div>
     ${clerk(line)}`, {
@@ -307,6 +330,9 @@ function guild(line = guildLine()) {
     roster,
     book: () => book(),
     card: () => card(),
+    wanted: () => wantedBoard(),
+    shop: () => shop(),
+    items: () => itemsView(),
   });
 }
 
@@ -366,6 +392,8 @@ function worldMap(selected: GenreId | 'final' = mapSelected) {
 /** 地域の連戦：クエスト1→2→3→4→ルートコーズの順に戦う。倒すたびに、持ち帰るか進むかを選ぶ */
 function route(r: Region) {
   const beaten = save.bosses.includes(r.genre);
+  const resumeAt = save.resume[r.genre];
+  const enemyAt = (stage: number) => (stage < r.quests.length ? r.quests[stage].name : r.boss.name);
   render('quests', `
     ${dimBg()}
     <div class="m-topbar">${backBtn('back', '世界地図へ')}<div class="m-heading"><i class="m-lv lv-${LEVEL_CLASS[r.level]}">${r.level}</i>${r.label} ― ${r.place}</div></div>
@@ -382,10 +410,19 @@ function route(r: Region) {
         <span class="m-stars">${stars(4)}</span>
       </div>
       <p class="m-note">上から順に戦う。倒すたびに「ギルドへ帰る」か「次へ進む」かを選べる。<br>HPは途中で回復しない。倒れると、拾ったカードは全部なくなる（✔ は持ち帰りずみ）</p>
-      <div class="m-accept-buttons">${btn('go', '出発する', 'big-button', 'data-focus')}</div>
+      ${handStrip()}
+      <div class="m-accept-buttons">${resumeAt
+        ? btn('go', '最初から', 'big-button sub') + btn('resume', `続きから（${resumeAt + 1}体目：${enemyAt(resumeAt)}）`, 'big-button', 'data-focus')
+        : btn('go', '出発する', 'big-button', 'data-focus')}</div>
     </div>`, {
     back: () => worldMap(r.genre),
     go: () => nextStage(r, startRun(r.genre)),
+    resume: () => {
+      // スナップショットは1回きり。続きから出発したら消える
+      const run = resumeRun(save, r.genre);
+      persist(clearResume(save, r.genre));
+      nextStage(r, run);
+    },
   });
 }
 
@@ -446,21 +483,45 @@ async function questBattle(r: Region, run: Run, first = false) {
     fallen(out, run, before, pick(['ドンマイ！ 解説を読んだら、次はきっと勝てるよ。……バグが強いのはワタシのせいだけど。', 'ちょっと!? テストのプロでしょ!? もう1回！ もう1回だけお願い！']));
     return;
   }
-  const next = winStage(run, out.state.playerHp);
-  const pending = pendingCards(next);
-  const got = pending.find(c => c.source === q.id);
-  result(out, {
-    head: '討伐成功！',
-    notes: [...(got ? [cardNote(got, 'カードを拾った！')] : []), ...examNotes(before)],
-    more: [['拾ったカード', `${pending.length}枚`], ['次の相手', next.stage < r.quests.length ? r.quests[next.stage].name : r.boss.name]],
-    line: first
-      ? '進めばHPはそのまま、倒れたら拾ったカードは全部なくなっちゃう。ギルドへ帰れば、カードを持ち帰れるよ！'
-      : pick(['さすがテストのプロ！ ……え、ワタシのコード？ 見なくていいよ!?', 'やった！ この調子で、ほかのバグもよろしくね〜。', 'いい指摘！ ワタシのバグ、ちょっと減った気がする！']),
-    buttons: [
-      ['home', 'ギルドへ帰る', 'sub', () => goHome(next, first ? '初依頼の達成、おつかれさまでした！ 持ち帰ったカードは、コレクションブックで見られますよ。' : undefined)],
-      ['next', '次へ進む', '', () => nextStage(r, next)],
-    ],
-  });
+  const bounty = defeatBounty('quest', q.stars);
+  earn(bounty);
+  const line = first
+    ? '進めばHPはそのまま、倒れたら拾ったカードは全部なくなっちゃう。ギルドへ帰れば、カードを持ち帰れるよ！'
+    : pick(['さすがテストのプロ！ ……え、ワタシのコード？ 見なくていいよ!?', 'やった！ この調子で、ほかのバグもよろしくね〜。', 'いい指摘！ ワタシのバグ、ちょっと減った気がする！']);
+  const notes = examNotes(before);
+  // 帰るか進むかを選ぶ画面。応急手当を使うと、HPを回復して同じ画面を出し直す
+  const choose = (next: Run, healed = false) => {
+    const pending = pendingCards(next);
+    const got = pending.find(c => c.source === q.id);
+    const canAid = save.items.includes('firstaid') && next.hp < MAX_HP;
+    result(out, {
+      head: '討伐成功！',
+      notes: [...(got ? [cardNote(got, 'カードを拾った！')] : []), ...notes],
+      hp: next.hp,
+      bounty,
+      more: [['拾ったカード', `${pending.length}枚`], ['次の相手', next.stage < r.quests.length ? r.quests[next.stage].name : r.boss.name]],
+      line: healed ? `応急手当でHPが ${next.hp} になったよ。さあ、どうする？` : line,
+      tools: [
+        ...(canAid ? [['aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, () => {
+          persist(useItem(save, 'firstaid'));
+          choose(healRun(next, FIRST_AID_HP), true);
+        }] as const] : []),
+        ...(save.items.includes('snapshot') ? [['snap', `${ITEMS.snapshot.name}を残して帰る`, () => snapHome(next)] as const] : []),
+      ],
+      buttons: [
+        ['home', 'ギルドへ帰る', 'sub', () => goHome(next, first ? '初依頼の達成、おつかれさまでした！ 持ち帰ったカードは、コレクションブックで見られますよ。' : undefined)],
+        ['next', '次へ進む', '', () => nextStage(r, next)],
+      ],
+    });
+  };
+  choose(winStage(run, out.state.playerHp));
+}
+
+/** スナップショットを1枚使い、次の出発をこの続きの敵から始められるようにして帰る */
+function snapHome(run: Run) {
+  const got = pendingCards(run).length;
+  persist(snapshotRun(useItem(save, 'snapshot'), run));
+  goHome(run, `おかえりなさい！ スナップショットを残しておきました。次はこの続きから出発できますよ。${got ? `カードも ${got}枚 持ち帰りましたね。` : ''}`);
 }
 
 /** ギルドへ帰る：拾ったカードを持ち帰る（HPはギルドで満タンに戻る） */
@@ -471,11 +532,19 @@ function goHome(run: Run, line?: string) {
 }
 
 /** 倒れた：拾ったカードはなくなり、ギルドへ運ばれる（HPは満タンに戻る） */
-function fallen(out: BattleOutcome, run: Run, before: Save, line: string) {
-  const lost = pendingCards(run).length;
+function fallen(out: Fought, run: Run, before: Save, line: string) {
+  const pending = pendingCards(run).length;
+  // 保険を持っていれば、拾ったカードのうち1枚だけ守って持ち帰る
+  const ins = fallWithInsurance(save, run);
+  persist(ins.save);
+  const lost = pending - (ins.kept ? 1 : 0);
   result(out, {
     head: '討伐失敗……',
-    notes: [...(lost ? [`拾ったカード ${lost}枚を<br>なくしてしまった……`] : []), ...examNotes(before)],
+    notes: [
+      ...(ins.kept ? [cardNote(ins.kept, '保険で守った！')] : []),
+      ...(lost ? [`拾ったカード ${lost}枚を<br>なくしてしまった……`] : []),
+      ...examNotes(before),
+    ],
     line,
     buttons: [['guild', 'ギルドへ戻る', '', () => guild(BACK_HURT)]],
   });
@@ -492,26 +561,42 @@ type ResultOpts = {
   stats?: [string, string][];
   /** いつもの項目のあとに足す行 */
   more?: [string, string][];
+  /** 残りHP（応急手当で回復したときに差し替える）。省略すると戦い終わったときのHP */
+  hp?: number;
+  /** 敵を倒して入った賞金（手配書の賞金は out.hunted から足す） */
+  bounty?: number;
+  /** 手配書の討伐のお知らせを出さない（手配書の1問勝負では、表の賞金の行と同じことになるので） */
+  noHuntNote?: boolean;
+  /** 道具のカードを使うボタン（いつものボタンの上に小さく並べる） */
+  tools?: (readonly [string, string, () => void])[];
   buttons: (readonly [string, string, string, () => void])[];
 };
-function result(out: BattleOutcome, o: ResultOpts) {
-  const stats = o.stats ?? [
-    ['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`],
-    ['最大コンボ', String(out.state.maxCombo)],
-    ['獲得した貢献度', `+ ${out.points}`],
-    ...(out.won && !out.state.config.exam ? [['残りHP', `${out.state.playerHp} / ${MAX_HP}`] as [string, string]] : []),
-    ...(o.more ?? []),
+function result(out: Fought, o: ResultOpts) {
+  const hunt = out.hunted.reduce((n, h) => n + h.bounty, 0);
+  const money = (o.bounty ?? 0) + hunt;
+  const stats = [
+    ...(o.stats ?? [
+      ['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`],
+      ['最大コンボ', String(out.state.maxCombo)],
+      ['獲得した貢献度', `+ ${out.points}`],
+      ...(out.won && !out.state.config.exam ? [['残りHP', `${o.hp ?? out.state.playerHp} / ${MAX_HP}`] as [string, string]] : []),
+      ...(o.more ?? []),
+    ]),
+    ...(money ? [['獲得した賞金', `+ ${money}`] as [string, string]] : []),
   ];
+  const notes = [...(out.hunted.length && !o.noHuntNote ? [`手配書の問題に正解！<br>指名手配バグ ${out.hunted.length}体 討伐<br>賞金 +${hunt}`] : []), ...o.notes];
   const handlers: Handlers = {};
   for (const [act, , , fn] of o.buttons) handlers[act] = fn;
+  for (const [act, , fn] of o.tools ?? []) handlers[act] = fn;
   render('result', `
     ${dimBg(out.state.config.exam ? 'bg_guild.png' : 'bg_field.png')}
     ${center(`<div class="window m-card m-result-card">
       <h2 class="${out.won ? '' : 'm-lose'}">${o.head}</h2>
       <div class="m-result">
         <dl class="m-dl big">${stats.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
-        ${o.notes.length ? `<div class="m-extra">${o.notes.map(n => `<div class="m-rankup">${n}</div>`).join('')}</div>` : ''}
+        ${notes.length ? `<div class="m-extra">${notes.map(n => `<div class="m-rankup">${n}</div>`).join('')}</div>` : ''}
       </div>
+      ${o.tools?.length ? `<div class="m-tools">${o.tools.map(([act, label]) => btn(act, label, 'm-tool-btn')).join('')}</div>` : ''}
       <div class="m-accept-buttons">${o.buttons.map(([act, label, cls], i) => btn(act, label, `big-button ${cls}`, i === o.buttons.length - 1 ? 'data-focus' : '')).join('')}</div>
     </div>`)}
     ${talk(o.line, out.won ? 'smile' : 'panic')}`, handlers);
@@ -590,8 +675,9 @@ function bossIntro(r: Region | null, run?: Run) {
     <div class="m-boss-glitch${final ? ' final' : ''}"></div>
     <img class="m-boss${final ? ' final' : ''}" src="${asset('enemy_shiyou_attack.png')}" alt=""${r && r.tint !== 'none' ? ` style="filter:${r.tint} brightness(.45) saturate(1.6) hue-rotate(250deg) ${BOSS_GLOW}"` : ''}>
     <div class="m-boss-name${short.length > 9 ? ' long' : ''}"><small>ルートコーズ</small>${short}</div>
-    <div class="m-boss-go">${run ? `<div class="window m-boss-hp">${hpGauge(run.hp)}</div>` : ''}${btn('back', run ? 'ギルドへ帰る' : 'にげる', 'big-button sub')} ${btn('go', '戦う', 'big-button', 'data-focus')}</div>
+    <div class="m-boss-go">${run ? `<div class="window m-boss-hp">${hpGauge(run.hp)}</div>` : ''}${btn('back', run ? 'ギルドへ帰る' : 'にげる', 'big-button sub')} ${btn('go', '戦う', 'big-button', 'data-focus')}${run && save.items.includes('snapshot') ? `<div class="m-tools">${btn('snap', `${ITEMS.snapshot.name}を残して帰る`, 'm-tool-btn')}</div>` : ''}</div>
     ${talk(boss.line, 'panic')}`, {
+    snap: () => run && snapHome(run),
     back: () => (r && run ? goHome(run) : worldMap('final')),
     go: () => (r && run ? bossBattle(r, run) : finalBattle()),
   });
@@ -613,6 +699,8 @@ async function bossBattle(r: Region, run: Run) {
   }
   // ルートコーズを倒したら、そこまでのカードを全部持ち帰る
   persist(bankRun(save, winStage(run, out.state.playerHp)));
+  const bounty = defeatBounty('boss');
+  earn(bounty);
   const got = newCards(before, save);
   const bossCard = got.find(c => c.source === r.boss.id);
   const others = got.length - (bossCard ? 1 : 0);
@@ -625,6 +713,7 @@ async function bossBattle(r: Region, run: Run) {
   result(out, {
     head: 'ルートコーズ撃破！',
     notes,
+    bounty,
     line: finalUnlocked(save) && !save.finalDefeated
       ? 'これで全部の地域……！ あとは世界の中心。ワタシの、いちばん古いやらかしが待ってる。'
       : `${r.place}、静かになったね……。ほかの地域にも、ワタシの「やらかし」が眠ってるの。`,
@@ -642,6 +731,7 @@ async function finalBattle() {
   });
   persist(applyFinal(save, out.won, out.points, out.answers));
   if (out.won) {
+    earn(defeatBounty('final'));
     ending();
     return;
   }
@@ -670,6 +760,195 @@ function ending() {
     </div>`)}
     ${talk(`ほんとにありがとう、${nameOf()}……！ 次の世界は、最初からキミと一緒に作りたいな。`)}`, {
     next: () => guild(),
+  });
+}
+
+// ===== 道具のカード（交換所・持ち物） =====
+const TIMING_LABEL: Record<ItemTiming, string> = { battle: '戦闘中に使う', between: '敵を倒したあと', home: '帰るときに使う', passive: '持つだけで効く' };
+/** 道具のカード1枚の見た目 */
+const itemCard = (id: ItemId, attrs = '', tag: 'div' | 'button' = 'div', cls = '') =>
+  `<${tag} class="m-item t-${ITEMS[id].timing} ${cls}" ${attrs}><img src="${asset(ITEMS[id].image)}" alt=""><b>${ITEMS[id].name}</b><small>${TIMING_LABEL[ITEMS[id].timing]}</small></${tag}>`;
+
+/** 連戦の前に見せる手札（持ち枠のカード） */
+const handStrip = () => `
+  <div class="m-hand"><span class="m-hand-label">手札 ${save.items.length} / ${save.slots}</span>${save.items.length
+    ? save.items.map(id => `<img src="${asset(ITEMS[id].image)}" alt="${ITEMS[id].name}" title="${ITEMS[id].name}">`).join('')
+    : '<small>道具のカードは持っていない（ギルドの交換所で買える）</small>'}</div>`;
+
+const SHOP_LINES = [
+  '交換所へようこそ。賞金を道具のカードに換えられますよ。',
+  '束の中身は開けるまでわかりません。持ち枠があふれたら、どれかを手放してくださいね。',
+  '持ち枠を広げると、連戦に持っていける手札が増えますよ。少しお高いですけど。',
+];
+
+function shop(line = pick(SHOP_LINES)) {
+  const price = slotPrice(save.slots);
+  render('shop', `
+    ${dimBg('bg_guild.png')}
+    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">交換所</div><span class="m-progress">賞金 ${save.money.toLocaleString()}</span></div>
+    ${center(`<div class="window m-card m-shop">
+      <div class="m-shop-row">
+        <div class="m-pack"><i></i><i></i><i></i></div>
+        <div class="m-shop-text"><h3>道具のカードの束</h3><p class="m-note">${PACK.size}枚入り。何が出るかは開けるまでわからない</p></div>
+        ${btn('pack', `買う<small>賞金 ${PACK.price}</small>`, 'big-button', save.money < PACK.price ? 'disabled' : 'data-focus')}
+      </div>
+      <div class="m-shop-row">
+        <div class="m-slots-mini">${Array.from({ length: SLOTS.max }, (_, i) => `<i class="${i < save.slots ? 'open' : ''}"></i>`).join('')}</div>
+        <div class="m-shop-text"><h3>持ち枠を広げる</h3><p class="m-note">いま ${save.slots}枠（最大 ${SLOTS.max}枠）。持ち枠のカードが連戦の手札になる</p></div>
+        ${price === null ? '<button class="big-button sub" disabled>最大まで広げた</button>' : btn('slot', `広げる<small>賞金 ${price}</small>`, 'big-button sub', save.money < price ? 'disabled' : '')}
+      </div>
+      <div class="m-license-label">束から出るカード</div>
+      <div class="m-shop-list">${ITEM_IDS.map(id => `<div class="m-shop-item">${itemCard(id)}<p>${esc(ITEMS[id].effect)}</p></div>`).join('')}</div>
+    </div>`, 'm-shop-wrap')}
+    ${clerk(line)}`, {
+    back: () => guild(),
+    pack: () => {
+      const r = buyPack(save);
+      if (!r) return;
+      persist(r.save);
+      packOpen(r.drawn);
+    },
+    slot: () => {
+      const s = buySlot(save);
+      if (!s) return;
+      persist(s);
+      shop(`持ち枠が ${save.slots}枠 になりました。手札が1枚増えますね。`);
+    },
+  });
+}
+
+/** 束を開けて、出たカードを見せる。持ち枠があふれたら手放すカードを選びに行く */
+function packOpen(drawn: ItemId[]) {
+  const over = save.items.length - save.slots;
+  render('pack', `
+    ${dimBg('bg_guild.png')}
+    ${center(`<div class="window m-card m-open">
+      <h2>束を開けた！</h2>
+      <div class="m-open-cards">${drawn.map((id, i) => `<div class="m-open-card" style="--i:${i}">${itemCard(id)}<p>${esc(ITEMS[id].effect)}</p></div>`).join('')}</div>
+      ${over > 0 ? `<p class="m-warn">持ち枠があふれた！ ${over}枚 手放すカードを選んでね</p>` : ''}
+      <div class="m-accept-buttons">${btn('ok', over > 0 ? '手放すカードを選ぶ' : '受け取る', 'big-button', 'data-focus')}</div>
+    </div>`)}`, {
+    ok: () => (over > 0 ? release() : shop('いいカードは出ましたか？ 持ち物から、いつでも効き目を見られますよ。')),
+  });
+}
+
+/** 持ち枠があふれたとき：手放すカードを選んで売る（選び終わるまで戻れない） */
+function release(picked: number[] = []) {
+  const over = save.items.length - save.slots;
+  if (over <= 0) return shop();
+  render('release', `
+    ${dimBg('bg_guild.png')}
+    ${center(`<div class="window m-card m-release">
+      <h2>持ち枠があふれた！</h2>
+      <p class="m-note">持てるのは ${save.slots}枚まで。手放すカードを <b>${over}枚以上</b> 選んでね（1枚につき賞金 +${SELL_PRICE}）</p>
+      <div class="m-item-grid">${save.items.map((id, i) => itemCard(id, `data-act="pick" data-i="${i}"`, 'button', picked.includes(i) ? 'picked' : '')).join('')}</div>
+      <div class="m-accept-buttons">${btn('ok', `${picked.length}枚を手放す（賞金 +${picked.length * SELL_PRICE}）`, 'big-button', picked.length >= over ? 'data-focus' : 'disabled')}</div>
+    </div>`)}`, {
+    pick: el => {
+      const i = Number(el.dataset.i);
+      release(picked.includes(i) ? picked.filter(x => x !== i) : [...picked, i]);
+    },
+    ok: () => {
+      persist(sellItems(save, picked));
+      shop(`${picked.length}枚、引き取りました。賞金 ${picked.length * SELL_PRICE} をどうぞ。`);
+    },
+  });
+}
+
+/** 持ち物：持ち枠に入っている道具のカード。押すと効き目を見て、売ることもできる */
+function itemsView(sel?: number) {
+  const id = sel === undefined ? undefined : save.items[sel];
+  const cell = (i: number) =>
+    i < save.items.length
+      ? itemCard(save.items[i], `data-act="sel" data-i="${i}"`, 'button', i === sel ? 'picked' : '')
+      : `<div class="m-item ${i < save.slots ? 'empty' : 'locked'}"><span>${i < save.slots ? '空き' : '🔒'}</span></div>`;
+  render('items', `
+    ${dimBg('bg_guild.png')}
+    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">持ち物</div><span class="m-progress">持ち枠 ${save.items.length} / ${save.slots}　賞金 ${save.money.toLocaleString()}</span></div>
+    ${center(`<div class="window m-card m-items">
+      <div class="m-item-grid slots">${Array.from({ length: SLOTS.max }, (_, i) => cell(i)).join('')}</div>
+      <div class="m-item-detail">${id
+        ? `<h3>${ITEMS[id].name}</h3><div class="m-item-when">${TIMING_LABEL[ITEMS[id].timing]}</div><p>${esc(ITEMS[id].effect)}</p>
+           <div class="m-accept-buttons">${btn('sell', `売る（賞金 +${SELL_PRICE}）`, 'big-button sub')}</div>`
+        : `<p class="m-note">カードを押すと効き目が見られる。<br>持ち枠のカードが、そのまま連戦の手札になる。<br>🔒 の枠は交換所で広げられる</p>`}</div>
+    </div>`)}`, {
+    back: () => guild(),
+    sel: el => itemsView(Number(el.dataset.i)),
+    sell: () => {
+      if (sel === undefined) return;
+      persist(sellItems(save, [sel]));
+      itemsView();
+    },
+  });
+}
+
+// ===== 手配書（指名手配バグ） =====
+const questionOf = (id: string) => ALL_QUESTIONS.find(q => q.id === id);
+/** その問題が問う学習目標のKレベル（ギルドの手配書の「難しさ」に出す） */
+const levelOf = (id: string) => SYLLABUS_LOS.flatMap(s => s.los).find(lo => lo.questions.includes(id))?.k;
+const OWN_SHOWN = 30;
+/** 自分の手配書。ギルドの手配書にもなっている問題は、ギルドのほうにだけ出す */
+const ownPosters = () => ownWanted(save).filter(id => !save.guildWanted.includes(id) && questionOf(id));
+
+function wantedBoard() {
+  persist(refillGuildWanted(save));
+  const guildIds = save.guildWanted.filter(id => questionOf(id));
+  const own = ownPosters();
+  const poster = (id: string) => {
+    const r = regionOf(questionOf(id)!.genre);
+    return `<div class="m-poster">
+      <div class="m-poster-head">WANTED</div>
+      <img src="${asset('enemy_shiyou.png')}" alt="" style="filter:${r.tint === 'none' ? 'none' : r.tint} brightness(.7)">
+      <div class="m-poster-genre"><i class="m-lv lv-${LEVEL_CLASS[r.level]}">${r.level}</i>${r.label}</div>
+      <div class="m-poster-k">難しさ ${levelOf(id) ?? '？'}</div>
+      <div class="m-poster-bounty">賞金 <b>${BOUNTY.guild}</b></div>
+      ${btn('hunt', '討伐に行く', 'big-button', `data-id="${id}"`)}
+    </div>`;
+  };
+  const row = (id: string) => {
+    const q = questionOf(id)!;
+    const r = regionOf(q.genre);
+    const text = q.text.length > 40 ? q.text.slice(0, 40) + '…' : q.text;
+    return `<div class="m-own-row"><i class="m-lv lv-${LEVEL_CLASS[r.level]}">${r.label}</i><span>${esc(text)}</span><b>賞金 ${BOUNTY.own}</b>${btn('hunt', '討伐', 'm-tool-btn', `data-id="${id}"`)}</div>`;
+  };
+  render('wanted', `
+    ${dimBg('bg_guild.png')}
+    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">手配書</div><span class="m-progress">賞金 ${save.money.toLocaleString()}</span></div>
+    <div class="window m-wanted">
+      <div class="m-license-label">ギルドの手配書 <small>まだ答えていない難しい問題。1問勝負</small></div>
+      <div class="m-posters">${guildIds.map(poster).join('') || '<p class="m-note">いまは貼られていない</p>'}</div>
+      <div class="m-license-label">自分の手配書 <small>まちがえた問題 ${own.length}件。正解し直すと討伐</small></div>
+      ${own.length
+        ? `<div class="m-own">${own.slice(0, OWN_SHOWN).map(row).join('')}</div>${own.length > OWN_SHOWN ? `<p class="m-note">ほか ${own.length - OWN_SHOWN}件（新しくまちがえた順に ${OWN_SHOWN}件まで出す）</p>` : ''}`
+        : '<p class="m-note">まちがえた問題は、ここに手配書として貼られる。正解し直すと討伐になり、賞金が出る。クエストやボス戦で正解しても討伐になる</p>'}
+    </div>`, {
+    back: () => guild(),
+    hunt: el => void hunt(el.dataset.id!),
+  });
+}
+
+/** 手配書の討伐：その問題1問だけの勝負。まちがえても何も失わない（手配書は貼られたまま） */
+async function hunt(id: string) {
+  const q = questionOf(id);
+  if (!q) return;
+  const r = regionOf(q.genre);
+  const fromGuild = save.guildWanted.includes(id);
+  const before = save;
+  const out = await fight({
+    kind: 'wanted', questions: [q], inOrder: true,
+    config: { ...DEFAULT_CONFIG, oneShot: true, enemyMaxHp: 1, enemyAttack: 0, clearBonus: 0 },
+    enemy: fromGuild ? 'ギルド手配のバグ' : '手配中のバグ', taunts: [], tint: r.tint, bgFilter: r.tint,
+  });
+  persist(applyBattle(save, battleResult(out, q.genre)));
+  result(out, {
+    head: out.won ? '討伐成功！' : '取り逃がした……',
+    stats: [['手配書', fromGuild ? 'ギルド' : '自分'], ['ジャンル', r.label], ['獲得した貢献度', `+ ${out.points}`]],
+    notes: examNotes(before),
+    noHuntNote: true,
+    line: out.won
+      ? pick(['手配書のバグ、確保！ 賞金もちゃんと入ったよ。', fromGuild ? 'ギルドの手配書を一発で！ さすがテストのプロ！' : 'さすが！ まちがえた問題を、ちゃんと取り返したね。'])
+      : '逃げられちゃった……。解説を読んだら、また挑もう！ 手配書は貼られたままだよ。',
+    buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['board', '手配書へ戻る', '', wantedBoard]],
   });
 }
 
@@ -860,6 +1139,7 @@ const DEV_JUMP: Record<string, () => void> = {
   guild: () => guild(), map: () => worldMap(), card: () => card(), book, roster, ending, exam: examConfirm,
   quests: () => route(REGIONS[0]), quest: () => nextStage(REGIONS[0], startRun('basic')),
   boss: () => bossIntro(REGIONS[0], { ...startRun('basic'), stage: 4, hp: 60 }),
+  shop: () => shop(), items: () => itemsView(), wanted: wantedBoard,
 };
 if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) {
   let s = newSave('テスト太郎');
@@ -869,6 +1149,8 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) {
     s = applyBattle(s, { genre: g, won: true, points: 50, answered: 5, correct: 3 });
     s = bankRun(s, { genre: g, stage: 1, loot: [`${g}-1`], hp: MAX_HP });
   }
+  s = recordAnswers(s, questionsFor('basic').slice(0, 8).map((q, i) => ({ id: q.id, correct: i % 2 === 0 })));
+  s = refillGuildWanted({ ...s, money: 480, items: ['cut', 'debugger', 'retry', 'firstaid', 'insurance'] }, () => 0.5);
   persist(applyExam(s, true));
 }
 preload().then(() => {

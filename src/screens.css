@@ -453,3 +453,132 @@
 .curtain { position: absolute; inset: 0; z-index: 100; pointer-events: none; opacity: 0; background: #000; transition: opacity 280ms ease-out; }
 .curtain[data-color="white"] { background: #fff; }
 .curtain.on { opacity: 1; pointer-events: auto; transition: opacity 220ms ease-in; }
+
+/* ===== 賞金・道具のカード・手配書 ===== */
+.m-money { margin-left: 1em; color: #7a4a12; }
+/* ギルドのメニュー：クエストと昇格試験は横いっぱい、ほかは2列 */
+.m-menu { grid-template-columns: 1fr 1fr; }
+.m-menu-btn.main, .m-menu-btn.exam { grid-column: 1 / -1; }
+.m-menu-btn:not(.main):not(.exam) { padding: .45em .9em; }
+.m-menu-btn:not(.main):not(.exam) span { font-size: 1.1em; }
+.m-menu-btn:not(.main):not(.exam) small { font-size: .8em; }
+
+/* 道具のカード1枚。使う場面で縁の色を変える */
+.m-item {
+  display: grid; justify-items: center; align-content: start; gap: .1em; padding: .35em .3em .4em; font: inherit; color: var(--ink);
+  background: #fffaf0; border: 3px solid var(--item, #b07e25); border-radius: 8px; box-shadow: 0 3px 0 rgba(0, 0, 0, .25);
+}
+button.m-item { cursor: pointer; }
+button.m-item:hover { filter: brightness(1.06); transform: translateY(-2px); }
+.m-item img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; }
+.m-item b { font-size: .9em; white-space: nowrap; }
+.m-item small { font-size: .68em; font-weight: 800; color: #fff; background: var(--item, #b07e25); padding: 0 .4em; border-radius: 999px; white-space: nowrap; }
+.m-item.t-battle { --item: #c0392b; }
+.m-item.t-between { --item: #2f9a5a; }
+.m-item.t-home { --item: #3c5fb8; }
+.m-item.t-passive { --item: #8a5cc0; }
+.m-item.picked { outline: 4px solid #ffd86b; outline-offset: 2px; transform: translateY(-3px); box-shadow: 0 0 1em #ffd86b; }
+.m-item.empty, .m-item.locked { place-content: center; border-style: dashed; color: #8a7a62; background: rgba(255, 250, 240, .5); aspect-ratio: 3 / 4; font-weight: 900; }
+.m-item.locked { background: rgba(60, 50, 40, .25); border-color: #8a7a62; }
+.m-item-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6em; }
+
+/* 交換所 */
+.m-center.m-shop-wrap { padding: 6.5% 0 20.5%; }
+.m-shop { width: min(94%, 46em); max-height: 100%; overflow: auto; text-align: left; }
+.m-shop::after { inset: 0; }
+.m-shop-row { display: grid; grid-template-columns: 5em 1fr auto; gap: 1em; align-items: center; padding: .5em 0; border-bottom: 2px dashed rgba(168, 119, 42, .4); }
+.m-shop-row h3 { margin: 0; }
+.m-shop-row .m-note { margin: .2em 0 0; }
+.m-shop-row .big-button { display: grid; line-height: 1.2; }
+.m-shop-row .big-button small { font-size: .7em; }
+.m-pack { position: relative; height: 4.2em; }
+.m-pack i { position: absolute; top: 0; left: 1em; width: 2.8em; height: 3.8em; border-radius: 5px; border: 2px solid #dcb04e; background: linear-gradient(135deg, #2f7f6c, #1f5a4c); box-shadow: 0 2px 0 rgba(0, 0, 0, .3); }
+.m-pack i:nth-child(1) { transform: rotate(-12deg) translateX(-.6em); }
+.m-pack i:nth-child(3) { transform: rotate(12deg) translateX(.6em); }
+.m-slots-mini { display: grid; grid-template-columns: repeat(4, 1fr); gap: .2em; }
+.m-slots-mini i { aspect-ratio: 3 / 4; border-radius: 3px; border: 2px dashed #8a7a62; }
+.m-slots-mini i.open { border: 2px solid #b07e25; background: #fff3a8; }
+.m-shop-list { display: grid; grid-template-columns: 1fr 1fr; gap: .5em .9em; }
+.m-shop-item { display: grid; grid-template-columns: 4.6em 1fr; gap: .6em; align-items: center; }
+.m-shop-item .m-item { font-size: .8em; }
+.m-shop-item p { margin: 0; font-size: .82em; font-weight: 700; line-height: 1.5; }
+
+/* 束を開けた */
+.m-open { width: min(94%, 40em); }
+.m-open-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1em; margin: .6em 0; }
+.m-open-card { animation: m-flip .5s cubic-bezier(.2, .9, .3, 1.25) both; animation-delay: calc(var(--i) * .22s); }
+.m-open-card p { margin: .4em 0 0; font-size: .78em; font-weight: 700; line-height: 1.45; text-align: left; }
+@keyframes m-flip { from { transform: rotateY(90deg) scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
+.m-warn { font-weight: 900; color: #b8342d; margin: .4em 0; }
+.m-release { width: min(94%, 40em); }
+.m-release .m-item-grid { margin: .6em 0; }
+.m-release .m-item { position: relative; }
+.m-release .m-item.picked img { filter: grayscale(.8) brightness(.8); }
+.m-release .m-item.picked::before {
+  content: "手放す"; position: absolute; top: 38%; left: 50%; transform: translate(-50%, -50%) rotate(-12deg); z-index: 1;
+  padding: .1em .5em; font-size: 1.2em; font-weight: 900; color: #fff; background: #b8342d; border: 2px solid #fff; border-radius: 4px;
+}
+
+/* 持ち物 */
+.m-items { width: min(94%, 46em); display: grid; grid-template-columns: 1.6fr 1fr; gap: 1.2em; text-align: left; align-items: start; }
+.m-item-detail h3 { margin: 0 0 .2em; font-size: 1.4em; }
+.m-item-detail p { font-weight: 700; line-height: 1.6; }
+.m-item-when { display: inline-block; font-size: .8em; font-weight: 900; color: #fff; background: #7a4a12; padding: 0 .6em; border-radius: 999px; }
+
+/* 連戦の前の手札 */
+.m-hand { display: flex; align-items: center; flex-wrap: wrap; gap: .35em; margin: .2em .2em 0; }
+.m-hand-label { font-weight: 900; margin-right: .3em; }
+.m-hand img { width: 2.2em; height: 2.2em; object-fit: cover; border-radius: 4px; border: 2px solid #b07e25; }
+.m-hand small { color: #6b5a44; font-weight: 700; }
+
+/* 結果画面の、道具のカードを使うボタン */
+.m-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: .5em; margin-top: .3em; }
+.m-tool-btn {
+  padding: .3em .9em; font: inherit; font-weight: 900; cursor: pointer; color: #fff8e0;
+  background: linear-gradient(#3c5fb8, #263f80); border: 2px solid #dcb04e; border-radius: 999px;
+}
+.m-tool-btn:hover { filter: brightness(1.1); }
+.m-boss-go .m-tools { grid-column: 1 / -1; }
+
+/* 手配書 */
+.m-wanted { left: 50%; top: 13%; bottom: 4%; transform: translateX(-50%); width: min(94%, 50em); padding: .9em 1.1em; display: grid; align-content: start; gap: .5em; overflow: auto; }
+.m-wanted::after { inset: 0; }
+.m-wanted .m-license-label small { font-weight: 700; color: #6b5a44; margin-left: .5em; }
+.m-posters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8em; }
+.m-poster {
+  display: grid; justify-items: center; gap: .2em; padding: .5em .6em .7em; text-align: center;
+  background: #f3e2b6; border: 2px solid #8a6220; box-shadow: 0 4px 0 rgba(0, 0, 0, .25), inset 0 0 1.2em rgba(138, 98, 32, .35); transform: rotate(-1deg);
+}
+.m-poster:nth-child(2) { transform: rotate(1.2deg); }
+.m-poster-head { font-family: Georgia, "Times New Roman", serif; font-weight: 900; font-size: 1.5em; letter-spacing: .1em; color: #5a1606; }
+.m-poster img { width: 60%; aspect-ratio: 1; object-fit: contain; }
+.m-poster-genre { font-weight: 900; }
+.m-poster-k { font-size: .85em; font-weight: 800; color: #6b5a44; }
+.m-poster-bounty { font-weight: 900; color: #7a1f16; }
+.m-poster-bounty b { font-size: 1.4em; }
+.m-poster .big-button { padding: .35em 1em; font-size: .95em; }
+.m-own { display: grid; gap: .35em; }
+.m-own-row { display: grid; grid-template-columns: auto 1fr auto auto; gap: .6em; align-items: center; padding: .35em .5em; background: rgba(255, 250, 240, .7); border-radius: 6px; }
+.m-own-row span { font-weight: 700; font-size: .9em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-own-row b { white-space: nowrap; color: #7a1f16; font-size: .9em; }
+.m-own-row .m-lv { white-space: nowrap; background: #7a4a12; }
+
+@media (max-aspect-ratio: 4/5) {
+  .m-center.m-shop-wrap { padding: 12% 0 34%; }
+  .m-shop-row { grid-template-columns: 3.6em 1fr; }
+  .m-shop-row .big-button { grid-column: 1 / -1; justify-self: end; }
+  .m-shop-list { grid-template-columns: 1fr; }
+  .m-items { grid-template-columns: 1fr; }
+  .m-open-card p { display: none; }
+  .m-wanted { top: 10%; }
+  .m-posters { grid-template-columns: 1fr 1fr 1fr; gap: .4em; font-size: .8em; }
+  .m-own-row { grid-template-columns: 1fr auto; }
+  .m-own-row span { grid-column: 1 / -1; white-space: normal; }
+  .hand-card span { display: none; }
+  .m-wanted { overflow-x: hidden; }
+  .m-poster { min-width: 0; padding: .4em .3em .5em; }
+  .m-poster-head { font-size: 1.15em; letter-spacing: 0; }
+  .m-poster .big-button { padding: .3em .5em; font-size: .85em; white-space: nowrap; }
+  .m-item b { font-size: .78em; }
+  .m-item small { font-size: .55em; padding: 0 .25em; }
+}

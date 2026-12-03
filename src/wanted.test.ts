@@ -1,0 +1,82 @@
+import { describe, it, expect } from 'vitest';
+import { BOUNTY, HARD_QUESTIONS, defeatBounty, ownWanted, payBounties, refillGuildWanted } from './wanted';
+import { newSave, recordAnswers, type Save } from './progress';
+import { SYLLABUS_LOS } from './syllabus-los';
+
+const s0 = (over: Partial<Save> = {}): Save => ({ ...newSave('a'), ...over });
+
+describe('敵を倒したときの賞金', () => {
+  it('クエストの敵は★が多いほど多く、ルートコーズはさらに多い', () => {
+    expect(defeatBounty('quest', 2)).toBeGreaterThan(defeatBounty('quest', 1));
+    expect(defeatBounty('boss')).toBeGreaterThan(defeatBounty('quest', 4));
+    expect(defeatBounty('final')).toBeGreaterThan(defeatBounty('boss'));
+  });
+});
+
+describe('自分の手配書', () => {
+  it('最後に答えたときまちがえた問題が手配書になる。新しくまちがえた順に並ぶ', () => {
+    const s = recordAnswers(s0(), [{ id: 'fl-1', correct: false }, { id: 'fl-2', correct: true }, { id: 'fl-3', correct: false }]);
+    expect(ownWanted(s)).toEqual(['fl-3', 'fl-1']);
+  });
+
+  it('あとで正解すると討伐になり、控えめな賞金が入る', () => {
+    const s = recordAnswers(s0(), [{ id: 'fl-1', correct: false }]);
+    const r = payBounties(s, [{ id: 'fl-1', correct: true }], () => 0);
+    expect(r.save.money).toBe(BOUNTY.own);
+    expect(r.hunted).toEqual([{ id: 'fl-1', kind: 'own', bounty: BOUNTY.own }]);
+  });
+
+  it('わざとまちがえて正解し直すより、敵を1体倒すほうが稼げる', () => {
+    expect(BOUNTY.own).toBeLessThan(defeatBounty('quest', 1));
+  });
+
+  it('同じ戦いで何度正解しても、賞金は1回だけ', () => {
+    const s = recordAnswers(s0(), [{ id: 'fl-1', correct: false }]);
+    const r = payBounties(s, [{ id: 'fl-1', correct: true }, { id: 'fl-1', correct: true }], () => 0);
+    expect(r.save.money).toBe(BOUNTY.own);
+  });
+
+  it('はじめて答える問題や、まちがえたままの問題では賞金は入らない', () => {
+    const s = recordAnswers(s0(), [{ id: 'fl-1', correct: false }]);
+    const r = payBounties(s, [{ id: 'fl-1', correct: false }, { id: 'fl-2', correct: true }], () => 0);
+    expect(r.save.money).toBe(0);
+    expect(r.hunted).toEqual([]);
+  });
+});
+
+describe('ギルドの手配書', () => {
+  it('難しい問題は、学習目標のKレベルが3以上の問題', () => {
+    const k3 = SYLLABUS_LOS.flatMap(s => s.los).filter(lo => /^K[3-6]$/.test(lo.k)).flatMap(lo => lo.questions);
+    expect(HARD_QUESTIONS.length).toBeGreaterThan(100);
+    expect(new Set(HARD_QUESTIONS)).toEqual(new Set(k3));
+  });
+
+  it('まだ答えていない難しい問題から、3枚貼られる', () => {
+    const s = refillGuildWanted(s0(), () => 0);
+    expect(s.guildWanted).toHaveLength(3);
+    for (const id of s.guildWanted) expect(HARD_QUESTIONS).toContain(id);
+  });
+
+  it('答えたことのある問題は貼らない', () => {
+    const answered = HARD_QUESTIONS.slice(0, HARD_QUESTIONS.length - 2);
+    const s = recordAnswers(s0(), answered.map(id => ({ id, correct: true })));
+    expect(refillGuildWanted(s, () => 0).guildWanted.sort()).toEqual(HARD_QUESTIONS.slice(-2).sort());
+  });
+
+  it('ギルドの手配書の問題に正解すると、高い賞金が入り、新しい手配書が貼られる', () => {
+    const s = refillGuildWanted(s0(), () => 0);
+    const target = s.guildWanted[0];
+    const r = payBounties(s, [{ id: target, correct: true }], () => 0);
+    expect(BOUNTY.guild).toBeGreaterThan(BOUNTY.own);
+    expect(r.save.money).toBe(BOUNTY.guild);
+    expect(r.hunted).toEqual([{ id: target, kind: 'guild', bounty: BOUNTY.guild }]);
+    expect(r.save.guildWanted).not.toContain(target);
+    expect(r.save.guildWanted).toHaveLength(3);
+  });
+
+  it('ギルドの手配書の問題をまちがえても、手配書は貼られたまま', () => {
+    const s = refillGuildWanted(s0(), () => 0);
+    const r = payBounties(s, [{ id: s.guildWanted[0], correct: false }], () => 0);
+    expect(r.save.guildWanted).toEqual(s.guildWanted);
+  });
+});

@@ -10,6 +10,10 @@ import {
   winStage,
   runCleared,
   bankRun,
+  healRun,
+  snapshotRun,
+  resumeRun,
+  clearResume,
   finalUnlocked,
   examGenres,
   recordAnswers,
@@ -122,7 +126,38 @@ describe('地域の連戦', () => {
   });
 });
 
+describe('スナップショット（続きから再開）', () => {
+  it('帰るときに残しておくと、次の出発はその続きの敵から始まる', () => {
+    const s = snapshotRun(newSave('a'), runTo('basic', 2));
+    const run = resumeRun(s, 'basic');
+    expect(run.stage).toBe(2);
+    expect(run.loot).toEqual([]);
+    expect(run.hp).toBe(MAX_HP);
+  });
+
+  it('残していなければ、最初から', () => {
+    expect(resumeRun(newSave('a'), 'basic').stage).toBe(0);
+  });
+
+  it('続きから出発したら、残しておいた続きは消える（次に帰るときに、また使えば残せる）', () => {
+    const s = clearResume(snapshotRun(newSave('a'), runTo('basic', 2)), 'basic');
+    expect(resumeRun(s, 'basic').stage).toBe(0);
+  });
+
+  it('地域ごとに残せる', () => {
+    const s = snapshotRun(snapshotRun(newSave('a'), runTo('basic', 2)), runTo('ai', 3));
+    expect(resumeRun(s, 'basic').stage).toBe(2);
+    expect(resumeRun(s, 'ai').stage).toBe(3);
+  });
+});
+
 describe('HP（連戦のあいだは回復しない）', () => {
+  it('応急手当で回復できる。最大は超えない', () => {
+    const run = winStage(startRun('basic'), 40);
+    expect(healRun(run, 30).hp).toBe(70);
+    expect(healRun(run, 999).hp).toBe(MAX_HP);
+  });
+
   it('出発するときは満タン（ギルドに戻ると全回復するため）', () => {
     expect(startRun('basic').hp).toBe(MAX_HP);
   });
@@ -214,6 +249,21 @@ describe('最後のルートコーズが開く条件', () => {
 });
 
 describe('保存と読み込み', () => {
+  it('賞金・道具・持ち枠を記録していなかった前の保存データは、賞金0・道具なし・5枠で読み込む', () => {
+    const store = memory();
+    const { money: _m, items: _i, slots: _s, guildWanted: _g, resume: _r, ...old } = newSave('a');
+    store.setItem('qa-isekai-quest/save', JSON.stringify(old));
+    expect(loadSave(store)).toMatchObject({ money: 0, items: [], slots: 5, guildWanted: [], resume: {} });
+  });
+
+  it('持ち枠より多く道具を持ったまま閉じていたら、多い分は売ったことにして読み込む', () => {
+    const store = memory();
+    storeSave({ ...newSave('a'), items: ['cut', 'cut', 'retry', 'retry', 'snapshot', 'insurance', 'firstaid'] }, store);
+    const s = loadSave(store)!;
+    expect(s.items).toEqual(['cut', 'cut', 'retry', 'retry', 'snapshot']);
+    expect(s.money).toBe(20);
+  });
+
 
   it('保存したデータをそのまま読み込める', () => {
     const store = memory();

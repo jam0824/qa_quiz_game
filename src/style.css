@@ -390,3 +390,19 @@ button { font: inherit; color: inherit; }
   .glitch { animation: none; }
   .bar-lag { transition: none; }
 }
+
+/* ===== 道具のカード（手札）：HPの右に小さく並べ、押すと使う ===== */
+.hand { display: flex; align-items: center; justify-content: flex-end; gap: .35em; min-width: 0; }
+.hand-card {
+  display: grid; grid-template-rows: auto auto; justify-items: center; padding: .1em .25em .15em; cursor: pointer; font: inherit;
+  background: #fffaf0; border: 2px solid #b07e25; border-radius: 6px; box-shadow: 0 2px 0 #8a6220;
+}
+.hand-card img { width: 2.1em; height: 2.1em; object-fit: cover; border-radius: 3px; }
+.hand-card span { font-size: .62em; font-weight: 900; line-height: 1.2; white-space: nowrap; }
+.hand-card:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+.hand-card:disabled { opacity: .4; cursor: default; }
+.hand-armed { font-size: .75em; font-weight: 900; color: #fff; background: #2f7f6c; padding: .15em .5em; border-radius: 999px; white-space: nowrap; }
+.pop-text.item-pop { font-size: 2em; color: #9ff0ff; -webkit-text-stroke: 4px #123a4a; }
+.choice.cut { opacity: .15 !important; filter: grayscale(1); text-decoration: line-through; }
+.timer.frozen .timer-fill { stroke: #7fd6ff; }
+.timer.frozen .timer-text { color: #bfeaff; }

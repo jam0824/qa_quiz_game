@@ -6,11 +6,14 @@ import {
   proceed,
   calcRewards,
   isOxQuestion,
+  isCorrect,
+  cutChoices,
   type BattleConfig,
   type BattleState,
   type Response,
 } from './battle';
 import type { GenreId, QuizQuestion } from './questions';
+import { ITEMS, type ItemId } from './items';
 import { ParticleLayer, impact, popText, reducedMotion, screenFlash, shake, shockwave, slamText, slash, speedLines, typewriter, wait } from './effects';
 
 // ===== 素材 =====
@@ -21,8 +24,8 @@ const ATTACK_NAMES = ['鋭い指摘', 'バグ報告', '再現手順の提示', '
 /** ○×問題のボタンに出す画像（choices の添字順） */
 const OX_MARKS = ['ui_maru.png', 'ui_batsu.png'];
 
-/** 戦闘の種類：クエスト・地域のボス・最後のボス・昇格試験・適性検査（チュートリアルの1問） */
-export type BattleKind = 'quest' | 'boss' | 'final' | 'exam' | 'check';
+/** 戦闘の種類：クエスト・地域のボス・最後のボス・手配書の討伐（1問勝負）・昇格試験・適性検査（チュートリアルの1問） */
+export type BattleKind = 'quest' | 'boss' | 'final' | 'wanted' | 'exam' | 'check';
 
 export type BattleOptions = {
   kind: BattleKind;
@@ -45,6 +48,10 @@ export type BattleOptions = {
   fx?: boolean;
   /** 始めるときのHP（前のクエストで減ったまま持ち越す）。省略すると満タン */
   startHp?: number;
+  /** 持ち枠の道具のカード（手札）。戦闘中に使えるもの（切り分け・デバッガ・リトライ）を画面に出す */
+  hand?: ItemId[];
+  /** 道具のカードを1枚使ったとき（記録から減らすため） */
+  onUseItem?: (id: ItemId) => void;
 };
 
 export type BattleOutcome = {
@@ -70,6 +77,7 @@ const sheet = $('examSheet');
 const hintEl = $('hint');
 const messageEl = $('messageBody');
 const answersEl = $('answers');
+const handEl = $('hand');
 const particles = new ParticleLayer($<HTMLCanvasElement>('fx'));
 const ENEMY_COLORS = ['#f0743a', '#ffb36b', '#f6e2b3', '#e04fd0', '#3fe0e0'];
 const GOLD_COLORS = ['#fff3a8', '#ffd24d', '#ffffff', '#7cf09a'];
@@ -94,6 +102,11 @@ let matchSelected: { side: 'left' | 'right'; value: string } | null = null;
 const MATCH_KEYS = ['A', 'B', 'C', 'D', 'E', 'F'];
 let timerStart = 0;
 let timerFrame = 0;
+// 道具のカード：手札、リトライの準備ができているか、デバッガで時間を止めたか、切り分けを使ったか（いまの問題）
+let hand: ItemId[] = [];
+let retryArmed = false;
+let frozen = false;
+let cutUsed = false;
 
 const isTest = () => opts?.kind === 'exam' || opts?.kind === 'check';
 
@@ -191,7 +204,7 @@ function startTimer(limit: number) {
 function stopTimer() {
   cancelAnimationFrame(timerFrame);
   timerBox.classList.remove('danger');
-  return (performance.now() - timerStart) / 1000;
+  return frozen && state ? state.current.timeLimit : (performance.now() - timerStart) / 1000;
 }
 
 // ===== 出題 =====
@@ -203,12 +216,67 @@ async function showQuestion() {
   matchSelected = null;
   answersEl.innerHTML = '';
   answersEl.className = 'window answers';
+  frozen = false;
+  cutUsed = false;
+  timerBox.classList.remove('frozen');
   drawTimer(p.timeLimit, p.timeLimit);
   timerBox.hidden = false;
   if (isTest()) updateSheet();
   await say(p.question.text, 18);
   renderAnswers();
   startTimer(p.timeLimit);
+  renderHand();
+}
+
+// ===== 道具のカード（手札） =====
+const BATTLE_ITEMS = new Set<ItemId>(['cut', 'debugger', 'retry']);
+
+/** いまその道具を使えるか */
+function canUse(id: ItemId): boolean {
+  // 問題が出ているあいだだけ使える（次の問題を出している途中は busy だが、選択肢が並んだら使ってよい）
+  if (!state || state.phase !== 'question') return false;
+  if (id === 'cut') return !cutUsed && cutChoices(state.current).length > 0;
+  if (id === 'debugger') return !frozen;
+  return !retryArmed;
+}
+
+/** 戦闘で使える道具のカードを、HPの横に並べる。押すと使う */
+function renderHand() {
+  const cards = hand.map((id, i) => ({ id, i })).filter(c => BATTLE_ITEMS.has(c.id));
+  handEl.hidden = isTest() || (!cards.length && !retryArmed);
+  handEl.innerHTML =
+    cards
+      .map(({ id, i }) => `<button class="hand-card" data-hand="${i}" ${canUse(id) ? '' : 'disabled'} title="${esc(ITEMS[id].effect)}">
+        <img src="${asset(ITEMS[id].image)}" alt=""><span>${esc(ITEMS[id].name)}</span></button>`)
+      .join('') + (retryArmed ? '<span class="hand-armed">リトライ準備OK</span>' : '');
+  handEl.querySelectorAll<HTMLButtonElement>('[data-hand]').forEach(b => b.addEventListener('click', () => playItem(Number(b.dataset.hand))));
+}
+
+function playItem(index: number) {
+  const id = hand[index];
+  if (!state || !id || !canUse(id)) return;
+  hand.splice(index, 1);
+  opts?.onUseItem?.(id);
+  const c = centerOf(field);
+  popText(pops, ITEMS[id].name + '！', c.x, c.top + c.height * 0.3, 'item-pop');
+  if (id === 'cut') {
+    cutUsed = true;
+    const gone = cutChoices(state.current);
+    answersEl.querySelectorAll<HTMLButtonElement>('[data-index]').forEach(b => {
+      if (gone.includes(Number(b.dataset.index))) {
+        b.disabled = true;
+        b.classList.add('cut');
+      }
+    });
+  } else if (id === 'debugger') {
+    // 時間を止める。止めた問題はクリティカルにならない（答えたときの経過時間を制限時間として扱う）
+    frozen = true;
+    cancelAnimationFrame(timerFrame);
+    timerBox.classList.remove('danger');
+    timerBox.classList.add('frozen');
+    $('timeText').textContent = '∞';
+  } else if (id === 'retry') retryArmed = true;
+  renderHand();
 }
 
 function renderAnswers() {
@@ -360,10 +428,28 @@ function record() {
 
 async function submit(response: Response, chosen: HTMLButtonElement | null) {
   if (!state || busy || state.phase !== 'question') return;
+  // リトライの準備ができていれば、まちがえても1回だけダメージを受けずに答え直す（時間は止めない）
+  if (retryArmed && !isCorrect(state.current.question, response)) {
+    retryArmed = false;
+    const c = centerOf(field);
+    popText(pops, 'リトライ！', c.left + c.width * 0.2, c.top + c.height * 0.45, 'item-pop');
+    if (chosen) {
+      chosen.disabled = true;
+      chosen.classList.add('wrong');
+    } else {
+      orderPicked = [];
+      matchLinks.clear();
+      matchSelected = null;
+      renderAnswers();
+    }
+    renderHand();
+    return;
+  }
   busy = true;
   const elapsed = stopTimer();
   lastResponse = response;
   state = answerQuestion(state, response, elapsed);
+  renderHand();
   record();
   if (state.current.question.type === 'order') renderAnswers();
   markAnswers(chosen);
@@ -378,6 +464,7 @@ async function onTimeout() {
   stopTimer();
   lastResponse = null;
   state = timeoutQuestion(state);
+  renderHand();
   record();
   markAnswers(null);
   await playOutcome();
@@ -502,6 +589,12 @@ async function playOutcome() {
   comboEl.hidden = true;
   const fc = centerOf(field);
   popText(pops, r.timedOut ? '時間切れ！' : 'ざんねん！', fc.left + fc.width * 0.2, fc.top + fc.height * 0.45, 'verdict-bad');
+  if (opts.kind === 'wanted') {
+    // 手配書の討伐は1問勝負。まちがえるとバグに逃げられる（ダメージは無い）
+    await say(`${quoted(opts.enemy)}に 逃げられた……`, 22);
+    await wait(400);
+    return;
+  }
   speech.textContent = pick(opts.taunts);
   speech.hidden = false;
   setSprite('attack');
@@ -612,6 +705,8 @@ function end(won: boolean) {
   const done = finish;
   finish = null;
   timerBox.hidden = true;
+  handEl.hidden = true;
+  handEl.innerHTML = '';
   // 戦闘の画面は次の画面の下に残るので、押せるボタンを片づけておく（キーボードで触れないように）
   answersEl.innerHTML = '';
   done({ won, state, points: calcRewards(state).points, answers });
@@ -632,7 +727,7 @@ async function knockOut() {
   const sayLine = say(`${quoted(opts.enemy)}を たおした！`);
   const banner = document.createElement('div');
   banner.className = 'banner';
-  banner.textContent = opts.kind === 'quest' ? '討伐成功！' : 'ルートコーズ撃破！';
+  banner.textContent = opts.kind === 'quest' || opts.kind === 'wanted' ? '討伐成功！' : 'ルートコーズ撃破！';
   game.appendChild(banner);
   banner.animate([{ transform: 'scale(2.4)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: 0.3 }, { transform: 'scale(1)', opacity: 1 }], { duration: 1500, easing: 'ease-out' });
   await Promise.all([sayLine, wait(1700)]);
@@ -648,7 +743,8 @@ async function victory() {
 
 async function defeat() {
   timerBox.hidden = true;
-  if (isTest()) {
+  handEl.hidden = true;
+  if (isTest() || opts?.kind === 'wanted') {
     end(false);
     return;
   }
@@ -666,6 +762,9 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   answers = [];
   busy = true;
   enemyDown = false;
+  hand = isTest() ? [] : [...(o.hand ?? [])];
+  retryArmed = false;
+  handEl.hidden = true;
   state = createBattle(o.questions, o.config, Math.random, { keepOrder: o.inOrder, playerHp: o.startHp });
   const result = new Promise<BattleOutcome>(resolve => (finish = resolve));
 
@@ -685,7 +784,7 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   sheet.hidden = !isTest();
   enemyPlate.hidden = true;
   timerBox.hidden = true;
-  $('hpBox').style.visibility = isTest() ? 'hidden' : '';
+  $('hpBox').style.visibility = isTest() || o.kind === 'wanted' ? 'hidden' : '';
   updateBars(true);
   particles.resize();
 
@@ -701,7 +800,7 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
     await wait(450);
     enemyImg.classList.remove('glitch');
     enemyPlate.hidden = false;
-    await say(o.kind === 'quest' ? `バグ「${o.enemy}」が あらわれた！` : `${o.enemy}が 立ちはだかる！`);
+    await say(o.kind === 'quest' ? `バグ「${o.enemy}」が あらわれた！` : o.kind === 'wanted' ? `${o.enemy}を 見つけた！ 1問勝負だ！` : `${o.enemy}が 立ちはだかる！`);
     await wait(450);
   }
   busy = false;
