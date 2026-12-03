@@ -96,7 +96,7 @@ export function sellItems(s: Save, indexes: number[]): Save {
 export function useItem(s: Save, id: ItemId): Save {
   const i = s.items.indexOf(id);
   if (i < 0) return s;
-  return { ...s, items: s.items.filter((_, k) => k !== i) };
+  return { ...s, items: s.items.filter((_, k) => k !== i), tally: { ...s.tally, itemsUsed: s.tally.itemsUsed + 1 } };
 }
 
 /**
@@ -108,7 +108,7 @@ export function fallWithInsurance(s: Save, run: Run): { save: Save; kept?: Card 
   const pending = newCards(s, bankRun(s, run));
   if (!pending.length) return { save: s };
   const kept = pending.reduce((best, c) => (c.rarity >= best.rarity ? c : best));
-  return { save: bankRun(useItem(s, 'insurance'), { ...run, loot: [kept.source!] }), kept };
+  return { save: bankRun(useItem(s, 'insurance'), { ...run, loot: [kept.source!], money: 0, fromStart: false }), kept };
 }
 
 // ===== 束を開けたあと：出たカードを持ち枠か捨てる枠へ入れる =====

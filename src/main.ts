@@ -27,13 +27,20 @@ import {
   clearResume,
   type Run,
   finalUnlocked,
+  tallyBattle,
+  MAIN_REGIONS,
   examGenres,
   isCleared,
   loadSave,
   storeSave,
   type Save,
 } from './progress';
-import { CARDS, CARD_TOTAL, collectionRate, newCards, ownedCards, type Card } from './cards';
+import { CARDS, CARD_TOTAL, cardHint, collectionRate, earnCards, newCards, ownedCards, type Card } from './cards';
+import { regionOpen, regionHint, specialsOpen, specialQuestions, winSpecial, MAP_PRICE, buyMap, dungeonOpen, takeNews, type Special } from './unlock';
+import {
+  DUNGEON_FLOORS, DUNGEON_LORD, HEAL_REWARD, floorConfig, floorMoney, startDelve, winFloor, rewardOptions, takeReward, noteDepth, bankDelve,
+  type Delve, type Reward,
+} from './dungeon';
 import { createTransition, fadeFor, fxSetting } from './transition';
 import {
   ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, SLOTS, SELL_PRICE, buyPack, buySlot, sellItems, slotPrice, useItem, fallWithInsurance,
@@ -58,9 +65,14 @@ const screen = document.getElementById('screen')!;
 
 // ===== 状態 =====
 let save: Save = loadSave() ?? newSave('');
+/** 画面の上に出すお知らせ（カードを手に入れた・道が開いた）。次に画面を描いたときに出す */
+const toasts: string[] = [];
+/** 記録を書きかえて保存する。正解・条件つきのカードの条件を満たしていたら、ここでもらう */
 const persist = (s: Save) => {
-  save = s;
-  storeSave(s);
+  const e = earnCards(s);
+  for (const no of e.cards.filter(n => !s.cards.includes(n))) toasts.push(cardToast(CARDS[no - 1]));
+  save = e;
+  storeSave(e);
 };
 
 // ===== 画面を出す =====
@@ -89,7 +101,27 @@ function render(id: string, html: string, handlers: Handlers = {}, onShown?: () 
     );
     screen.querySelector<HTMLElement>('[data-focus]')?.focus({ preventScroll: true });
     onShown?.();
+    showToasts();
   });
+}
+
+/** たまったお知らせを、画面の上に順に出して消す */
+function showToasts() {
+  if (!toasts.length) return;
+  let box = document.querySelector<HTMLElement>('.m-toasts');
+  if (!box) {
+    box = document.createElement('div');
+    box.className = 'm-toasts';
+    document.body.append(box);
+  }
+  for (const [i, html] of toasts.splice(0).entries()) {
+    const t = document.createElement('div');
+    t.className = 'm-toast';
+    t.style.animationDelay = `${i * 0.35}s, ${4 + i * 0.35}s`;
+    t.innerHTML = html;
+    box.append(t);
+    setTimeout(() => t.remove(), 4800 + i * 350);
+  }
 }
 
 /** 戦いの結果と、その戦いで討伐した手配書 */
@@ -110,8 +142,13 @@ async function fight(o: BattleOptions): Promise<Fought> {
   if (o.kind === 'check') return { ...out, hunted: [] };
   // 手配書の問題に正解していたら賞金を払う（前にまちがえたかを見るので、答えを記録する前に）
   const paid = payBounties(save, out.answers);
-  // 答えた問題を覚えておき、次からはまだ答えていない問題を先に出す
-  persist(recordAnswers(paid.save, out.answers));
+  // 答えた問題を覚えておき、次からはまだ答えていない問題を先に出す。条件つきのカードのために戦いの記録も足す
+  const s = recordAnswers(paid.save, out.answers);
+  persist(tallyBattle(s, {
+    kind: o.kind, won: out.won, hpLeft: out.state.playerHp, maxCombo: out.state.maxCombo,
+    perfect: out.state.correctCount === out.state.answeredCount,
+    hunts: paid.hunted.length, guildHunts: paid.hunted.filter(h => h.kind === 'guild').length,
+  }));
   return { ...out, hunted: paid.hunted };
 }
 
@@ -131,7 +168,7 @@ const talk = (text: string, mood: 'smile' | 'panic' = 'smile') => `
   <div class="m-bottom"><div class="window m-talk">${face(mood)}<div class="m-talk-body"><b>女神</b><p>${text}</p></div></div></div>`;
 /** 受付嬢：ギルドの仕組み（登録・ランク・依頼・昇格試験） */
 const clerk = (text: string) => `
-  <div class="m-bottom"><div class="window m-talk">${face('clerk')}<div class="m-talk-body"><b class="m-clerk">受付嬢</b><p>${text}</p></div></div></div>`;
+  <div class="m-bottom"><div class="window m-talk">${face('clerk')}<div class="m-talk-body"><b class="m-clerk">受付嬢 ミーナ</b><p>${text}</p></div></div></div>`;
 /** 受付嬢の全身の立ち絵。足元は会話ウィンドウの裏に隠す（背景のすぐ後に置き、手前の窓より奥に描く） */
 const clerkStand = (cls = '') => `<img class="m-clerk-stand ${cls}" src="${asset('receptionist_stand.webp')}" alt="">`;
 const backBtn = (act: string, label: string) => `<button class="m-back" data-act="${act}">◀ ${label}</button>`;
@@ -246,7 +283,7 @@ function register() {
       <p class="m-note">ギルドの名簿に、この名前で載ります</p>
       <button class="big-button" type="submit">登録する</button>
     </form>`, 'with-clerk')}
-    ${clerk('ようこそ、冒険者ギルドへ。新規のご登録ですね。こちらの用紙に、お名前をお願いします。')}`, {}, () => {
+    ${clerk('ようこそ、冒険者ギルドへ。受付のミーナです。新規のご登録ですね。こちらの用紙に、お名前をお願いします。')}`, {}, () => {
     const input = document.getElementById('nameInput') as HTMLInputElement;
     input.focus();
     document.getElementById('regForm')!.addEventListener('submit', e => {
@@ -302,16 +339,26 @@ function guildLine(): string {
   if (finalUnlocked(save)) return '世界の中心に、最後のルートコーズが現れました。地図から向かえます。どうか、ご無事で。';
   return pick([
     'おかえりなさい。依頼は「クエストへ」から、地図で地域を選んでくださいね。',
-    'どの地域の依頼も受けられますよ。苦手なジャンルから攻めるのも手です。',
+    'ランクが上がると、行ける地域が増えますよ。地図の霧の向こうにも、依頼が待っています。',
+    '掲示板もときどき見てくださいね。特別な依頼が貼られることがありますから。',
     '地域の依頼は一本道です。4体を倒しきった先に、その地域のルートコーズがいるそうですよ。',
     '無理は禁物ですよ。危ないと思ったら、カードを持って帰ってきてくださいね。',
   ]);
 }
 
-function guild(line = guildLine()) {
+function guild(line?: string) {
+  // 100枚そろったら、真のエンディングへ（一度だけ）
+  if (!save.trueEnding && collectionRate(save).owned >= CARD_TOTAL) return trueEnding();
   // ギルドの手配書は、討伐されて減った分をギルドに来るたびに貼り直す
   persist(refillGuildWanted(save));
+  // 新しく開いた地域・特別依頼・地下迷宮を知らせる（受付嬢のひと言と、画面の上のお知らせ）
+  const { save: told, news } = takeNews(save);
+  persist(told);
+  for (const n of news) toasts.push(`<b>${n.text}</b>`);
+  const special = specialsOpen(save).find(x => news.some(n => n.id === `special:${x.key}`));
+  line ??= special ? special.line : news.length ? `${news[0].text.replace(/が開いた！$/, 'が開き')}ましたよ。地図で確かめてみてくださいね。` : guildLine();
   const next = nextRank(save.rank);
+  const specials = specialsOpen(save).length;
   render('guild', `
     <img class="m-bg" src="${asset('bg_guild.png')}" alt="">
     ${clerkStand('at-guild')}
@@ -320,7 +367,7 @@ function guild(line = guildLine()) {
       <div class="m-menu">
         ${canTakeExam(save) && next ? `<button class="m-menu-btn exam" data-act="exam"><span>${next}ランク昇格試験</span><small>受けられるようになった！</small></button>` : ''}
         <button class="m-menu-btn main" data-act="map" data-focus><span>クエストへ</span><small>世界地図で地域を選ぶ</small></button>
-        <button class="m-menu-btn" data-act="wanted"><span>手配書</span><small>指名手配バグ ${save.guildWanted.length + ownPosters().length}件</small></button>
+        <button class="m-menu-btn${specials ? ' hot' : ''}" data-act="wanted"><span>掲示板</span><small>${specials ? `特別依頼 ${specials}件・` : ''}指名手配バグ ${save.guildWanted.length + ownPosters().length}件</small></button>
         <button class="m-menu-btn" data-act="shop"><span>交換所</span><small>賞金で道具を買う</small></button>
         <button class="m-menu-btn" data-act="items"><span>持ち物</span><small>道具のカード ${save.items.length} / ${save.slots}</small></button>
         <button class="m-menu-btn" data-act="book"><span>コレクションブック</span><small>集めたカード ${collectionRate(save).owned} / ${CARD_TOTAL}</small></button>
@@ -341,7 +388,10 @@ function guild(line = guildLine()) {
 }
 
 // ===== 9 世界地図 =====
-let mapSelected: GenreId | 'final' = 'basic';
+type MapPin = GenreId | 'final' | 'dungeon';
+let mapSelected: MapPin = 'basic';
+/** 地下迷宮の、世界地図の上の位置（%） */
+const DUNGEON_PIN = { x: 36, y: 47 };
 const LEVEL_CLASS: Record<Region['level'], string> = { 入門: 'easy', 中級: 'mid', 上級: 'hard' };
 const LEVEL_NOTE: Record<Region['level'], string> = {
   入門: '入門（まずはここ）',
@@ -349,41 +399,67 @@ const LEVEL_NOTE: Record<Region['level'], string> = {
   上級: '上級（応用編）',
 };
 
-function worldMap(selected: GenreId | 'final' = mapSelected) {
+function worldMap(selected: MapPin = mapSelected) {
   mapSelected = selected;
   const bossState = (r: Region) => (save.bosses.includes(r.genre) ? 'cleared' : 'locked');
   const finalOpen = finalUnlocked(save);
-  const r = selected === 'final' ? undefined : regionOf(selected);
+  const mainBeaten = MAIN_REGIONS.filter(g => save.bosses.includes(g)).length;
+  const r = selected === 'final' || selected === 'dungeon' ? undefined : regionOf(selected);
+  const open = r ? regionOpen(save, r.genre) : true;
   const done = (reg: Region) => reg.quests.filter(q => isCleared(save, q.id)).length;
-  render('map', `
-    <div class="m-mapscroll"><div class="m-map">
-    <img class="m-bg" src="${asset('map_world.png')}" alt="">
-    ${REGIONS.map(g => `
-      <button class="m-pin ${bossState(g)}${g.genre === selected ? ' selected' : ''}" style="left:${g.x}%;top:${g.y}%" data-act="pin" data-genre="${g.genre}">
+  const dOpen = dungeonOpen(save);
+  // 閉じた地域も霧をかけて見せ、開き方の手がかりを出す
+  const pin = (g: Region) => regionOpen(save, g.genre)
+    ? `<button class="m-pin ${bossState(g)}${g.genre === selected ? ' selected' : ''}" style="left:${g.x}%;top:${g.y}%" data-act="pin" data-genre="${g.genre}">
         <span class="m-pin-genre"><i class="m-lv lv-${LEVEL_CLASS[g.level]}">${g.level}</i>${g.label}</span>
         <span class="m-pin-state">${bossState(g) === 'cleared' ? '✔ ボス撃破' : `カード ${done(g)} / 4`}</span>
-      </button>`).join('')}
-    <button class="m-pin final${finalOpen ? ' open' : ''}${selected === 'final' ? ' selected' : ''}" style="left:50%;top:30%" data-act="pin" data-genre="final"><span class="m-pin-genre">最後のルートコーズ</span><span class="m-pin-state">${save.finalDefeated ? '✔ 撃破' : finalOpen ? '挑める！' : '🔒 全地域のボスを倒すと開く'}</span></button>
-    </div></div>
-    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">世界地図</div><div class="m-progress">ボス撃破 ${save.bosses.length} / ${REGIONS.length}</div></div>
-    <div class="window m-side">
-      ${r ? `
+      </button>`
+    : `<i class="m-fog" style="left:${g.x}%;top:${g.y}%"></i><button class="m-pin fog${g.genre === selected ? ' selected' : ''}" style="left:${g.x}%;top:${g.y}%" data-act="pin" data-genre="${g.genre}">
+        <span class="m-pin-genre">🔒 ${g.place}</span><span class="m-pin-state">霧に包まれている</span>
+      </button>`;
+  const side = () => {
+    if (r && !open) return `
+      <div class="m-side-label">霧に包まれた地域</div>
+      <h3>${r.place}</h3>
+      <div class="m-side-place">${r.label}（${r.level}）</div>
+      <p class="m-maphint">${regionHint(r.genre)}</p>
+      <button class="big-button" disabled>まだ行けない</button>`;
+    if (r) return `
       <div class="m-side-label">選んでいる地域</div>
       <h3>${r.label}</h3>
       <div class="m-side-place">${r.place}</div>
       <dl class="m-dl"><dt>難しさ</dt><dd>${LEVEL_NOTE[r.level]}</dd><dt>出題</dt><dd>${r.src}</dd><dt>カード</dt><dd>クエストの敵 ${done(r)} / 4</dd><dt>ボス</dt><dd>${bossState(r) === 'cleared' ? '撃破' : 'まだ'}</dd></dl>
       ${r.level !== '入門' && !save.bosses.includes('basic') ? '<p class="m-note">はじめてなら、まずは「テストの基礎」がおすすめ</p>' : ''}
-      ${btn('go', 'この地域へ', 'big-button', 'data-focus')}` : `
+      ${btn('go', 'この地域へ', 'big-button', 'data-focus')}`;
+    if (selected === 'dungeon') return `
+      <div class="m-side-label">ノンジャンル</div>
+      <h3>地下迷宮</h3>
+      <div class="m-side-place">忘れられた地下迷宮（10階）</div>
+      ${dOpen ? `<dl class="m-dl"><dt>出題</dt><dd>全部のジャンル</dd><dt>最深</dt><dd>${save.tally.dungeonBest ? `地下${save.tally.dungeonBest}階まで突破` : 'まだ'}</dd></dl>
+      <p class="m-note">HPは持ち越し。1階ごとにごほうびを選び、帰るか降りるかを決める。賞金は地上へ帰るまで預かり</p>
+      ${btn('dungeon', 'もぐる', 'big-button', 'data-focus')}`
+      : `<p class="m-maphint">入口の場所は、古い地図に描かれているらしい。ギルドの交換所で売られているとか……</p><button class="big-button" disabled>まだ行けない</button>`}`;
+    return `
       <div class="m-side-label">世界の中心</div>
       <h3>最後のルートコーズ</h3>
       <div class="m-side-place">バグの大元</div>
-      <dl class="m-dl"><dt>出題</dt><dd>全部のジャンル</dd><dt>開く条件</dt><dd>8地域のボスを倒す（${save.bosses.length} / 8）</dd></dl>
-      ${finalOpen ? btn('final', '挑む', 'big-button', 'data-focus') : '<button class="big-button" disabled>まだ挑めない</button>'}`}
-    </div>`, {
+      <dl class="m-dl"><dt>出題</dt><dd>全部のジャンル</dd><dt>開く条件</dt><dd>ランクで開く6地域のボスを倒す（${mainBeaten} / 6）</dd></dl>
+      ${finalOpen ? btn('final', '挑む', 'big-button', 'data-focus') : '<button class="big-button" disabled>まだ挑めない</button>'}`;
+  };
+  render('map', `
+    <div class="m-mapscroll"><div class="m-map">
+    <img class="m-bg" src="${asset('map_world.png')}" alt="">
+    ${REGIONS.map(pin).join('')}
+    ${dOpen ? '' : `<i class="m-fog" style="left:${DUNGEON_PIN.x}%;top:${DUNGEON_PIN.y}%"></i>`}<button class="m-pin dungeon${dOpen ? '' : ' fog'}${selected === 'dungeon' ? ' selected' : ''}" style="left:${DUNGEON_PIN.x}%;top:${DUNGEON_PIN.y}%" data-act="pin" data-genre="dungeon"><span class="m-pin-genre">${dOpen ? '<i class="m-lv lv-hard">全</i>地下迷宮' : '🔒 地下への入口？'}</span><span class="m-pin-state">${dOpen ? (save.tally.dungeonBest ? `最深 地下${save.tally.dungeonBest}階` : 'まだもぐっていない') : '霧に包まれている'}</span></button>
+    <button class="m-pin final${finalOpen ? ' open' : ''}${selected === 'final' ? ' selected' : ''}" style="left:50%;top:30%" data-act="pin" data-genre="final"><span class="m-pin-genre">最後のルートコーズ</span><span class="m-pin-state">${save.finalDefeated ? '✔ 撃破' : finalOpen ? '挑める！' : `🔒 6地域のボスを倒すと開く`}</span></button>
+    </div></div>
+    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">世界地図</div><div class="m-progress">ボス撃破 ${save.bosses.length} / ${REGIONS.length}</div></div>
+    <div class="window m-side">${side()}</div>`, {
     back: () => guild(),
-    pin: el => worldMap(el.dataset.genre as GenreId | 'final'),
-    go: () => route(r!),
+    pin: el => worldMap(el.dataset.genre as MapPin),
+    go: () => r && open && route(r),
     final: () => bossIntro(null),
+    dungeon: () => void floorBattle(startDelve()),
   }, () => {
     // スマホの地図は横に流すので、選んでいる地域が見える位置にしておく
     const scroller = screen.querySelector<HTMLElement>('.m-mapscroll');
@@ -413,7 +489,7 @@ function route(r: Region) {
         <span class="m-row-name">${r.boss.name}${beaten ? '<small>撃破ずみ</small>' : ''}</span>
         <span class="m-stars">${stars(4)}</span>
       </div>
-      <p class="m-note">上から順に戦う。倒すたびに「ギルドへ帰る」か「次へ進む」かを選べる。<br>HPは途中で回復しない。倒れると、拾ったカードは全部なくなる（✔ は持ち帰りずみ）</p>
+      <p class="m-note">上から順に戦う。倒すたびに「ギルドへ帰る」か「次へ進む」かを選べる。<br>HPは途中で回復しない。倒れると、拾ったカードと賞金は全部なくなる（✔ は持ち帰りずみ）</p>
       ${handStrip()}
       <div class="m-accept-buttons">${resumeAt
         ? btn('go', '最初から', 'big-button sub') + btn('resume', `続きから（${resumeAt + 1}体目：${enemyAt(resumeAt)}）`, 'big-button', 'data-focus')
@@ -487,10 +563,10 @@ async function questBattle(r: Region, run: Run, first = false) {
     fallen(out, run, before, pick(['ドンマイ！ 解説を読んだら、次はきっと勝てるよ。……バグが強いのはワタシのせいだけど。', 'ちょっと!? テストのプロでしょ!? もう1回！ もう1回だけお願い！']));
     return;
   }
+  // 敵を倒した賞金は、持ち帰るまで預かり（倒れるとなくなる）
   const bounty = defeatBounty('quest', q.stars);
-  earn(bounty);
   const line = first
-    ? '進めばHPはそのまま、倒れたら拾ったカードは全部なくなっちゃう。ギルドへ帰れば、カードを持ち帰れるよ！'
+    ? '進めばHPはそのまま、倒れたら拾ったカードと賞金は全部なくなっちゃう。ギルドへ帰れば、持ち帰れるよ！'
     : pick(['さすがテストのプロ！ ……え、ワタシのコード？ 見なくていいよ!?', 'やった！ この調子で、ほかのバグもよろしくね〜。', 'いい指摘！ ワタシのバグ、ちょっと減った気がする！']);
   const notes = examNotes(before);
   // 帰るか進むかを選ぶ画面。応急手当を使うと、HPを回復して同じ画面を出し直す
@@ -502,8 +578,7 @@ async function questBattle(r: Region, run: Run, first = false) {
       head: '討伐成功！',
       notes: [...(got ? [cardNote(got, 'カードを拾った！')] : []), ...notes],
       hp: next.hp,
-      bounty,
-      more: [['拾ったカード', `${pending.length}枚`], ['次の相手', next.stage < r.quests.length ? r.quests[next.stage].name : r.boss.name]],
+      more: [['拾ったカード', `${pending.length}枚`], ['預かりの賞金', `${next.money}（+${bounty}）`], ['次の相手', next.stage < r.quests.length ? r.quests[next.stage].name : r.boss.name]],
       line: healed ? `応急手当でHPが ${next.hp} になったよ。さあ、どうする？` : line,
       tools: [
         ...(canAid ? [['aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, () => {
@@ -518,21 +593,27 @@ async function questBattle(r: Region, run: Run, first = false) {
       ],
     });
   };
-  choose(winStage(run, out.state.playerHp));
+  choose(winStage(run, out.state.playerHp, bounty));
 }
 
 /** スナップショットを1枚使い、次の出発をこの続きの敵から始められるようにして帰る */
 function snapHome(run: Run) {
-  const got = pendingCards(run).length;
   persist(snapshotRun(useItem(save, 'snapshot'), run));
-  goHome(run, `おかえりなさい！ スナップショットを残しておきました。次はこの続きから出発できますよ。${got ? `カードも ${got}枚 持ち帰りましたね。` : ''}`);
+  goHome(run, `おかえりなさい！ スナップショットを残しておきました。次はこの続きから出発できますよ。${carried(run)}`);
 }
 
-/** ギルドへ帰る：拾ったカードを持ち帰る（HPはギルドで満タンに戻る） */
-function goHome(run: Run, line?: string) {
+/** 持ち帰ったものの報告（カードの枚数と賞金） */
+function carried(run: Run): string {
   const got = pendingCards(run).length;
+  const parts = [...(got ? [`カードを ${got}枚`] : []), ...(run.money ? [`賞金 ${run.money}`] : [])];
+  return parts.length ? `${parts.join('と')}、たしかに持ち帰りましたね。` : '';
+}
+
+/** ギルドへ帰る：拾ったカードと賞金を持ち帰る（HPはギルドで満タンに戻る） */
+function goHome(run: Run, line?: string) {
+  const note = carried(run);
   persist(bankRun(save, run));
-  guild(line ?? (got ? `おかえりなさい！ カードを ${got}枚 持ち帰りましたね。コレクションブックに入れておきました。` : undefined));
+  guild(line ?? (note ? `おかえりなさい！ ${note}` : undefined));
 }
 
 /** 倒れた：拾ったカードはなくなり、ギルドへ運ばれる（HPは満タンに戻る） */
@@ -547,6 +628,7 @@ function fallen(out: Fought, run: Run, before: Save, line: string) {
     notes: [
       ...(ins.kept ? [cardNote(ins.kept, '保険で守った！')] : []),
       ...(lost ? [`拾ったカード ${lost}枚を<br>なくしてしまった……`] : []),
+      ...(run.money ? [`預かりの賞金 ${run.money} を<br>落としてしまった……`] : []),
       ...examNotes(before),
     ],
     line,
@@ -701,16 +783,17 @@ async function bossBattle(r: Region, run: Run) {
     fallen(out, run, before, 'ルートコーズは手強いね……。ここまで来られたんだから、次はきっといけるよ！');
     return;
   }
-  // ルートコーズを倒したら、そこまでのカードを全部持ち帰る
-  persist(bankRun(save, winStage(run, out.state.playerHp)));
+  // ルートコーズを倒したら、そこまでのカードと賞金を全部持ち帰る
   const bounty = defeatBounty('boss');
-  earn(bounty);
-  const got = newCards(before, save);
+  const done = winStage(run, out.state.playerHp, bounty);
+  persist(bankRun(save, done));
+  const got = newCards(before, save).filter(c => c.kind === 'hunt');
   const bossCard = got.find(c => c.source === r.boss.id);
   const others = got.length - (bossCard ? 1 : 0);
   const notes: string[] = [];
   if (bossCard) notes.push(cardNote(bossCard));
   if (others) notes.push(`ほかに ${others}枚のカードも<br>持ち帰った！`);
+  if (done.money > bounty) notes.push(`預かりの賞金 ${done.money - bounty} も<br>持ち帰った！`);
   if (!before.bosses.includes(r.genre)) notes.push(`${r.place}の<br>バグが止まった！`);
   if (!finalUnlocked(before) && finalUnlocked(save)) notes.push('世界の中心への<br>道が開いた！');
   notes.push(...examNotes(before));
@@ -767,6 +850,28 @@ function ending() {
   });
 }
 
+// ===== 22 真のエンディング（100枚そろえる） =====
+function trueEnding() {
+  persist({ ...save, trueEnding: true });
+  render('true-ending', `
+    <img class="m-bg" src="${asset('bg_void.png')}" alt="">
+    <img class="m-goddess-big" src="${asset('goddess_face_smile.png')}" alt="女神">
+    ${center(`<div class="window m-card m-ending">
+      <h2>コレクションブック 完成</h2>
+      <p>100枚のカードには、この世界のバグと、それを退治した知恵が、全部刻まれている。</p>
+      <ol>
+        <li>カードの「教え」を、次の世界の設計書の最初に写す</li>
+        <li>次の世界は、一行めを書く前に、テストの計画から始める</li>
+        <li>その計画は、${nameOf()}と一緒に立てる</li>
+      </ol>
+      <p class="m-sign">― 次の世界の開発チーム　女神・${nameOf()}</p>
+      <div class="m-accept-buttons">${btn('next', 'ギルドへ戻る', 'big-button', 'data-focus')}</div>
+    </div>`)}
+    ${talk(`前に言ったよね、「次の世界は最初からキミと一緒に作りたい」って。……あれ、本気だよ。${nameOf()}、ワタシのチームに入ってくれる？ 最初の日から、テストの担当として！`)}`, {
+    next: () => guild('ギルドの歴史で、コレクションブックを完成させたのはあなたが初めてです。……え、女神さまのチームに？ ふふ、ギルドもずっと応援していますね。'),
+  });
+}
+
 // ===== 道具のカード（交換所・持ち物） =====
 const TIMING_LABEL: Record<ItemTiming, string> = { battle: '戦闘中に使う', between: '敵を倒したあと', home: '帰るときに使う', passive: '持つだけで効く' };
 /** 道具のカード1枚の見た目 */
@@ -801,6 +906,11 @@ function shop(line = pick(SHOP_LINES)) {
         <div class="m-shop-text"><h3>持ち枠を広げる</h3><p class="m-note">いま ${save.slots}枠（最大 ${SLOTS.max}枠）。持ち枠のカードが連戦の手札になる</p></div>
         ${price === null ? '<button class="big-button sub" disabled>最大まで広げた</button>' : btn('slot', `広げる<small>賞金 ${price}</small>`, 'big-button sub', save.money < price ? 'disabled' : '')}
       </div>
+      ${dungeonOpen(save) ? '' : `<div class="m-shop-row">
+        <div class="m-oldmap">🗺</div>
+        <div class="m-shop-text"><h3>古い地図</h3><p class="m-note">地下迷宮の入口が描かれているという地図。一度きりの品</p></div>
+        ${btn('map', `買う<small>賞金 ${MAP_PRICE}</small>`, 'big-button sub', save.money < MAP_PRICE ? 'disabled' : '')}
+      </div>`}
       <div class="m-license-label">束から出るカード</div>
       <div class="m-shop-list">${ITEM_IDS.map(id => `<div class="m-shop-item">${itemCard(id)}<p>${esc(ITEMS[id].effect)}</p></div>`).join('')}</div>
     </div>`, 'm-shop-wrap')}
@@ -811,6 +921,12 @@ function shop(line = pick(SHOP_LINES)) {
       if (!r) return;
       persist(r.save);
       packOpen(startArrange(save, r.drawn.length), true);
+    },
+    map: () => {
+      const s = buyMap(save);
+      if (!s) return;
+      persist(s);
+      shop('古い地図、お買い上げありがとうございます。世界地図に、地下迷宮の入口を書きこんでおきますね。');
     },
     slot: () => {
       const s = buySlot(save);
@@ -959,10 +1075,21 @@ function wantedBoard() {
     const text = q.text.length > 40 ? q.text.slice(0, 40) + '…' : q.text;
     return `<div class="m-own-row"><i class="m-lv lv-${LEVEL_CLASS[r.level]}">${r.label}</i><span>${esc(text)}</span><b>賞金 ${BOUNTY.own}</b>${btn('hunt', '討伐', 'm-tool-btn', `data-id="${id}"`)}</div>`;
   };
+  // 特別依頼は、掲示板のいちばん上に「特別」の印つきで貼る
+  const specials = specialsOpen(save);
+  const notice = (x: Special) => `<button class="m-notice" data-act="special" data-key="${x.key}">
+      <span class="m-notice-seal">特別</span>
+      <span class="m-notice-title">${x.title}</span>
+      <span class="m-notice-from">依頼主：${x.giver}</span>
+      <span class="m-notice-body">${x.note}</span>
+      <span class="m-notice-reward">お礼：<b>${x.item}</b>（${regionOf(x.genre).place}へ行けるようになる）</span>
+    </button>`;
   render('wanted', `
     ${dimBg('bg_guild.png')}
-    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">手配書</div><span class="m-progress">賞金 ${save.money.toLocaleString()}</span></div>
+    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">掲示板</div><span class="m-progress">賞金 ${save.money.toLocaleString()}</span></div>
     <div class="window m-wanted">
+      ${specials.length ? `<div class="m-license-label">特別依頼 <small>勝てば、新しい場所へ行けるアイテムがもらえる。負けても何も失わない</small></div>
+      <div class="m-notices">${specials.map(notice).join('')}</div>` : ''}
       <div class="m-license-label">ギルドの手配書 <small>まだ答えていない難しい問題。1問勝負</small></div>
       <div class="m-posters">${guildIds.map(poster).join('') || '<p class="m-note">いまは貼られていない</p>'}</div>
       <div class="m-license-label">自分の手配書 <small>まちがえた問題 ${own.length}件。正解し直すと討伐</small></div>
@@ -972,6 +1099,141 @@ function wantedBoard() {
     </div>`, {
     back: () => guild(),
     hunt: el => void hunt(el.dataset.id!),
+    special: el => specialAccept(specials.find(x => x.key === el.dataset.key)!),
+  });
+}
+
+// ===== 特別依頼（特殊クエスト） =====
+function specialAccept(x: Special) {
+  const r = regionOf(x.genre);
+  render('special', `
+    ${dimBg('bg_guild.png')}
+    ${clerkStand()}
+    ${center(`<div class="window m-card m-accept">
+      <div class="m-accept-head">特別依頼</div>
+      <div class="m-accept-body">
+        <img class="m-accept-enemy" src="${asset('enemy_shiyou.png')}" alt="" style="filter:${r.tint === 'none' ? 'none' : r.tint}">
+        <div>
+          <h2>${x.title}</h2>
+          <dl class="m-dl"><dt>依頼主</dt><dd>${x.giver}</dd><dt>相手</dt><dd>${x.enemy}</dd><dt>出題</dt><dd>${r.label}のやさしい問題（K1・K2）</dd><dt>お礼</dt><dd>${x.item}（${r.place}へ行ける）</dd><dt>負けたら</dt><dd>何も失わない。また受けられる</dd></dl>
+          <p class="m-note">${x.note}</p>
+        </div>
+      </div>
+      <div class="m-accept-buttons">${btn('back', 'あとで', 'big-button sub')}${btn('go', '受ける', 'big-button', 'data-focus')}</div>
+    </div>`, 'with-clerk')}
+    ${clerk(`${r.place}の問題の下見にもなりますよ。HPは満タンから、1体だけの勝負です。`)}`, {
+    back: () => wantedBoard(),
+    go: () => void specialBattle(x),
+  });
+}
+
+async function specialBattle(x: Special) {
+  const r = regionOf(x.genre);
+  const before = save;
+  const out = await fight({
+    kind: 'quest', questions: fresh(specialQuestions(x.genre)), inOrder: true,
+    config: { ...DEFAULT_CONFIG, enemyMaxHp: 40, enemyAttack: 20, clearBonus: 50 },
+    enemy: x.enemy, taunts: x.taunts, tint: r.tint, bgFilter: r.tint,
+  });
+  persist(applyBattle(save, battleResult(out, x.genre)));
+  if (out.won) persist(winSpecial(save, x.key));
+  result(out, {
+    head: out.won ? '依頼達成！' : '依頼失敗……',
+    notes: [...(out.won ? [`<b>${x.item}</b>を手に入れた！<br>${r.place}への道が開いた！`] : ['失ったものはない。<br>掲示板から、また受けられる']), ...examNotes(before)],
+    line: out.won ? `${x.item}……！ これで${r.place}に行けるね。ワタシのバグ、あっちにもいっぱいいるんだ……。` : 'あとちょっと！ 解説を読んだら、もう一回いってみよう。',
+    buttons: out.won
+      ? [['guild', 'ギルドへ', 'sub', () => guild()], ['map', `${r.place}を見に行く`, '', () => worldMap(x.genre)]]
+      : [['guild', 'ギルドへ', 'sub', () => guild()], ['retry', 'もう一度受ける', '', () => void specialBattle(x)]],
+  });
+}
+
+// ===== 地下迷宮 =====
+const ALL_ENEMIES = REGIONS.flatMap(r => r.quests.map(q => ({ q, r })));
+
+/** n階の敵と戦う。10階は迷宮の主 */
+async function floorBattle(d: Delve) {
+  const lord = d.floor >= DUNGEON_FLOORS;
+  const { q, r } = pick(ALL_ENEMIES);
+  const before = save;
+  const out = await fight({
+    kind: lord ? 'boss' : 'quest', questions: fresh(ALL_QUESTIONS), inOrder: true, config: floorConfig(d.floor),
+    enemy: lord ? DUNGEON_LORD.name : q.enemy, taunts: lord ? DUNGEON_LORD.taunts : q.taunts,
+    tint: lord ? `hue-rotate(200deg) brightness(.5) saturate(1.8) ${BOSS_GLOW}` : r.tint,
+    // 降りるほど暗くする
+    bgFilter: `brightness(${(0.5 - d.floor * 0.025).toFixed(3)}) saturate(.45) sepia(.35)`, startHp: d.hp,
+  });
+  persist({ ...countAnswers(save, out.answers), points: save.points + out.points });
+  if (!out.won) {
+    result(out, {
+      head: `地下${d.floor}階で力尽きた……`,
+      notes: [...(d.money ? [`預かりの賞金 ${d.money} を<br>落としてしまった……`] : []), ...examNotes(before)],
+      stats: [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`], ['獲得した貢献度', `+ ${out.points}`], ['いちばん深く', `地下${save.tally.dungeonBest}階まで突破`]],
+      line: '迷宮は手強いね……。でも、降りた分だけ道は覚えたはず！',
+      buttons: [['guild', 'ギルドへ戻る', '', () => guild(BACK_HURT)]],
+    });
+    return;
+  }
+  const next = winFloor(d, out.state.playerHp);
+  persist(noteDepth(save, next));
+  if (lord) {
+    const total = next.money + floorMoney(DUNGEON_FLOORS);
+    persist(bankDelve(save, { ...next, money: total }));
+    result(out, {
+      head: '地下迷宮 踏破！',
+      notes: [`迷宮の主を倒した！<br>賞金 ${total} を持ち帰った`, ...examNotes(before)],
+      bounty: total,
+      line: DUNGEON_LORD.line + ' ……ありがとう。ちゃんと片づけるね。',
+      buttons: [['guild', 'ギルドへ', '', () => guild()]],
+    });
+    return;
+  }
+  // ごほうびを1つ選ぶ
+  const label: Record<Reward, string> = {
+    heal: `HPを${HEAL_REWARD}回復`,
+    money: `賞金 +${floorMoney(d.floor)}（預かり）`,
+    item: '道具のカードを1枚',
+  };
+  const handlers = rewardOptions(save).map(k => [k, label[k], '', () => {
+    const got = takeReward(save, next, k);
+    persist(got.save);
+    delveBetween(got.delve, got.item ? `${ITEMS[got.item].name}のカードを拾ったよ！` : k === 'heal' ? `HPが ${got.delve.hp} になったよ。` : `賞金を預かったよ。いま ${got.delve.money}。`);
+  }] as const);
+  result(out, {
+    head: `地下${d.floor}階 突破！`,
+    notes: [...(rewardOptions(save).includes('item') ? [] : ['持ち枠が埋まっているので、<br>道具のカードは拾えない']), ...examNotes(before)],
+    hp: next.hp,
+    more: [['預かりの賞金', String(next.money)]],
+    line: 'ごほうびが落ちてる！ 1つだけ持っていけそう。どれにする？',
+    buttons: handlers,
+  });
+}
+
+/** 階のあいだ：地上へ帰るか、さらに降りるか。応急手当も使える */
+function delveBetween(d: Delve, line: string) {
+  const canAid = save.items.includes('firstaid') && d.hp < MAX_HP;
+  render('delve', `
+    ${dimBg()}
+    ${center(`<div class="window m-card m-result-card">
+      <h2>地下${d.floor - 1}階 → 地下${d.floor}階</h2>
+      <div class="m-result"><dl class="m-dl big">
+        <dt>HP</dt><dd>${d.hp} / ${MAX_HP}</dd>
+        <dt>預かりの賞金</dt><dd>${d.money}</dd>
+        <dt>次の相手</dt><dd>${d.floor >= DUNGEON_FLOORS ? DUNGEON_LORD.name : `地下${d.floor}階のバグ`}</dd>
+      </dl></div>
+      <p class="m-note">倒れると預かりの賞金はなくなる。帰れば受け取れる（次はまた地下1階から）</p>
+      ${canAid ? `<div class="m-tools">${btn('aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, 'm-tool-btn')}</div>` : ''}
+      <div class="m-accept-buttons">${btn('home', '地上へ帰る', 'big-button sub')}${btn('down', 'さらに降りる', 'big-button', 'data-focus')}</div>
+    </div>`)}
+    ${talk(line)}`, {
+    aid: () => {
+      persist(useItem(save, 'firstaid'));
+      delveBetween({ ...d, hp: Math.min(MAX_HP, d.hp + FIRST_AID_HP) }, `応急手当でHPが ${Math.min(MAX_HP, d.hp + FIRST_AID_HP)} になったよ。`);
+    },
+    home: () => {
+      persist(bankDelve(save, d));
+      guild(`おかえりなさい！ 地下${d.floor - 1}階まで降りたんですね。${d.money ? `賞金 ${d.money}、たしかに受け取りました。` : ''}`);
+    },
+    down: () => void floorBattle(d),
   });
 }
 
@@ -1002,19 +1264,20 @@ async function hunt(id: string) {
 
 // ===== 16 ギルド名簿 =====
 // ほかの転生者（いまは決まった顔ぶれ。記録の保存先ができたら差し替える）
-const OTHERS: [string, string, number][] = [
-  ['境界値マニア', 'S', 9820], ['デシジョン姫', 'A', 7540], ['探索の旅人', 'A', 6123], ['リグレ職人', 'B', 3012],
-  ['ペアワイズ', 'B', 2580], ['静的解析おじさん', 'C', 1710], ['名無しの転生者', 'D', 950], ['はじめてのQA', 'E', 420], ['見習いテスター', 'F', 60],
+// [名前, ランク, 貢献度, 集めたカード]。自分を入れて10人を、貢献度の高い順に並べる
+const OTHERS: [string, string, number, number][] = [
+  ['境界値マニア', 'S', 9820, 91], ['デシジョン姫', 'A', 7540, 78], ['探索の旅人', 'A', 6123, 83], ['リグレ職人', 'B', 3012, 54],
+  ['ペアワイズ', 'B', 2580, 47], ['静的解析おじさん', 'C', 1710, 39], ['名無しの転生者', 'D', 950, 22], ['はじめてのQA', 'E', 420, 12], ['見習いテスター', 'F', 60, 3],
 ];
 function roster() {
-  const rows = [...OTHERS.map(([n, r, p]) => ({ name: esc(n), rank: r, points: p, me: false })), { name: `${nameOf()}（あなた）`, rank: save.rank, points: save.points, me: true }]
+  const rows = [...OTHERS.map(([n, r, p, c]) => ({ name: esc(n), rank: r, points: p, cards: c, me: false })), { name: `${nameOf()}（あなた）`, rank: save.rank, points: save.points, cards: collectionRate(save).owned, me: true }]
     .sort((a, b) => b.points - a.points || Number(a.me) - Number(b.me));
   render('roster', `
     ${dimBg('bg_guild.png')}
     <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">ギルド名簿</div></div>
     <div class="window m-list m-roster">
-      <div class="m-roster-head"><span>#</span><span>名前</span><span>ランク</span><span>貢献度</span></div>
-      ${rows.map((x, i) => `<div class="m-roster-row${x.me ? ' me' : ''}"><span>${i + 1}</span><span>${x.name}</span><span>${rankBadge(x.rank, 'sm')}</span><span>${x.points.toLocaleString()}</span></div>`).join('')}
+      <div class="m-roster-head"><span>#</span><span>名前</span><span>ランク</span><span>貢献度</span><span>カード</span></div>
+      ${rows.map((x, i) => `<div class="m-roster-row${x.me ? ' me' : ''}"><span>${i + 1}</span><span>${x.name}</span><span>${rankBadge(x.rank, 'sm')}</span><span>${x.points.toLocaleString()}</span><span>${x.cards}</span></div>`).join('')}
     </div>`, { back: () => guild() });
 }
 
@@ -1026,7 +1289,7 @@ function card(back: () => void = () => guild()) {
   render('card', `
     ${dimBg('bg_guild.png')}
     <div class="m-topbar">${backBtn('back', back === bookBack ? 'ブックへ戻る' : 'ギルドへ戻る')}<div class="m-heading">ギルドカード <small class="m-card-no">No.001</small></div></div>
-    <div class="window m-license">
+    <div class="window m-license rank-${save.rank}">
       <div class="m-license-left">
         <div class="m-license-label">GUILD LICENSE</div>
         <div class="m-plate-name">${nameOf()}</div>
@@ -1059,7 +1322,7 @@ function book() {
   const { owned: n, total } = collectionRate(save);
   const slot = (no: number) => {
     const c = CARDS[no - 1];
-    if (!c || !owned.has(no)) return `<div class="m-slot empty"><b>${NO(no)}</b><span>???</span></div>`;
+    if (!c || !owned.has(no)) return `<button class="m-slot empty" data-act="hint" data-no="${no}"><b>${NO(no)}</b><span>???</span></button>`;
     const pic = c.kind === 'guild'
       ? `<span class="m-slot-guild"><b>${save.rank}</b><small>ランク</small></span>`
       : `<img src="${asset(c.image!)}" alt="" loading="lazy">`;
@@ -1067,7 +1330,7 @@ function book() {
   };
   render('book', `
     ${dimBg('bg_guild.png')}
-    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">コレクションブック</div><span class="m-progress">収集率 ${n} / ${total}（${Math.round((n / total) * 100)}%）</span></div>
+    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">コレクションブック</div><span class="m-progress">${n >= total ? '🏆 コンプリート！ ' : ''}収集率 ${n} / ${total}（${Math.round((n / total) * 100)}%）</span></div>
     <div class="window m-book">${Array.from({ length: total }, (_, i) => slot(i + 1)).join('')}</div>`, {
     back: () => guild(),
     open: el => {
@@ -1075,7 +1338,38 @@ function book() {
       if (no === 1) card(bookBack);
       else openCard(CARDS[no - 1]);
     },
+    hint: el => showHint(CARDS[Number(el.dataset.no) - 1]),
   });
+}
+
+/** 持っていない枠を押したとき：入手の手がかりを、ブックの上に小さく出す */
+function showHint(c: Card) {
+  screen.querySelector('.m-cardpop')?.remove();
+  const pop = document.createElement('div');
+  pop.className = 'm-cardpop';
+  pop.innerHTML = `
+    <div class="m-cardpop-shade" data-pop="close"></div>
+    <div class="window m-hintview">
+      <div class="m-cardview-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span></div>
+      <h2>？？？</h2>
+      <div class="m-license-label">${c.kind === 'hunt' ? '討伐のカード' : c.kind === 'answer' ? '正解のカード' : '条件つきのカード'}</div>
+      <p class="m-lesson">手がかり：${esc(cardHint(c))}</p>
+      <div class="m-accept-buttons"><button class="big-button" data-pop="close">閉じる</button></div>
+    </div>`;
+  screen.append(pop);
+  const close = () => {
+    pop.remove();
+    removeEventListener('keydown', onKey);
+  };
+  const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
+  addEventListener('keydown', onKey);
+  pop.querySelectorAll<HTMLElement>('[data-pop="close"]').forEach(el => el.addEventListener('click', close));
+  pop.querySelector<HTMLElement>('button[data-pop]')?.focus({ preventScroll: true });
+}
+
+/** 画面の上に出す「カードを手に入れた」のお知らせ */
+function cardToast(c: Card) {
+  return `${c.image ? `<img src="${asset(c.image)}" alt="">` : ''}<span><small>カードを手に入れた！</small><b>${NO(c.no)}「${esc(c.name)}」</b></span>`;
 }
 
 // カードは画面を切り替えず、ブックの上に重ねて出す。押した枠から抜き出すように飛び出し、閉じると枠へ戻る
@@ -1188,14 +1482,17 @@ const DEV_JUMP: Record<string, () => void> = {
   quests: () => route(REGIONS[0]), quest: () => nextStage(REGIONS[0], startRun('basic')),
   boss: () => bossIntro(REGIONS[0], { ...startRun('basic'), stage: 4, hp: 60 }),
   shop: () => shop(), items: () => itemsView(), wanted: wantedBoard,
+  dungeon: () => void floorBattle(startDelve()), delve: () => delveBetween({ floor: 3, hp: 70, money: 50 }, '（確認用）'),
+  special: () => specialAccept(specialsOpen(save)[0] ?? SPECIALS_FALLBACK()), trueending: trueEnding,
 };
+const SPECIALS_FALLBACK = () => specialsOpen({ ...save, keys: [], clearedQuests: REGIONS[0].quests.map(q => q.id) })[0];
 if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) {
   let s = newSave('テスト太郎');
   for (let i = 0; i < REGIONS[0].quests.length; i++) s = applyBattle(s, { genre: 'basic', won: true, points: 60, answered: 5, correct: 4 });
-  s = bankRun(s, { genre: 'basic', stage: 4, loot: REGIONS[0].quests.map(q => q.id), hp: MAX_HP });
+  s = bankRun(s, { genre: 'basic', stage: 4, loot: REGIONS[0].quests.map(q => q.id), hp: MAX_HP, money: 0, fromStart: false });
   for (const g of ['ai', 'mgmt'] as GenreId[]) {
     s = applyBattle(s, { genre: g, won: true, points: 50, answered: 5, correct: 3 });
-    s = bankRun(s, { genre: g, stage: 1, loot: [`${g}-1`], hp: MAX_HP });
+    s = bankRun(s, { genre: g, stage: 1, loot: [`${g}-1`], hp: MAX_HP, money: 0, fromStart: false });
   }
   s = recordAnswers(s, questionsFor('basic').slice(0, 8).map((q, i) => ({ id: q.id, correct: i % 2 === 0 })));
   s = refillGuildWanted({ ...s, money: 480, items: ['cut', 'debugger', 'retry', 'firstaid', 'insurance'] }, () => 0.5);

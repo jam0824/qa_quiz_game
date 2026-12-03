@@ -82,6 +82,11 @@ describe('売る・使う', () => {
     expect(useItem(rich({ items: ['cut', 'retry', 'cut'] }), 'cut').items).toEqual(['retry', 'cut']);
   });
 
+  it('使った枚数を記録に数える（条件つきのカードの判定に使う）', () => {
+    const s = useItem(useItem(rich({ items: ['cut', 'retry'] }), 'cut'), 'retry');
+    expect(s.tally.itemsUsed).toBe(2);
+  });
+
   it('持っていないカードは使えない（何も変わらない）', () => {
     const s = rich({ items: ['retry'] });
     expect(useItem(s, 'cut')).toBe(s);
@@ -98,6 +103,13 @@ describe('保険（倒れたとき）', () => {
     expect(r.kept?.no).toBe(best.no);
     expect(r.save.items).toEqual(['cut']);
     expect(r.save.clearedQuests).toEqual([best.source]);
+  });
+
+  it('保険で守るのはカード1枚だけ。預かりの賞金は持ち帰れない', () => {
+    const run = winStage(startRun('basic'), MAX_HP, 10);
+    const r = fallWithInsurance(rich({ money: 0, items: ['insurance'] }), run);
+    expect(r.kept).toBeDefined();
+    expect(r.save.money).toBe(0);
   });
 
   it('保険を持っていなければ、何も持ち帰れない', () => {

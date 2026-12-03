@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { CARDS, CARD_TOTAL, cardOf, ownedCards, newCards, collectionRate } from './cards';
+import { CARDS, CARD_TOTAL, cardOf, ownedCards, newCards, collectionRate, earnCards, cardHint } from './cards';
+import { questionsFor } from './pool';
 import { REGIONS, FINAL_BOSS } from './content';
-import { newSave, applyFinal, bankRun, type Save } from './progress';
+import { newSave, applyFinal, bankRun, recordAnswers, type Save } from './progress';
 
 /** その敵たちを倒してギルドへ持ち帰ったことにする */
-const bring = (s: Save, ...ids: string[]) => bankRun(s, { genre: 'basic', stage: ids.length, loot: ids, hp: 100 });
+const bring = (s: Save, ...ids: string[]) => bankRun(s, { genre: 'basic', stage: ids.length, loot: ids, hp: 100, money: 0, fromStart: false });
 
 describe('カードの一覧', () => {
   it('コレクションブックの枠は全部で100', () => {
@@ -40,9 +41,9 @@ describe('カードの一覧', () => {
       expect(c.name.length, c.name).toBeLessThanOrEqual(12);
       expect(c.lore.length, c.name).toBeGreaterThan(0);
       expect(c.lore.length, c.name).toBeLessThanOrEqual(70);
-      if (c.kind === 'hunt') {
+      if (c.kind !== 'guild') {
         expect(c.lesson.length, c.name).toBeGreaterThan(0);
-        expect(c.lesson.length, c.name).toBeLessThanOrEqual(60);
+        expect(c.lesson.length, c.name).toBeLessThanOrEqual(64);
       }
     }
   });
@@ -51,9 +52,34 @@ describe('カードの一覧', () => {
     expect(new Set(CARDS.map(c => c.name)).size).toBe(CARDS.length);
   });
 
-  it('討伐のカードには絵があり、その画像ファイルが public/assets にある', () => {
+  it('No.002〜042 が討伐、No.043〜081 が正解、No.082〜100 が条件つきのカード', () => {
+    expect(CARDS).toHaveLength(100);
+    const kinds = (from: number, to: number) => new Set(CARDS.slice(from - 1, to).map(c => c.kind));
+    expect(kinds(2, 42)).toEqual(new Set(['hunt']));
+    expect(kinds(43, 81)).toEqual(new Set(['answer']));
+    expect(kinds(82, 100)).toEqual(new Set(['cond']));
+  });
+
+  it('正解のカードは、同じジャンルの実在する問題2〜3問に結びつき、問題はカードどうしでかぶらない', () => {
+    const used: string[] = [];
+    for (const c of CARDS.filter(c => c.kind === 'answer')) {
+      const ids = new Set(questionsFor(c.genre!).map(q => q.id));
+      expect(c.questions!.length, c.name).toBeGreaterThanOrEqual(2);
+      expect(c.questions!.length, c.name).toBeLessThanOrEqual(3);
+      for (const id of c.questions!) expect(ids.has(id), `${c.name} の ${id}`).toBe(true);
+      used.push(...c.questions!);
+    }
+    expect(new Set(used).size).toBe(used.length);
+  });
+
+  it('持っていない枠に出す、入手の手がかりがある', () => {
+    for (const c of CARDS.slice(1)) expect(cardHint(c).length, c.name).toBeGreaterThan(0);
+    expect(cardHint(cardOf('basic-1')!)).toContain('はじまりの草原');
+  });
+
+  it('ギルドカードのほかは絵があり、その画像ファイルが public/assets にある', () => {
     const files = Object.keys(import.meta.glob('../public/assets/cards/*.webp')).map(f => f.replace('../public/assets/', ''));
-    for (const c of CARDS.filter(c => c.kind === 'hunt')) {
+    for (const c of CARDS.filter(c => c.kind !== 'guild')) {
       expect(c.image, c.name).toMatch(/^cards\/\d{3}\.webp$/);
       expect(files, c.image).toContain(c.image);
     }
@@ -95,6 +121,46 @@ describe('新しく手に入れたカード', () => {
   it('何も手に入れていなければ空', () => {
     const s = newSave('テスト太郎');
     expect(newCards(s, bring(s))).toEqual([]);
+  });
+});
+
+describe('正解のカード・条件つきのカード', () => {
+  const answer = CARDS.find(c => c.kind === 'answer')!;
+  const right = (s: Save, ids: string[], ok = true) => recordAnswers(s, ids.map(id => ({ id, correct: ok })));
+
+  it('結びついた問題の全部に、最後に答えたとき正解していればもらえる', () => {
+    const s = newSave('a');
+    expect(earnCards(right(s, answer.questions!.slice(1))).cards).not.toContain(answer.no);
+    expect(earnCards(right(s, answer.questions!)).cards).toContain(answer.no);
+  });
+
+  it('一度もらったカードは、あとでまちがえても無くならない', () => {
+    const got = earnCards(right(newSave('a'), answer.questions!));
+    const later = earnCards(right(got, answer.questions!, false));
+    expect(ownedCards(later)).toContain(answer.no);
+  });
+
+  it('条件つきのカードは、記録が条件に届くともらえる', () => {
+    const no = (name: string) => CARDS.find(c => c.name === name)!.no;
+    const s = earnCards({
+      ...newSave('a'), keys: ['ticket', 'map'], rank: 'D', slots: 8,
+      tally: { ...newSave('a').tally, hunts: 10, maxCombo: 10, dungeonBest: 5 },
+    });
+    for (const name of ['船の切符', '古い地図', '若葉のギルド章', '八つ穴の鞄', '賞金稼ぎの拍車', '連なる星の首飾り', '地底の灯']) {
+      expect(s.cards, name).toContain(no(name));
+    }
+    for (const name of ['水晶の鍵', '銀の天秤章', '迷宮の主の角笛']) expect(s.cards, name).not.toContain(no(name));
+  });
+
+  it('何も新しく満たしていなければ、記録は変えない', () => {
+    const s = newSave('a');
+    expect(earnCards(s)).toBe(s);
+  });
+
+  it('もらったカードも、新しく手に入れたカードに数える', () => {
+    const before = newSave('a');
+    const after = earnCards({ ...before, keys: ['ticket'] });
+    expect(newCards(before, after).map(c => c.name)).toEqual(['船の切符']);
   });
 });
 

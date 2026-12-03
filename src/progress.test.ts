@@ -22,6 +22,7 @@ import {
   loadSave,
   storeSave,
   EXAM_POINTS,
+  tallyBattle,
   type Save,
 } from './progress';
 import { REGIONS } from './content';
@@ -52,6 +53,29 @@ describe('はじめの状態', () => {
     expect(s.clearedQuests).toEqual([]);
     expect(s.bosses).toEqual([]);
     expect(s.finalDefeated).toBe(false);
+  });
+});
+
+describe('記録（条件つきのカードの判定に使う）', () => {
+  it('はじめは何も持たず、数はみな0。最初から開いている地域は知らせずみ', () => {
+    const s = newSave('a');
+    expect(s.keys).toEqual([]);
+    expect(s.cards).toEqual([]);
+    expect(s.trueEnding).toBe(false);
+    expect(Object.values(s.tally).every(v => v === 0)).toBe(true);
+    expect(s.notified).toEqual(['basic', 'agile']);
+  });
+
+  it('戦いの結果から、最大コンボ・ノーミスのボス撃破・ぎりぎりの勝ち・手配書の討伐数を数える', () => {
+    let s = tallyBattle(newSave('a'), { kind: 'boss', won: true, hpLeft: 8, maxCombo: 6, perfect: true, hunts: 2, guildHunts: 1 });
+    s = tallyBattle(s, { kind: 'quest', won: true, hpLeft: 50, maxCombo: 3, perfect: true, hunts: 1, guildHunts: 0 });
+    expect(s.tally).toMatchObject({ maxCombo: 6, perfectBoss: 1, closeWin: 1, hunts: 3, guildHunts: 1 });
+  });
+
+  it('負けた戦い・手配書の1問勝負は、ぎりぎりの勝ちやノーミスに数えない', () => {
+    let s = tallyBattle(newSave('a'), { kind: 'boss', won: false, hpLeft: 0, maxCombo: 2, perfect: false, hunts: 0, guildHunts: 0 });
+    s = tallyBattle(s, { kind: 'wanted', won: true, hpLeft: 5, maxCombo: 1, perfect: true, hunts: 1, guildHunts: 1 });
+    expect(s.tally).toMatchObject({ perfectBoss: 0, closeWin: 0, hunts: 1, guildHunts: 1 });
   });
 });
 
@@ -122,7 +146,24 @@ describe('地域の連戦', () => {
   it('元の連戦は書き換えない', () => {
     const run = startRun('basic');
     winStage(run, 50);
-    expect(run).toEqual({ genre: 'basic', stage: 0, loot: [], hp: MAX_HP });
+    expect(run).toEqual({ genre: 'basic', stage: 0, loot: [], hp: MAX_HP, money: 0, fromStart: true });
+  });
+});
+
+describe('連戦で拾う賞金（持ち帰るまで預かり）', () => {
+  it('敵を倒した賞金は、連戦の預かりに貯まる', () => {
+    const run = winStage(winStage(startRun('basic'), 90, 10), 80, 20);
+    expect(run.money).toBe(30);
+  });
+
+  it('ギルドへ持ち帰ると、預かりの賞金を受け取る', () => {
+    const s = bankRun({ ...newSave('a'), money: 5 }, winStage(startRun('basic'), 90, 10));
+    expect(s.money).toBe(15);
+  });
+
+  it('最初から出発した連戦かを覚えておく（続きからの出発は最初からではない）', () => {
+    expect(startRun('basic').fromStart).toBe(true);
+    expect(resumeRun(snapshotRun(newSave('a'), runTo('basic', 2)), 'basic').fromStart).toBe(false);
   });
 });
 
@@ -241,10 +282,10 @@ describe('昇格試験とランク', () => {
 });
 
 describe('最後のルートコーズが開く条件', () => {
-  it('最後のルートコーズは、8地域すべてのボスを倒すと開く', () => {
-    const seven = { ...newSave('a'), bosses: REGIONS.slice(1).map(r => r.genre) };
-    expect(finalUnlocked(seven)).toBe(false);
-    expect(finalUnlocked({ ...seven, bosses: REGIONS.map(r => r.genre) })).toBe(true);
+  it('最後のルートコーズは、ランクで開く6地域のボスを倒すと開く（港町と水晶の森は寄り道）', () => {
+    const six: Save['bosses'] = ['basic', 'mgmt', 'design', 'tech', 'auto', 'agile'];
+    expect(finalUnlocked({ ...newSave('a'), bosses: six })).toBe(true);
+    expect(finalUnlocked({ ...newSave('a'), bosses: [...six.slice(1), 'ai', 'domain'] })).toBe(false);
   });
 });
 
@@ -264,6 +305,16 @@ describe('保存と読み込み', () => {
     expect(s.money).toBe(20);
   });
 
+
+  it('鍵・記録・カードを記録していなかった前の保存データは、空で読み込む。遊んだ地域は知らせずみにする', () => {
+    const store = memory();
+    const { keys: _k, tally: _t, cards: _c, notified: _n, trueEnding: _e, ...old } = { ...newSave('a'), clearedQuests: ['ai-1'] };
+    store.setItem('qa-isekai-quest/save', JSON.stringify(old));
+    const s = loadSave(store)!;
+    expect(s).toMatchObject({ keys: [], cards: [], trueEnding: false });
+    expect(s.tally).toEqual(newSave('a').tally);
+    expect(s.notified).toEqual(['basic', 'agile', 'ai']);
+  });
 
   it('保存したデータをそのまま読み込める', () => {
     const store = memory();

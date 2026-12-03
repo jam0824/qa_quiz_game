@@ -1,14 +1,18 @@
-// コレクションのカード。全部で100枚（いまあるのは No.001 のギルドカードと、敵を倒すともらえる討伐のカード）
-// 討伐のカードは、その敵を初めて倒したときに手に入る。持っているかどうかは、保存してある「倒した記録」から決める
+// コレクションのカード。全部で100枚：No.001 ギルドカード、No.002〜042 討伐、No.043〜081 正解、No.082〜100 条件つき
+// 討伐のカードは、その敵を初めて倒して持ち帰ったときに手に入る。持っているかどうかは、保存してある「倒した記録」から決める。
+// 正解・条件つきのカードは、満たした時点で記録（save.cards）に入れる。一度もらえば無くならない
 import { REGIONS, FINAL_BOSS } from './content';
-import type { Save } from './progress';
+import { RANKS, type Rank, type Save } from './progress';
+import type { GenreId } from './questions';
+import { mastery } from './pool';
+import { ANSWER_CARDS } from './cards-answer';
 
 export const CARD_TOTAL = 100;
 
 export type Card = {
   no: number;
-  /** guild：ギルドカード、hunt：討伐のカード */
-  kind: 'guild' | 'hunt';
+  /** guild：ギルドカード、hunt：討伐のカード、answer：正解のカード、cond：条件つきのカード */
+  kind: 'guild' | 'hunt' | 'answer' | 'cond';
   name: string;
   /** レア度（★の数、1〜5） */
   rarity: number;
@@ -18,6 +22,12 @@ export type Card = {
   lesson: string;
   /** 倒すともらえる敵のクエストID（討伐のカード） */
   source?: string;
+  /** 正解のカード：ジャンルと、全部に正解するともらえる問題 */
+  genre?: GenreId;
+  questions?: string[];
+  /** 条件つきのカード：もらえる条件（持っていない枠の手がかりにも出す）と、その判定 */
+  condition?: string;
+  met?: (s: Save) => boolean;
   /** public/assets からの画像のパス */
   image?: string;
 };
@@ -73,6 +83,35 @@ const rarityOf = (id: string) => {
   return REGIONS.flatMap(r => r.quests).find(q => q.id === id)!.stars;
 };
 
+const atLeast = (s: Save, r: Rank) => RANKS.indexOf(s.rank) >= RANKS.indexOf(r);
+const GENRES: GenreId[] = ['basic', 'mgmt', 'design', 'tech', 'auto', 'agile', 'ai', 'domain'];
+
+/** 条件つきのカード（No.082〜100）：[名前, レア度, 条件, 言い伝え, 教え, 判定, 絵の説明] */
+const COND: [string, number, string, string, string, (s: Save) => boolean, string][] = [
+  ['船の切符', 2, '船長の依頼をこなす', '港町へ渡る船の切符。裏には船長の字で「積み荷は、降ろす前に数えろ」とある。', '受け入れテストでは、使う人の立場で、実際の使い方に沿って確かめる。', s => s.keys.includes('ticket'), 'An old paper ship ticket with a wax seal and a small painted sailing ship, slightly worn.'],
+  ['水晶の鍵', 2, '森番の依頼をこなす', '水晶の森の門を開く鍵。のぞきこむと、向こうの景色がほんの少しゆがんで見える。', 'AIのテストでは正解を決めにくい。入力と出力の関係（メタモルフィック関係）などで確かめる。', s => s.keys.includes('crystal'), 'An ornate key carved entirely from clear glowing crystal, with prismatic light inside.'],
+  ['古い地図', 2, '交換所で古い地図を買う', '地下迷宮の入口が描かれた古い地図。描かれていない通路のほうが、ずっと多い。', '探索的テストでは、テストチャーターで目的と範囲を決めてから歩き回る。', s => s.keys.includes('map'), 'A rolled-out ancient parchment map of an underground labyrinth with a faded compass rose.'],
+  ['澄んだ鏡の盾', 3, 'ノーミスでボスを倒す（地下迷宮の主も数える）', '一度も曇らせずにルートコーズの前に立った者だけが持てる盾。映るものは、いつも少しだけ足りない。', '欠陥が見つからないことは、欠陥が無いことの証明にはならない。', s => s.tally.perfectBoss > 0, 'A round mirror-polished silver shield, perfectly clear and gleaming, with a thin gold rim.'],
+  ['ほつれた命綱', 2, 'HP10以下で戦いに勝つ', '切れる寸前で持ちこたえた命綱。結び目は、いちばん危ない所から順に固めてあった。', 'リスクの高いところから先にテストすれば、時間が尽きても大事な確認は済んでいる。', s => s.tally.closeWin > 0, 'A frayed climbing rope with one strand left intact, tied in a sturdy knot, faintly glowing.'],
+  ['連なる星の首飾り', 3, '1つの戦いで10問続けて正解する', '十の星が連なる首飾り。十一個めの星は、同じ形では付けられないという。', '同じテストをくり返すだけでは、新しい欠陥は見つからなくなる。テストは見直して変えていく。', s => s.tally.maxCombo >= 10, 'A delicate necklace of ten small glowing star-shaped gems linked in a row.'],
+  ['途切れない轍', 3, '地域の連戦を最初から休まずにルートコーズまで倒しきる', '草原から城まで、一度も止まらずに走りきった馬車の轍。どこで道が切れていたかは、走った者にしかわからない。', 'エンドツーエンドのテストで、業務の流れを最初から最後まで通して確かめる。', s => s.tally.fullRuns > 0, 'A single wooden cart wheel with an iron rim, leaving a glowing track behind it.'],
+  ['賞金稼ぎの拍車', 2, '指名手配バグを10体討伐する', '腕利きの賞金稼ぎがつけていた拍車。バグの巣のそばを通ると、ひとりでに鳴る。', '欠陥は一部の場所に集まりやすい。見つかった所のまわりを重点的に調べる。', s => s.tally.hunts >= 10, 'A pair of ornate bronze riding spurs with star-shaped rowels.'],
+  ['ギルドの銀星章', 3, 'ギルドの手配書を5枚討伐する', 'ギルドの難しい手配書を片づけた者に贈られる銀の星。裏には、過去に逃げたバグの名が刻んである。', 'エラー推測では、過去の欠陥や経験から、起こりそうな誤りをねらってテストする。', s => s.tally.guildHunts >= 5, 'A silver star-shaped medal hanging from a dark blue ribbon.'],
+  ['使いこまれた工具袋', 2, '道具のカードを20枚使う', '中身が何度も入れ替わった工具袋。どの道具も、何に使うかを決めてから入れられた。', 'テストツールは目的に合わせて選び、導入にかかる手間と得られる効果を見積もる。', s => s.tally.itemsUsed >= 20, 'A worn leather tool pouch with several small tools sticking out of its pockets.'],
+  ['八つ穴の鞄', 3, '持ち枠を8枠まで広げる', '八つの仕切りがある旅の鞄。何を入れるかは、出発の前に決めておくものだ。', 'テストに要る人・環境・道具などの資源は、計画の段階で見積もっておく。', s => s.slots >= 8, 'A sturdy leather travel satchel with eight small compartments and brass buckles.'],
+  ['地底の灯', 3, '地下迷宮の5階を倒す', '地下五階で見つかったランタン。照らした先を見て、次に進む道を決めるための灯。', '探索的テストでは、試しながら学び、その結果から次に試すことを決めていく。', s => s.tally.dungeonBest >= 5, 'An old iron lantern with a warm amber flame, hanging from a short chain.'],
+  ['迷宮の主の角笛', 4, '地下迷宮の10階を倒す', '迷宮の主が持っていた角笛。吹くと、まだ歩いていない通路の数だけこだまが返ってくる。', 'すべての組み合わせを試すことはできない。リスクと優先度でテストを絞りこむ。', s => s.tally.dungeonBest >= 10, 'A large curved horn carved with labyrinth patterns, its mouth glowing faintly.'],
+  ['若葉のギルド章', 2, 'Dランクになる', 'ひとり立ちした冒険者に配られる若葉の章。品質の番人になる、最初の約束のしるし。', 'テストの目的は欠陥を見つけるだけでなく、品質への信頼を築き、判断の材料を出すことにもある。', s => atLeast(s, 'D'), 'A small enamel badge shaped like a fresh green leaf with a gold edge.'],
+  ['銀の天秤章', 3, 'Bランクになる', '作り手とは別の目で量るように、と授けられる銀の章。', 'テストの独立性を高めると、作った人が見落としやすい欠陥を見つけやすくなる。', s => atLeast(s, 'B'), 'A silver badge shaped like a balance scale with two tiny pans.'],
+  ['虹の冠章', 4, 'Sランクになる', 'ギルドの歴史に名を残す者の冠。見る場所によって、ちがう色に光る。', 'テストは状況しだい。同じやり方が、どこでも通じるわけではない。', s => atLeast(s, 'S'), 'A small ornate crown badge that shimmers with all the colors of the rainbow.'],
+  ['八方の王印', 4, '8地域すべてのルートコーズを倒す', '八つの地域のルートコーズを鎮めた証の印。押すと、八方向に光が伸びる。', '機能だけでなく、性能・使いやすさ・セキュリティなどの品質特性を広く見て、テストの抜けを防ぐ。', s => GENRES.every(g => s.bosses.includes(g)), 'A heavy golden signet seal with an eight-pointed star engraved on its face.'],
+  ['知恵の半月', 4, '全体の習得率を50%にする', '知恵の半分を満たした者の手に現れる、半分だけ光る月の飾り。', 'レビューなどの静的テストは、動かす前に欠陥を見つけられ、直すのも安くすむ。', s => { const m = mastery(s.seen); return m.mastered * 2 >= m.total; }, 'A crescent moon ornament, half of it glowing bright silver and half dark.'],
+  ['満ちる知恵の泉', 5, 'どれか1つのジャンルの習得率を100%にする', 'ひとつの道を究めた者だけがたどり着く泉。どれほど汲んでも、水はあふれ続ける。', '欠陥が無くても、使う人のニーズに合わなければ、そのシステムは役に立たない。', s => GENRES.some(g => { const m = mastery(s.seen, g); return m.mastered === m.total; }), 'A small ornate stone fountain overflowing with glowing blue water.'],
+];
+
+const GENRE_LABEL = Object.fromEntries(REGIONS.map(r => [r.genre, r.label])) as Record<GenreId, string>;
+const img = (no: number) => `cards/${String(no).padStart(3, '0')}.webp`;
+
 export const CARDS: Card[] = [
   {
     no: 1, kind: 'guild', name: 'ギルドカード', rarity: 1, lesson: '',
@@ -80,17 +119,58 @@ export const CARDS: Card[] = [
   },
   ...HUNT.map(([source, name, lore, lesson], i): Card => {
     const no = i + 2;
-    return { no, kind: 'hunt', name, rarity: rarityOf(source), lore, lesson, source, image: `cards/${String(no).padStart(3, '0')}.webp` };
+    return { no, kind: 'hunt', name, rarity: rarityOf(source), lore, lesson, source, image: img(no) };
+  }),
+  ...ANSWER_CARDS.map((a, i): Card => {
+    const no = HUNT.length + 2 + i;
+    return { no, kind: 'answer', name: a.name, rarity: a.rarity, lore: a.lore, lesson: a.lesson, genre: a.genre, questions: a.questions, image: img(no) };
+  }),
+  ...COND.map(([name, rarity, condition, lore, lesson, met], i): Card => {
+    const no = HUNT.length + ANSWER_CARDS.length + 2 + i;
+    return { no, kind: 'cond', name, rarity, lore, lesson, condition, met, image: img(no) };
   }),
 ];
+
+/** 絵を描くときの説明（正解・条件つきのカード。英語） */
+export const CARD_ART: Record<number, string> = Object.fromEntries([
+  ...ANSWER_CARDS.map((a, i) => [HUNT.length + 2 + i, a.art]),
+  ...COND.map((c, i) => [HUNT.length + ANSWER_CARDS.length + 2 + i, c[6]]),
+]);
+
+/** 持っていない枠を押したときに出す、入手の手がかり */
+export function cardHint(c: Card): string {
+  if (c.kind === 'hunt') {
+    if (c.source === FINAL_BOSS.id) return '世界の中心にいる、最後のルートコーズを倒す';
+    const r = REGIONS.find(x => c.source!.startsWith(`${x.genre}-`))!;
+    return c.source!.endsWith('-boss') ? `${r.place}のルートコーズを倒す` : `${r.place}にいるバグを倒して持ち帰る`;
+  }
+  if (c.kind === 'answer') return `「${GENRE_LABEL[c.genre!]}」の、ある知識の問題に全部正解する`;
+  if (c.kind === 'cond') return c.condition!;
+  return 'ギルドに登録する';
+}
+
+/** 満たした正解・条件つきのカードを記録に入れる。新しく満たしたものが無ければ、記録は変えない */
+export function earnCards(s: Save): Save {
+  const has = new Set(s.cards);
+  const got = CARDS.filter(c => {
+    if (has.has(c.no)) return false;
+    if (c.kind === 'answer') return c.questions!.every(id => s.seen[id]?.ok);
+    if (c.kind === 'cond') return c.met!(s);
+    return false;
+  }).map(c => c.no);
+  return got.length ? { ...s, cards: [...s.cards, ...got] } : s;
+}
 
 export const cardOf = (source: string) => CARDS.find(c => c.source === source);
 
 /** 持っているカードの番号（小さい順） */
 export function ownedCards(s: Save): number[] {
-  return CARDS.filter(c =>
-    c.kind === 'guild' || (c.source === FINAL_BOSS.id ? s.finalDefeated : s.clearedQuests.includes(c.source!)),
-  ).map(c => c.no);
+  const got = new Set(s.cards);
+  return CARDS.filter(c => {
+    if (c.kind === 'guild') return true;
+    if (c.kind === 'hunt') return c.source === FINAL_BOSS.id ? s.finalDefeated : s.clearedQuests.includes(c.source!);
+    return got.has(c.no);
+  }).map(c => c.no);
 }
 
 /** before から after のあいだに初めて手に入れたカード */
