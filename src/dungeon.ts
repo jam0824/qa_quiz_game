@@ -20,8 +20,8 @@ export const DUNGEON_LORD = {
 
 /** n階の敵の強さ。降りるほど硬く、攻撃が痛い。10階は迷宮の主 */
 export function floorConfig(floor: number): BattleConfig {
-  if (floor >= DUNGEON_FLOORS) return { ...DEFAULT_CONFIG, enemyMaxHp: 110, enemyAttack: 30, clearBonus: 150 };
-  return { ...DEFAULT_CONFIG, enemyMaxHp: 30 + 5 * floor, enemyAttack: 10 + 2 * floor, clearBonus: 10 + 5 * floor };
+  if (floor >= DUNGEON_FLOORS) return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 110, enemyAttack: 30, clearBonus: 150 };
+  return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 30 + 5 * floor, enemyAttack: 10 + 2 * floor, clearBonus: 10 + 5 * floor };
 }
 
 /** 迷宮にもぐっているあいだの状態。floor は次に戦う階、asked は降りているあいだに出た問題のID（同じ問題を出さないため） */

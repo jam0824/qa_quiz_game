@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst, mastery, askedLast } from './pool';
-import { REGIONS, battleConfigFor } from './content';
+import { REGIONS, FINAL_BOSS, battleConfigFor } from './content';
 
 describe('ジャンルごとの問題の山', () => {
   it('8ジャンルどれにも、1回の戦闘で使い回しが目立たない数（10問以上）の問題がある', () => {
@@ -100,6 +100,18 @@ describe('戦闘の強さ', () => {
   it('上級の連戦でも、クエストの敵を相手に5回まちがえても倒れない。ボスの攻撃は3回受けてもまだ倒れない', () => {
     expect(battleConfigFor('quest', 4, '上級').enemyAttack * 5).toBeLessThan(MAX_HP_FOR_TEST);
     expect(battleConfigFor('boss', 4, '上級').enemyAttack * 3).toBeLessThan(MAX_HP_FOR_TEST);
+  });
+
+  it('地域の敵・ボス・最後のルートコーズは、次の行動を予告する', () => {
+    for (const kind of ['quest', 'boss', 'final'] as const) expect(battleConfigFor(kind).intents).toBe(true);
+  });
+
+  it('ボスには名前に合ったルールが1つずつあり、どれも別のルール。最後のルートコーズはHP半分で本気を出す', () => {
+    const rules = REGIONS.map(r => r.boss.rule);
+    expect(rules.every(Boolean)).toBe(true);
+    expect(new Set(rules).size).toBe(REGIONS.length);
+    expect(FINAL_BOSS.rule).toBe('enrage');
+    expect(rules).not.toContain('enrage');
   });
 
   it('地域のボスは、どのクエストの敵より攻撃が痛い', () => {

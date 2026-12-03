@@ -9,6 +9,7 @@ import { SPECIALS, regionHint } from '../src/unlock';
 import { DUNGEON_FLOORS, DUNGEON_LORD, floorConfig } from '../src/dungeon';
 import { ALL_QUESTIONS } from '../src/pool';
 import { ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, slotPrice, SLOTS, SELL_PRICE } from '../src/items';
+import { BOSS_RULES, INTENTS, TACTICS, TACTIC_IDS, type BossRule, type IntentId } from '../src/battle';
 import { MAP_PRICE } from '../src/unlock';
 
 const OUT = fileURLToPath(new URL('../docs/', import.meta.url));
@@ -163,27 +164,27 @@ writeFileSync(OUT + 'items.html', items);
 
 // ===== 敵一覧 =====
 // 絵は public/assets/enemies/<id>.webp（ふだん）・<id>_attack.webp・<id>_hurt.webp
-type Foe = { id: string; name: string; stars?: number; kind: 'quest' | 'boss' | 'final' | 'special' | 'lord'; note: string; taunts: string[]; line?: string; extra?: string; hp: number; atk: number; bounty?: number; bonus: number };
+type Foe = { id: string; name: string; stars?: number; kind: 'quest' | 'boss' | 'final' | 'special' | 'lord'; note: string; taunts: string[]; line?: string; rule?: BossRule; extra?: string; hp: number; atk: number; bounty?: number; bonus: number };
 const pose = (id: string) => `<div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div>${img(`enemies/${id}.webp`, 'main')}${img(`enemies/${id}_attack.webp`, 'sub')}${img(`enemies/${id}_hurt.webp`, 'sub')}`;
 const drop = (id: string) => { const c = CARDS.find(x => x.kind === 'hunt' && x.source === id); return c ? `<br><small>落とすお宝：${NO(c.no)}「${esc(c.name)}」</small>` : ''; };
 const foeRow = (f: Foe) => `<tr class="${f.kind === 'quest' || f.kind === 'special' ? '' : 'boss'}">
   <td class="poses">${pose(f.id)}</td>
   <td class="name"><b>${esc(f.name)}</b>${f.stars ? `<br><span class="stars">${'★'.repeat(f.stars)}</span>` : ''}<br><span class="kind">${{ quest: 'クエストの敵', boss: '地域のボス', final: '最後のボス', special: '特別依頼', lord: '迷宮の主' }[f.kind]}</span>${drop(f.id)}${f.extra ? `<br><small>${f.extra}</small>` : ''}</td>
   <td class="stat">HP ${f.hp}<br>攻撃 ${f.atk}<br>${f.bounty !== undefined ? `賞金 ${f.bounty}<br>` : ''}ボーナス ${f.bonus}</td>
-  <td>${esc(f.note)}</td>
+  <td>${esc(f.note)}${f.rule ? `<div class="line">ルール：<b>${esc(BOSS_RULES[f.rule].tag)}</b><br>女神：${esc(BOSS_RULES[f.rule].line)}</div>` : ''}</td>
   <td class="say"><ul>${f.taunts.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${f.line ? `<div class="line">女神：${esc(f.line)}</div>` : ''}</td>
 </tr>`;
 const foeTable = (fs: Foe[]) => `<table><thead><tr><th>絵</th><th>名前</th><th>強さ</th><th>どんな敵</th><th>セリフ</th></tr></thead><tbody>${fs.map(foeRow).join('')}</tbody></table>`;
-const cfg = (k: 'quest' | 'boss' | 'final', st = 1) => { const c = battleConfigFor(k, st); return { hp: c.enemyMaxHp, atk: c.enemyAttack, bonus: c.clearBonus, bounty: defeatBounty(k, st) }; };
+const cfg = (k: 'quest' | 'boss' | 'final', st = 1, level: (typeof REGIONS)[number]['level'] = '入門') => { const c = battleConfigFor(k, st, level); return { hp: c.enemyMaxHp, atk: c.enemyAttack, bonus: c.clearBonus, bounty: defeatBounty(k, st) }; };
 const regionFoes = (r: (typeof REGIONS)[number]): Foe[] => [
-  ...r.quests.map((q, i) => ({ id: q.id, name: q.name, stars: q.stars, kind: 'quest' as const, note: q.note, taunts: q.taunts, extra: `連戦の${i + 1}体目`, ...cfg('quest', q.stars) })),
-  { id: r.boss.id, name: r.boss.name, stars: 4, kind: 'boss', note: r.boss.note, taunts: r.boss.taunts, line: r.boss.line, extra: '連戦の5体目', ...cfg('boss') },
+  ...r.quests.map((q, i) => ({ id: q.id, name: q.name, stars: q.stars, kind: 'quest' as const, note: q.note, taunts: q.taunts, extra: `連戦の${i + 1}体目`, ...cfg('quest', q.stars, r.level) })),
+  { id: r.boss.id, name: r.boss.name, stars: 4, kind: 'boss', note: r.boss.note, taunts: r.boss.taunts, line: r.boss.line, rule: r.boss.rule, extra: '連戦の5体目', ...cfg('boss', 4, r.level) },
 ];
 const lordCfg = floorConfig(DUNGEON_FLOORS);
 const sections: [string, string, string][] = [
   ...REGIONS.map(r => [r.genre, `${r.place}（${r.label}・${r.level}）`, `${foeTable(regionFoes(r))}`.replace(/^/, `<p>${regionHint(r.genre)}。出題のもと：${esc(r.src)}</p>`)] as [string, string, string]),
   ['special', '特別依頼', `<p>掲示板に貼られる1戦だけの依頼。勝つと、行き先の地域を開くアイテムがもらえる</p>${foeTable(SPECIALS.map(x => ({ id: `special-${x.key}`, name: x.enemy, kind: 'special' as const, note: x.note, taunts: x.taunts, extra: `${esc(x.giver)}の依頼／${esc(x.trigger)}と貼られる`, ...cfg('quest', 1), bounty: undefined })))}`],
-  ['final', '世界の中心', `<p>ランクで開く6地域のボスを全部倒すと挑める。全部のジャンルから出題</p>${foeTable([{ id: FINAL_BOSS.id, name: FINAL_BOSS.name, kind: 'final', note: FINAL_BOSS.note, taunts: FINAL_BOSS.taunts, line: FINAL_BOSS.line, ...cfg('final') }])}`],
+  ['final', '世界の中心', `<p>ランクで開く6地域のボスを全部倒すと挑める。全部のジャンルから出題</p>${foeTable([{ id: FINAL_BOSS.id, name: FINAL_BOSS.name, kind: 'final', note: FINAL_BOSS.note, taunts: FINAL_BOSS.taunts, line: FINAL_BOSS.line, rule: FINAL_BOSS.rule, ...cfg('final') }])}`],
   ['dungeon', '忘れられた地下迷宮', `<p>${DUNGEON_FLOORS}階の連戦。1〜${DUNGEON_FLOORS - 1}階は、どこかの地域のクエストの敵がランダムに出る（下の表は階ごとの強さ）。${DUNGEON_FLOORS}階は迷宮の主</p>
     <table><thead><tr><th>階</th>${Array.from({ length: DUNGEON_FLOORS }, (_, i) => `<th>${i + 1}</th>`).join('')}</tr></thead><tbody>
     <tr><td>HP</td>${Array.from({ length: DUNGEON_FLOORS }, (_, i) => `<td>${floorConfig(i + 1).enemyMaxHp}</td>`).join('')}</tr>
@@ -194,6 +195,10 @@ const foeCount = REGIONS.length * 5 + SPECIALS.length + 2;
 const enemies = page('敵一覧', 'enemies', '', `
   <p>コードのデータ（src/content.ts・src/unlock.ts・src/dungeon.ts）から書き出した一覧。全 ${foeCount} 種類で、それぞれ「ふだん・攻撃・やられ」の3枚の絵がある。強さの数字はどれも仮。賞金は倒したときに入る額、ボーナスは勝ったときの貢献度のボーナス</p>
   <nav class="toc">${sections.map(([id, title]) => `<a href="#${id}">${title.replace(/（.*/, '')}</a>`).join('')}</nav>
+  <h2>戦闘の駆け引き</h2>
+  <p>試験・適性検査・手配書の1問勝負のほかは、問題文を読んでから作戦を選び、そのあとで選択肢が出る。敵は問題ごとに次の行動を予告する</p>
+  <table><thead><tr><th>作戦</th><th>効き目</th></tr></thead><tbody>${TACTIC_IDS.map(id => `<tr><td class="name"><b>${TACTICS[id].name}</b></td><td>与えるダメージ ×${TACTICS[id].deal}・受けるダメージ ×${TACTICS[id].take}</td></tr>`).join('')}</tbody></table><br>
+  <table><thead><tr><th>予告</th><th>効き目</th><th>出やすさ</th></tr></thead><tbody>${(Object.keys(INTENTS) as IntentId[]).map(id => `<tr><td class="name"><b>${INTENTS[id].name}</b></td><td>${INTENTS[id].note}</td><td>${INTENTS[id].weight}%</td></tr>`).join('')}</tbody></table>
   ${sections.map(([id, title, body]) => `<section id="${id}"><h2>${title}</h2>${body}</section>`).join('')}`);
 writeFileSync(OUT + 'enemies.html', enemies);
 console.log('ok');

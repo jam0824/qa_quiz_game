@@ -10,6 +10,7 @@ describe('地下迷宮の階', () => {
     expect(DUNGEON_FLOORS).toBe(10);
     expect(floorConfig(1)).toMatchObject({ enemyMaxHp: 35, enemyAttack: 12 });
     expect(floorConfig(9)).toMatchObject({ enemyMaxHp: 75, enemyAttack: 28 });
+    expect(floorConfig(3).intents).toBe(true);
   });
 
   it('10階は迷宮の主', () => {

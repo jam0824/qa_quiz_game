@@ -56,7 +56,63 @@ export type BattleConfig = {
   exam?: { questions: number; pass: number };
   /** 手配書の討伐：1問だけ答え、正解なら勝ち・まちがいなら負けで終える */
   oneShot?: boolean;
+  /** 敵が次の行動を予告する（試験・手配書では使わない。使わなければ、いつもふつうの攻撃） */
+  intents?: boolean;
+  /** ボスだけのルール */
+  rule?: BossRule;
 };
+
+// ===== 作戦：問題文を見てから、選択肢が出る前に選ぶ。自信があれば攻め、なければ守る =====
+export type Tactic = 'guard' | 'normal' | 'attack';
+export const TACTICS: Record<Tactic, { name: string; note: string; deal: number; take: number }> = {
+  guard: { name: '守る', note: '与える・受けるダメージ半分', deal: 0.5, take: 0.5 },
+  normal: { name: 'ふつう', note: 'いつもどおり', deal: 1, take: 1 },
+  attack: { name: '攻める', note: '与える・受けるダメージ2倍', deal: 2, take: 2 },
+};
+export const TACTIC_IDS: Tactic[] = ['guard', 'normal', 'attack'];
+
+// ===== 敵の予告：問題ごとに、敵が次に何をするかを先に見せる =====
+export type IntentId = 'strike' | 'heavy' | 'rush' | 'guard';
+export const INTENTS: Record<IntentId, { name: string; note: string; deal: number; take: number; time: number; weight: number }> = {
+  strike: { name: 'ふつうの攻撃', note: 'まちがえると反撃', deal: 1, take: 1, time: 1, weight: 50 },
+  heavy: { name: '大振り', note: 'まちがえると2倍のダメージ', deal: 1, take: 2, time: 1, weight: 20 },
+  rush: { name: 'せかす', note: '制限時間が6割', deal: 1, take: 1, time: 0.6, weight: 15 },
+  guard: { name: '身構える', note: '与えるダメージ半分', deal: 0.5, take: 1, time: 1, weight: 15 },
+};
+const INTENT_IDS = Object.keys(INTENTS) as IntentId[];
+
+/** 予告を1つ選ぶ（出やすさの重みつき）。without の予告は選ばない */
+export function pickIntent(rng: () => number, without: IntentId[] = []): IntentId {
+  const ids = INTENT_IDS.filter(id => !without.includes(id));
+  let r = rng() * ids.reduce((n, id) => n + INTENTS[id].weight, 0);
+  for (const id of ids) {
+    if (r < INTENTS[id].weight) return id;
+    r -= INTENTS[id].weight;
+  }
+  return ids[ids.length - 1];
+}
+
+// ===== ボスのルール：ボスの名前に合わせた、そのボスだけの決まり。戦う前に女神が教える =====
+export type BossRule = 'revive' | 'hidden' | 'blind' | 'hurry' | 'regen' | 'streak' | 'liar' | 'armor' | 'enrage';
+export const BOSS_RULES: Record<BossRule, { tag: string; line: string }> = {
+  revive: { tag: '一度だけ起き上がる', line: 'そいつは倒しても1回だけ「直りました！」って起き上がってくるよ！ 本当に直ったか、最後まで確認してね！' },
+  hidden: { tag: '予告が見えない', line: 'そいつの次の行動は、そいつの頭の中にしか無いの！ 予告が見えないから、作戦は読みで選んでね！' },
+  blind: { tag: '問題文の前に作戦', line: 'そいつの前だと、何を元にするか分からないまま動くことになるよ！ 問題文を見る前に作戦を決めなきゃいけないの！' },
+  hurry: { tag: '制限時間が6割', line: 'そいつの前だと、何をするにも時間が足りないよ！ 制限時間はいつもの6割だから、急いでね！' },
+  regen: { tag: 'まちがえると回復', line: 'そいつは、まちがえるたびに自動で直ってHPが回復しちゃうよ！ まちがえないのが一番、自信がなければ守ってね！' },
+  streak: { tag: '2問続けて正解でダメージ', line: 'そいつは1問の正解じゃびくともしないよ！ 2問続けて正解して、やっとダメージが通るの！' },
+  liar: { tag: '予告がときどきウソ', line: 'そいつの予告は、ときどきウソなの！ AIの言うことと同じで、うのみにしちゃダメだよ！' },
+  armor: { tag: 'クリティカルでないと半減', line: 'そいつは硬くて、ふつうに答えてもダメージが半分しか通らないよ！ すばやく正解してクリティカルを出そう！' },
+  enrage: { tag: 'HP半分で毎回大振り', line: 'そいつはHPが半分を切ると本気を出して、毎回大振りしてくるよ！ そこからは守りも考えてね！' },
+};
+/** 起き上がるときのHP（最大HPに対する割合） */
+const REVIVE_RATIO = 0.4;
+/** まちがえたときにボスが回復するHP */
+const REGEN_HP = 12;
+/** 予告がウソになる割合 */
+const LIE_RATIO = 0.35;
+/** 時間が短くなるときの割合（せかす・制限時間が6割のボス） */
+const HURRY_RATIO = 0.6;
 
 export const DEFAULT_CONFIG: BattleConfig = {
   playerMaxHp: 100,
@@ -82,6 +138,10 @@ export type PresentedQuestion = {
   matchLeft: string[];
   matchRight: string[];
   timeLimit: number;
+  /** 敵の本当の行動 */
+  intent: IntentId;
+  /** 画面に出す予告（ウソのこともある。unknown は見えない） */
+  shownIntent: IntentId | 'unknown';
 };
 
 export type AnswerResult = {
@@ -91,6 +151,14 @@ export type AnswerResult = {
   combo: number;
   damageToEnemy: number;
   damageToPlayer: number;
+  /** 2問続けて正解しないと通らないボスに、ダメージが通らなかった */
+  blocked?: boolean;
+  /** ボスが一度だけ起き上がった */
+  revived?: boolean;
+  /** まちがえたのでボスが回復した量 */
+  regen?: number;
+  /** 予告がウソだった */
+  lied?: boolean;
 };
 
 export type BattlePhase = 'question' | 'feedback' | 'won' | 'lost';
@@ -108,6 +176,10 @@ export type BattleState = {
   queue: Question[];
   current: PresentedQuestion;
   lastResult: AnswerResult | null;
+  /** いまの問題の作戦 */
+  tactic: Tactic;
+  /** ボスがもう起き上がったか */
+  revived: boolean;
   rng: () => number;
 };
 
@@ -126,13 +198,26 @@ const isOxChoices = (choices: string[]) => choices.length === 2 && choices[0] ==
 export const isOxQuestion = (question: Question): boolean =>
   question.type === 'choice' && isOxChoices(question.choices);
 
-function present(question: Question, config: BattleConfig, rng: () => number): PresentedQuestion {
-  const base = { question, choiceOrder: [], orderItems: [], matchLeft: [], matchRight: [] };
+/** 次の問題の予告を決める。enemyHp は出題するときの敵のHP（HPが半分を切ると本気を出すボスのため） */
+function decideIntent(config: BattleConfig, enemyHp: number, rng: () => number): Pick<PresentedQuestion, 'intent' | 'shownIntent'> {
+  if (!config.intents) return { intent: 'strike', shownIntent: 'strike' };
+  const rule = config.rule;
+  if (rule === 'enrage' && enemyHp * 2 <= config.enemyMaxHp) return { intent: 'heavy', shownIntent: 'heavy' };
+  const intent = pickIntent(rng, rule === 'hurry' ? ['rush'] : []);
+  if (rule === 'hidden') return { intent, shownIntent: 'unknown' };
+  if (rule === 'liar' && rng() < LIE_RATIO) return { intent, shownIntent: pickIntent(rng, [intent]) };
+  return { intent, shownIntent: intent };
+}
+
+function present(question: Question, config: BattleConfig, rng: () => number, enemyHp: number): PresentedQuestion {
+  const { intent, shownIntent } = decideIntent(config, enemyHp, rng);
+  const time = (limit: number) => Math.ceil(limit * INTENTS[intent].time * (config.rule === 'hurry' ? HURRY_RATIO : 1));
+  const base = { question, choiceOrder: [], orderItems: [], matchLeft: [], matchRight: [], intent, shownIntent };
   if (question.type === 'order') {
     const items = shuffle(question.items, rng);
     // たまたま正しい順になったら、1つずらして答えが見えないようにする
     if (items.every((item, i) => item === question.items[i])) items.push(items.shift()!);
-    return { ...base, orderItems: items, timeLimit: config.timeLimit.order };
+    return { ...base, orderItems: items, timeLimit: time(config.timeLimit.order) };
   }
   if (question.type === 'match') {
     const left = shuffle(question.pairs.map(([l]) => l), rng);
@@ -140,14 +225,14 @@ function present(question: Question, config: BattleConfig, rng: () => number): P
     // 右側が左の正解とそろった並びになったら、1つずらして答えが見えないようにする
     const answerOrder = left.map(l => question.pairs.find(([x]) => x === l)![1]);
     if (right.every((r, i) => r === answerOrder[i])) right.push(right.shift()!);
-    return { ...base, matchLeft: left, matchRight: right, timeLimit: config.timeLimit.match };
+    return { ...base, matchLeft: left, matchRight: right, timeLimit: time(config.timeLimit.match) };
   }
   const indices = question.choices.map((_, i) => i);
   return {
     ...base,
     // ○×は並びを固定する。それ以外は正解の位置が偏らないよう混ぜる
     choiceOrder: isOxChoices(question.choices) ? indices : shuffle(indices, rng),
-    timeLimit: config.timeLimit.choice,
+    timeLimit: time(config.timeLimit.choice),
   };
 }
 
@@ -184,8 +269,10 @@ export function createBattle(
     answeredCount: 0,
     pool: questions,
     queue,
-    current: present(question, config, rng),
+    current: present(question, config, rng, config.enemyMaxHp),
     lastResult: null,
+    tactic: 'normal',
+    revived: false,
     rng,
   };
 }
@@ -206,31 +293,57 @@ export function isCorrect(question: Question, response: Response): boolean {
 
 function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapsedSec: number): BattleState {
   const c = state.config;
+  const tactic = TACTICS[state.tactic];
+  const intent = INTENTS[state.current.intent];
+  const shown = state.current.shownIntent;
+  const lied = shown !== 'unknown' && shown !== state.current.intent;
   if (!correct) {
-    const damageToPlayer = c.exam ? 0 : c.enemyAttack;
+    const damageToPlayer = c.exam ? 0 : Math.round(c.enemyAttack * tactic.take * intent.take);
+    // まちがえると自動で直って回復するボス
+    const regen = c.rule === 'regen' && state.enemyHp > 0 ? Math.min(REGEN_HP, c.enemyMaxHp - state.enemyHp) : 0;
     return {
       ...state,
       phase: 'feedback',
       playerHp: Math.max(0, state.playerHp - damageToPlayer),
+      enemyHp: state.enemyHp + regen,
       combo: 0,
       answeredCount: state.answeredCount + 1,
-      lastResult: { correct: false, timedOut, critical: false, combo: 0, damageToEnemy: 0, damageToPlayer },
+      lastResult: { correct: false, timedOut, critical: false, combo: 0, damageToEnemy: 0, damageToPlayer, ...(regen ? { regen } : {}), ...(lied ? { lied } : {}) },
     };
   }
   const combo = state.combo + 1;
   const bonus = Math.min((combo - 1) * c.comboBonus, c.comboBonusMax);
   const critical = elapsedSec <= state.current.timeLimit * c.criticalRatio;
-  const damageToEnemy = Math.floor((c.baseDamage + bonus) * (critical ? c.criticalMultiplier : 1));
+  let damageToEnemy = Math.floor((c.baseDamage + bonus) * (critical ? c.criticalMultiplier : 1) * tactic.deal * intent.deal);
+  // 硬いボスは、クリティカルでないと半分しか通らない
+  if (c.rule === 'armor' && !critical) damageToEnemy = Math.floor(damageToEnemy / 2);
+  // 2問続けて正解しないと通らないボス
+  const blocked = c.rule === 'streak' && combo < 2;
+  if (blocked) damageToEnemy = 0;
+  let enemyHp = Math.max(0, state.enemyHp - damageToEnemy);
+  // 一度だけ起き上がるボス
+  const revived = c.rule === 'revive' && enemyHp <= 0 && !state.revived;
+  if (revived) enemyHp = Math.ceil(c.enemyMaxHp * REVIVE_RATIO);
   return {
     ...state,
     phase: 'feedback',
-    enemyHp: Math.max(0, state.enemyHp - damageToEnemy),
+    enemyHp,
+    revived: state.revived || revived,
     combo,
     maxCombo: Math.max(state.maxCombo, combo),
     correctCount: state.correctCount + 1,
     answeredCount: state.answeredCount + 1,
-    lastResult: { correct: true, timedOut: false, critical, combo, damageToEnemy, damageToPlayer: 0 },
+    lastResult: {
+      correct: true, timedOut: false, critical, combo, damageToEnemy, damageToPlayer: 0,
+      ...(blocked ? { blocked } : {}), ...(revived ? { revived } : {}), ...(lied ? { lied } : {}),
+    },
   };
+}
+
+/** 作戦を選ぶ。問題が出ているあいだだけ選べる */
+export function chooseTactic(state: BattleState, tactic: Tactic): BattleState {
+  if (state.phase !== 'question') return state;
+  return { ...state, tactic };
 }
 
 /**
@@ -275,7 +388,7 @@ export function proceed(state: BattleState): BattleState {
 
 function nextQuestion(state: BattleState): BattleState {
   const { question, queue } = drawNext(state.pool, state.queue, state.current.question.id, state.rng);
-  return { ...state, phase: 'question', queue, current: present(question, state.config, state.rng), lastResult: null };
+  return { ...state, phase: 'question', queue, current: present(question, state.config, state.rng, state.enemyHp), lastResult: null, tactic: 'normal' };
 }
 
 export function calcRewards(state: BattleState) {

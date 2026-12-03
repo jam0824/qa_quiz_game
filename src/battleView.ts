@@ -8,6 +8,12 @@ import {
   isOxQuestion,
   isCorrect,
   cutChoices,
+  chooseTactic,
+  BOSS_RULES,
+  INTENTS,
+  TACTICS,
+  TACTIC_IDS,
+  type Tactic,
   type BattleConfig,
   type BattleState,
   type Response,
@@ -24,6 +30,8 @@ export const asset = (name: string) => `${import.meta.env.BASE_URL}assets/${name
 const ATTACK_NAMES = ['鋭い指摘', 'バグ報告', '再現手順の提示', 'エビデンス提出', '境界値の一撃', '根本原因の分析'];
 /** ○×問題のボタンに出す画像（choices の添字順） */
 const OX_MARKS = ['ui_maru.png', 'ui_batsu.png'];
+/** はじめての戦闘で出す、答え方の案内 */
+const ATTACK_HINT = '正解すると攻撃！<br><small>まちがえるか時間切れで反撃される</small>';
 
 /** 戦闘の種類：クエスト・地域のボス・最後のボス・手配書の討伐（1問勝負）・昇格試験・適性検査（チュートリアルの1問） */
 export type BattleKind = 'quest' | 'boss' | 'final' | 'wanted' | 'exam' | 'check';
@@ -81,6 +89,8 @@ const hintEl = $('hint');
 const messageEl = $('messageBody');
 const answersEl = $('answers');
 const handEl = $('hand');
+const intentEl = $('intent');
+const ruleTag = $('ruleTag');
 const particles = new ParticleLayer($<HTMLCanvasElement>('fx'));
 const ENEMY_COLORS = ['#f0743a', '#ffb36b', '#f6e2b3', '#e04fd0', '#3fe0e0'];
 const GOLD_COLORS = ['#fff3a8', '#ffd24d', '#ffffff', '#7cf09a'];
@@ -110,8 +120,12 @@ let hand: ItemId[] = [];
 let retryArmed = false;
 let frozen = false;
 let cutUsed = false;
+/** 作戦を選んでいる途中なら、選んだときに呼ぶ関数 */
+let tacticPick: ((t: Tactic) => void) | null = null;
 
 const isTest = () => opts?.kind === 'exam' || opts?.kind === 'check';
+/** 作戦を選ぶ戦闘か（試験・適性検査・手配書の1問勝負では選ばない） */
+const usesTactics = () => !isTest() && opts?.kind !== 'wanted';
 
 // ===== 表示の更新 =====
 function setBar(fillId: string, lagId: string | null, ratio: number, instant = false) {
@@ -233,10 +247,55 @@ async function showQuestion() {
   drawTimer(p.timeLimit, p.timeLimit);
   timerBox.hidden = false;
   if (isTest()) updateSheet();
-  await say(p.question.text, 18);
+  showIntent();
+  if (usesTactics()) {
+    // 問題文を読んでから作戦を選び、そのあとで選択肢が出る（問題文の前に選ぶボスもいる）
+    const blind = state.config.rule === 'blind';
+    await say(blind ? '何を元にテストするのか分からない……！ 問題文の前に、作戦を決めよう。' : p.question.text, 18);
+    if (opts?.hints) showHint('問題文と敵の予告を見て、作戦を選ぼう<br><small>自信があれば攻める、なければ守る</small>');
+    const tactic = await askTactic();
+    state = chooseTactic(state, tactic);
+    showHint(opts?.hints ? ATTACK_HINT : null);
+    if (tactic !== 'normal') {
+      const c = centerOf(field);
+      popText(pops, `${TACTICS[tactic].name}！`, c.x, c.top + c.height * 0.55, `tactic-pop t-${tactic}`);
+    }
+    if (blind) await say(p.question.text, 18);
+  } else await say(p.question.text, 18);
   renderAnswers();
   startTimer(p.timeLimit);
   renderHand();
+}
+
+/** 作戦のボタンを出し、選ばれるのを待つ（数字のキーでも選べる） */
+function askTactic(): Promise<Tactic> {
+  answersEl.className = 'window answers tactics';
+  answersEl.innerHTML = TACTIC_IDS.map((id, i) =>
+    `<button class="choice tactic t-${id}" data-tactic="${id}"><span class="key">${i + 1}</span><span><b>${TACTICS[id].name}</b><small>${TACTICS[id].note}</small></span></button>`).join('');
+  return new Promise(resolve => {
+    tacticPick = t => {
+      tacticPick = null;
+      answersEl.innerHTML = '';
+      answersEl.className = 'window answers';
+      resolve(t);
+    };
+    answersEl.querySelectorAll<HTMLButtonElement>('[data-tactic]').forEach(b => b.addEventListener('click', () => tacticPick?.(b.dataset.tactic as Tactic)));
+    answersEl.querySelector<HTMLButtonElement>('[data-tactic="normal"]')?.focus({ preventScroll: true });
+  });
+}
+
+/** 敵の予告を出す（予告を使わない戦闘では隠す） */
+function showIntent() {
+  if (!state) return;
+  intentEl.hidden = !state.config.intents;
+  if (intentEl.hidden) return;
+  const id = state.current.shownIntent;
+  intentEl.className = `intent i-${id}`;
+  intentEl.innerHTML = id === 'unknown'
+    ? '<b>予告</b><span>？？？</span><small>次の行動が読めない</small>'
+    : `<b>予告</b><span>${INTENTS[id].name}</span><small>${INTENTS[id].note}</small>`;
+  void intentEl.offsetWidth;
+  intentEl.classList.add('pop');
 }
 
 // ===== 道具のカード（手札） =====
@@ -245,7 +304,7 @@ const BATTLE_ITEMS = new Set<ItemId>(['cut', 'debugger', 'retry']);
 /** いまその道具を使えるか */
 function canUse(id: ItemId): boolean {
   // 問題が出ているあいだだけ使える（次の問題を出している途中は busy だが、選択肢が並んだら使ってよい）
-  if (!state || state.phase !== 'question') return false;
+  if (!state || state.phase !== 'question' || tacticPick) return false;
   if (id === 'cut') return !cutUsed && cutChoices(state.current).length > 0;
   if (id === 'debugger') return !frozen;
   return !retryArmed;
@@ -557,6 +616,7 @@ async function playOutcome() {
     updateSheet();
     return;
   }
+  if (r.lied) revealLie();
   if (r.correct) {
     // 1. 「正解！」をダン！と出す
     const verdictDone = slamCorrect(big);
@@ -587,8 +647,16 @@ async function playOutcome() {
       popText(pops, 'CRITICAL!!', e.x, e.y - e.height * 0.34, 'label-critical');
     }
     popText(pops, String(r.damageToEnemy), e.x + e.width * 0.14, e.y - e.height * 0.1, `damage big${r.critical ? ' critical' : ''}`);
-    updateBars();
+    if (r.blocked) popText(pops, '効いてない！ 2問続けて正解しよう', e.x, e.y + e.height * 0.12, 'rule-pop');
+    // 一度だけ起き上がるボスは、いったんHPを0まで減らして見せてから起き上がらせる
+    if (r.revived) setBar('enemyFill', 'enemyLag', 0);
+    else updateBars();
     showCombo(r.combo);
+    if (r.revived) {
+      await Promise.all([attackLine, verdictDone, wait(big ? 500 : 250)]);
+      await reviveBoss();
+      return;
+    }
     // とどめの一撃なら、解説を待たずにその場で倒れる
     if (state.enemyHp <= 0) {
       await Promise.all([attackLine, wait(big ? 420 : 200)]);
@@ -628,10 +696,43 @@ async function playOutcome() {
   shake(game, 14, 420);
   const hp = centerOf($('hpFill').parentElement!);
   popText(pops, `-${r.damageToPlayer}`, hp.left + hp.width * 0.3, hp.y - hp.height * 1.5, 'player-damage');
+  if (r.regen) {
+    const plate = centerOf(enemyPlate);
+    popText(pops, `+${r.regen} 自動で修復`, plate.x, plate.y + plate.height * 0.8, 'heal-pop');
+  }
   updateBars();
   await Promise.all([lunge, line, wait(700)]);
   setSprite('idle');
   speech.hidden = true;
+}
+
+/** 予告がウソだったと明かす（予告の札を本当の行動に書き換える） */
+function revealLie() {
+  if (!state) return;
+  const real = state.current.intent;
+  intentEl.className = `intent i-${real}`;
+  intentEl.innerHTML = `<b>本当は</b><span>${INTENTS[real].name}</span><small>予告はウソだった！</small>`;
+  void intentEl.offsetWidth;
+  intentEl.classList.add('pop');
+  const plate = centerOf(enemyPlate);
+  popText(pops, '予告はウソ！', plate.x, plate.y + plate.height, 'rule-pop');
+}
+
+/** 倒したはずのボスが「直りました！」と起き上がる */
+async function reviveBoss() {
+  if (!opts) return;
+  setSprite('attack');
+  speech.textContent = '直りました！';
+  speech.hidden = false;
+  enemyImg.classList.add('glitch');
+  screenFlash(game, 'rgba(224, 79, 208, .5)', 320);
+  shake(game, 10, 360);
+  updateBars();
+  await say(`${quoted(opts.enemy)}が 起き上がった！ まだ直っていない！`, 22);
+  enemyImg.classList.remove('glitch');
+  await wait(500);
+  speech.hidden = true;
+  setSprite('idle');
 }
 
 function showCombo(combo: number) {
@@ -738,6 +839,8 @@ async function knockOut() {
   enemyDown = true;
   timerBox.hidden = true;
   enemyPlate.hidden = true;
+  intentEl.hidden = true;
+  ruleTag.hidden = true;
   comboEl.hidden = true;
   const e = centerOf(enemyImg);
   const box = enemyImg.getBoundingClientRect();
@@ -784,7 +887,12 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   enemyDown = false;
   hand = isTest() ? [] : [...(o.hand ?? [])];
   retryArmed = false;
+  tacticPick = null;
   handEl.hidden = true;
+  intentEl.hidden = true;
+  const rule = o.config.rule;
+  ruleTag.hidden = !rule;
+  ruleTag.textContent = rule ? BOSS_RULES[rule].tag : '';
   state = createBattle(o.questions, o.config, Math.random, { keepOrder: o.inOrder, playerHp: o.startHp });
   const result = new Promise<BattleOutcome>(resolve => (finish = resolve));
 
@@ -826,7 +934,7 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   }
   busy = false;
   if (o.kind === 'check') showHint('正しいと思うほうを押してね<br><small>左上の円が残り時間</small>');
-  else if (o.hints) showHint('正解すると攻撃！<br><small>まちがえるか時間切れで反撃される</small>');
+  else if (o.hints) showHint(ATTACK_HINT);
   await showQuestion();
   return result;
 }
@@ -834,6 +942,12 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
 // ===== キーボード操作 =====
 window.addEventListener('keydown', e => {
   if (!state || !finish || !game.classList.contains('in-battle')) return;
+  // 作戦を選んでいる途中は、数字のキーで作戦を選ぶ
+  if (tacticPick) {
+    const t = TACTIC_IDS[Number(e.key) - 1];
+    if (t) tacticPick(t);
+    return;
+  }
   if (state.phase === 'feedback' && (e.key === 'Enter' || e.key === ' ')) {
     e.preventDefault();
     goNext();

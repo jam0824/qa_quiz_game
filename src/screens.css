@@ -695,3 +695,4 @@ button.m-item:hover { filter: brightness(1.06); transform: translateY(-2px); }
 .m-toast small { font-size: .75em; color: #1f5a4c; }
 @keyframes m-toast-in { from { opacity: 0; transform: translateY(-1em) scale(.9); } to { opacity: 1; transform: none; } }
 @keyframes m-toast-out { to { opacity: 0; transform: translateY(-.6em); } }
+.m-rule { display: block; margin-top: .2em; color: #b3261e; }

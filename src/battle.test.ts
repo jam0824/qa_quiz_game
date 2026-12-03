@@ -7,7 +7,10 @@ import {
   calcRewards,
   isOxQuestion,
   cutChoices,
+  chooseTactic,
+  pickIntent,
   DEFAULT_CONFIG,
+  type IntentId,
   type BattleConfig,
   type BattleState,
   type Question,
@@ -354,3 +357,136 @@ describe('切り分け（道具）', () => {
     expect(cutChoices(start([matchQ('1')]).current, fixedRng())).toEqual([]);
   });
 });
+
+// いまの問題の敵の予告を決め打ちにする（予告の効き目を確かめるため）
+const withIntent = (s: BattleState, intent: IntentId, shown: IntentId | 'unknown' = intent): BattleState => ({ ...s, current: { ...s.current, intent, shownIntent: shown } });
+
+describe('作戦（問題ごとに選ぶ）', () => {
+  it('選ばなければ「ふつう」で、ダメージは今までどおり', () => {
+    const s = start([choiceQ('1')]);
+    expect(s.tactic).toBe('normal');
+    expect(answerCorrectly(s).lastResult!.damageToEnemy).toBe(10);
+  });
+
+  it('攻める：正解すると与えるダメージが2倍、まちがえると受けるダメージも2倍', () => {
+    const s = chooseTactic(start([choiceQ('1')]), 'attack');
+    expect(answerCorrectly(s).lastResult!.damageToEnemy).toBe(20);
+    expect(answerWrongly(s).lastResult!.damageToPlayer).toBe(50);
+  });
+
+  it('守る：与えるダメージも受けるダメージも半分', () => {
+    const s = chooseTactic(start([choiceQ('1')]), 'guard');
+    expect(answerCorrectly(s).lastResult!.damageToEnemy).toBe(5);
+    expect(answerWrongly(s).lastResult!.damageToPlayer).toBe(13);
+  });
+
+  it('次の問題に進むと「ふつう」に戻る（毎問選び直す）', () => {
+    const s = proceed(answerCorrectly(chooseTactic(start([choiceQ('1'), choiceQ('2')]), 'attack')));
+    expect(s.phase).toBe('question');
+    expect(s.tactic).toBe('normal');
+  });
+
+  it('答えたあとは作戦を変えられない', () => {
+    const s = answerCorrectly(start([choiceQ('1')]));
+    expect(chooseTactic(s, 'attack')).toBe(s);
+  });
+});
+
+describe('敵の予告', () => {
+  it('予告を使わない戦闘（試験・手配書）では、いつも「ふつうの攻撃」', () => {
+    const s = start([choiceQ('1')]);
+    expect(s.current.intent).toBe('strike');
+    expect(s.current.shownIntent).toBe('strike');
+  });
+
+  it('予告は乱数で決まり、ふつうの攻撃がいちばん多い', () => {
+    const picks = Array.from({ length: 100 }, (_, i) => pickIntent(fixedRng(i / 100)));
+    const count = (id: IntentId) => picks.filter(p => p === id).length;
+    expect(count('strike')).toBeGreaterThan(count('heavy'));
+    for (const id of ['strike', 'heavy', 'rush', 'guard'] as const) expect(count(id)).toBeGreaterThan(0);
+  });
+
+  it('大振り：まちがえると受けるダメージが2倍。攻めるとさらに2倍', () => {
+    const s = withIntent(start([choiceQ('1')]), 'heavy');
+    expect(answerWrongly(s).lastResult!.damageToPlayer).toBe(50);
+    expect(answerWrongly(chooseTactic(s, 'attack')).lastResult!.damageToPlayer).toBe(100);
+    expect(answerCorrectly(s).lastResult!.damageToEnemy).toBe(10);
+  });
+
+  it('身構える：与えるダメージが半分', () => {
+    expect(answerCorrectly(withIntent(start([choiceQ('1')]), 'guard')).lastResult!.damageToEnemy).toBe(5);
+  });
+
+  it('せかす：制限時間が6割になる', () => {
+    const shown = Array.from({ length: 40 }, (_, i) => createBattle([choiceQ('1')], { ...config, intents: true }, fixedRng(i / 40)).current);
+    expect(shown.find(p => p.intent === 'rush')!.timeLimit).toBe(Math.ceil(DEFAULT_CONFIG.timeLimit.choice * 0.6));
+    expect(shown.find(p => p.intent === 'strike')!.timeLimit).toBe(DEFAULT_CONFIG.timeLimit.choice);
+  });
+});
+
+describe('ボスのルール', () => {
+  const boss = (rule: BattleConfig['rule'], overrides: Partial<BattleConfig> = {}) => start([choiceQ('1'), choiceQ('2'), choiceQ('3')], { rule, intents: true, ...overrides });
+
+  it('確認したつもり：一度倒しても、1回だけHP4割で起き上がる', () => {
+    let s = answerCorrectly(boss('revive', { enemyMaxHp: 10 }));
+    expect(s.lastResult!.revived).toBe(true);
+    expect(s.enemyHp).toBe(4);
+    s = answerCorrectly(proceed(s));
+    expect(s.lastResult!.revived).toBeFalsy();
+    expect(s.enemyHp).toBe(0);
+    expect(proceed(s).phase).toBe('won');
+  });
+
+  it('計画は頭の中：予告が見えない', () => {
+    const s = boss('hidden');
+    expect(s.current.shownIntent).toBe('unknown');
+  });
+
+  it('性能はリリース後に：制限時間がいつも6割（せかすは出ない）', () => {
+    for (let i = 0; i < 20; i++) {
+      const p = createBattle([choiceQ('1')], { ...config, intents: true, rule: 'hurry' }, fixedRng(i / 20)).current;
+      expect(p.intent).not.toBe('rush');
+      expect(p.timeLimit).toBe(Math.ceil(DEFAULT_CONFIG.timeLimit.choice * 0.6));
+    }
+  });
+
+  it('自動化すれば全部解決：まちがえるたびに、ボスのHPが回復する', () => {
+    const s = { ...boss('regen'), enemyHp: 40 };
+    const r = answerWrongly(withIntent(s, 'strike'));
+    expect(r.enemyHp).toBe(52);
+    expect(r.lastResult!.regen).toBe(12);
+  });
+
+  it('品質はQAの担当：2問続けて正解しないとダメージが通らない', () => {
+    let s = answerCorrectly(withIntent(boss('streak'), 'strike'));
+    expect(s.lastResult!.damageToEnemy).toBe(0);
+    expect(s.lastResult!.blocked).toBe(true);
+    s = answerCorrectly(withIntent(proceed(s), 'strike'));
+    expect(s.lastResult!.damageToEnemy).toBeGreaterThan(0);
+    expect(s.lastResult!.blocked).toBeFalsy();
+  });
+
+  it('AIが言うなら正しい：ときどき予告がウソになる。ウソだったことは答えたあとに分かる', () => {
+    const states = Array.from({ length: 40 }, (_, i) => createBattle([choiceQ('1')], { ...config, intents: true, rule: 'liar' }, fixedRng(i / 40)));
+    const lies = states.filter(s => s.current.shownIntent !== s.current.intent);
+    expect(lies.length).toBeGreaterThan(0);
+    expect(lies.length).toBeLessThan(states.length / 2);
+    expect(answerWrongly(lies[0]).lastResult!.lied).toBe(true);
+    expect(answerWrongly(states.find(s => s.current.shownIntent === s.current.intent)!).lastResult!.lied).toBeFalsy();
+  });
+
+  it('実機は使っていません：クリティカルでないとダメージが半分', () => {
+    const s = withIntent(boss('armor'), 'strike');
+    expect(answerCorrectly(s, 15).lastResult!.damageToEnemy).toBe(5);
+    expect(answerCorrectly(s, 1).lastResult!.damageToEnemy).toBe(15);
+  });
+
+  it('テストはあとでいっか：HPが半分を切ると、予告がいつも大振りになる', () => {
+    const s = createBattle([choiceQ('1'), choiceQ('2')], { ...config, intents: true, rule: 'enrage', enemyMaxHp: 100 }, fixedRng(0.1));
+    expect(s.current.intent).toBe('strike');
+    const fb = answerCorrectly(s);
+    expect(proceed({ ...fb, enemyHp: 60 }).current.intent).toBe('strike');
+    expect(proceed({ ...fb, enemyHp: 50 }).current.intent).toBe('heavy');
+  });
+});
+

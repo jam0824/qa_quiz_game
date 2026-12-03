@@ -1,5 +1,5 @@
 // 画面の流れ：タイトル → オープニング → チュートリアル → ギルドを中心にクエスト・昇格試験・ボス → エンディング
-import { DEFAULT_CONFIG } from './battle';
+import { BOSS_RULES, DEFAULT_CONFIG } from './battle';
 import { runBattle, asset, esc, BATTLE_IMAGES, type BattleOptions, type BattleOutcome } from './battleView';
 import { enemyArt, wantedArtId } from './enemyArt';
 import { REGIONS, FINAL_BOSS, battleConfigFor, regionOf, type Quest, type Region } from './content';
@@ -768,7 +768,7 @@ function bossIntro(r: Region | null, run?: Run) {
     <img class="m-boss${final ? ' final' : ''}" src="${asset(enemyArt(boss.id, 'attack'))}" alt="">
     <div class="m-boss-name${short.length > 9 ? ' long' : ''}"><small>ルートコーズ</small>${short}</div>
     <div class="m-boss-go">${run ? `<div class="window m-boss-hp">${hpGauge(run.hp)}</div>` : ''}${btn('back', run ? 'ギルドへ帰る' : 'にげる', 'big-button sub')} ${btn('go', '戦う', 'big-button', 'data-focus')}${run && save.items.includes('snapshot') ? `<div class="m-tools">${btn('snap', `${ITEMS.snapshot.name}を残して帰る`, 'm-tool-btn')}</div>` : ''}</div>
-    ${talk(boss.line, 'panic')}`, {
+    ${talk(`${boss.line}<br><b class="m-rule">${BOSS_RULES[boss.rule].line}</b>`, 'panic')}`, {
     snap: () => run && snapHome(run),
     back: () => (r && run ? goHome(run) : worldMap('final')),
     go: () => (r && run ? bossBattle(r, run) : finalBattle()),
@@ -780,7 +780,7 @@ const BOSS_GLOW = 'drop-shadow(0 0 18px rgba(224, 79, 208, .9))';
 async function bossBattle(r: Region, run: Run) {
   const before = save;
   const out = await fight({
-    kind: 'boss', questions: askedLast(questFirst(questionsFor(r.genre), r.boss.focus, save.seen), run.asked ?? []), inOrder: true, config: battleConfigFor('boss', 4, r.level),
+    kind: 'boss', questions: askedLast(questFirst(questionsFor(r.genre), r.boss.focus, save.seen), run.asked ?? []), inOrder: true, config: { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule },
     enemy: r.boss.name, art: r.boss.id, taunts: r.boss.taunts, bgFilter: `${r.tint === 'none' ? '' : r.tint} brightness(.4) saturate(1.2)`, tint: BOSS_GLOW,
     startHp: run.hp,
   });
@@ -819,7 +819,7 @@ async function bossBattle(r: Region, run: Run) {
 
 async function finalBattle() {
   const out = await fight({
-    kind: 'final', questions: fresh(ALL_QUESTIONS), inOrder: true, config: battleConfigFor('final'),
+    kind: 'final', questions: fresh(ALL_QUESTIONS), inOrder: true, config: { ...battleConfigFor('final'), rule: FINAL_BOSS.rule },
     enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, taunts: FINAL_BOSS.taunts, bgFilter: 'hue-rotate(250deg) brightness(.35) saturate(1.5)', tint: 'drop-shadow(0 0 26px rgba(255, 60, 200, 1))',
   });
   persist(applyFinal(save, out.won, out.points, out.answers));
@@ -1139,7 +1139,7 @@ async function specialBattle(x: Special) {
   const before = save;
   const out = await fight({
     kind: 'quest', questions: fresh(specialQuestions(x.genre)), inOrder: true,
-    config: { ...DEFAULT_CONFIG, enemyMaxHp: 40, enemyAttack: 20, clearBonus: 50 },
+    config: { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 40, enemyAttack: 20, clearBonus: 50 },
     enemy: x.enemy, art: `special-${x.key}`, taunts: x.taunts, bgFilter: r.tint,
   });
   persist(applyBattle(save, battleResult(out, x.genre)));

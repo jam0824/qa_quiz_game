@@ -1,6 +1,6 @@
 // 地域（＝ジャンル）・クエスト・ボスのデータ。名前や強さは仮
 import type { GenreId } from './questions';
-import { DEFAULT_CONFIG, type BattleConfig } from './battle';
+import { DEFAULT_CONFIG, type BattleConfig, type BossRule } from './battle';
 
 export type Quest = {
   id: string;
@@ -30,14 +30,15 @@ export type Region = {
   /** 戦闘の背景の色を地域ごとに変える（CSSのfilter）。敵は1体ずつ絵があるので色を変えない */
   tint: string;
   quests: Quest[];
-  boss: Quest & { line: string };
+  boss: Quest & { line: string; rule: BossRule };
 };
 
 const q = (genre: GenreId, n: number, name: string, enemy: string, stars: Quest['stars'], note: string, taunts: string[], focus: string[]): Quest => ({
   id: `${genre}-${n}`, name, enemy, stars, note, taunts, focus,
 });
-const boss = (genre: GenreId, name: string, note: string, line: string, taunts: string[], focus: string[]) => ({
-  id: `${genre}-boss`, name: `ルートコーズの「${name}」`, enemy: `ルートコーズの「${name}」`, stars: 4 as const, note, line, taunts, focus,
+/** rule：名前に合わせた、そのボスだけのルール（戦う前に女神が教える） */
+const boss = (genre: GenreId, name: string, rule: BossRule, note: string, line: string, taunts: string[], focus: string[]) => ({
+  id: `${genre}-boss`, name: `ルートコーズの「${name}」`, enemy: `ルートコーズの「${name}」`, stars: 4 as const, rule, note, line, taunts, focus,
 });
 
 export const REGIONS: Region[] = [
@@ -49,7 +50,7 @@ export const REGIONS: Region[] = [
       q('basic', 3, '増える「ついでに直しました」', 'ついでに直しました', 2, '頼まれていない修正で、新しいバグを産むバグ。', ['ついでに直しました！', '確認テスト？ いりません！'], ['fl-8', 'fl-9']),
       q('basic', 4, '隠れる「手元では動きます」', '手元では動きます', 2, '開発者の端末でだけ、おとなしくしているバグ。', ['手元では動きます！', 'ローカルでは動きます！'], ['fl-7']),
     ],
-    boss: boss('basic', '確認したつもり', '「見たはず」「動いたはず」から生まれたルートコーズ。', 'あっ、それ……ワタシが最初に書いたコードから生まれた子かも……！', ['確認しました！ たぶん！', '動いたはずです！'], ['fl-8', 'fl-13', 'fl-15']),
+    boss: boss('basic', '確認したつもり', 'revive', '「見たはず」「動いたはず」から生まれたルートコーズ。', 'あっ、それ……ワタシが最初に書いたコードから生まれた子かも……！', ['確認しました！ たぶん！', '動いたはずです！'], ['fl-8', 'fl-13', 'fl-15']),
   },
   {
     genre: 'mgmt', level: '上級', label: 'マネジメント', place: '王都の城塞', src: 'CTAL-TM ほか', x: 50, y: 10, tint: 'hue-rotate(200deg)',
@@ -59,7 +60,7 @@ export const REGIONS: Region[] = [
       q('mgmt', 3, '黙る「順調です」', '順調です', 2, '進み具合を数字で見せず、「順調」とだけ言うバグ。', ['順調です！ 数字はありません！'], ['mgmt-2']),
       q('mgmt', 4, '終わらない「あと少しです」', 'あと少しです', 3, '「進捗90%」が3週間続いているバグ。', ['あと少しです！', '90%です！ ずっと！'], ['mgmt-4']),
     ],
-    boss: boss('mgmt', '計画は頭の中', 'テスト計画を書かず、全部を頭の中に置いたルートコーズ。', '計画書？ ……ワタシの頭の中にはあったんだけどなぁ。', ['計画は頭の中です！'], ['mgmt-2', 'mgmt-4']),
+    boss: boss('mgmt', '計画は頭の中', 'hidden', 'テスト計画を書かず、全部を頭の中に置いたルートコーズ。', '計画書？ ……ワタシの頭の中にはあったんだけどなぁ。', ['計画は頭の中です！'], ['mgmt-2', 'mgmt-4']),
   },
   {
     genre: 'design', level: '上級', label: '分析・設計', place: '賢者の塔', src: 'CTAL-TA ほか', x: 73, y: 13, tint: 'hue-rotate(260deg)',
@@ -69,7 +70,7 @@ export const REGIONS: Region[] = [
       q('design', 3, '迷わせる「状態は気分次第」', '状態は気分次第', 2, 'ありえない状態遷移で、画面を迷子にするバグ。', ['今日はこっちの状態です！'], ['design-4']),
       q('design', 4, 'あふれる「全部テストします」', '全部テストします', 3, '全部試そうとして、時間切れを起こすバグ。', ['全部テストします！ 時間はありません！'], ['ta-2', 'ta-3']),
     ],
-    boss: boss('design', 'テストベースはどこ', '何を元にテストするかを決めずに生まれたルートコーズ。', '仕様書？ えーっと、たしかこの辺に……。', ['テストベース？ 知りません！'], ['ta-1', 'ta-7']),
+    boss: boss('design', 'テストベースはどこ', 'blind', '何を元にテストするかを決めずに生まれたルートコーズ。', '仕様書？ えーっと、たしかこの辺に……。', ['テストベース？ 知りません！'], ['ta-1', 'ta-7']),
   },
   {
     genre: 'tech', level: '上級', label: '技術・非機能', place: '火の山の鍛冶場', src: 'CTAL-TTA ほか', x: 82, y: 38, tint: 'hue-rotate(320deg) saturate(1.4)',
@@ -79,7 +80,7 @@ export const REGIONS: Region[] = [
       q('tech', 3, 'くずれる「同時アクセスは想定外」', '同時アクセスは想定外', 2, '人が集まると一気にくずれるバグ。', ['ひとりずつ来てください！'], ['pt-1', 'pt-4']),
       q('tech', 4, 'しのびこむ「入力チェックはフロントで」', '入力チェックはフロントで', 3, 'すき間からしのびこむ、セキュリティのバグ。', ['フロントで止めてます！'], ['tta-3']),
     ],
-    boss: boss('tech', '性能はリリース後に', '非機能のテストを後回しにして生まれたルートコーズ。', '重い世界でごめんね……性能テスト、やってなかったの。', ['性能はリリース後に見ます！'], ['pt-2', 'pt-1']),
+    boss: boss('tech', '性能はリリース後に', 'hurry', '非機能のテストを後回しにして生まれたルートコーズ。', '重い世界でごめんね……性能テスト、やってなかったの。', ['性能はリリース後に見ます！'], ['pt-2', 'pt-1']),
   },
   {
     genre: 'auto', level: '上級', label: '自動化', place: '歯車の町', src: 'CTAL-TAE ほか', x: 76, y: 64, tint: 'hue-rotate(160deg)',
@@ -89,7 +90,7 @@ export const REGIONS: Region[] = [
       q('auto', 3, 'さびつく「だれも保守していません」', 'だれも保守していません', 2, '作ったきり放っておかれ、さびついたテストのバグ。', ['保守？ だれがやるんです？'], ['tae-5', 'tae-2']),
       q('auto', 4, 'ひとりじめ「手順はあの人しか知りません」', '手順はあの人しか知りません', 3, '手順を一人だけが知っている、属人化のバグ。', ['あの人に聞いてください！'], ['auto-4', 'auto-3']),
     ],
-    boss: boss('auto', '自動化すれば全部解決', '目的を決めずに自動化を始めて生まれたルートコーズ。', '自動化って魔法じゃないんだね……ワタシ知らなかった。', ['自動化すれば全部解決です！'], ['auto-2', 'tae-1', 'tas-4']),
+    boss: boss('auto', '自動化すれば全部解決', 'regen', '目的を決めずに自動化を始めて生まれたルートコーズ。', '自動化って魔法じゃないんだね……ワタシ知らなかった。', ['自動化すれば全部解決です！'], ['auto-2', 'tae-1', 'tas-4']),
   },
   {
     genre: 'agile', level: '中級', label: 'アジャイル', place: '風車の村', src: 'CTFL-AT ほか', x: 50, y: 70, tint: 'hue-rotate(90deg)',
@@ -99,7 +100,7 @@ export const REGIONS: Region[] = [
       q('agile', 3, '後回し「テストは次のスプリントで」', 'テストは次のスプリントで', 2, 'テストを次へ次へと送り続けるバグ。', ['次のスプリントで！'], ['agile-3', 'agile-1']),
       q('agile', 4, 'すれちがう「それは開発の仕事です」', 'それは開発の仕事です', 3, 'チームの中で品質を押しつけ合うバグ。', ['それはQAの仕事です！'], ['at-5', 'at-1']),
     ],
-    boss: boss('agile', '品質はQAの担当', '品質をだれか一人に押しつけて生まれたルートコーズ。', 'チームみんなで品質を……耳が痛いなぁ。', ['品質はQAの担当です！'], ['agile-3', 'at-5']),
+    boss: boss('agile', '品質はQAの担当', 'streak', '品質をだれか一人に押しつけて生まれたルートコーズ。', 'チームみんなで品質を……耳が痛いなぁ。', ['品質はQAの担当です！'], ['agile-3', 'at-5']),
   },
   {
     genre: 'ai', level: '中級', label: 'AI', place: '水晶の森', src: 'CT-AI ほか', x: 20, y: 64, tint: 'hue-rotate(130deg) saturate(1.3)',
@@ -109,7 +110,7 @@ export const REGIONS: Region[] = [
       q('ai', 3, 'ゆれる「毎回ちがう答え」', '毎回ちがう答え', 2, '同じ質問に毎回ちがう答えを返すバグ。', ['さっきとはちがいます！'], ['ai-2', 'ai-3']),
       q('ai', 4, 'のっとる「前の指示は忘れて」', '前の指示は忘れて', 3, '入力の中にひそんだ指示で、AIをのっとるバグ。', ['前の指示は忘れてください！'], ['genai-3', 'genai-2']),
     ],
-    boss: boss('ai', 'AIが言うなら正しい', 'AIの出力を確かめずに使って生まれたルートコーズ。', 'AIに書かせたコード、そのまま入れちゃった……かも。', ['AIが言うなら正しいです！'], ['cai-5', 'ai-1']),
+    boss: boss('ai', 'AIが言うなら正しい', 'liar', 'AIの出力を確かめずに使って生まれたルートコーズ。', 'AIに書かせたコード、そのまま入れちゃった……かも。', ['AIが言うなら正しいです！'], ['cai-5', 'ai-1']),
   },
   {
     genre: 'domain', level: '中級', label: '分野別', place: '港町', src: 'モバイル ほか', x: 15, y: 33, tint: 'hue-rotate(40deg)',
@@ -119,13 +120,14 @@ export const REGIONS: Region[] = [
       q('domain', 3, 'ぶつかる「着信が来ると消えます」', '着信が来ると消えます', 2, '割り込みが来ると、入力を消してしまうバグ。', ['電話です！ 消えます！'], ['domain-1']),
       q('domain', 4, 'しずむ「安全規格はあとで読みます」', '安全規格はあとで読みます', 3, '安全の決まりを読まずに作られたバグ。', ['規格はあとで読みます！'], ['domain-2', 'aut-2']),
     ],
-    boss: boss('domain', '実機は使っていません', 'エミュレーターだけで済ませて生まれたルートコーズ。', '実機……ワタシの世界にも端末はいっぱいあるのにね。', ['実機は使っていません！'], ['mat-2', 'mat-3']),
+    boss: boss('domain', '実機は使っていません', 'armor', 'エミュレーターだけで済ませて生まれたルートコーズ。', '実機……ワタシの世界にも端末はいっぱいあるのにね。', ['実機は使っていません！'], ['mat-2', 'mat-3']),
   },
 ];
 
 /** 最後のルートコーズ（全部のジャンルから出題） */
 export const FINAL_BOSS = {
   id: 'final-boss', name: 'ルートコーズの「テストはあとでいっか」', enemy: 'ルートコーズの「テストはあとでいっか」', stars: 4 as const,
+  rule: 'enrage' as BossRule,
   note: '世界を作った初日、女神がつぶやいたひとことから生まれた、すべてのバグの大元。',
   line: 'こ、これ……世界を作った初日の、ワタシの「テストはあとでいっか」……！',
   taunts: ['テストはあとでいっか！', 'リリースしちゃえ！'],
@@ -143,8 +145,9 @@ const ATTACK: Record<Region['level'], { quest: number; boss: number }> = {
 
 /** クエストは★が多いほど敵のHPが多い。ボスはさらに硬く、攻撃も痛い。勝ったときのボーナスも上がる */
 export function battleConfigFor(kind: 'quest' | 'boss' | 'final', stars: number = 1, level: Region['level'] = '入門'): BattleConfig {
-  if (kind === 'final') return { ...DEFAULT_CONFIG, enemyMaxHp: 140, enemyAttack: 30, clearBonus: 300 };
+  // どの敵も次の行動を予告する。ボスのルールは、戦うときにボスのデータから足す
+  if (kind === 'final') return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 140, enemyAttack: 30, clearBonus: 300 };
   // 地域のクエストとボスは連戦でHPが回復しない（最後のルートコーズは満タンから1戦だけ）
-  if (kind === 'boss') return { ...DEFAULT_CONFIG, enemyMaxHp: 90, enemyAttack: ATTACK[level].boss, clearBonus: 100 };
-  return { ...DEFAULT_CONFIG, enemyMaxHp: 30 + stars * 10, enemyAttack: ATTACK[level].quest, clearBonus: 20 + stars * 10 };
+  if (kind === 'boss') return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 90, enemyAttack: ATTACK[level].boss, clearBonus: 100 };
+  return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 30 + stars * 10, enemyAttack: ATTACK[level].quest, clearBonus: 20 + stars * 10 };
 }

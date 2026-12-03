@@ -80,6 +80,30 @@ button { font: inherit; color: inherit; }
   position: absolute; left: 50%; top: 4%; transform: translateX(-50%);
   width: min(46%, 420px); text-align: center;
 }
+/* ボスのルールと敵の予告は、敵の絵にかからないよう右上に置く */
+.battle-tags {
+  position: absolute; right: 2.5%; top: 5%; z-index: 5; pointer-events: none;
+  display: flex; flex-direction: column; align-items: flex-end; gap: .35em;
+}
+/* ボスのルール */
+.rule-tag {
+  padding: .1em .8em; border-radius: 999px; border: 2px solid #e04fd0;
+  background: rgba(90, 16, 84, .9); color: #ffe4fb; font-weight: 900; font-size: .8em; white-space: nowrap;
+}
+/* 敵の予告：次に何をしてくるか */
+.intent {
+  display: flex; align-items: baseline; gap: .55em; padding: .2em .8em; border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, .45); background: rgba(27, 22, 40, .85); color: #fff;
+  font-weight: 900; white-space: nowrap; box-shadow: 0 2px 0 rgba(0, 0, 0, .35);
+}
+.intent b { color: #ffd24d; font-size: .78em; }
+.intent small { color: #e8dcc8; font-weight: 700; font-size: .78em; }
+.intent.i-heavy { border-color: var(--danger); background: rgba(92, 18, 18, .9); }
+.intent.i-rush { border-color: #ffd24d; }
+.intent.i-guard { border-color: #7fb4ff; }
+.intent.i-unknown { border-style: dashed; color: #c9bfd8; }
+.intent.pop { animation: intent-pop .35s ease-out; }
+@keyframes intent-pop { from { transform: scale(1.25); } to { transform: scale(1); } }
 
 /* 左上の残り時間（円が時計回りに減っていく） */
 .timer {
@@ -211,6 +235,13 @@ button { font: inherit; color: inherit; }
 }
 .choice.ox:hover:not(:disabled) .ox-mark { transform: scale(1.06); }
 .answers.window.ox { grid-template-rows: minmax(0, 1fr); }
+
+/* 作戦：問題文を読んでから、選択肢の前に選ぶ */
+.answers.window.tactics { grid-template-columns: 1fr; }
+.choice.tactic b { font-size: 1.1em; }
+.choice.tactic small { margin-left: .8em; font-weight: 700; font-size: .82em; color: #6b5a44; }
+.choice.tactic.t-guard b { color: #2c5d9c; }
+.choice.tactic.t-attack b { color: #b3261e; }
 
 /* 組み合わせ問題：左右の項目を線で結ぶ */
 .answers.window.match { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); }
@@ -368,6 +399,8 @@ button { font: inherit; color: inherit; }
   /* 左上の時計とぶつからないよう、HPバーを右へ寄せる */
   .enemy-plate { width: 62%; left: 58%; top: calc(5% + env(safe-area-inset-top)); }
   .speech { left: auto; right: 2%; top: 14%; font-size: .9em; }
+  /* 縦持ちでは右上がHPバーなので、左上の時計の下に置く */
+  .battle-tags { right: auto; left: 3%; top: calc(3% + 4.8em + env(safe-area-inset-top)); align-items: flex-start; font-size: .85em; }
   .combo { top: 30%; }
   .slam-text { font-size: 3.4em; -webkit-text-stroke-width: 4px; }
   /* 答えのボタンは親指の届く下側に、押しやすい大きさで並べる */
@@ -406,6 +439,12 @@ button { font: inherit; color: inherit; }
 .hand-card:disabled { opacity: .4; cursor: default; }
 .hand-armed { font-size: .75em; font-weight: 900; color: #fff; background: #2f7f6c; padding: .15em .5em; border-radius: 999px; white-space: nowrap; }
 .pop-text.item-pop { font-size: 2em; color: #9ff0ff; -webkit-text-stroke: 4px #123a4a; }
+/* 作戦・予告・ボスのルールの表示 */
+.pop-text.tactic-pop { font-size: 2.4em; -webkit-text-stroke: 4px #2b2236; }
+.pop-text.tactic-pop.t-attack { color: #ff8a6b; }
+.pop-text.tactic-pop.t-guard { color: #9cc8ff; }
+.pop-text.rule-pop { font-size: 1.8em; color: #ffd0f6; -webkit-text-stroke: 4px #4a0f45; }
+.pop-text.heal-pop { font-size: 2.2em; color: #7cf09a; -webkit-text-stroke: 4px #123a22; }
 .choice.cut { opacity: .15 !important; filter: grayscale(1); text-decoration: line-through; }
 .timer.frozen .timer-fill { stroke: #7fd6ff; }
 .timer.frozen .timer-text { color: #bfeaff; }
