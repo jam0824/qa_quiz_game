@@ -1,6 +1,8 @@
 /* 戦闘以外の画面（タイトル・ギルド・地図など）。戦闘の style.css の上に重ねる */
 .screen { position: absolute; inset: 0; z-index: 40; background: var(--night); user-select: auto; }
 .screen:empty, .game.in-battle .screen { display: none; }
+/* 起動してタイトルを出すまでの幕 */
+.m-boot { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #e8dcc8; font-weight: 800; letter-spacing: .1em; }
 .mock > * { position: absolute; }
 .m-bg { inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .m-shade { inset: 0; background: rgba(20, 14, 32, .58); }
