@@ -61,9 +61,9 @@ const goddess = (face: 'smile' | 'panic' = 'smile') => `<img class="m-goddess" s
 /** 女神：話の節目（転生・ボス・エンディング・戦いの感想） */
 const talk = (text: string, face: 'smile' | 'panic' = 'smile') => `
   <div class="m-bottom"><div class="window m-talk">${goddess(face)}<div class="m-talk-body"><b>女神</b><p>${text}</p></div></div></div>`;
-/** 受付嬢：ギルドの仕組み（登録・ランク・依頼・昇格試験） */
+/** 受付：ギルドの仕組み（登録・ランク・依頼・昇格試験） */
 const clerk = (text: string) => `
-  <div class="m-bottom"><div class="window m-talk"><img class="m-goddess" src="${A('receptionist_face_smile.png')}" alt="受付嬢"><div class="m-talk-body"><b class="m-clerk">受付嬢</b><p>${text}</p></div></div></div>`;
+  <div class="m-bottom"><div class="window m-talk"><img class="m-goddess" src="${A('receptionist_face_smile.png')}" alt="受付"><div class="m-talk-body"><b class="m-clerk">受付</b><p>${text}</p></div></div></div>`;
 /** 語り（話し手なし） */
 const narrate = (text: string, next: string, label = '次へ') => `
   <div class="m-bottom"><div class="window m-narration"><p>${text}</p>${go(next, `${label} ▶`, 'm-next-btn')}</div></div>`;

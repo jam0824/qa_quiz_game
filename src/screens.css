@@ -44,7 +44,7 @@
 .m-clerk { color: #1f7f6c !important; }
 .m-narration { display: grid; gap: .5em; padding: .9em 1.4em; background: rgba(20, 14, 32, .88); color: #fff; border-image: var(--brass) 1; }
 .m-narration p { margin: 0; font-weight: 800; font-size: 1.2em; line-height: 1.8; }
-/* 受付嬢の立ち絵：左に大きく立たせ、会話ウィンドウの手前に重ねる。腰から下は画面の外に切る。ギルドでは名札の下から頭を出す */
+/* 受付の立ち絵：左に大きく立たせ、会話ウィンドウの手前に重ねる。腰から下は画面の外に切る。ギルドでは名札の下から頭を出す */
 .m-clerk-stand { left: -4%; top: 22%; height: 140%; z-index: 1; pointer-events: none; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .45)); }
 .m-center.with-clerk { padding-left: 30%; padding-right: 2%; }
 .m-clerk-stand.at-guild { top: 31%; }
@@ -515,7 +515,7 @@
 .m-menu-btn:not(.main):not(.exam):not(.book) { padding: .45em .9em; }
 .m-menu-btn:not(.main):not(.exam):not(.book) span { font-size: 1.1em; }
 .m-menu-btn:not(.main):not(.exam):not(.book) small { font-size: .8em; }
-/* 横長で縦が短い画面（スマホの横持ちなど）では、余白を詰めて受付嬢の窓にかからないようにする */
+/* 横長で縦が短い画面（スマホの横持ちなど）では、余白を詰めて受付の窓にかからないようにする */
 @media (max-height: 520px) and (min-aspect-ratio: 4/5) {
   .m-menu { gap: .35em; }
   .m-menu-btn { padding: .3em 1em; }
@@ -746,7 +746,7 @@ button.m-item:hover { filter: brightness(1.06); transform: translateY(-2px); }
 .m-toast small { font-size: .75em; color: #1f5a4c; }
 @keyframes m-toast-in { from { opacity: 0; transform: translateY(-1em) scale(.9); } to { opacity: 1; transform: none; } }
 @keyframes m-toast-out { to { opacity: 0; transform: translateY(-.6em); } }
-/* ギルドでは上の真ん中がメニューと名札にかかるので、受付嬢の絵の上に出す（横長は左の中ほど、縦長は真ん中より下） */
+/* ギルドでは上の真ん中がメニューと名札にかかるので、受付の絵の上に出す（横長は左の中ほど、縦長は真ん中より下） */
 body:has(#screen[data-screen="guild"]) .m-toasts { top: 52%; }
 @media (min-aspect-ratio: 4/5) {
   body:has(#screen[data-screen="guild"]) .m-toasts { left: 26%; top: 34%; }

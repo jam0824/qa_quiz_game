@@ -44,7 +44,7 @@ export type Special = {
   enemy: string;
   note: string;
   taunts: string[];
-  /** 受付嬢が知らせるときのひと言 */
+  /** 受付が知らせるときのひと言 */
   line: string;
   /** 依頼が出るきっかけ（どれか1つを満たせば出る） */
   trigger: string;

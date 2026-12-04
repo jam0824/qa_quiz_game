@@ -186,21 +186,21 @@ const fresh = (questions: QuizQuestion[]) => freshOrder(questions, save.seen);
 const btn = (act: string, label: string, cls = 'big-button', extra = '') => `<button class="${cls}" data-act="${act}" ${extra}>${label}</button>`;
 const rankBadge = (r: string, size = '') => `<span class="m-rank r-${r} ${size}"><b>${r}</b>ランク</span>`;
 const face = (who: 'smile' | 'panic' | 'clerk') =>
-  `<img class="m-goddess" src="${asset(who === 'clerk' ? 'receptionist_face_smile.png' : `goddess_face_${who}.png`)}" alt="${who === 'clerk' ? '受付嬢' : '女神'}">`;
+  `<img class="m-goddess" src="${asset(who === 'clerk' ? 'receptionist_face_smile.png' : `goddess_face_${who}.png`)}" alt="${who === 'clerk' ? '受付' : '女神'}">`;
 /** 女神：話の節目（転生・ボス・エンディング・戦いの感想） */
 const talk = (text: string, mood: 'smile' | 'panic' = 'smile') => `
   <div class="m-bottom"><div class="window m-talk">${face(mood)}<div class="m-talk-body"><b>女神</b><p>${text}</p></div></div></div>`;
-/** 受付嬢：ギルドの仕組み（登録・ランク・依頼・昇格試験） */
+/** 受付：ギルドの仕組み（登録・ランク・依頼・昇格試験） */
 const clerk = (text: string) => `
-  <div class="m-bottom"><div class="window m-talk">${face('clerk')}<div class="m-talk-body"><b class="m-clerk">受付嬢 ミーナ</b><p>${text}</p></div></div></div>`;
-/** 受付嬢の全身の立ち絵。足元は会話ウィンドウの裏に隠す（背景のすぐ後に置き、手前の窓より奥に描く） */
+  <div class="m-bottom"><div class="window m-talk">${face('clerk')}<div class="m-talk-body"><b class="m-clerk">受付 ミーナ</b><p>${text}</p></div></div></div>`;
+/** 受付の全身の立ち絵。足元は会話ウィンドウの裏に隠す（背景のすぐ後に置き、手前の窓より奥に描く） */
 const clerkStand = (cls = '') => `<img class="m-clerk-stand ${cls}" src="${asset('receptionist_stand.webp')}" alt="">`;
 /** メッセージだけの画面：画面のどこを押しても次へ進む（全体を覆う透明なボタン。右下の ▼ が合図） */
 const tapNext = () => `<button class="m-tap-next" data-act="next" data-focus aria-label="次へ"><span class="m-next-mark" aria-hidden="true">▼</span></button>`;
 const backBtn = (act: string, label: string) => `<button class="m-back" data-act="${act}">◀ ${label}</button>`;
 const stars = (n: number) => '★'.repeat(n) + '<span class="off">' + '☆'.repeat(4 - n) + '</span>';
 const dimBg = (img = 'bg_field.png') => `<img class="m-bg dim" src="${asset(img)}" alt=""><div class="m-shade"></div>`;
-/** 真ん中に置く窓。with-clerk は受付嬢の立ち絵の分だけ右に寄せる */
+/** 真ん中に置く窓。with-clerk は受付の立ち絵の分だけ右に寄せる */
 const center = (html: string, cls = '') => `<div class="m-center ${cls}">${html}</div>`;
 /** HPの棒。3割を切ると赤くする */
 const hpGauge = (hp: number) =>
@@ -265,7 +265,7 @@ function confirmNew() {
 function prologue() {
   render('prologue', `
     <img class="m-bg" src="${asset('bg_office_night.png')}" alt="">
-    <div class="m-bottom"><div class="window m-narration"><p>リリース前夜、午前2時。テスト結果は真っ赤のまま。<br>……ちょっとだけ、目を閉じよう。</p></div></div>
+    <div class="m-bottom"><div class="window m-narration"><p>リリース前夜、午前2時。テスト結果は真っ赤のまま。<br>……ちょっとだけ目を閉じよう。</p></div></div>
     ${tapNext()}`, { next: () => voidTalk() });
 }
 
@@ -273,15 +273,16 @@ function prologue() {
 const VOID_TALK: [text: string, mood: 'smile' | 'panic'][] = [
   ['ごめーーーん！', 'panic'],
   ['ワタシの作った世界のバグがそっちにはみ出して、キミを巻き込んじゃったの……！', 'panic'],
-  ['ここは、ワタシが作った世界。まるごと、シミュレーションなの。すごいでしょ？', 'smile'],
-  ['でも、テストしないでリリースしちゃったら……バグが魔物になって、あちこちに湧いちゃったの。', 'panic'],
-  ['キミを巻き込んじゃったのも、そのバグのせい。ほんとにごめんね……。', 'panic'],
-  ['だから、おわびの特典！ キミをこの世界に転生させて、テストの知識も、そのまま持っていけるようにしたよ。', 'smile'],
-  ['この世界のバグの魔物は、テストの知識で倒せるの。キミの知識が、いちばんの武器になるんだよ！', 'smile'],
-  ['キミにお願いしたいのは、2つ。1つめは、キミのテストの知識で、世界のバグを退治すること！', 'smile'],
-  ['2つめは、カードを集めること。バグを倒したり、問題に正しく答えたりすると、手に入るの。', 'smile'],
-  ['カードには、そのバグと、退治した知恵が刻まれてる。全部そろえば、次の世界を作るときに、同じまちがいを減らすための教科書になるんだ。', 'smile'],
-  ['それじゃあ、転生させるね。テストのプロさん、ワタシの世界のこと、頼んだよ！', 'smile'],
+  ['ここはワタシが作った世界。まるごとシミュレーションなの。すごいでしょ？', 'smile'],
+  ['でもテストしないでリリースしちゃったら……バグが魔物になって、あちこちに湧いちゃったの。', 'panic'],
+  ['キミを巻き込んだのも、そのバグのせい。ホントごめんね！', 'smile'],
+  ['だからおわびの特典！ キミをこの世界に転生させて、テストの知識もそのまま持っていけるようにしたよ。', 'smile'],
+  ['この世界のバグの魔物は、テストの知識で倒せるの。キミの知識がいちばんの武器になるんだよ！', 'smile'],
+  ['キミにお願いしたいのは、2つ！', 'smile'],
+  ['1つめは、キミのテストの知識で世界のバグを退治すること！', 'smile'],
+  ['2つめはカードを集めること。バグを倒したり問題に正しく答えたりすると手に入るの。', 'smile'],
+  ['カードには、バグと退治した知恵が刻まれてるの。全部そろえば、次の世界を作るときに同じまちがいを減らす教科書になるんだ。', 'smile'],
+  ['それじゃあ転生させるね。テストのプロさん、ワタシの世界を頼んだよ！', 'smile'],
 ];
 
 function voidTalk(i = 0) {
@@ -368,7 +369,7 @@ const lessonCard = (l: Lesson, label: string) => `<div class="window m-card m-is
   ${btn('next', label, 'big-button', 'data-focus')}
 </div>`;
 
-/** 最初の依頼の前に、受付嬢が戦い方の基本を話す */
+/** 最初の依頼の前に、受付が戦い方の基本を話す */
 function basics() {
   render('basics', `
     ${dimBg('bg_guild.png')}
@@ -413,7 +414,7 @@ function guild(line?: string) {
   if (!save.trueEnding && collectionRate(save).owned >= CARD_TOTAL) return trueEnding();
   // ギルドの手配書は、討伐されて減った分をギルドに来るたびに貼り直す
   persist(refillGuildWanted(save));
-  // 新しく開いた地域・特別依頼・地下迷宮を知らせる（受付嬢のひと言と、画面の上のお知らせ）
+  // 新しく開いた地域・特別依頼・地下迷宮を知らせる（受付のひと言と、画面の上のお知らせ）
   const { save: told, news } = takeNews(save);
   persist(told);
   for (const n of news) toasts.push(`<b>${n.text}</b>`);
@@ -721,7 +722,7 @@ async function questBattle(r: Region, run: Run, first = false) {
   choose(won);
 }
 
-/** 最初の依頼から帰ったときの受付嬢のひと言：次は地域を選んで、ボスまでの道のりへ */
+/** 最初の依頼から帰ったときの受付のひと言：次は地域を選んで、ボスまでの道のりへ */
 const FIRST_HOME_LINE = '初依頼の達成、おつかれさまでした！ 次は「クエストへ」で地域を選ぶと、ボスまでの道のりが見られますよ。持ち帰ったカードは、コレクションブックで見られます。';
 
 /** ボスの前で帰るときの決まり（ふつうに帰ると、次の出発は1体目から） */
@@ -785,7 +786,7 @@ function exhaustedHome(out: Fought, run: Run, before: Save) {
   });
 }
 
-/** 負けてギルドへ運ばれたときの受付嬢の台詞 */
+/** 負けてギルドへ運ばれたときの受付の台詞 */
 const BACK_HURT = 'おかえりなさい……！ 倒れて運ばれてきたんですよ。手当てをしたので、HPは満タンです。';
 
 // ===== 13 結果 =====

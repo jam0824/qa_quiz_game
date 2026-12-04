@@ -22,7 +22,7 @@ const label = Object.fromEntries(REGIONS.map(r => [r.genre, r.label]));
 type C = (typeof CARDS)[number];
 
 function how(c: C): string {
-  if (c.kind === 'guild') return 'ギルドに登録すると、受付嬢から必ずもらう';
+  if (c.kind === 'guild') return 'ギルドに登録すると、受付から必ずもらう';
   if (c.kind === 'hunt') {
     if (c.source === FINAL_BOSS.id) return `世界の中心で${esc(FINAL_BOSS.name)}を倒す<small>ランクで開く6地域のボスを倒すと挑める</small>`;
     const r = REGIONS.find(x => c.source!.startsWith(`${x.genre}-`))!;
