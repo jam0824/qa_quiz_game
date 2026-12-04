@@ -62,7 +62,8 @@ const UI_IMAGES = {
   '--img-corner-br': 'ui_corner_br.png',
   '--img-wanted': 'wanted_paper.webp',
 };
-for (const [name, file] of Object.entries(UI_IMAGES)) document.documentElement.style.setProperty(name, `url("${asset(file)}")`);
+// 変数の url() は、使う側の CSS ファイル（ビルド後は static/ の中）からの相対で読まれるので、ページを基準にした絶対の URL にして渡す
+for (const [name, file] of Object.entries(UI_IMAGES)) document.documentElement.style.setProperty(name, `url("${new URL(asset(file), document.baseURI).href}")`);
 
 const game = document.getElementById('game')!;
 const screen = document.getElementById('screen')!;
