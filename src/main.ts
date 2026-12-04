@@ -665,7 +665,7 @@ async function questBattle(r: Region, run: Run, first = false) {
   const hurt = won.hp <= MAX_HP * 0.3;
   const shaky = out.state.correctCount * 2 <= out.state.answeredCount;
   const line = first
-    ? '進めばHPはそのまま、倒れたら拾ったカードと賞金は全部なくなっちゃう。ギルドへ帰れば、持ち帰れるよ！'
+    ? 'はじめての討伐、おみごと！ まずはギルドへ帰って、報告しよう。'
     : hurt
       ? pick(['倒せた……！ でもHPがだいぶ減ってるよ。帰るのも作戦だからね。', '勝てたけど、HPが心配……。無理はしないでね。'])
       : shaky
@@ -680,7 +680,8 @@ async function questBattle(r: Region, run: Run, first = false) {
   const kept = newCards(before, save).filter(c => c.kind !== 'hunt');
   const keptNote = kept.length ? [`${kept.length === 1 ? `「${kept[0].name}」` : `カード ${kept.length}枚`}は手に入れずみ<br>（倒れてもなくならない）`] : [];
   const notes = [...noCard, ...keptNote, ...examNotes(before)];
-  // 帰るか進むかを選ぶ画面。応急手当を使うと、HPを回復して同じ画面を出し直す
+  // 帰るか進むかを選ぶ画面。応急手当を使うと、HPを回復して同じ画面を出し直す。
+  // 最初の依頼は1体だけでギルドへ戻る（地域を選ぶ画面とボスまでの道のりは、そのあと「クエストへ」から見せる）
   const choose = (next: Run, healed = false) => {
     const pending = pendingCards(next);
     const canAid = save.items.includes('firstaid') && next.hp < MAX_HP;
@@ -689,27 +690,35 @@ async function questBattle(r: Region, run: Run, first = false) {
       head: '討伐成功！',
       notes,
       hp: next.hp,
-      more: [['拾ったカード', `${pending.length}枚`], ['預かりの賞金', `${next.money}（+${bounty}）`], ['次の相手', bossNext ? `【ボス】${r.boss.name}` : r.quests[next.stage].name]],
+      more: [
+        ['拾ったカード', `${pending.length}枚`], ['預かりの賞金', `${next.money}（+${bounty}）`],
+        ...(first ? [] : [['次の相手', bossNext ? `【ボス】${r.boss.name}` : r.quests[next.stage].name] as [string, string]]),
+      ],
       line: healed
         ? `応急手当でHPが ${next.hp} になったよ。さあ、どうする？`
         : bossNext
           ? `${next.hp <= MAX_HP / 2 ? `次はこの地域のボス、ルートコーズだよ。HPが残り ${next.hp} しかないから、一度帰って出直すのもアリ。倒れたら、拾ったカードは全部なくなっちゃう。` : '次はこの地域のボス、ルートコーズだよ！'}<br>${bossFrontNote()}`
           : line,
-      tools: [
+      tools: first ? [] : [
         ...(canAid ? [['aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, () => {
           persist(useItem(save, 'firstaid'));
           choose(healRun(next, FIRST_AID_HP), true);
         }] as const] : []),
         ...(save.items.includes('snapshot') ? [['snap', `${ITEMS.snapshot.name}を残して帰る`, () => snapHome(next)] as const] : []),
       ],
-      buttons: [
-        ['home', 'ギルドへ帰る', 'sub', () => goHome(next, first ? '初依頼の達成、おつかれさまでした！ 持ち帰ったカードは、コレクションブックで見られますよ。' : undefined)],
-        ['next', '次へ進む', '', () => nextStage(r, next)],
-      ],
+      buttons: first
+        ? [['home', 'ギルドへ帰る', '', () => goHome(next, FIRST_HOME_LINE)]]
+        : [
+            ['home', 'ギルドへ帰る', 'sub', () => goHome(next)],
+            ['next', '次へ進む', '', () => nextStage(r, next)],
+          ],
     });
   };
   choose(won);
 }
+
+/** 最初の依頼から帰ったときの受付嬢のひと言：次は地域を選んで、ボスまでの道のりへ */
+const FIRST_HOME_LINE = '初依頼の達成、おつかれさまでした！ 次は「クエストへ」で地域を選ぶと、ボスまでの道のりが見られますよ。持ち帰ったカードは、コレクションブックで見られます。';
 
 /** ボスの前で帰るときの決まり（ふつうに帰ると、次の出発は1体目から） */
 function bossFrontNote(): string {
