@@ -34,7 +34,7 @@ const ATTACK_NAMES = ['鋭い指摘', 'バグ報告', '再現手順の提示', '
 /** ○×問題のボタンに出す画像（choices の添字順） */
 const OX_MARKS = ['ui_maru.png', 'ui_batsu.png'];
 /** はじめての戦闘で出す、答え方の案内 */
-const ATTACK_HINT = '正解すると攻撃！<br><small>まちがえる・時間切れで、敵の攻撃を受ける</small>';
+const ATTACK_HINT = '正解すると攻撃！<br><small>まちがえる・時間切れで、敵の攻撃を食らう</small>';
 
 /** 戦闘の種類：クエスト・地域のボス・最後のボス・手配書の討伐（1問勝負）・昇格試験・適性検査（チュートリアルの1問） */
 export type BattleKind = 'quest' | 'boss' | 'final' | 'wanted' | 'exam' | 'check';
@@ -134,8 +134,8 @@ let hand: ItemId[] = [];
 let retryArmed = false;
 let frozen = false;
 let cutUsed = false;
-/** 作戦を選んでいる途中なら、選んだときに呼ぶ関数 */
-let tacticPick: ((t: Tactic) => void) | null = null;
+/** 作戦を選んでいる途中なら、選んだときに呼ぶ関数（null は、選ぶあいだに時間が切れたとき） */
+let tacticPick: ((t: Tactic | null) => void) | null = null;
 
 const isTest = () => opts?.kind === 'exam' || opts?.kind === 'check';
 /** 作戦を選ぶ戦闘か。敵が予告どおりに動く戦闘でだけ選ぶ（試験・適性検査・手配書の1問勝負・最初の依頼では選ばない） */
@@ -265,8 +265,7 @@ async function showQuestion() {
   cutUsed = false;
   timerBox.classList.remove('frozen');
   drawTimer(p.timeLimit, p.timeLimit);
-  // 時計は選択肢が出て動き出すときに出す。作戦を選ぶあいだに見えると、時計が減っていると思われたり、
-  // 「作戦が先」で残り秒数から問題の長さが透けたりする
+  // 時計は動き出すときに出す（問題文の前に作戦を選ぶ戦いで、残り秒数から問題の長さが透けないように）
   timerBox.hidden = true;
   if (isTest()) updateSheet();
   showIntent();
@@ -282,7 +281,14 @@ async function showQuestion() {
     const blindLine = state.config.rule === 'blind' ? '何を元にテストするのか分からない……！ 問題文の前に、作戦を決めよう。' : '誓約により、問題文の前に作戦を決める！';
     // 作戦を選ぶあいだは、問題文に「次の問題」の札を付ける（まだ答える番ではないと分かるように）
     await say(blind ? blindLine : p.question.text, 18, blind ? '' : '次の問題　作戦のあとに答える');
+    // 問題文が出たら時計を動かす。止めておくと、作戦を選ぶあいだにいくらでも考えられてしまう
+    // （制限時間には、作戦を選ぶぶんが足してある）。問題文の前に選ぶ戦いは、問題文が出てから動かす
+    if (!blind) startTimer(p.timeLimit);
     const tactic = await askTactic(!!opts?.tacticHints);
+    if (!tactic) {
+      await timeUp();
+      return;
+    }
     state = chooseTactic(state, tactic);
     messageEl.querySelector('.q-tag')?.remove();
     if (tactic !== 'normal') {
@@ -291,9 +297,13 @@ async function showQuestion() {
       popText(pops, `${TACTICS[tactic].name}！`, c.left + c.width * 0.22, c.top + c.height * 0.55, `tactic-pop t-${tactic}`);
     }
     if (blind) await say(p.question.text, 18);
-  } else await say(p.question.text, 18);
-  renderAnswers();
-  startTimer(p.timeLimit);
+    renderAnswers();
+    if (blind) startTimer(p.timeLimit);
+  } else {
+    await say(p.question.text, 18);
+    renderAnswers();
+    startTimer(p.timeLimit);
+  }
   renderHand();
 }
 
@@ -301,7 +311,7 @@ async function showQuestion() {
  * 作戦のボタンを戦場に出し、選ばれるのを待つ（数字のキーでも選べる）。
  * 答えの欄に並べると、横の問題文の選択肢に見えるので、答えの欄は空けて「ここに出る」とだけ書く
  */
-function askTactic(teach: boolean): Promise<Tactic> {
+function askTactic(teach: boolean): Promise<Tactic | null> {
   answersEl.className = 'window answers waiting';
   answersEl.innerHTML = '<p class="answers-wait">答えの選択肢は、作戦を選んだあとに、ここに出る</p>';
   const guide = teach ? '<small>自信があれば攻める、なければ守る</small>' : '';
@@ -332,8 +342,8 @@ function showIntent() {
   // 連続正解でKレベルの高い問題が来たときは、予告の札の下に出しておく
   const ramp = state.current.ramped ? `<em class="ramp">${state.streak}問連続正解 → 難問 K${kLevel(state.current.question.id)}</em>` : '';
   intentEl.innerHTML = (id === 'unknown'
-    ? '<b>予告</b><span>？？？</span><small>次の行動が読めない</small>'
-    : `<b>予告</b><span>${INTENTS[id].name}</span><small>${INTENTS[id].note}</small>`) + ramp;
+    ? '<b>敵の予告</b><span>？？？</span><small>次の行動が読めない</small>'
+    : `<b>敵の予告</b><span>${INTENTS[id].name}</span><small>${INTENTS[id].note}</small>`) + ramp;
   void intentEl.offsetWidth;
   intentEl.classList.add('pop');
 }
@@ -572,8 +582,20 @@ async function submit(response: Response, chosen: HTMLButtonElement | null) {
 }
 
 async function onTimeout() {
+  // 作戦を選んでいるあいだに時間が切れた：作戦の枠を閉じる。時間切れの続きは、出題の途中（showQuestion）でやる
+  if (tacticPick) {
+    tacticPick(null);
+    return;
+  }
   if (!state || busy || state.phase !== 'question') return;
   busy = true;
+  await timeUp();
+  busy = false;
+}
+
+/** 時間切れにして、結果と解説を出す */
+async function timeUp() {
+  if (!state || state.phase !== 'question') return;
   stopTimer();
   lastResponse = null;
   state = timeoutQuestion(state);
@@ -582,7 +604,6 @@ async function onTimeout() {
   markAnswers(null);
   await playOutcome();
   showFeedback();
-  busy = false;
 }
 
 function markAnswers(chosen: HTMLButtonElement | null) {

@@ -251,8 +251,8 @@ button { font: inherit; color: inherit; }
 /* 作戦：問題文を読んでから、選択肢の前に選ぶ。
    答えの欄に並べると問題の選択肢に見えるので、戦場の左に出し、答えの欄は空けておく */
 .tactic-box {
-  /* 上は敵のHPバー（左端から減る）にかからない高さから */
-  position: absolute; left: 2.5%; top: 12%; z-index: 6; width: 33%; max-height: 86%;
+  /* 左上の時計（作戦を選ぶあいだも動く）の右に置き、上は敵のHPバー（左端から減る）にかからない高さから */
+  position: absolute; left: calc(2.5% + 5.3em); top: 12%; z-index: 6; width: 31%; max-height: 86%;
   display: grid; gap: .3em; padding: .45em .55em .5em;
   background: rgba(20, 14, 32, .84); border: 2px solid #d9a93f; border-radius: 10px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, .45);

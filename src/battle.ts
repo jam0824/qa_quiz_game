@@ -69,9 +69,9 @@ export type BattleConfig = {
 export type Tactic = 'guard' | 'normal' | 'attack';
 // deal は与えるダメージ、take はまちがえたときに受けるダメージ、counter は正解したターンの反撃にかける倍率
 export const TACTICS: Record<Tactic, { name: string; note: string; deal: number; take: number; counter: number }> = {
-  guard: { name: '守る', note: '受けるダメージ半分（反撃も）。こちらの攻撃は3/4', deal: 0.75, take: 0.5, counter: 0.5 },
+  guard: { name: '守る', note: '食らうダメージ半分（反撃も）。こちらの攻撃は3/4', deal: 0.75, take: 0.5, counter: 0.5 },
   normal: { name: 'ふつう', note: 'いつもどおり', deal: 1, take: 1, counter: 1 },
-  attack: { name: '攻める', note: '与える・受けるダメージ2倍', deal: 2, take: 2, counter: 2 },
+  attack: { name: '攻める', note: '与える・食らうダメージ2倍', deal: 2, take: 2, counter: 2 },
 };
 export const TACTIC_IDS: Tactic[] = ['guard', 'normal', 'attack'];
 
@@ -80,10 +80,10 @@ export const TACTIC_IDS: Tactic[] = ['guard', 'normal', 'attack'];
 // まちがえたときは、攻撃力 × take のダメージを受ける
 export type IntentId = 'strike' | 'heavy' | 'rush' | 'guard';
 export const INTENTS: Record<IntentId, { name: string; note: string; deal: number; take: number; counter: number; time: number; weight: number }> = {
-  strike: { name: 'ふつうの攻撃', note: '正解しても少し反撃', deal: 1, take: 1, counter: 0.2, time: 1, weight: 50 },
-  heavy: { name: '大振り', note: '正解しても反撃、ミスは2倍', deal: 1, take: 2, counter: 0.5, time: 1, weight: 20 },
-  rush: { name: 'せかす', note: '時間が6割、正解しても少し反撃', deal: 1, take: 1, counter: 0.2, time: 0.6, weight: 15 },
-  guard: { name: '身構える', note: '与えるダメージ半分、正解なら反撃なし', deal: 0.5, take: 1, counter: 0, time: 1, weight: 15 },
+  strike: { name: 'ふつうの攻撃', note: '正解しても敵が少し反撃', deal: 1, take: 1, counter: 0.2, time: 1, weight: 50 },
+  heavy: { name: '大振り', note: '正解しても敵が反撃。まちがえると食らうダメージ2倍', deal: 1, take: 2, counter: 0.5, time: 1, weight: 20 },
+  rush: { name: 'せかす', note: '時間が6割。正解しても敵が少し反撃', deal: 1, take: 1, counter: 0.2, time: 0.6, weight: 15 },
+  guard: { name: '身構える', note: '敵へのダメージ半分。正解なら敵は反撃しない', deal: 0.5, take: 1, counter: 0, time: 1, weight: 15 },
 };
 const INTENT_IDS = Object.keys(INTENTS) as IntentId[];
 
@@ -118,7 +118,7 @@ export const VOWS: Record<VowId, { name: string; short: string; note: string }> 
   quick: { name: '時間が短い', short: '時短', note: '制限時間が7割' },
   dark: { name: '予告が見えない', short: '予告なし', note: '次の行動が「？？？」' },
   blind: { name: '作戦が先', short: '作戦が先', note: '問題文の前に作戦を選ぶ' },
-  pain: { name: '痛手', short: '痛手', note: '受けるダメージ1.5倍' },
+  pain: { name: '痛手', short: '痛手', note: '食らうダメージ1.5倍' },
   tough: { name: '敵が硬い', short: '敵HP増', note: '敵のHPが1.5倍' },
 };
 export const VOW_IDS = Object.keys(VOWS) as VowId[];
@@ -139,6 +139,11 @@ const REGEN_HP = 12;
 const LIE_RATIO = 0.35;
 /** 時間が短くなるときの割合（せかす・制限時間が6割のボス） */
 const HURRY_RATIO = 0.6;
+/**
+ * 作戦を選ぶ時間（秒）。作戦を選ぶ戦いでは、時計は問題文が出たときから動く（止めておくと、作戦を選ぶあいだに
+ * いくらでも考えられてしまう。○×なら問題文だけで答えが決まる）。そのぶんを制限時間に足す
+ */
+export const TACTIC_SECONDS = 3;
 /** 読む速さ（1秒に読む文字数）。制限時間には、問題文と選択肢を読む時間を足す */
 export const READ_CPS = 8;
 /** 考える時間（秒）。並べ替え・組み合わせは、選んで動かす手間があるので項目の数に比例させる */
@@ -263,7 +268,9 @@ function present(question: Question, config: BattleConfig, rng: () => number, en
   const { intent, shownIntent } = decideIntent(config, enemyHp, rng);
   // 制限時間は読む時間＋考える時間。せかす・急ぐボス・時間の誓約で縮めるのは考える時間だけで、重なっても強いほうだけかける
   const ratio = Math.min(INTENTS[intent].time, config.rule === 'hurry' ? HURRY_RATIO : 1, hasVow(config, 'quick') ? QUICK_RATIO : 1);
-  const timeLimit = Math.ceil(readSeconds(question) + thinkSeconds(question, config) * ratio);
+  // 問題文を見てから作戦を選ぶ戦いでは、作戦を選ぶぶんも足す（問題文の前に選ぶ戦いは、問題文が出てから時計が動くので足さない）
+  const tacticTime = config.intents && !tacticFirst(config) ? TACTIC_SECONDS : 0;
+  const timeLimit = Math.ceil(readSeconds(question) + thinkSeconds(question, config) * ratio) + tacticTime;
   const base = { question, choiceOrder: [], orderItems: [], matchLeft: [], matchRight: [], intent, shownIntent };
   if (question.type === 'order') {
     const items = shuffle(question.items, rng);
