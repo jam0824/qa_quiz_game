@@ -29,7 +29,6 @@ describe('どの色で切り替えるか', () => {
 
   it('白い空間・昇格・エンディングへは白でフェードする', () => {
     expect(fadeFor('prologue', 'void')).toBe('white');
-    expect(fadeFor('void', 'void-world')).toBe('white');
     expect(fadeFor('exam', 'rankup')).toBe('white');
     expect(fadeFor('battle', 'ending')).toBe('white');
   });

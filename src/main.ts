@@ -261,35 +261,33 @@ function confirmNew() {
   });
 }
 
-// ===== 2〜4 オープニング（不幸な死 → 白い空間で女神が謝る → 転生特典 → 到着） =====
+// ===== 2〜4 オープニング（不幸な死 → 白い空間で女神が謝り、世界とお願いを話す → 到着） =====
 function prologue() {
   render('prologue', `
     <img class="m-bg" src="${asset('bg_office_night.png')}" alt="">
     <div class="m-bottom"><div class="window m-narration"><p>リリース前夜、午前2時。テスト結果は真っ赤のまま。<br>……ちょっとだけ、目を閉じよう。</p></div></div>
-    ${tapNext()}`, { next: voidApology });
+    ${tapNext()}`, { next: () => voidTalk() });
 }
 
-function voidApology() {
+/** 白い空間で女神が話すこと。謝って、世界のことと、お願いしたい2つ（バグの退治・カード集め）を話す。押すたびに1つずつ進む */
+const VOID_TALK: [text: string, mood: 'smile' | 'panic'][] = [
+  ['あっ、起きた？ ご、ごめんね！ ワタシの作った世界のバグがそっちにはみ出して、キミを巻き込んじゃったの……！', 'panic'],
+  ['ここは、ワタシが作った世界。まるごと、シミュレーションなの。', 'smile'],
+  ['でも、テストしないでリリースしちゃったら……バグが魔物になって、あちこちに湧いちゃったの。', 'panic'],
+  ['だから、おわびの特典！ キミのテストの知識を、そのまま持っていけるようにしたよ。', 'smile'],
+  ['キミにお願いしたいのは、2つ。1つめは、その知識で、世界のバグを退治すること！', 'smile'],
+  ['2つめは、カードを集めること。バグを倒したり、問題に正しく答えたりすると、手に入るの。', 'smile'],
+  ['カードには、そのバグと、退治した知恵が刻まれてる。全部そろえば、次の世界を作るときに、同じまちがいを減らすための教科書になるんだ。', 'smile'],
+  ['それじゃあ、転生させるね。いってらっしゃい、テストのプロさん！', 'smile'],
+];
+
+function voidTalk(i = 0) {
+  const [text, mood] = VOID_TALK[i];
   render('void', `
     <img class="m-bg" src="${asset('bg_void.png')}" alt="">
-    <img class="m-goddess-big" src="${asset('goddess_face_panic.png')}" alt="女神">
-    ${talk('あっ、起きた？ ご、ごめんね！ ワタシの作った世界のバグがそっちにはみ出して、キミを巻き込んじゃったの……！', 'panic')}
-    ${tapNext()}`, { next: voidWorld });
-}
-
-function voidWorld() {
-  render('void-world', `
-    <img class="m-bg" src="${asset('bg_void.png')}" alt="">
-    ${center(`<div class="window m-card m-world">
-      <h2>女神の世界</h2>
-      <ul>
-        <li>ワタシが作った、まるごとシミュレーションの世界</li>
-        <li>テストせずにリリースしたら、バグが魔物になって湧いちゃった</li>
-        <li>おわびの特典：<b>キミのテストの知識</b>を、そのまま持っていける</li>
-      </ul>
-      ${btn('next', '転生する', 'big-button', 'data-focus')}
-    </div>`)}
-    ${talk('お願い、テストのプロさん。その知識で、ワタシの世界のバグを退治して！')}`, { next: arrive });
+    <img class="m-goddess-big" src="${asset(`goddess_face_${mood}.png`)}" alt="女神">
+    ${talk(text, mood)}
+    ${tapNext()}`, { next: () => (i + 1 < VOID_TALK.length ? voidTalk(i + 1) : arrive()) });
 }
 
 function arrive() {

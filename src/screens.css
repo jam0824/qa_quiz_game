@@ -52,10 +52,6 @@
 .m-clerk-stand ~ .m-bottom .m-goddess { display: none; }
 .m-clerk-stand ~ .m-bottom .m-talk { padding-left: 27%; }
 .m-goddess-big { left: 50%; top: 6%; height: 52%; transform: translateX(-50%); filter: drop-shadow(0 0 30px rgba(51, 209, 176, .6)); }
-.m-world { width: min(88%, 36em); text-align: left; }
-.m-world h2 { text-align: center; }
-.m-world ul { margin: 0 0 .9em; padding-left: 1.3em; font-weight: 800; line-height: 1.9; }
-.m-world .big-button { display: block; margin: 0 auto; }
 .m-place {
   left: 0; right: 0; top: 8%; text-align: center; font-size: 2.6em; font-weight: 900; color: #fff3a8; letter-spacing: .2em;
   -webkit-text-stroke: 4px #5a2a10; paint-order: stroke fill;

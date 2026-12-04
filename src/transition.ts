@@ -4,7 +4,7 @@
 export type Fade = 'black' | 'white' | 'none';
 
 /** 白でフェードする画面 */
-const WHITE_SCREENS = new Set(['void', 'void-world', 'rankup', 'ending']);
+const WHITE_SCREENS = new Set(['void', 'rankup', 'ending']);
 
 /** 前の画面から次の画面へ移るときの幕の色。同じ画面の描き直しはフェードしない */
 export function fadeFor(prev: string | undefined, next: string): Fade {

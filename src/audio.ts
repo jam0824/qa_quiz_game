@@ -60,7 +60,7 @@ const SCREEN_MUSIC: Record<string, MusicId> = {
   exam: 'guild', license: 'guild', rankup: 'guild', special: 'guild', pack: 'guild', basics: 'guild',
   map: 'map', quests: 'map', accept: 'map',
   boss: 'boss',
-  delve: 'dungeon', void: 'dungeon', 'void-world': 'dungeon',
+  delve: 'dungeon', void: 'dungeon',
 };
 
 /** その画面で流す曲。講座や結果のように、前の曲を続ける画面では undefined */
