@@ -127,6 +127,18 @@ describe('問題データ', () => {
   });
 });
 
+describe('問題の中身', () => {
+  it('F1スコアの問題は、ありうる適合率・再現率（どちらも0より大きい）で出し、正解が調和平均と合う', () => {
+    // 適合率が0より大きいなら真陽性がある。真陽性があれば再現率も0より大きいので、片方だけ0の組み合わせは起こらない
+    const q = QUESTIONS.find(x => x.id === 'cai-55');
+    if (q?.type !== 'choice') throw new Error('cai-55 が選択問題ではない');
+    const [p, r] = q.text.match(/適合率が([\d.]+)、再現率が([\d.]+)/)!.slice(1).map(Number);
+    expect(p).toBeGreaterThan(0);
+    expect(r).toBeGreaterThan(0);
+    expect(Number(q.choices[q.answer])).toBeCloseTo((2 * p * r) / (p + r), 2);
+  });
+});
+
 // 答えが言い回しだけで分かってしまう問題を出さない（内容を知らなくても選べると、クイズとしてつまらないため）。
 // ここで見るのは目で見て分かる形だけ。誤答がもっともらしいかどうかは、問題を書くときに読んで確かめる
 describe('答えが言い回しで透けない', () => {

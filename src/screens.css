@@ -732,6 +732,11 @@ button.m-item:hover { filter: brightness(1.06); transform: translateY(-2px); }
 .m-toast small { font-size: .75em; color: #1f5a4c; }
 @keyframes m-toast-in { from { opacity: 0; transform: translateY(-1em) scale(.9); } to { opacity: 1; transform: none; } }
 @keyframes m-toast-out { to { opacity: 0; transform: translateY(-.6em); } }
+/* ギルドでは上の真ん中がメニューと名札にかかるので、受付嬢の絵の上に出す（横長は左の中ほど、縦長は真ん中より下） */
+body:has(#screen[data-screen="guild"]) .m-toasts { top: 52%; }
+@media (min-aspect-ratio: 4/5) {
+  body:has(#screen[data-screen="guild"]) .m-toasts { left: 26%; top: 34%; }
+}
 .m-rule { display: block; margin-top: .2em; color: #b3261e; }
 
 /* カードのポップアップ：手に入れた（got）・保険で守った（kept）・失った（lost）。1枚ずつキラーンと出す */

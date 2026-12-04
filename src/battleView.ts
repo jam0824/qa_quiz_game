@@ -434,6 +434,7 @@ function renderAnswers() {
     answersEl.querySelectorAll<HTMLButtonElement>('[data-index]').forEach(btn =>
       btn.addEventListener('click', () => submit({ type: 'choice', index: Number(btn.dataset.index) }, btn)),
     );
+    shrinkToFit(answersEl);
     return;
   }
   const picked = orderPicked.length
@@ -445,6 +446,28 @@ function renderAnswers() {
     .join('')}`;
   answersEl.querySelectorAll<HTMLButtonElement>('[data-item]').forEach(btn => btn.addEventListener('click', () => pickOrder(btn.dataset.item!)));
   answersEl.querySelector('[data-undo]')?.addEventListener('click', undoOrder);
+  shrinkToFit(answersEl);
+}
+
+/**
+ * 選択肢の文が長くて枠からはみ出すときは、収まるまで字を小さくする。
+ * 折り返しは画面の大きさで変わるので、文字数では決めず、出してから測る
+ */
+function shrinkToFit(root: HTMLElement) {
+  // 出した直後はまだ答えの欄の大きさが決まりきっていないので、次の描画の前に測る
+  requestAnimationFrame(() => root.querySelectorAll<HTMLElement>('.choice:not(.ox)').forEach(btn => {
+    const text = btn.lastElementChild as HTMLElement | null;
+    if (!text) return;
+    // 枠の飾り（::after）がはみ出しているので、ボタンの scrollHeight ではなく、文の高さを中身の高さと比べる
+    const fits = () => {
+      const cs = getComputedStyle(btn);
+      return text.offsetHeight <= btn.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) + 1;
+    };
+    for (let step = 1; step <= 5 && !fits(); step++) {
+      btn.style.fontSize = `${1 - step * 0.06}em`;
+      btn.style.lineHeight = '1.12';
+    }
+  }));
 }
 
 /** 組み合わせ問題で、最後に結んだ1組をほどく（選びかけの項目があれば、その選択だけ消す） */

@@ -84,6 +84,8 @@ button { font: inherit; color: inherit; }
 .battle-tags {
   position: absolute; right: 2.5%; top: 5%; z-index: 5; pointer-events: none;
   display: flex; flex-direction: column; align-items: flex-end; gap: .35em;
+  /* 左の作戦の欄（右端が4割あたり）にかからない幅。長い予告は折り返す */
+  max-width: 55%;
 }
 /* ボスのルール */
 .rule-tag {
@@ -98,12 +100,13 @@ button { font: inherit; color: inherit; }
 .intent {
   display: flex; align-items: baseline; gap: .55em; padding: .2em .8em; border-radius: 10px;
   border: 2px solid rgba(255, 255, 255, .45); background: rgba(27, 22, 40, .85); color: #fff;
-  font-weight: 900; white-space: nowrap; box-shadow: 0 2px 0 rgba(0, 0, 0, .35);
+  font-weight: 900; box-shadow: 0 2px 0 rgba(0, 0, 0, .35);
+  flex-wrap: wrap; justify-content: flex-end; row-gap: 0;
 }
+.intent b, .intent span { white-space: nowrap; }
 .intent b { color: #ffd24d; font-size: .78em; }
 .intent small { color: #e8dcc8; font-weight: 700; font-size: .78em; }
 /* 連続正解でKレベルの高い問題が来た（予告の下に1行で出す） */
-.intent:has(.ramp) { flex-wrap: wrap; row-gap: 0; }
 .intent .ramp { flex-basis: 100%; font-style: normal; font-size: .78em; color: #ff9a6b; text-align: right; }
 .intent.i-heavy { border-color: var(--danger); background: rgba(92, 18, 18, .9); }
 .intent.i-rush { border-color: #ffd24d; }
@@ -433,7 +436,7 @@ button { font: inherit; color: inherit; }
   .enemy-plate { width: 62%; left: 58%; top: calc(5% + env(safe-area-inset-top)); }
   .speech { left: auto; right: 2%; top: 14%; font-size: .9em; }
   /* 縦持ちでは右上がHPバーなので、左上の時計の下に置く */
-  .battle-tags { right: auto; left: 3%; top: calc(3% + 4.8em + env(safe-area-inset-top)); align-items: flex-start; font-size: .85em; }
+  .battle-tags { right: auto; left: 3%; top: calc(3% + 4.8em + env(safe-area-inset-top)); align-items: flex-start; font-size: .85em; max-width: 94%; }
   .combo { top: 30%; }
   /* 縦持ちでは敵が横いっぱいなので、作戦は戦場の下に横並びで出す */
   .tactic-box { left: 2%; right: 2%; top: auto; bottom: 2%; width: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35em; }
