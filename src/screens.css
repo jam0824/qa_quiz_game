@@ -381,8 +381,10 @@
   /* 縦持ちでは、窓やメニューを上半分に寄せ、下半分に立ち絵を立たせる（腰から下は会話ウィンドウの裏に隠す） */
   .m-center.with-clerk { padding: 0 0 52%; }
   .m-clerk-stand { left: 50%; top: 61%; height: 90%; z-index: auto; transform: translateX(-46%); } /* 窓が縦に長い画面でも顔が隠れない高さ */
-  .m-clerk-stand.at-guild { top: 50%; }
   .m-clerk-stand ~ .m-bottom .m-talk { padding-left: .8em; }
+  /* ギルドはメニューが縦に長く、立ち絵がその裏に隠れてしまうので、立ち絵をやめて会話ウィンドウの顔のアイコンで出す */
+  .m-clerk-stand.at-guild { display: none; }
+  .m-clerk-stand.at-guild ~ .m-bottom .m-goddess { display: block; }
   .m-skip, .m-boss-go { bottom: calc(3% + 9em + env(safe-area-inset-bottom)); }
   .m-boss-go { top: auto; }
   .m-center.m-result-wrap { padding: 2% 0 34%; }
