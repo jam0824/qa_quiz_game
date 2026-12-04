@@ -58,7 +58,12 @@ export type Save = {
   name: string;
   rank: Rank;
   points: number;
+  /** 倒したことのある敵（クエストの敵とルートコーズ）。倒した時点でつき、倒れても消えない */
   clearedQuests: string[];
+  /** 持っている討伐のカード（敵のID）。倒した敵から落ちたカードを、ギルドへ持ち帰ったもの */
+  huntCards: string[];
+  /** まだ持っていないカードが、その敵を倒しても落ちなかった回数（続けて外れたら次は必ず落ちる） */
+  huntMiss: Record<string, number>;
   /** ボスを倒した地域 */
   bosses: GenreId[];
   finalDefeated: boolean;
@@ -95,6 +100,8 @@ export function newSave(name: string): Save {
     rank: 'F',
     points: 0,
     clearedQuests: [],
+    huntCards: [],
+    huntMiss: {},
     bosses: [],
     finalDefeated: false,
     stats: Object.fromEntries(GENRES.map(g => [g, { answered: 0, correct: 0 }])) as Save['stats'],
@@ -159,7 +166,7 @@ export function applyBattle(s: Save, o: BattleResult): Save {
 }
 
 // ===== 地域の連戦 =====
-// 地域に入ると、クエスト1→2→3→4→ルートコーズの順に戦う。倒した敵のカードを拾い、
+// 地域に入ると、クエスト1→2→3→4→ルートコーズの順に戦う。倒した敵からカードが落ちれば拾い、
 // 敵を倒すたびに「ギルドへ持ち帰る」か「HPそのままで次へ進む」かを選ぶ。
 // 倒れたら拾ったカードは全部なくなる。持ち帰ったあと次に来るときは、また最初から。
 // HPは連戦のあいだ回復しない。ギルドに戻ると（持ち帰っても倒れても）満タンに戻るので、記録には残さない
@@ -167,7 +174,7 @@ export type Run = {
   genre: GenreId;
   /** 次に戦う敵の番号（0〜3がクエスト、4がルートコーズ） */
   stage: number;
-  /** この連戦で倒した敵（まだ持ち帰っていないカード） */
+  /** この連戦で拾った討伐のカード（敵のID。まだ持ち帰っていない） */
   loot: string[];
   /** いまのHP */
   hp: number;
@@ -198,16 +205,42 @@ export const startRun = (genre: GenreId, stage = 0, vows: VowId[] = []): Run => 
 });
 /** 次に戦う敵 */
 export const runEnemy = (run: Run): string | undefined => runStages(run.genre)[run.stage];
-/** 敵を倒した：その敵のカードと賞金を拾い、残ったHPのまま次の敵へ進む。asked はその戦いで出た問題、streak は終わったときの連続正解の数 */
-export const winStage = (run: Run, hpLeft: number, bounty = 0, asked: string[] = [], streak?: number): Run => ({
+/**
+ * 敵を倒した：賞金を拾い、残ったHPのまま次の敵へ進む。drop ならその敵のカードも拾う。
+ * asked はその戦いで出た問題、streak は終わったときの連続正解の数
+ */
+export const winStage = (run: Run, hpLeft: number, bounty = 0, asked: string[] = [], streak?: number, drop = true): Run => ({
   ...run,
   ...(streak !== undefined ? { streak } : {}),
   asked: [...(run.asked ?? []), ...asked],
   stage: run.stage + 1,
-  loot: [...run.loot, runEnemy(run)!],
+  loot: drop ? [...run.loot, runEnemy(run)!] : run.loot,
   hp: Math.max(0, Math.min(MAX_HP, hpLeft)),
   money: run.money + bounty,
 });
+/** クエストの敵がカードを落とす確率 */
+export const DROP_RATE = 0.5;
+/** この回数続けて外れたら、次は必ず落ちる */
+export const DROP_PITY = 2;
+
+/**
+ * 連戦の敵を倒した：倒した記録をつけ、カードが落ちるかを決めて、次の敵へ進む。
+ * まだ持っていないカードだけが落ちる。ルートコーズのカードは必ず落ち、クエストの敵は DROP_RATE で落ちる。
+ * sure なら必ず落ちる（最初の依頼。はじめて遊んだ人が1枚も持ち帰れないことが無いように）
+ */
+export function defeatEnemy(
+  s: Save, run: Run, o: { hp: number; bounty?: number; asked?: string[]; streak?: number; sure?: boolean }, rng: () => number = Math.random,
+): { save: Save; run: Run; drop: boolean } {
+  const id = runEnemy(run)!;
+  const owned = s.huntCards.includes(id) || run.loot.includes(id);
+  const misses = s.huntMiss[id] ?? 0;
+  const drop = !owned && (o.sure || id === regionOf(run.genre).boss.id || misses >= DROP_PITY || rng() < DROP_RATE);
+  const { [id]: _, ...rest } = s.huntMiss;
+  const huntMiss = owned ? s.huntMiss : drop ? rest : { ...s.huntMiss, [id]: misses + 1 };
+  const clearedQuests = s.clearedQuests.includes(id) ? s.clearedQuests : [...s.clearedQuests, id];
+  return { save: { ...s, clearedQuests, huntMiss }, run: winStage(run, o.hp, o.bounty, o.asked, o.streak, drop), drop };
+}
+
 /** 道具「応急手当」：HPを回復する（最大は超えない） */
 export const healRun = (run: Run, amount: number): Run => ({ ...run, hp: Math.min(MAX_HP, run.hp + amount) });
 
@@ -227,18 +260,18 @@ export const clearResume = (s: Save, genre: GenreId): Save => {
 export const runCleared = (run: Run) => run.stage >= runStages(run.genre).length;
 
 /**
- * ギルドへ持ち帰る：拾ったカードと賞金を自分のものにする。ルートコーズを倒していれば、その地域のボスを倒したことになる。
+ * ギルドへ持ち帰る：拾ったカードと賞金を自分のものにする。ルートコーズまで倒しきっていれば、その地域のボスを倒したことになる。
  * 最初から出発してルートコーズまで倒しきっていれば、一気通貫の記録に数える
  */
 export function bankRun(s: Save, run: Run): Save {
-  const cleared = [...s.clearedQuests, ...run.loot.filter((id, i) => !s.clearedQuests.includes(id) && run.loot.indexOf(id) === i)];
-  const beatBoss = run.loot.includes(regionOf(run.genre).boss.id);
+  const cards = [...s.huntCards, ...run.loot.filter((id, i) => !s.huntCards.includes(id) && run.loot.indexOf(id) === i)];
+  const beatBoss = runCleared(run);
   const boss = beatBoss && !s.bosses.includes(run.genre);
   const full = beatBoss && run.fromStart;
   const vows = beatBoss ? (run.vows?.length ?? 0) : 0;
   return {
     ...s,
-    clearedQuests: cleared,
+    huntCards: cards,
     bosses: boss ? [...s.bosses, run.genre] : s.bosses,
     money: s.money + run.money,
     tally: { ...s.tally, fullRuns: s.tally.fullRuns + (full ? 1 : 0), vowBest: Math.max(s.tally.vowBest, vows) },
@@ -315,6 +348,11 @@ export function loadSave(store: Store = localStorage): Save | null {
     const played = GENRES.filter(g => d.bosses.includes(g) || d.clearedQuests.some((id: string) => id.startsWith(`${g}-`)));
     const tally = newTally();
     for (const k of Object.keys(tally) as (keyof Tally)[]) tally[k] = num(d.tally?.[k], 0);
+    // 討伐のカードは、前は倒した記録と同じものだった。分ける前の記録では、倒した敵のカードを持っていることにする
+    const huntCards = Array.isArray(d.huntCards) ? strings(d.huntCards) : strings(d.clearedQuests);
+    const huntMiss = Object.fromEntries(
+      Object.entries(d.huntMiss && typeof d.huntMiss === 'object' && !Array.isArray(d.huntMiss) ? d.huntMiss : {}).filter(([, v]) => typeof v === 'number' && v > 0),
+    ) as Record<string, number>;
     return {
       ...d, seen, slots,
       items: items.slice(0, slots),
@@ -322,7 +360,7 @@ export function loadSave(store: Store = localStorage): Save | null {
       guildWanted: Array.isArray(d.guildWanted) ? d.guildWanted.filter((x: unknown) => typeof x === 'string') : [],
       resume: d.resume && typeof d.resume === 'object' && !Array.isArray(d.resume) ? d.resume : {},
       keys: strings(d.keys) as KeyId[],
-      tally,
+      tally, huntCards, huntMiss,
       cards: Array.isArray(d.cards) ? d.cards.filter((x: unknown) => typeof x === 'number') : [],
       notified: Array.isArray(d.notified) ? strings(d.notified) : [...new Set([...START_REGIONS, ...played])],
       trueEnding: d.trueEnding === true,

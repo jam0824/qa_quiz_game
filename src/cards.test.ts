@@ -105,6 +105,10 @@ describe('カードを持っているか', () => {
     expect(ownedCards(s)).toContain(cardOf(FINAL_BOSS.id)!.no);
   });
 
+  it('倒しただけで、カードを持ち帰っていない敵の討伐カードは持っていない', () => {
+    expect(ownedCards({ ...newSave('テスト太郎'), clearedQuests: ['basic-1', 'basic-2'] })).toEqual([1]);
+  });
+
   it('同じ敵のカードを何度持ち帰っても、1枚のまま', () => {
     const s = bring(bring(newSave('テスト太郎'), 'basic-1'), 'basic-1');
     expect(ownedCards(s)).toEqual([1, cardOf('basic-1')!.no]);

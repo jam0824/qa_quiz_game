@@ -1,6 +1,6 @@
 // 統合テスト：地域の開き方・特別依頼・地下迷宮・カードが、記録を通してつながっているか
 import { describe, it, expect } from 'vitest';
-import { newSave, bankRun, startRun, winStage, applyExam, recordAnswers, MAX_HP, type Save } from './progress';
+import { newSave, bankRun, startRun, winStage, defeatEnemy, runCleared, applyExam, recordAnswers, MAX_HP, type Save, type Run } from './progress';
 import { questFirst, questionsFor, askedLast } from './pool';
 import { REGIONS, battleConfigFor } from './content';
 import { createBattle, answerQuestion, proceed, isExhausted } from './battle';
@@ -13,10 +13,10 @@ import { startDelve, winFloor, takeReward, bankDelve, noteDepth } from './dungeo
 
 const cardNo = (name: string) => CARDS.find(c => c.name === name)!.no;
 
-/** 草原の連戦を最初から休まずにルートコーズまで倒しきって帰る */
+/** 草原の連戦を最初から休まずにルートコーズまで倒しきって帰る（カードは全部落ちる） */
 function clearBasic(s: Save): Save {
   let run = startRun('basic');
-  for (let i = 0; i < 5; i++) run = winStage(run, MAX_HP, 10);
+  for (let i = 0; i < 5; i++) ({ save: s, run } = defeatEnemy(s, run, { hp: MAX_HP, bounty: 10 }, () => 0));
   return bankRun(s, run);
 }
 
@@ -204,7 +204,7 @@ describe('統合テスト：最初の依頼は基本だけ、2戦目の前に予
     // 毎回大振りを攻めるで受けるので、ルートコーズまでにHPが尽きる
     expect(exhaustedAt).toBeGreaterThan(0);
     expect(run.loot).toHaveLength(exhaustedAt);
-    expect(s.clearedQuests).toEqual(expect.arrayContaining(run.loot));
+    expect(s.huntCards).toEqual(expect.arrayContaining(run.loot));
     expect(s.money).toBe(run.money);
   });
 });
@@ -273,5 +273,45 @@ describe('統合テスト：草原を全問正解で2周しても、2周目の�
     const second = clearRun(first.s);
     expect(second.hard.length).toBeGreaterThan(0);
     expect(second.hard.filter(id => !first.hard.includes(id)).length).toBeGreaterThan(0);
+  });
+});
+
+describe('統合テスト：敵のカードは50%で落ち、倒した記録とは別に残る', () => {
+  const basic = REGIONS.find(r => r.genre === 'basic')!;
+  /** 草原を最初から倒しきって帰る。rolls は敵ごとの乱数（0.5より小さいと落ちる） */
+  const sweep = (s: Save, rolls: number[]): { save: Save; run: Run } => {
+    let run = startRun('basic');
+    for (const r of rolls) ({ save: s, run } = defeatEnemy(s, run, { hp: MAX_HP, bounty: 10 }, () => r));
+    return { save: bankRun(s, run), run };
+  };
+
+  it('1周目にカードが落ちなかった敵も倒した記録は残り、特別依頼が出る。持ち帰ったカードだけが自分のものになる', () => {
+    const { save: s, run } = sweep(newSave('a'), [0.9, 0.1, 0.9, 0.9, 0.9]);
+    expect(runCleared(run)).toBe(true);
+    expect(s.clearedQuests).toEqual([...basic.quests.map(q => q.id), basic.boss.id]);
+    expect(s.huntCards).toEqual([basic.quests[1].id, basic.boss.id]);
+    expect(s.bosses).toEqual(['basic']);
+    expect(specialsOpen(s).map(x => x.key)).toContain('ticket');
+  });
+
+  it('外れ続けた敵も、3周目には必ず落ちる。周回のたびに持っていないカードが賭けになる', () => {
+    let s = newSave('a');
+    s = sweep(s, [0.9, 0.9, 0.9, 0.9, 0.9]).save;
+    s = sweep(s, [0.9, 0.9, 0.9, 0.9, 0.9]).save;
+    expect(s.huntCards).toEqual([basic.boss.id]);
+    const third = sweep(s, [0.9, 0.9, 0.9, 0.9, 0.9]);
+    expect(third.run.loot).toEqual(basic.quests.map(q => q.id));
+    expect(third.save.huntCards).toHaveLength(5);
+    expect(third.save.huntMiss).toEqual({});
+  });
+
+  it('カードを拾ったあとに倒れたら、カードは失うが倒した記録は残る', () => {
+    let s = newSave('a');
+    let run = startRun('basic');
+    ({ save: s, run } = defeatEnemy(s, run, { hp: 30 }, () => 0.1));
+    expect(run.loot).toEqual([basic.quests[0].id]);
+    // 倒れた：連戦は持ち帰らない
+    expect(s.clearedQuests).toEqual([basic.quests[0].id]);
+    expect(ownedCards(s)).toEqual([1]);
   });
 });

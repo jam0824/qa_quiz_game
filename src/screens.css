@@ -214,6 +214,7 @@
 }
 .m-row-mark { text-align: center; color: var(--good); }
 .m-row.done .m-row-name { color: #6b5a44; }
+.m-row-name small.m-nocard { margin-left: .8em; font-size: .72em; color: #a8532e; font-weight: 800; }
 .m-row.boss { background: rgba(60, 10, 50, .85); color: #f1b6ea; border-color: #e04fd0; }
 .m-row.boss small { margin-left: 1em; font-size: .75em; color: #f1b6ea; }
 .m-row.boss.open { box-shadow: 0 0 0 2px #ff6b5b, 0 0 12px rgba(255, 90, 80, .8); background: rgba(90, 10, 40, .9); }

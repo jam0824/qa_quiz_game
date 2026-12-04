@@ -20,7 +20,8 @@ import {
   countAnswers,
   applyExam,
   startRun,
-  winStage,
+  defeatEnemy,
+  DROP_PITY,
   bankRun,
   healRun,
   snapshotRun,
@@ -548,7 +549,7 @@ function route(r: Region) {
       ${r.quests.map((q, i) => `
         <div class="m-row${isCleared(save, q.id) ? ' done' : ''}">
           <span class="m-row-mark">${isCleared(save, q.id) ? '✔' : i + 1}</span>
-          <span class="m-row-name">${q.name}</span>
+          <span class="m-row-name">${q.name}${isCleared(save, q.id) && !save.huntCards.includes(q.id) ? '<small class="m-nocard">カード未入手</small>' : ''}</span>
           <span class="m-stars">${stars(q.stars)}</span>
         </div>`).join('')}
       <div class="m-row boss open${beaten ? ' done' : ''}">
@@ -556,7 +557,7 @@ function route(r: Region) {
         <span class="m-row-name">${r.boss.name}${beaten ? '<small>撃破ずみ</small>' : ''}</span>
         <span class="m-stars">${stars(4)}</span>
       </div>
-      <p class="m-note">上から順に戦う。倒すたびに「ギルドへ帰る」か「次へ進む」かを選べる。<br>HPは途中で回復しない（応急手当は別）。まちがい・時間切れで倒れると、拾ったカードと賞金は全部なくなる。正解したターンの反撃で力尽きたときは持ち帰れる（✔ は持ち帰りずみ）</p>
+      <p class="m-note">上から順に戦う。倒すたびに「ギルドへ帰る」か「次へ進む」かを選べる。<br>HPは途中で回復しない（応急手当は別）。まちがい・時間切れで倒れると、拾ったカードと賞金は全部なくなる。正解したターンの反撃で力尽きたときは持ち帰れる。<br>カードは倒した敵から半分の確率で落ちる（2回外れたら次は必ず。ルートコーズは必ず）。✔ は倒した敵</p>
       ${vowPanel}
       ${handStrip()}
       <div class="m-accept-buttons">${resumeAt
@@ -647,10 +648,16 @@ async function questBattle(r: Region, run: Run, first = false) {
   const line = first
     ? '進めばHPはそのまま、倒れたら拾ったカードと賞金は全部なくなっちゃう。ギルドへ帰れば、持ち帰れるよ！'
     : pick(['さすがテストのプロ！ ……え、ワタシのコード？ 見なくていいよ!?', 'やった！ この調子で、ほかのバグもよろしくね〜。', 'いい指摘！ ワタシのバグ、ちょっと減った気がする！']);
-  const notes = examNotes(before);
-  const won = winStage(run, out.state.playerHp, bounty, out.answers.map(a => a.id), out.state.streak);
-  const got = pendingCards(won).find(c => c.source === q.id);
+  // 倒した記録はここでつく（倒れても消えない）。カードは落ちたときだけ拾う
+  const d = defeatEnemy(save, run, { hp: out.state.playerHp, bounty, asked: out.answers.map(a => a.id), streak: out.state.streak, sure: first });
+  persist(d.save);
+  const won = d.run;
+  const got = d.drop ? pendingCards(won).find(c => c.source === q.id) : undefined;
   if (got) cardPops.push({ card: got, mode: 'got' });
+  const noCard = !d.drop && !save.huntCards.includes(q.id)
+    ? [(save.huntMiss[q.id] ?? 0) >= DROP_PITY ? 'カードは落ちなかった……<br>次に倒せば、必ず落とす！' : 'カードは落ちなかった……']
+    : [];
+  const notes = [...noCard, ...examNotes(before)];
   // 帰るか進むかを選ぶ画面。応急手当を使うと、HPを回復して同じ画面を出し直す
   const choose = (next: Run, healed = false) => {
     const pending = pendingCards(next);
@@ -896,8 +903,9 @@ async function bossBattle(r: Region, run: Run) {
   }
   // ルートコーズを倒したら、そこまでのカードと賞金を全部持ち帰る
   const bounty = defeatBounty('boss', 4, run.vows?.length);
-  const done = winStage(run, out.state.playerHp, bounty);
-  persist(bankRun(save, done));
+  const d = defeatEnemy(save, run, { hp: out.state.playerHp, bounty });
+  const done = d.run;
+  persist(bankRun(d.save, done));
   const got = newCards(before, save).filter(c => c.kind === 'hunt');
   const bossCard = got.find(c => c.source === r.boss.id);
   const others = got.length - (bossCard ? 1 : 0);
@@ -1689,6 +1697,7 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) {
     s = applyBattle(s, { genre: g, won: true, points: 50, answered: 5, correct: 3 });
     s = bankRun(s, { genre: g, stage: 1, loot: [`${g}-1`], hp: MAX_HP, money: 0, fromStart: false });
   }
+  s = { ...s, clearedQuests: [...s.huntCards] };
   s = recordAnswers(s, questionsFor('basic').slice(0, 8).map((q, i) => ({ id: q.id, correct: i % 2 === 0 })));
   s = refillGuildWanted({ ...s, money: 480, items: ['cut', 'debugger', 'retry', 'firstaid', 'insurance'] }, () => 0.5);
   persist(applyExam(s, true));

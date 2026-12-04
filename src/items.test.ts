@@ -102,7 +102,7 @@ describe('保険（倒れたとき）', () => {
     const best = second.rarity >= first.rarity ? second : first;
     expect(r.kept?.no).toBe(best.no);
     expect(r.save.items).toEqual(['cut']);
-    expect(r.save.clearedQuests).toEqual([best.source]);
+    expect(r.save.huntCards).toEqual([best.source]);
   });
 
   it('保険で守るのはカード1枚だけ。預かりの賞金は持ち帰れない', () => {
@@ -115,7 +115,7 @@ describe('保険（倒れたとき）', () => {
   it('保険を持っていなければ、何も持ち帰れない', () => {
     const r = fallWithInsurance(rich({ items: ['cut'] }), lootRun());
     expect(r.kept).toBeUndefined();
-    expect(r.save.clearedQuests).toEqual([]);
+    expect(r.save.huntCards).toEqual([]);
   });
 
   it('新しく拾ったカードが無ければ、保険は減らない', () => {

@@ -8,6 +8,8 @@ import {
   startRun,
   runEnemy,
   winStage,
+  defeatEnemy,
+  DROP_PITY,
   runCleared,
   bankRun,
   healRun,
@@ -53,6 +55,8 @@ describe('はじめの状態', () => {
     expect(s.clearedQuests).toEqual([]);
     expect(s.bosses).toEqual([]);
     expect(s.finalDefeated).toBe(false);
+    expect(s.huntCards).toEqual([]);
+    expect(s.huntMiss).toEqual({});
   });
 });
 
@@ -123,19 +127,24 @@ describe('地域の連戦', () => {
     expect(runCleared(runTo('basic', 5))).toBe(true);
   });
 
-  it('ギルドへ持ち帰ると、拾ったカードが自分のものになる', () => {
+  it('ギルドへ持ち帰ると、拾ったカードが自分のものになる。倒した記録は持ち帰りでは変わらない', () => {
     const s = bankRun(newSave('a'), runTo('basic', 2));
-    expect(s.clearedQuests).toEqual([basic.quests[0].id, basic.quests[1].id]);
+    expect(s.huntCards).toEqual([basic.quests[0].id, basic.quests[1].id]);
+    expect(s.clearedQuests).toEqual([]);
   });
 
   it('同じ敵のカードを何度持ち帰っても、1枚のまま', () => {
     const s = bankRun(bankRun(newSave('a'), runTo('basic', 1)), runTo('basic', 2));
-    expect(s.clearedQuests).toEqual([basic.quests[0].id, basic.quests[1].id]);
+    expect(s.huntCards).toEqual([basic.quests[0].id, basic.quests[1].id]);
   });
 
   it('ルートコーズを倒して持ち帰ると、その地域のボスを倒したことになる', () => {
     expect(bankRun(newSave('a'), runTo('basic', 4)).bosses).toEqual([]);
     expect(bankRun(newSave('a'), runTo('basic', 5)).bosses).toEqual(['basic']);
+  });
+
+  it('ルートコーズを倒しきれば、拾ったカードが無くてもボスを倒したことになる', () => {
+    expect(bankRun(newSave('a'), { ...runTo('basic', 5), loot: [] }).bosses).toEqual(['basic']);
   });
 
   it('次に出発するときは、また地域の最初から', () => {
@@ -147,6 +156,67 @@ describe('地域の連戦', () => {
     const run = startRun('basic');
     winStage(run, 50);
     expect(run).toEqual({ genre: 'basic', stage: 0, loot: [], hp: MAX_HP, money: 0, fromStart: true });
+  });
+});
+
+describe('敵を倒したときのカード（50%で落ちる）', () => {
+  const basic = REGIONS.find(r => r.genre === 'basic')!;
+  const [q1] = basic.quests;
+  const hit = () => 0.1;
+  const miss = () => 0.9;
+
+  it('カードが落ちると拾い、その敵を倒した記録もつく', () => {
+    const d = defeatEnemy(newSave('a'), startRun('basic'), { hp: 80 }, hit);
+    expect(d.drop).toBe(true);
+    expect(d.run.loot).toEqual([q1.id]);
+    expect(d.save.clearedQuests).toEqual([q1.id]);
+    expect(d.save.huntCards).toEqual([]); // 持ち帰るまでは自分のものではない
+  });
+
+  it('カードが落ちなくても、倒した記録はつき、連戦は次の敵へ進む', () => {
+    const d = defeatEnemy(newSave('a'), startRun('basic'), { hp: 80, bounty: 10 }, miss);
+    expect(d.drop).toBe(false);
+    expect(d.run.loot).toEqual([]);
+    expect(d.run).toMatchObject({ stage: 1, hp: 80, money: 10 });
+    expect(d.save.clearedQuests).toEqual([q1.id]);
+    expect(d.save.huntMiss).toEqual({ [q1.id]: 1 });
+  });
+
+  it('1回外れただけなら、次もまた外れることがある', () => {
+    const d = defeatEnemy({ ...newSave('a'), huntMiss: { [q1.id]: 1 } }, startRun('basic'), { hp: 80 }, miss);
+    expect(d.drop).toBe(false);
+    expect(d.save.huntMiss).toEqual({ [q1.id]: 2 });
+  });
+
+  it(`${DROP_PITY}回続けて外れたら、次は必ず落ち、外れの回数は消える`, () => {
+    const d = defeatEnemy({ ...newSave('a'), huntMiss: { [q1.id]: DROP_PITY } }, startRun('basic'), { hp: 80 }, () => 0.999);
+    expect(d.drop).toBe(true);
+    expect(d.save.huntMiss).toEqual({});
+  });
+
+  it('ルートコーズのカードは、持っていなければ必ず落ちる', () => {
+    const d = defeatEnemy(newSave('a'), startRun('basic', 4), { hp: 80 }, () => 0.999);
+    expect(d.drop).toBe(true);
+    expect(d.run.loot).toEqual([basic.boss.id]);
+    expect(d.save.clearedQuests).toEqual([basic.boss.id]);
+  });
+
+  it('必ず落とす指定（最初の依頼）なら、外れの乱数でも落ちる', () => {
+    const d = defeatEnemy(newSave('a'), startRun('basic'), { hp: 80, sure: true }, () => 0.999);
+    expect(d.drop).toBe(true);
+    expect(d.run.loot).toEqual([q1.id]);
+  });
+
+  it('もう持っているカードは落ちず、外れにも数えない', () => {
+    const d = defeatEnemy({ ...newSave('a'), huntCards: [q1.id] }, startRun('basic'), { hp: 80 }, hit);
+    expect(d.drop).toBe(false);
+    expect(d.run.loot).toEqual([]);
+    expect(d.save.huntMiss).toEqual({});
+  });
+
+  it('同じ敵を何度倒しても、倒した記録は1つのまま', () => {
+    const d = defeatEnemy({ ...newSave('a'), clearedQuests: [q1.id] }, startRun('basic'), { hp: 80 }, hit);
+    expect(d.save.clearedQuests).toEqual([q1.id]);
   });
 });
 
@@ -310,6 +380,13 @@ describe('保存と読み込み', () => {
     expect(s.money).toBe(20);
   });
 
+
+  it('討伐のカードを倒した記録と分ける前の保存データは、倒した敵のカードを持っていることにする', () => {
+    const store = memory();
+    const { huntCards: _h, huntMiss: _m, ...old } = { ...newSave('a'), clearedQuests: ['basic-1', 'basic-boss'] };
+    store.setItem('qa-isekai-quest/save', JSON.stringify(old));
+    expect(loadSave(store)).toMatchObject({ huntCards: ['basic-1', 'basic-boss'], huntMiss: {} });
+  });
 
   it('鍵・記録・カードを記録していなかった前の保存データは、空で読み込む。遊んだ地域は知らせずみにする', () => {
     const store = memory();

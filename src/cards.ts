@@ -152,7 +152,7 @@ export function cardHint(c: Card): string {
   if (c.kind === 'hunt') {
     if (c.source === FINAL_BOSS.id) return '世界の中心にいる、最後のルートコーズを倒す';
     const r = REGIONS.find(x => c.source!.startsWith(`${x.genre}-`))!;
-    return c.source!.endsWith('-boss') ? `${r.place}のルートコーズを倒す` : `${r.place}にいるバグを倒して持ち帰る`;
+    return c.source!.endsWith('-boss') ? `${r.place}のルートコーズを倒す` : `${r.place}にいるバグが落とす（倒すと半分の確率で落ちる）。拾ってギルドへ持ち帰る`;
   }
   if (c.kind === 'answer') return `「${GENRE_LABEL[c.genre!]}」の、ある知識の問題に全部正解する`;
   if (c.kind === 'cond') return c.condition!;
@@ -178,7 +178,7 @@ export function ownedCards(s: Save): number[] {
   const got = new Set(s.cards);
   return CARDS.filter(c => {
     if (c.kind === 'guild') return true;
-    if (c.kind === 'hunt') return c.source === FINAL_BOSS.id ? s.finalDefeated : s.clearedQuests.includes(c.source!);
+    if (c.kind === 'hunt') return c.source === FINAL_BOSS.id ? s.finalDefeated : s.huntCards.includes(c.source!);
     return got.has(c.no);
   }).map(c => c.no);
 }
