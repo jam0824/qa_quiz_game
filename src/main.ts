@@ -302,7 +302,7 @@ function arrive() {
     ${tapNext()}`, { next: register });
 }
 
-// ===== 5〜7 チュートリアル（受付で登録 → 適性検査 → ギルドカード → 最初の依頼） =====
+// ===== 5〜7 チュートリアル（受付で登録 → 受付が適性検査を説明 → 適性検査 → ギルドカード → 最初の依頼） =====
 function register() {
   render('register', `
     ${dimBg('bg_guild.png')}
@@ -327,9 +327,25 @@ function register() {
         return;
       }
       persist(newSave(name));
-      checkTest();
+      checkIntro();
     });
   });
+}
+
+/** 登録のあと、適性検査の前に受付が話すこと。押すたびに1つずつ進む。水晶の話になったら水晶を見せる */
+function checkIntro(i = 0) {
+  const lines = [
+    `${nameOf()}さんですね。ご登録ありがとうございます！`,
+    'ギルドカードをお渡しする前に、かんたんな適性検査を受けていただきます。',
+    'この水晶に手をかざすと、テストの問題が1問浮かんできます。正しいと思う答えを選んでくださいね。',
+    'まちがえても登録はできますから、気楽にどうぞ。',
+  ];
+  render('check-intro', `
+    ${dimBg('bg_guild.png')}
+    ${clerkStand()}
+    ${i >= 2 ? center('<div class="m-crystal-gem"></div>', 'with-clerk') : ''}
+    ${clerk(lines[i])}
+    ${tapNext()}`, { next: () => (i + 1 < lines.length ? checkIntro(i + 1) : checkTest()) });
 }
 
 async function checkTest() {
