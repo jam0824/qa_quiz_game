@@ -195,6 +195,8 @@ const clerk = (text: string) => `
   <div class="m-bottom"><div class="window m-talk">${face('clerk')}<div class="m-talk-body"><b class="m-clerk">受付嬢 ミーナ</b><p>${text}</p></div></div></div>`;
 /** 受付嬢の全身の立ち絵。足元は会話ウィンドウの裏に隠す（背景のすぐ後に置き、手前の窓より奥に描く） */
 const clerkStand = (cls = '') => `<img class="m-clerk-stand ${cls}" src="${asset('receptionist_stand.webp')}" alt="">`;
+/** メッセージだけの画面：画面のどこを押しても次へ進む（全体を覆う透明なボタン。右下の ▼ が合図） */
+const tapNext = () => `<button class="m-tap-next" data-act="next" data-focus aria-label="次へ"><span class="m-next-mark" aria-hidden="true">▼</span></button>`;
 const backBtn = (act: string, label: string) => `<button class="m-back" data-act="${act}">◀ ${label}</button>`;
 const stars = (n: number) => '★'.repeat(n) + '<span class="off">' + '☆'.repeat(4 - n) + '</span>';
 const dimBg = (img = 'bg_field.png') => `<img class="m-bg dim" src="${asset(img)}" alt=""><div class="m-shade"></div>`;
@@ -263,7 +265,8 @@ function confirmNew() {
 function prologue() {
   render('prologue', `
     <img class="m-bg" src="${asset('bg_office_night.png')}" alt="">
-    <div class="m-bottom"><div class="window m-narration"><p>リリース前夜、午前2時。テスト結果は真っ赤のまま。<br>……ちょっとだけ、目を閉じよう。</p>${btn('next', '次へ ▶', 'm-next-btn', 'data-focus')}</div></div>`, { next: voidApology });
+    <div class="m-bottom"><div class="window m-narration"><p>リリース前夜、午前2時。テスト結果は真っ赤のまま。<br>……ちょっとだけ、目を閉じよう。</p></div></div>
+    ${tapNext()}`, { next: voidApology });
 }
 
 function voidApology() {
@@ -271,7 +274,7 @@ function voidApology() {
     <img class="m-bg" src="${asset('bg_void.png')}" alt="">
     <img class="m-goddess-big" src="${asset('goddess_face_panic.png')}" alt="女神">
     ${talk('あっ、起きた？ ご、ごめんね！ ワタシの作った世界のバグがそっちにはみ出して、キミを巻き込んじゃったの……！', 'panic')}
-    <div class="m-skip">${btn('next', '次へ ▶', 'm-next-btn', 'data-focus')}</div>`, { next: voidWorld });
+    ${tapNext()}`, { next: voidWorld });
 }
 
 function voidWorld() {
@@ -294,7 +297,7 @@ function arrive() {
     <img class="m-bg" src="${asset('bg_town.png')}" alt="">
     <div class="m-place">始まりの町</div>
     ${talk('着いた！ まずは冒険者ギルドで登録してね。登録しないと、依頼を受けられないの。')}
-    <div class="m-skip">${btn('next', 'ギルドへ入る ▶', 'm-next-btn', 'data-focus')}</div>`, { next: register });
+    ${tapNext()}`, { next: register });
 }
 
 // ===== 5〜7 チュートリアル（受付で登録 → 適性検査 → ギルドカード → 最初の依頼） =====

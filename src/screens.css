@@ -1,6 +1,10 @@
 /* 戦闘以外の画面（タイトル・ギルド・地図など）。戦闘の style.css の上に重ねる */
 .screen { position: absolute; inset: 0; z-index: 40; background: var(--night); user-select: auto; }
 .screen:empty, .game.in-battle .screen { display: none; }
+/* メッセージだけの画面：画面のどこを押しても次へ進む（いちばん手前に置く透明なボタン）。会話ウィンドウの右下で ▼ を弾ませて合図する */
+.m-tap-next { position: absolute; inset: 0; z-index: 30; margin: 0; padding: 0; background: none; border: 0; cursor: pointer; outline: none; }
+#screen:has(.m-tap-next) .m-bottom .window { padding-right: 2.4em; } /* 文の最後の行が ▼ に重ならないように */
+.m-next-mark { position: absolute; right: calc(2% + .9em); bottom: calc(3% + .5em); color: #dcb04e; font-size: 1.1em; animation: m-bob 1s ease-in-out infinite; }
 /* 起動してタイトルを出すまでの幕 */
 .m-boot { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #e8dcc8; font-weight: 800; letter-spacing: .1em; }
 .mock > * { position: absolute; }
@@ -40,11 +44,6 @@
 .m-clerk { color: #1f7f6c !important; }
 .m-narration { display: grid; gap: .5em; padding: .9em 1.4em; background: rgba(20, 14, 32, .88); color: #fff; border-image: var(--brass) 1; }
 .m-narration p { margin: 0; font-weight: 800; font-size: 1.2em; line-height: 1.8; }
-.mock .m-next-btn, .m-next-btn {
-  justify-self: end; padding: .3em 1.2em; font-weight: 900; cursor: pointer; color: #fff8e0;
-  background: linear-gradient(#2f7f6c, #1f5a4c); border: 2px solid #dcb04e; border-radius: 6px;
-}
-.m-skip { right: 3%; bottom: calc(3% + 7.5em); }
 /* 受付嬢の立ち絵：左に大きく立たせ、会話ウィンドウの手前に重ねる。腰から下は画面の外に切る。ギルドでは名札の下から頭を出す */
 .m-clerk-stand { left: -4%; top: 22%; height: 140%; z-index: 1; pointer-events: none; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .45)); }
 .m-center.with-clerk { padding-left: 30%; padding-right: 2%; }
@@ -344,6 +343,7 @@
   .m-title-buttons { flex-direction: column; align-items: center; }
   .m-center { padding: 0 0 34%; }
   .m-bottom { bottom: calc(2% + env(safe-area-inset-bottom)); }
+  .m-next-mark { bottom: calc(2% + .4em + env(safe-area-inset-bottom)); }
   .m-talk { padding: .5em .8em; gap: .6em; }
   .m-goddess { width: 4em; height: 4em; }
   .m-talk-body p { font-size: 1em; }
@@ -387,7 +387,7 @@
   /* ギルドはメニューが縦に長く、立ち絵がその裏に隠れてしまうので、立ち絵をやめて会話ウィンドウの顔のアイコンで出す */
   .m-clerk-stand.at-guild { display: none; }
   .m-clerk-stand.at-guild ~ .m-bottom .m-goddess { display: block; }
-  .m-skip, .m-boss-go { bottom: calc(3% + 9em + env(safe-area-inset-bottom)); }
+  .m-boss-go { bottom: calc(3% + 9em + env(safe-area-inset-bottom)); }
   .m-boss-go { top: auto; }
   .m-center.m-result-wrap { padding: 2% 0 34%; }
   .m-place { font-size: 1.9em; }
