@@ -13,11 +13,13 @@ export const BOUNTY = {
 /** ギルドが一度に貼る手配書の数 */
 export const GUILD_WANTED_COUNT = 3;
 
-/** 敵を倒したときの賞金：クエストは★に応じて、ルートコーズは多め */
-export function defeatBounty(kind: 'quest' | 'boss' | 'final', stars = 1): number {
-  if (kind === 'final') return 200;
-  if (kind === 'boss') return 100;
-  return stars * 15;
+/** 誓約1つで増える賞金の割合 */
+export const VOW_BOUNTY = 0.2;
+
+/** 敵を倒したときの賞金：クエストは★に応じて、ルートコーズは多め。誓約を1つ立てるごとに20%増える */
+export function defeatBounty(kind: 'quest' | 'boss' | 'final', stars = 1, vows = 0): number {
+  const base = kind === 'final' ? 200 : kind === 'boss' ? 100 : stars * 15;
+  return Math.round(base * (1 + VOW_BOUNTY * vows));
 }
 
 /** 難しい問題：問う学習目標のKレベルが3以上（応用・分析・評価・創造）の問題 */

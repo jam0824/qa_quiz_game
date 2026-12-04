@@ -3,6 +3,7 @@ import type { GenreId } from './questions';
 import { REGIONS } from './content';
 import type { Seen } from './pool';
 import type { ItemId } from './items';
+import type { VowId } from './battle';
 
 // 階級はギルドのランク（F→S）。貢献度を貯めて昇格試験に受かると上がる。下がらない
 export const RANKS = ['F', 'E', 'D', 'C', 'B', 'A', 'S'] as const;
@@ -47,8 +48,10 @@ export type Tally = {
   fullRuns: number;
   /** 地下迷宮で倒したいちばん深い階 */
   dungeonBest: number;
+  /** 地域のルートコーズを倒したときに立てていた誓約の数の、いちばん多い記録 */
+  vowBest: number;
 };
-const newTally = (): Tally => ({ hunts: 0, guildHunts: 0, itemsUsed: 0, maxCombo: 0, perfectBoss: 0, closeWin: 0, fullRuns: 0, dungeonBest: 0 });
+const newTally = (): Tally => ({ hunts: 0, guildHunts: 0, itemsUsed: 0, maxCombo: 0, perfectBoss: 0, closeWin: 0, fullRuns: 0, dungeonBest: 0, vowBest: 0 });
 
 export type Save = {
   version: 1;
@@ -174,6 +177,10 @@ export type Run = {
   fromStart: boolean;
   /** この連戦で出た問題のID（同じ連戦で同じ問題を出さないため。ギルドへ戻ると忘れる） */
   asked?: string[];
+  /** 出発するときに立てた誓約 */
+  vows?: VowId[];
+  /** 連続正解の数（次の戦いへ持ちこし、続くと難しい問題が出る） */
+  streak?: number;
 };
 
 const regionOf = (genre: GenreId) => {
@@ -186,12 +193,15 @@ export const runStages = (genre: GenreId) => {
   const r = regionOf(genre);
   return [...r.quests.map(q => q.id), r.boss.id];
 };
-export const startRun = (genre: GenreId, stage = 0): Run => ({ genre, stage, loot: [], hp: MAX_HP, money: 0, fromStart: stage === 0 });
+export const startRun = (genre: GenreId, stage = 0, vows: VowId[] = []): Run => ({
+  genre, stage, loot: [], hp: MAX_HP, money: 0, fromStart: stage === 0, ...(vows.length ? { vows } : {}),
+});
 /** 次に戦う敵 */
 export const runEnemy = (run: Run): string | undefined => runStages(run.genre)[run.stage];
-/** 敵を倒した：その敵のカードと賞金を拾い、残ったHPのまま次の敵へ進む。asked はその戦いで出た問題 */
-export const winStage = (run: Run, hpLeft: number, bounty = 0, asked: string[] = []): Run => ({
+/** 敵を倒した：その敵のカードと賞金を拾い、残ったHPのまま次の敵へ進む。asked はその戦いで出た問題、streak は終わったときの連続正解の数 */
+export const winStage = (run: Run, hpLeft: number, bounty = 0, asked: string[] = [], streak?: number): Run => ({
   ...run,
+  ...(streak !== undefined ? { streak } : {}),
   asked: [...(run.asked ?? []), ...asked],
   stage: run.stage + 1,
   loot: [...run.loot, runEnemy(run)!],
@@ -205,7 +215,7 @@ export const healRun = (run: Run, amount: number): Run => ({ ...run, hp: Math.mi
 export const snapshotRun = (s: Save, run: Run): Save => ({ ...s, resume: { ...s.resume, [run.genre]: run.stage } });
 
 /** 出発する：スナップショットがあればその続きから、無ければ最初から。HPは満タン */
-export const resumeRun = (s: Save, genre: GenreId): Run => startRun(genre, s.resume[genre] ?? 0);
+export const resumeRun = (s: Save, genre: GenreId, vows: VowId[] = []): Run => startRun(genre, s.resume[genre] ?? 0, vows);
 
 /** スナップショットを使い終えた（出発した）ので消す */
 export const clearResume = (s: Save, genre: GenreId): Save => {
@@ -225,12 +235,13 @@ export function bankRun(s: Save, run: Run): Save {
   const beatBoss = run.loot.includes(regionOf(run.genre).boss.id);
   const boss = beatBoss && !s.bosses.includes(run.genre);
   const full = beatBoss && run.fromStart;
+  const vows = beatBoss ? (run.vows?.length ?? 0) : 0;
   return {
     ...s,
     clearedQuests: cleared,
     bosses: boss ? [...s.bosses, run.genre] : s.bosses,
     money: s.money + run.money,
-    tally: full ? { ...s.tally, fullRuns: s.tally.fullRuns + 1 } : s.tally,
+    tally: { ...s.tally, fullRuns: s.tally.fullRuns + (full ? 1 : 0), vowBest: Math.max(s.tally.vowBest, vows) },
   };
 }
 

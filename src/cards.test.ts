@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CARDS, CARD_TOTAL, cardOf, ownedCards, newCards, collectionRate, earnCards, cardHint } from './cards';
+import { CARDS, CARD_TOTAL, cardOf, vowCard, ownedCards, newCards, collectionRate, earnCards, cardHint, gotLine, lostLine, keptLine } from './cards';
 import { questionsFor } from './pool';
 import { REGIONS, FINAL_BOSS } from './content';
 import { newSave, applyFinal, bankRun, recordAnswers, type Save } from './progress';
@@ -8,8 +8,8 @@ import { newSave, applyFinal, bankRun, recordAnswers, type Save } from './progre
 const bring = (s: Save, ...ids: string[]) => bankRun(s, { genre: 'basic', stage: ids.length, loot: ids, hp: 100, money: 0, fromStart: false });
 
 describe('カードの一覧', () => {
-  it('コレクションブックの枠は全部で100', () => {
-    expect(CARD_TOTAL).toBe(100);
+  it('コレクションブックの枠は全部で104', () => {
+    expect(CARD_TOTAL).toBe(104);
   });
 
   it('番号は001から順に並び、かぶらない', () => {
@@ -52,12 +52,12 @@ describe('カードの一覧', () => {
     expect(new Set(CARDS.map(c => c.name)).size).toBe(CARDS.length);
   });
 
-  it('No.002〜042 が討伐、No.043〜081 が正解、No.082〜100 が条件つきのカード', () => {
-    expect(CARDS).toHaveLength(100);
+  it('No.002〜042 が討伐、No.043〜081 が正解、No.082〜104 が条件つきのカード', () => {
+    expect(CARDS).toHaveLength(104);
     const kinds = (from: number, to: number) => new Set(CARDS.slice(from - 1, to).map(c => c.kind));
     expect(kinds(2, 42)).toEqual(new Set(['hunt']));
     expect(kinds(43, 81)).toEqual(new Set(['answer']));
-    expect(kinds(82, 100)).toEqual(new Set(['cond']));
+    expect(kinds(82, 104)).toEqual(new Set(['cond']));
   });
 
   it('正解のカードは、同じジャンルの実在する問題2〜3問に結びつき、問題はカードどうしでかぶらない', () => {
@@ -152,6 +152,23 @@ describe('正解のカード・条件つきのカード', () => {
     for (const name of ['水晶の鍵', '銀の天秤章', '迷宮の主の角笛']) expect(s.cards, name).not.toContain(no(name));
   });
 
+  it('誓約のカード：誓約を立ててルートコーズを倒した数に応じて、No.101〜104 がもらえる', () => {
+    const vowBest = (n: number) => earnCards({ ...newSave('a'), tally: { ...newSave('a').tally, vowBest: n } }).cards;
+    expect(vowBest(0)).toEqual([]);
+    expect(vowBest(1)).toEqual([101]);
+    expect(vowBest(3)).toEqual([101, 102, 103]);
+    expect(vowBest(4)).toEqual([101, 102, 103, 104]);
+    expect(vowBest(5)).toEqual([101, 102, 103, 104]);
+    expect(cardHint(CARDS[103])).toContain('4つ以上');
+  });
+
+  it('立てた誓約の数でルートコーズを倒したときにもらえる誓約のカード（4つ以上は No.104）', () => {
+    expect(vowCard(0)).toBeUndefined();
+    expect(vowCard(1)!.no).toBe(101);
+    expect(vowCard(3)!.no).toBe(103);
+    expect(vowCard(5)!.no).toBe(104);
+  });
+
   it('何も新しく満たしていなければ、記録は変えない', () => {
     const s = newSave('a');
     expect(earnCards(s)).toBe(s);
@@ -167,6 +184,37 @@ describe('正解のカード・条件つきのカード', () => {
 describe('収集率', () => {
   it('持っている枚数と全体の枚数を返す', () => {
     const s = bring(newSave('テスト太郎'), 'basic-1', 'basic-2');
-    expect(collectionRate(s)).toEqual({ owned: 3, total: 100 });
+    expect(collectionRate(s)).toEqual({ owned: 3, total: 104 });
   });
 });
+
+describe('カードを手に入れた・失ったときの女神のひとこと', () => {
+  it('どのカードにも、手に入れた理由を話すひとことがある（ギルドカードは最初から持っているので除く）', () => {
+    for (const c of CARDS.filter(c => c.kind !== 'guild')) expect(gotLine(c).length, `${c.no} ${c.name}`).toBeGreaterThan(10);
+  });
+
+  it('条件つきのカードのひとことは、カードごとに別の台詞', () => {
+    const lines = CARDS.filter(c => c.kind === 'cond').map(gotLine);
+    expect(new Set(lines).size).toBe(lines.length);
+  });
+
+  it('討伐のカードは、連戦の一覧に出る敵の名前で理由を話す', () => {
+    const quest = REGIONS[0].quests[0];
+    expect(gotLine(cardOf(quest.id)!)).toContain(quest.name);
+    expect(gotLine(cardOf(REGIONS[0].boss.id)!)).toContain(REGIONS[0].boss.name);
+    expect(gotLine(cardOf(FINAL_BOSS.id)!)).toContain('最後のルートコーズ');
+  });
+
+  it('正解のカードは、どのジャンルの問題に正解したかを話す', () => {
+    const c = CARDS.find(c => c.kind === 'answer' && c.genre === 'ai')!;
+    expect(gotLine(c)).toContain('AI');
+  });
+
+  it('倒れて失ったとき・保険で守ったときのひとことには、カードの名前が入る', () => {
+    const c = cardOf(REGIONS[0].quests[0].id)!;
+    expect(lostLine(c)).toContain(c.name);
+    expect(keptLine(c)).toContain(c.name);
+    expect(keptLine(c)).toContain('保険');
+  });
+});
+

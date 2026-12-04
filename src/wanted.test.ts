@@ -11,6 +11,11 @@ describe('敵を倒したときの賞金', () => {
     expect(defeatBounty('boss')).toBeGreaterThan(defeatBounty('quest', 4));
     expect(defeatBounty('final')).toBeGreaterThan(defeatBounty('boss'));
   });
+
+  it('誓約を1つ立てるごとに、賞金が20%ずつ増える', () => {
+    expect(defeatBounty('quest', 2, 2)).toBe(Math.round(defeatBounty('quest', 2) * 1.4));
+    expect(defeatBounty('boss', 4, 5)).toBe(defeatBounty('boss') * 2);
+  });
 });
 
 describe('自分の手配書', () => {

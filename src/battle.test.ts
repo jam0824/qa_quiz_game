@@ -9,6 +9,12 @@ import {
   cutChoices,
   chooseTactic,
   pickIntent,
+  tacticFirst,
+  readSeconds,
+  VOWS,
+  VOW_IDS,
+  READ_CPS,
+  MIN_THINK,
   DEFAULT_CONFIG,
   type IntentId,
   type BattleConfig,
@@ -37,6 +43,16 @@ const matchQ = (id: string): Question => ({
 const fixedRng = (value = 0.5) => () => value;
 
 const config: BattleConfig = { ...DEFAULT_CONFIG };
+
+/** 本番の問題くらいの長さ（問題文80字＋選択肢4つで計120字）の4択 */
+const longQ = (id: string): Question => ({
+  id, type: 'choice', text: 'あ'.repeat(80), choices: ['い'.repeat(10), 'う'.repeat(10), 'え'.repeat(10), 'お'.repeat(10)], answer: 0, explain: '解説', source: '出典',
+});
+/** どれだけ縮めても残る時間（読む時間＋最低限考える時間） */
+const floorLimit = (q: Question) => Math.ceil(readSeconds(q) + MIN_THINK);
+/** 制限時間（考える時間＋読む時間）を ratio 倍に縮めたもの。下限より短くはならない */
+const shrunk = (q: Question, ratio: number) => Math.max(Math.ceil((config.timeLimit[q.type] + readSeconds(q)) * ratio), floorLimit(q));
+const plainLimit = (q: Question) => shrunk(q, 1);
 const start = (questions: Question[], overrides: Partial<BattleConfig> = {}) =>
   createBattle(questions, { ...config, ...overrides }, fixedRng());
 
@@ -63,7 +79,8 @@ describe('攻撃（正解したとき）', () => {
   });
 
   it('制限時間の3割以内に正解するとクリティカルになりダメージが1.5倍になる', () => {
-    const s = answerCorrectly(start([choiceQ('1')]), 5); // 20秒の3割＝6秒以内
+    const s0 = start([choiceQ('1')]);
+    const s = answerCorrectly(s0, Math.floor(s0.current.timeLimit * 0.3));
     expect(s.lastResult).toMatchObject({ critical: true, damageToEnemy: 15 });
   });
 
@@ -205,8 +222,9 @@ describe('出題', () => {
   });
 
   it('並べ替え問題の制限時間は選択問題より長い', () => {
-    expect(start([orderQ('1')]).current.timeLimit).toBe(config.timeLimit.order);
-    expect(start([choiceQ('1')]).current.timeLimit).toBe(config.timeLimit.choice);
+    expect(start([orderQ('1')]).current.timeLimit).toBe(plainLimit(orderQ('1')));
+    expect(start([choiceQ('1')]).current.timeLimit).toBe(plainLimit(choiceQ('1')));
+    expect(config.timeLimit.order).toBeGreaterThan(config.timeLimit.choice);
   });
 });
 
@@ -248,7 +266,7 @@ describe('組み合わせ問題', () => {
   });
 
   it('組み合わせ問題の制限時間は選択問題より長い', () => {
-    expect(start([matchQ('1')]).current.timeLimit).toBe(config.timeLimit.match);
+    expect(start([matchQ('1')]).current.timeLimit).toBe(plainLimit(matchQ('1')));
     expect(config.timeLimit.match).toBeGreaterThan(config.timeLimit.choice);
   });
 
@@ -392,6 +410,40 @@ describe('作戦（問題ごとに選ぶ）', () => {
   });
 });
 
+describe('制限時間（問題の長さで決まる）', () => {
+  it('読む時間は、問題文と選択肢（並べ替えの項目・組み合わせの左右）の文字数を読む速さで割ったもの', () => {
+    expect(readSeconds(longQ('1'))).toBeCloseTo(120 / READ_CPS);
+    expect(readSeconds(orderQ('1'))).toBeCloseTo(('問題1' + '一二三').length / READ_CPS);
+    expect(readSeconds(matchQ('1'))).toBeCloseTo(('問題1' + 'あいうABC').length / READ_CPS);
+  });
+
+  it('制限時間は、形式ごとの考える時間に読む時間を足したもの。長い問題ほど長い', () => {
+    expect(start([longQ('1')]).current.timeLimit).toBe(Math.ceil(config.timeLimit.choice + 120 / READ_CPS));
+    expect(start([longQ('1')]).current.timeLimit).toBeGreaterThan(start([choiceQ('1')]).current.timeLimit);
+  });
+
+  it('せかす・急ぐボス・時間の誓約が重なっても、読む時間＋最低限考える時間は残る', () => {
+    for (let i = 0; i < 20; i++) {
+      const p = createBattle([longQ('1')], { ...config, intents: true, rule: 'hurry', vows: ['quick'] }, fixedRng(i / 20)).current;
+      expect(p.timeLimit).toBe(floorLimit(longQ('1')));
+    }
+  });
+
+  it('短い問題は、縮めればそのぶん短くなる（下限より長いあいだ）', () => {
+    const p = createBattle([choiceQ('1')], { ...config, intents: true, rule: 'hurry' }, fixedRng()).current;
+    expect(p.timeLimit).toBe(Math.ceil((config.timeLimit.choice + readSeconds(choiceQ('1'))) * 0.6));
+    expect(p.timeLimit).toBeLessThan(plainLimit(choiceQ('1')));
+    expect(p.timeLimit).toBeGreaterThan(floorLimit(choiceQ('1')));
+  });
+
+  it('時間切れのダメージは、作戦で増えも減りもしない（答えていないので）', () => {
+    const s = withIntent(start([choiceQ('1')], { intents: true }), 'strike');
+    expect(timeoutQuestion(chooseTactic(s, 'attack')).lastResult!.damageToPlayer).toBe(config.enemyAttack);
+    expect(timeoutQuestion(chooseTactic(s, 'guard')).lastResult!.damageToPlayer).toBe(config.enemyAttack);
+    expect(answerWrongly(chooseTactic(s, 'attack')).lastResult!.damageToPlayer).toBe(config.enemyAttack * 2);
+  });
+});
+
 describe('敵の予告', () => {
   it('予告を使わない戦闘（試験・手配書）では、いつも「ふつうの攻撃」', () => {
     const s = start([choiceQ('1')]);
@@ -418,9 +470,10 @@ describe('敵の予告', () => {
   });
 
   it('せかす：制限時間が6割になる', () => {
-    const shown = Array.from({ length: 40 }, (_, i) => createBattle([choiceQ('1')], { ...config, intents: true }, fixedRng(i / 40)).current);
-    expect(shown.find(p => p.intent === 'rush')!.timeLimit).toBe(Math.ceil(DEFAULT_CONFIG.timeLimit.choice * 0.6));
-    expect(shown.find(p => p.intent === 'strike')!.timeLimit).toBe(DEFAULT_CONFIG.timeLimit.choice);
+    const q = choiceQ('1');
+    const shown = Array.from({ length: 40 }, (_, i) => createBattle([q], { ...config, intents: true }, fixedRng(i / 40)).current);
+    expect(shown.find(p => p.intent === 'rush')!.timeLimit).toBe(shrunk(q, 0.6));
+    expect(shown.find(p => p.intent === 'strike')!.timeLimit).toBe(plainLimit(q));
   });
 });
 
@@ -446,7 +499,7 @@ describe('ボスのルール', () => {
     for (let i = 0; i < 20; i++) {
       const p = createBattle([choiceQ('1')], { ...config, intents: true, rule: 'hurry' }, fixedRng(i / 20)).current;
       expect(p.intent).not.toBe('rush');
-      expect(p.timeLimit).toBe(Math.ceil(DEFAULT_CONFIG.timeLimit.choice * 0.6));
+      expect(p.timeLimit).toBe(shrunk(choiceQ('1'), 0.6));
     }
   });
 
@@ -490,3 +543,159 @@ describe('ボスのルール', () => {
   });
 });
 
+
+describe('敵は毎ターン予告どおり動く（正解しても、倒しきれなければ反撃が来る）', () => {
+  const fight = (intent: IntentId, overrides: Partial<BattleConfig> = {}) =>
+    withIntent(start([choiceQ('1'), choiceQ('2')], { intents: true, enemyAttack: 20, enemyMaxHp: 100, ...overrides }), intent);
+
+  it('ふつうの攻撃：正解しても、敵が倒れなければ攻撃力の2割を受ける', () => {
+    const s = answerCorrectly(fight('strike'));
+    expect(s.lastResult!.damageToPlayer).toBe(4);
+    expect(s.playerHp).toBe(96);
+  });
+
+  it('大振り：正解しても攻撃力の半分を受ける。守ると半分、攻めると2倍', () => {
+    const s = fight('heavy');
+    expect(answerCorrectly(s).lastResult!.damageToPlayer).toBe(10);
+    expect(answerCorrectly(chooseTactic(s, 'guard')).lastResult!.damageToPlayer).toBe(5);
+    expect(answerCorrectly(chooseTactic(s, 'attack')).lastResult!.damageToPlayer).toBe(20);
+  });
+
+  it('身構える：正解すれば反撃してこない', () => {
+    expect(answerCorrectly(fight('guard')).lastResult!.damageToPlayer).toBe(0);
+  });
+
+  it('とどめを刺したら、反撃は来ない', () => {
+    const s = answerCorrectly(fight('heavy', { enemyMaxHp: 10 }));
+    expect(s.enemyHp).toBe(0);
+    expect(s.lastResult!.damageToPlayer).toBe(0);
+  });
+
+  it('ボスが起き上がったときは、反撃は来ない', () => {
+    const s = answerCorrectly(fight('heavy', { enemyMaxHp: 10, rule: 'revive' }));
+    expect(s.lastResult!.revived).toBe(true);
+    expect(s.lastResult!.damageToPlayer).toBe(0);
+  });
+
+  it('予告を使わない戦闘（試験・手配書）では、正解すればダメージを受けない', () => {
+    const s = answerCorrectly(withIntent(start([choiceQ('1')], { enemyMaxHp: 100 }), 'heavy'));
+    expect(s.lastResult!.damageToPlayer).toBe(0);
+  });
+
+  it('反撃でHPが0になったら、正解していても負け', () => {
+    const s = answerCorrectly({ ...fight('heavy'), playerHp: 8 });
+    expect(s.playerHp).toBe(0);
+    expect(proceed(s).phase).toBe('lost');
+  });
+});
+
+describe('誓約（出発前に自分で危険を足す）', () => {
+  const vowed = (vows: NonNullable<BattleConfig['vows']>, overrides: Partial<BattleConfig> = {}) =>
+    start([choiceQ('1'), choiceQ('2')], { intents: true, vows, enemyMaxHp: 100, ...overrides });
+
+  it('時間が短い：制限時間が7割になる', () => {
+    for (let i = 0; i < 20; i++) {
+      const p = createBattle([choiceQ('1')], { ...config, intents: true, vows: ['quick'] }, fixedRng(i / 20)).current;
+      const rush = p.intent === 'rush' ? 0.6 : 1;
+      expect(p.timeLimit).toBe(shrunk(choiceQ('1'), rush * 0.7));
+    }
+  });
+
+  it('予告が見えない：予告がいつも「？？？」になる', () => {
+    expect(vowed(['dark']).current.shownIntent).toBe('unknown');
+    expect(proceed(answerCorrectly(vowed(['dark']))).current.shownIntent).toBe('unknown');
+  });
+
+  it('問題文の前に作戦：問題文を見る前に作戦を選ぶ（「テストベースはどこ」と同じ）', () => {
+    expect(tacticFirst({ ...config, vows: ['blind'] })).toBe(true);
+    expect(tacticFirst({ ...config, rule: 'blind' })).toBe(true);
+    expect(tacticFirst({ ...config, vows: ['dark'] })).toBe(false);
+  });
+
+  it('敵が硬い：敵のHPが1.5倍になる', () => {
+    const s = vowed(['tough']);
+    expect(s.enemyHp).toBe(150);
+    expect(s.config.enemyMaxHp).toBe(150);
+  });
+
+  it('どの誓約にも、戦闘の札に出す4文字以内の短い名前がある', () => {
+    for (const v of VOW_IDS) {
+      expect(VOWS[v].short.length, v).toBeGreaterThan(0);
+      expect(VOWS[v].short.length, v).toBeLessThanOrEqual(4);
+    }
+    expect(VOW_IDS).toHaveLength(5);
+  });
+
+  it('痛手：受けるダメージが1.5倍（まちがえたときも、反撃も）', () => {
+    expect(answerWrongly(withIntent(vowed(['pain'], { enemyAttack: 20 }), 'strike')).lastResult!.damageToPlayer).toBe(30);
+    expect(answerCorrectly(withIntent(vowed(['pain'], { enemyAttack: 20 }), 'heavy')).lastResult!.damageToPlayer).toBe(15);
+  });
+});
+
+describe('正解が続くと、難しい問題（Kレベルの高い問題）が出る', () => {
+  // 問題の id の頭の数字を、その問題のKレベルとする
+  const levelOf = (id: string) => Number(id[0]);
+  const qs = ['2a', '2b', '3a', '2c', '4a', '2d', '3b'].map(id => choiceQ(id));
+  const begin = (streak = 0) => createBattle(qs, { ...config, enemyMaxHp: 999 }, fixedRng(), { keepOrder: true, levelOf, streak });
+
+  it('連続正解が3問に届くまでは、渡した順のまま出る', () => {
+    let s = begin();
+    const ids = [s.current.question.id];
+    for (let i = 0; i < 2; i++) {
+      s = proceed(answerCorrectly(s));
+      ids.push(s.current.question.id);
+    }
+    expect(ids).toEqual(['2a', '2b', '3a']);
+    expect(s.current.ramped).toBeFalsy();
+  });
+
+  it('連続正解が3問になると、次はK3以上の問題が先に出る', () => {
+    let s = begin();
+    for (let i = 0; i < 3; i++) s = proceed(answerCorrectly(s));
+    expect(s.streak).toBe(3);
+    expect(levelOf(s.current.question.id)).toBeGreaterThanOrEqual(3);
+    expect(s.current.ramped).toBe(true);
+  });
+
+  it('連続正解が6問になると、K4の問題が先に出る。無ければK3', () => {
+    expect(begin(6).current.question.id).toBe('4a');
+    const noK4 = createBattle(qs.filter(q => q.id !== '4a'), { ...config }, fixedRng(), { keepOrder: true, levelOf, streak: 6 });
+    expect(levelOf(noK4.current.question.id)).toBe(3);
+  });
+
+  it('まちがえると連続正解が0に戻り、ふつうの順に戻る', () => {
+    const s = proceed(answerWrongly(begin(5)));
+    expect(s.streak).toBe(0);
+    expect(s.current.ramped).toBeFalsy();
+  });
+
+  it('連続正解の数は、前の戦いから持ちこせる', () => {
+    expect(begin(3).streak).toBe(3);
+    expect(begin(3).current.ramped).toBe(true);
+  });
+
+  it('同じ連戦ですでに出した問題は、難問として前へ出さない（無ければふつうの順のまま）', () => {
+    const s = createBattle(qs, { ...config }, fixedRng(), { keepOrder: true, levelOf, streak: 3, asked: ['3a'] });
+    expect(s.current.question.id).toBe('3b');
+    const none = createBattle(qs, { ...config }, fixedRng(), { keepOrder: true, levelOf, streak: 3, asked: ['3a', '3b', '4a'] });
+    expect(none.current.question.id).toBe('2a');
+    expect(none.current.ramped).toBeFalsy();
+  });
+
+  it('○×は難問として出さない（4択・並べ替え・組み合わせから選ぶ）', () => {
+    const withOx = [choiceQ('2a'), oxQ('4x'), choiceQ('3a')];
+    const s = createBattle(withOx, { ...config }, fixedRng(), { keepOrder: true, levelOf, streak: 6 });
+    expect(s.current.question.id).toBe('3a');
+  });
+
+  it('K5・K6の問題は難問として出さない（K4、無ければK3だけ）', () => {
+    const high = [choiceQ('2a'), choiceQ('6a'), choiceQ('5a'), choiceQ('3a')];
+    expect(createBattle(high, { ...config }, fixedRng(), { keepOrder: true, levelOf, streak: 6 }).current.question.id).toBe('3a');
+    expect(createBattle(high, { ...config }, fixedRng(), { keepOrder: true, levelOf, streak: 3 }).current.question.id).toBe('3a');
+  });
+
+  it('Kレベルを渡さない戦い（試験など）では、並びは変わらない', () => {
+    const s = createBattle(qs, { ...config }, fixedRng(), { keepOrder: true, streak: 6 });
+    expect(s.current.question.id).toBe('2a');
+  });
+});

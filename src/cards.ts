@@ -1,4 +1,4 @@
-// コレクションのカード。全部で100枚：No.001 ギルドカード、No.002〜042 討伐、No.043〜081 正解、No.082〜100 条件つき
+// コレクションのカード。全部で104枚：No.001 ギルドカード、No.002〜042 討伐、No.043〜081 正解、No.082〜104 条件つき（No.101〜104 は誓約のカード）
 // 討伐のカードは、その敵を初めて倒して持ち帰ったときに手に入る。持っているかどうかは、保存してある「倒した記録」から決める。
 // 正解・条件つきのカードは、満たした時点で記録（save.cards）に入れる。一度もらえば無くならない
 import { REGIONS, FINAL_BOSS } from './content';
@@ -7,7 +7,7 @@ import type { GenreId } from './questions';
 import { mastery } from './pool';
 import { ANSWER_CARDS } from './cards-answer';
 
-export const CARD_TOTAL = 100;
+export const CARD_TOTAL = 104;
 
 export type Card = {
   no: number;
@@ -86,7 +86,7 @@ const rarityOf = (id: string) => {
 const atLeast = (s: Save, r: Rank) => RANKS.indexOf(s.rank) >= RANKS.indexOf(r);
 const GENRES: GenreId[] = ['basic', 'mgmt', 'design', 'tech', 'auto', 'agile', 'ai', 'domain'];
 
-/** 条件つきのカード（No.082〜100）：[名前, レア度, 条件, 言い伝え, 教え, 判定, 絵の説明] */
+/** 条件つきのカード（No.082〜104）：[名前, レア度, 条件, 言い伝え, 教え, 判定, 絵の説明] */
 const COND: [string, number, string, string, string, (s: Save) => boolean, string][] = [
   ['船の切符', 2, '船長の依頼をこなす', '港町へ渡る船の切符。裏には船長の字で「積み荷は、降ろす前に数えろ」とある。', '受け入れテストでは、使う人の立場で、実際の使い方に沿って確かめる。', s => s.keys.includes('ticket'), 'An old paper ship ticket with a wax seal and a small painted sailing ship, slightly worn.'],
   ['水晶の鍵', 2, '森番の依頼をこなす', '水晶の森の門を開く鍵。のぞきこむと、向こうの景色がほんの少しゆがんで見える。', 'AIのテストでは正解を決めにくい。入力と出力の関係（メタモルフィック関係）などで確かめる。', s => s.keys.includes('crystal'), 'An ornate key carved entirely from clear glowing crystal, with prismatic light inside.'],
@@ -107,6 +107,11 @@ const COND: [string, number, string, string, string, (s: Save) => boolean, strin
   ['八方の王印', 4, '8地域すべてのルートコーズを倒す', '八つの地域のルートコーズを鎮めた証の印。押すと、八方向に光が伸びる。', '機能だけでなく、性能・使いやすさ・セキュリティなどの品質特性を広く見て、テストの抜けを防ぐ。', s => GENRES.every(g => s.bosses.includes(g)), 'A heavy golden signet seal with an eight-pointed star engraved on its face.'],
   ['知恵の半月', 4, '全体の習得率を50%にする', '知恵の半分を満たした者の手に現れる、半分だけ光る月の飾り。', 'レビューなどの静的テストは、動かす前に欠陥を見つけられ、直すのも安くすむ。', s => { const m = mastery(s.seen); return m.mastered * 2 >= m.total; }, 'A crescent moon ornament, half of it glowing bright silver and half dark.'],
   ['満ちる知恵の泉', 5, 'どれか1つのジャンルの習得率を100%にする', 'ひとつの道を究めた者だけがたどり着く泉。どれほど汲んでも、水はあふれ続ける。', '欠陥が無くても、使う人のニーズに合わなければ、そのシステムは役に立たない。', s => GENRES.some(g => { const m = mastery(s.seen, g); return m.mastered === m.total; }), 'A small ornate stone fountain overflowing with glowing blue water.'],
+  // 誓約のカード（No.101〜104）：誓約を立てて地域のルートコーズを倒した数で、1枚ずつ増える
+  ['誓いの小指輪', 3, '誓約を1つ以上立てて、地域のルートコーズを倒す', 'みずから枷をはめて旅立った者に、ギルドが贈る細い指輪。内側に、立てた誓いが小さく刻まれている。', 'テストは時間・人手・環境の制約の中で行う。制約を先に確かめ、その中で何を優先するかを決める。', s => s.tally.vowBest >= 1, 'A slender silver ring with a tiny glowing oath rune engraved on the inside, resting on a velvet cushion.'],
+  ['二筋の誓い紐', 4, '誓約を2つ以上立てて、地域のルートコーズを倒す', '二つの誓いを編みこんだ組紐。片方がほどけかけても、もう片方が持ち主を支えるという。', '情報や文書が足りないときは、経験とリスクを手がかりに、探索的テストで確かめながら進める。', s => s.tally.vowBest >= 2, 'Two braided cords, one crimson and one gold, tied together in an intricate knot that glows softly.'],
+  ['三つ星の誓約書', 4, '誓約を3つ以上立てて、地域のルートコーズを倒す', '三つの誓いに署名した者だけが読める誓約書。開くたびに、署名した日の緊張がよみがえる。', 'すべては試せない。残ったリスクを関係者に伝え、受け入れるかどうかを一緒に判断する。', s => s.tally.vowBest >= 3, 'A rolled parchment oath scroll sealed with red wax, three small glowing stars floating above it.'],
+  ['四つ誓いの王冠', 5, '誓約を4つ以上立てて、地域のルートコーズを倒す', '四つの誓いを立て、なお帰ってきた者の頭にだけ載る王冠。その重さは誓いの数と同じ。', 'テストの厳しさは状況で変える。リスクが高いところほど、深く厳密にテストする。', s => s.tally.vowBest >= 4, 'A regal crown with four large gemstones of different colors, radiating golden light.'],
 ];
 
 const GENRE_LABEL = Object.fromEntries(REGIONS.map(r => [r.genre, r.label])) as Record<GenreId, string>;
@@ -138,6 +143,11 @@ export const CARD_ART: Record<number, string> = Object.fromEntries([
 ]);
 
 /** 持っていない枠を押したときに出す、入手の手がかり */
+/** 誓約を n 個立ててルートコーズを倒すと届く、いちばん上の誓約のカード（No.101〜104。4つ以上は No.104） */
+export function vowCard(n: number): Card | undefined {
+  return n >= 1 ? CARDS[100 + Math.min(n, 4) - 1] : undefined;
+}
+
 export function cardHint(c: Card): string {
   if (c.kind === 'hunt') {
     if (c.source === FINAL_BOSS.id) return '世界の中心にいる、最後のルートコーズを倒す';
@@ -180,3 +190,51 @@ export function newCards(before: Save, after: Save): Card[] {
 }
 
 export const collectionRate = (s: Save) => ({ owned: ownedCards(s).length, total: CARD_TOTAL });
+
+// ===== カードを手に入れた・失ったときに、女神が話すひとこと（なぜもらえたかが分かるように） =====
+/** 条件つきのカード：カードの名前 → 手に入れたときのひとこと */
+const COND_LINES: Record<string, string> = {
+  船の切符: '船長さんの依頼、おつかれさま！ お礼に船の切符をもらえたよ。これで港町へ渡れるね！',
+  水晶の鍵: '森番さんの依頼をこなしたから、水晶の鍵を預けてくれたよ！ これで森の門が開くね！',
+  古い地図: '古い地図、買っちゃったね……！ 地下迷宮の入口が描いてある。ワタシの消し忘れ、見つかっちゃう……。',
+  澄んだ鏡の盾: 'ノーミスでボスを倒しちゃうなんて！ 鏡みたいに澄んだ戦いぶりだったから、盾が出てきたよ！',
+  ほつれた命綱: 'HP10以下から勝ちきるなんて、ヒヤヒヤしたよ〜！ 切れる寸前で持ちこたえた命綱、あなたにぴったり。',
+  連なる星の首飾り: '1つの戦いで10問続けて正解！ 星が10個つながって、首飾りになったよ！',
+  途切れない轍: '一度も帰らずに、ルートコーズまで走りきったね！ 止まらなかった馬車の轍が、カードに残ったよ。',
+  賞金稼ぎの拍車: '指名手配のバグを10体も討伐したね！ もう立派な賞金稼ぎ。この拍車をどうぞ！',
+  ギルドの銀星章: 'ギルドの手配書を5枚も片づけたから、ギルドが銀の星を贈ってくれたよ！',
+  使いこまれた工具袋: '道具のカードを20枚使ったね！ 使いこんだ工具袋が、すっかり手になじんでる。',
+  八つ穴の鞄: '持ち枠を8枠まで広げたね！ 仕切りが8つある旅の鞄、これで準備は万全！',
+  地底の灯: '地下迷宮の5階を突破！ 暗い通路で見つけたランタンだよ。この灯で、次の道を決めてね。',
+  迷宮の主の角笛: '迷宮の主まで倒して、10階を踏破！ 主が持ってた角笛だよ……ワタシの試作品、片づいちゃった。',
+  若葉のギルド章: 'Dランク昇格、おめでとう！ ひとり立ちした冒険者の証、若葉の章だよ！',
+  銀の天秤章: 'Bランクに昇格！ 作った人とは別の目で量れる人に贈られる、銀の天秤章だよ。',
+  虹の冠章: 'Sランク……！ ギルドの歴史に名前が残っちゃうね！ 虹の冠章、とっても似合ってる！',
+  八方の王印: '8つの地域のルートコーズを全部倒したね！ 世界じゅうのバグが止まった証の王印だよ！',
+  知恵の半月: '全体の習得率が50%に届いたよ！ 知恵が半分満ちて、半月が光りだしたね。',
+  満ちる知恵の泉: 'ひとつのジャンルの問題を全部覚えたね！ 知恵があふれて、泉になったよ！',
+  誓いの小指輪: '誓約を立てたまま、ルートコーズを倒したね！ 自分で枷をはめて勝った人だけの指輪だよ。',
+  二筋の誓い紐: '誓約を2つも立てて勝ちきるなんて！ 2本の紐が、ほどけずにしっかり結ばれたよ。',
+  三つ星の誓約書: '誓約3つでルートコーズを撃破！ この誓約書、ワタシにはとても署名できないよ……。',
+  四つ誓いの王冠: '誓約を4つも立てて勝っちゃった……！ 四つの誓いの王冠、あなたのものだよ！',
+};
+
+/** カードを手に入れたときに、女神が理由を話すひとこと */
+export function gotLine(c: Card): string {
+  if (c.kind === 'hunt') {
+    if (c.source === FINAL_BOSS.id) return '最後のルートコーズを倒したら……ワタシが最初に書いた一行が、カードになって戻ってきたよ。';
+    const r = REGIONS.find(x => c.source!.startsWith(`${x.genre}-`))!;
+    if (c.source === r.boss.id) return `${r.boss.name}を倒した証だよ！ 「${c.name}」、きらきら光ってる……！`;
+    const q = r.quests.find(x => x.id === c.source)!;
+    return `${q.name}を倒したら、「${c.name}」を落としていったよ！`;
+  }
+  if (c.kind === 'answer') return `${GENRE_LABEL[c.genre!]}の、つながった問題に全部正解したね！ 知識がひとつにまとまって、「${c.name}」になったよ！`;
+  if (c.kind === 'cond') return COND_LINES[c.name];
+  return 'ギルドへようこそ！ これがあなたのギルドカードだよ。';
+}
+
+/** 連戦で倒れて、拾ったカードを失ったときのひとこと */
+export const lostLine = (c: Card) => `「${c.name}」……落としちゃった。また倒せば、きっと拾えるよ。`;
+
+/** 連戦で倒れたけれど、保険でカードを守ったときのひとこと */
+export const keptLine = (c: Card) => `保険のおかげで、「${c.name}」は失わずにすんだよ！`;

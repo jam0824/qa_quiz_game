@@ -90,6 +90,8 @@ button { font: inherit; color: inherit; }
   padding: .1em .8em; border-radius: 999px; border: 2px solid #e04fd0;
   background: rgba(90, 16, 84, .9); color: #ffe4fb; font-weight: 900; font-size: .8em; white-space: nowrap;
 }
+/* 立てた誓約 */
+.vow-tag { border-color: #ffb347; background: rgba(84, 46, 8, .9); color: #ffe9c7; }
 /* 敵の予告：次に何をしてくるか */
 .intent {
   display: flex; align-items: baseline; gap: .55em; padding: .2em .8em; border-radius: 10px;
@@ -98,6 +100,9 @@ button { font: inherit; color: inherit; }
 }
 .intent b { color: #ffd24d; font-size: .78em; }
 .intent small { color: #e8dcc8; font-weight: 700; font-size: .78em; }
+/* 連続正解でKレベルの高い問題が来た（予告の下に1行で出す） */
+.intent:has(.ramp) { flex-wrap: wrap; row-gap: 0; }
+.intent .ramp { flex-basis: 100%; font-style: normal; font-size: .78em; color: #ff9a6b; text-align: right; }
 .intent.i-heavy { border-color: var(--danger); background: rgba(92, 18, 18, .9); }
 .intent.i-rush { border-color: #ffd24d; }
 .intent.i-guard { border-color: #7fb4ff; }
@@ -123,7 +128,7 @@ button { font: inherit; color: inherit; }
 .timer.danger .timer-text { color: #ffb0a8; animation: tick .5s steps(2) infinite; }
 
 .combo {
-  position: absolute; right: 4%; top: 18%;
+  position: absolute; right: 4%; top: 30%;
   font-weight: 900; font-size: 1.7em; color: #fff3a8; font-style: italic;
   text-shadow: 3px 3px 0 #b8501e, -2px -2px 0 #b8501e, 2px -2px 0 #b8501e, -2px 2px 0 #b8501e;
 }

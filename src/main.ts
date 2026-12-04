@@ -1,5 +1,5 @@
 // 画面の流れ：タイトル → オープニング → チュートリアル → ギルドを中心にクエスト・昇格試験・ボス → エンディング
-import { BOSS_RULES, DEFAULT_CONFIG } from './battle';
+import { BOSS_RULES, DEFAULT_CONFIG, VOWS, VOW_IDS, type VowId } from './battle';
 import { runBattle, asset, esc, BATTLE_IMAGES, type BattleOptions, type BattleOutcome } from './battleView';
 import { enemyArt, wantedArtId } from './enemyArt';
 import { REGIONS, FINAL_BOSS, battleConfigFor, regionOf, type Quest, type Region } from './content';
@@ -36,7 +36,7 @@ import {
   storeSave,
   type Save,
 } from './progress';
-import { CARDS, CARD_TOTAL, cardHint, collectionRate, earnCards, newCards, ownedCards, type Card } from './cards';
+import { CARDS, CARD_TOTAL, cardHint, vowCard, collectionRate, earnCards, gotLine, keptLine, lostLine, newCards, ownedCards, type Card } from './cards';
 import { regionOpen, regionHint, specialsOpen, specialQuestions, winSpecial, MAP_PRICE, buyMap, dungeonOpen, takeNews, type Special } from './unlock';
 import {
   DUNGEON_FLOORS, DUNGEON_LORD, HEAL_REWARD, floorConfig, floorMoney, startDelve, winFloor, rewardOptions, takeReward, noteDepth, bankDelve,
@@ -47,7 +47,7 @@ import {
   ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, SLOTS, SELL_PRICE, buyPack, buySlot, sellItems, slotPrice, useItem, fallWithInsurance,
   startArrange, moveCard, arrangeDone, finishArrange, fillEmpty, type Arrange, type Spot, type Zone, type ItemId, type ItemTiming,
 } from './items';
-import { BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
+import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { SYLLABUS_LOS } from './syllabus-los';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
@@ -66,12 +66,15 @@ const screen = document.getElementById('screen')!;
 
 // ===== 状態 =====
 let save: Save = loadSave() ?? newSave('');
-/** 画面の上に出すお知らせ（カードを手に入れた・道が開いた）。次に画面を描いたときに出す */
+/** 画面の上に出すお知らせ（道が開いた など）。次に画面を描いたときに出す */
 const toasts: string[] = [];
+/** カードのポップアップ：手に入れた・失った・保険で守った。次に画面を描いたあと、1枚ずつ順に出す */
+type CardPop = { card: Card; mode: 'got' | 'lost' | 'kept' };
+const cardPops: CardPop[] = [];
 /** 記録を書きかえて保存する。正解・条件つきのカードの条件を満たしていたら、ここでもらう */
 const persist = (s: Save) => {
   const e = earnCards(s);
-  for (const no of e.cards.filter(n => !s.cards.includes(n))) toasts.push(cardToast(CARDS[no - 1]));
+  for (const no of e.cards.filter(n => !s.cards.includes(n))) cardPops.push({ card: CARDS[no - 1], mode: 'got' });
   save = e;
   storeSave(e);
 };
@@ -103,6 +106,11 @@ function render(id: string, html: string, handlers: Handlers = {}, onShown?: () 
     screen.querySelector<HTMLElement>('[data-focus]')?.focus({ preventScroll: true });
     onShown?.();
     showToasts();
+  }).then(() => {
+    if (!cardPops.length) return;
+    // 出すまでの間に、後ろの画面のボタンを押して先へ進めないようにする
+    screen.inert = true;
+    setTimeout(() => void showCardPops(), CARD_POP_DELAY_MS);
   });
 }
 
@@ -348,7 +356,7 @@ function guildLine(): string {
 }
 
 function guild(line?: string) {
-  // 100枚そろったら、真のエンディングへ（一度だけ）
+  // 全部そろったら、真のエンディングへ（一度だけ）
   if (!save.trueEnding && collectionRate(save).owned >= CARD_TOTAL) return trueEnding();
   // ギルドの手配書は、討伐されて減った分をギルドに来るたびに貼り直す
   persist(refillGuildWanted(save));
@@ -471,14 +479,33 @@ function worldMap(selected: MapPin = mapSelected) {
 
 // ===== 10 地域（連戦の道のり） =====
 /** 地域の連戦：クエスト1→2→3→4→ルートコーズの順に戦う。倒すたびに、持ち帰るか進むかを選ぶ */
+/** 選んでいる誓約（地域の連戦の出発前に選ぶ。選んだものは、次に出発するときも残る） */
+let vowPick: VowId[] = [];
+
+/** 誓約の見出しの説明：選んだ数での賞金の倍率と、ルートコーズを倒すと届くカード */
+function vowSummary(n: number): string {
+  if (!n) return `選ぶほど危なくなる。1つにつき、敵を倒した賞金 +${Math.round(VOW_BOUNTY * 100)}%`;
+  const card = vowCard(n)!;
+  const owned = ownedCards(save).includes(card.no);
+  return `${n}つ：賞金 ×${(1 + VOW_BOUNTY * n).toFixed(1)}。ルートコーズを倒すと「${card.name}」${owned ? '（持っている）' : ''}`;
+}
+
 function route(r: Region) {
   const beaten = save.bosses.includes(r.genre);
+  // 誓約は、その地域のルートコーズを一度倒してから選べる（はじめての人の連戦は今までどおり）
+  const vows = beaten ? VOW_IDS.filter(v => vowPick.includes(v)) : [];
+  const vowPanel = beaten
+    ? `<div class="m-vows">
+        <div class="m-vows-head">誓約<small>${vowSummary(vows.length)}</small></div>
+        <div class="m-vow-list">${VOW_IDS.map(v => `<button class="m-vow${vows.includes(v) ? ' on' : ''}" data-act="vow" data-vow="${v}" aria-pressed="${vows.includes(v)}"><b>${VOWS[v].name}</b><small>${VOWS[v].note}</small></button>`).join('')}</div>
+      </div>`
+    : '';
   const resumeAt = save.resume[r.genre];
   const enemyAt = (stage: number) => (stage < r.quests.length ? r.quests[stage].name : r.boss.name);
   render('quests', `
     ${dimBg()}
     <div class="m-topbar">${backBtn('back', '世界地図へ')}<div class="m-heading"><i class="m-lv lv-${LEVEL_CLASS[r.level]}">${r.level}</i>${r.label} ― ${r.place}</div></div>
-    <div class="window m-list m-route">
+    <div class="window m-list m-route${beaten ? ' vowed' : ''}">
       ${r.quests.map((q, i) => `
         <div class="m-row${isCleared(save, q.id) ? ' done' : ''}">
           <span class="m-row-mark">${isCleared(save, q.id) ? '✔' : i + 1}</span>
@@ -491,16 +518,22 @@ function route(r: Region) {
         <span class="m-stars">${stars(4)}</span>
       </div>
       <p class="m-note">上から順に戦う。倒すたびに「ギルドへ帰る」か「次へ進む」かを選べる。<br>HPは途中で回復しない。倒れると、拾ったカードと賞金は全部なくなる（✔ は持ち帰りずみ）</p>
+      ${vowPanel}
       ${handStrip()}
       <div class="m-accept-buttons">${resumeAt
         ? btn('go', '最初から', 'big-button sub') + btn('resume', `続きから（${resumeAt + 1}体目：${enemyAt(resumeAt)}）`, 'big-button', 'data-focus')
         : btn('go', '出発する', 'big-button', 'data-focus')}</div>
     </div>`, {
     back: () => worldMap(r.genre),
-    go: () => nextStage(r, startRun(r.genre)),
+    vow: el => {
+      const v = el.dataset.vow as VowId;
+      vowPick = vowPick.includes(v) ? vowPick.filter(x => x !== v) : [...vowPick, v];
+      route(r);
+    },
+    go: () => nextStage(r, startRun(r.genre, 0, vows)),
     resume: () => {
       // スナップショットは1回きり。続きから出発したら消える
-      const run = resumeRun(save, r.genre);
+      const run = resumeRun(save, r.genre, vows);
       persist(clearResume(save, r.genre));
       nextStage(r, run);
     },
@@ -556,8 +589,9 @@ async function questBattle(r: Region, run: Run, first = false) {
   const q = r.quests[run.stage];
   const before = save;
   const out = await fight({
-    kind: 'quest', questions: askedLast(questFirst(questionsFor(r.genre), q.focus, save.seen), run.asked ?? []), inOrder: true, config: battleConfigFor('quest', q.stars, r.level),
-    enemy: q.enemy, art: q.id, taunts: q.taunts, bgFilter: r.tint, hints: first, startHp: run.hp,
+    kind: 'quest', questions: askedLast(questFirst(questionsFor(r.genre), q.focus, save.seen), run.asked ?? []), inOrder: true,
+    config: { ...battleConfigFor('quest', q.stars, r.level), vows: run.vows },
+    enemy: q.enemy, art: q.id, taunts: q.taunts, bgFilter: r.tint, hints: first, startHp: run.hp, streak: run.streak, asked: run.asked,
   });
   persist(applyBattle(save, battleResult(out, r.genre)));
   if (!out.won) {
@@ -565,26 +599,28 @@ async function questBattle(r: Region, run: Run, first = false) {
     return;
   }
   // 敵を倒した賞金は、持ち帰るまで預かり（倒れるとなくなる）
-  const bounty = defeatBounty('quest', q.stars);
+  const bounty = defeatBounty('quest', q.stars, run.vows?.length);
   const line = first
     ? '進めばHPはそのまま、倒れたら拾ったカードと賞金は全部なくなっちゃう。ギルドへ帰れば、持ち帰れるよ！'
     : pick(['さすがテストのプロ！ ……え、ワタシのコード？ 見なくていいよ!?', 'やった！ この調子で、ほかのバグもよろしくね〜。', 'いい指摘！ ワタシのバグ、ちょっと減った気がする！']);
   const notes = examNotes(before);
+  const won = winStage(run, out.state.playerHp, bounty, out.answers.map(a => a.id), out.state.streak);
+  const got = pendingCards(won).find(c => c.source === q.id);
+  if (got) cardPops.push({ card: got, mode: 'got' });
   // 帰るか進むかを選ぶ画面。応急手当を使うと、HPを回復して同じ画面を出し直す
   const choose = (next: Run, healed = false) => {
     const pending = pendingCards(next);
-    const got = pending.find(c => c.source === q.id);
     const canAid = save.items.includes('firstaid') && next.hp < MAX_HP;
     const bossNext = next.stage >= r.quests.length;
     result(out, {
       head: '討伐成功！',
-      notes: [...(got ? [cardNote(got, 'カードを拾った！')] : []), ...notes],
+      notes,
       hp: next.hp,
       more: [['拾ったカード', `${pending.length}枚`], ['預かりの賞金', `${next.money}（+${bounty}）`], ['次の相手', bossNext ? `【ボス】${r.boss.name}` : r.quests[next.stage].name]],
       line: healed
         ? `応急手当でHPが ${next.hp} になったよ。さあ、どうする？`
-        : bossNext && next.hp <= MAX_HP / 2
-          ? `次はこの地域のボス、ルートコーズだよ。HPがもう半分しかないから、一度帰って出直すのもアリ。倒れたら、拾ったカードは全部なくなっちゃう。`
+        : bossNext
+          ? `${next.hp <= MAX_HP / 2 ? `次はこの地域のボス、ルートコーズだよ。HPが残り ${next.hp} しかないから、一度帰って出直すのもアリ。倒れたら、拾ったカードは全部なくなっちゃう。` : '次はこの地域のボス、ルートコーズだよ！'}<br>${bossFrontNote()}`
           : line,
       tools: [
         ...(canAid ? [['aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, () => {
@@ -599,7 +635,14 @@ async function questBattle(r: Region, run: Run, first = false) {
       ],
     });
   };
-  choose(winStage(run, out.state.playerHp, bounty, out.answers.map(a => a.id)));
+  choose(won);
+}
+
+/** ボスの前で帰るときの決まり（ふつうに帰ると、次の出発は1体目から） */
+function bossFrontNote(): string {
+  return save.items.includes('snapshot')
+    ? `ふつうに帰ると、次はまた1体目から。${ITEMS.snapshot.name}を残して帰れば、ルートコーズの前から出発できるよ。`
+    : `ふつうに帰ると、次はまた1体目から。ルートコーズの前から出直したいなら、交換所の${ITEMS.snapshot.name}を持っておこう。`;
 }
 
 /** スナップショットを1枚使い、次の出発をこの続きの敵から始められるようにして帰る */
@@ -624,16 +667,15 @@ function goHome(run: Run, line?: string) {
 
 /** 倒れた：拾ったカードはなくなり、ギルドへ運ばれる（HPは満タンに戻る） */
 function fallen(out: Fought, run: Run, before: Save, line: string) {
-  const pending = pendingCards(run).length;
+  const pending = pendingCards(run);
   // 保険を持っていれば、拾ったカードのうち1枚だけ守って持ち帰る
   const ins = fallWithInsurance(save, run);
   persist(ins.save);
-  const lost = pending - (ins.kept ? 1 : 0);
+  if (ins.kept) cardPops.push({ card: ins.kept, mode: 'kept' });
+  for (const c of pending) if (c !== ins.kept) cardPops.push({ card: c, mode: 'lost' });
   result(out, {
     head: '討伐失敗……',
     notes: [
-      ...(ins.kept ? [cardNote(ins.kept, '保険で守った！')] : []),
-      ...(lost ? [`拾ったカード ${lost}枚を<br>なくしてしまった……`] : []),
       ...(run.money ? [`預かりの賞金 ${run.money} を<br>落としてしまった……`] : []),
       ...examNotes(before),
     ],
@@ -780,9 +822,9 @@ const BOSS_GLOW = 'drop-shadow(0 0 18px rgba(224, 79, 208, .9))';
 async function bossBattle(r: Region, run: Run) {
   const before = save;
   const out = await fight({
-    kind: 'boss', questions: askedLast(questFirst(questionsFor(r.genre), r.boss.focus, save.seen), run.asked ?? []), inOrder: true, config: { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule },
+    kind: 'boss', questions: askedLast(questFirst(questionsFor(r.genre), r.boss.focus, save.seen), run.asked ?? []), inOrder: true, config: { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule, vows: run.vows },
     enemy: r.boss.name, art: r.boss.id, taunts: r.boss.taunts, bgFilter: `${r.tint === 'none' ? '' : r.tint} brightness(.4) saturate(1.2)`, tint: BOSS_GLOW,
-    startHp: run.hp,
+    startHp: run.hp, streak: run.streak, asked: run.asked,
   });
   persist(applyBattle(save, battleResult(out, r.genre)));
   if (!out.won) {
@@ -790,14 +832,14 @@ async function bossBattle(r: Region, run: Run) {
     return;
   }
   // ルートコーズを倒したら、そこまでのカードと賞金を全部持ち帰る
-  const bounty = defeatBounty('boss');
+  const bounty = defeatBounty('boss', 4, run.vows?.length);
   const done = winStage(run, out.state.playerHp, bounty);
   persist(bankRun(save, done));
   const got = newCards(before, save).filter(c => c.kind === 'hunt');
   const bossCard = got.find(c => c.source === r.boss.id);
   const others = got.length - (bossCard ? 1 : 0);
   const notes: string[] = [];
-  if (bossCard) notes.push(cardNote(bossCard));
+  if (bossCard) cardPops.push({ card: bossCard, mode: 'got' });
   if (others) notes.push(`ほかに ${others}枚のカードも<br>持ち帰った！`);
   if (done.money > bounty) notes.push(`預かりの賞金 ${done.money - bounty} も<br>持ち帰った！`);
   if (!before.bosses.includes(r.genre)) notes.push(`${r.place}の<br>バグが止まった！`);
@@ -822,8 +864,10 @@ async function finalBattle() {
     kind: 'final', questions: fresh(ALL_QUESTIONS), inOrder: true, config: { ...battleConfigFor('final'), rule: FINAL_BOSS.rule },
     enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, taunts: FINAL_BOSS.taunts, bgFilter: 'hue-rotate(250deg) brightness(.35) saturate(1.5)', tint: 'drop-shadow(0 0 26px rgba(255, 60, 200, 1))',
   });
+  const before = save;
   persist(applyFinal(save, out.won, out.points, out.answers));
   if (out.won) {
+    for (const c of newCards(before, save).filter(c => c.kind === 'hunt')) cardPops.push({ card: c, mode: 'got' });
     earn(defeatBounty('final'));
     ending();
     return;
@@ -864,7 +908,7 @@ function trueEnding() {
     <img class="m-goddess-big" src="${asset('goddess_face_smile.png')}" alt="女神">
     ${center(`<div class="window m-card m-ending">
       <h2>コレクションブック 完成</h2>
-      <p>100枚のカードには、この世界のバグと、それを退治した知恵が、全部刻まれている。</p>
+      <p>${CARD_TOTAL}枚のカードには、この世界のバグと、それを退治した知恵が、全部刻まれている。</p>
       <ol>
         <li>カードの「教え」を、次の世界の設計書の最初に写す</li>
         <li>次の世界は、一行めを書く前に、テストの計画から始める</li>
@@ -1167,7 +1211,7 @@ async function floorBattle(d: Delve) {
     enemy: lord ? DUNGEON_LORD.name : q.enemy, taunts: lord ? DUNGEON_LORD.taunts : q.taunts,
     art: lord ? 'dungeon-lord' : q.id, tint: lord ? BOSS_GLOW : undefined,
     // 降りるほど暗くする
-    bgFilter: `brightness(${(0.5 - d.floor * 0.025).toFixed(3)}) saturate(.45) sepia(.35)`, startHp: d.hp,
+    bgFilter: `brightness(${(0.5 - d.floor * 0.025).toFixed(3)}) saturate(.45) sepia(.35)`, startHp: d.hp, asked: d.asked,
   });
   persist({ ...countAnswers(save, out.answers), points: save.points + out.points });
   if (!out.won) {
@@ -1322,10 +1366,6 @@ function card(back: () => void = () => guild()) {
 const NO = (no: number) => `No.${String(no).padStart(3, '0')}`;
 const bookBack = () => book();
 
-/** 結果画面に出す「カードを手に入れた」のお知らせ */
-const cardNote = (c: Card, label = 'カードを手に入れた！') =>
-  `<span class="m-got-card r${c.rarity}">${c.image ? `<img src="${asset(c.image)}" alt="">` : ''}<span>${label}<br>${NO(c.no)}「${esc(c.name)}」</span></span>`;
-
 function book() {
   const owned = new Set(ownedCards(save));
   const { owned: n, total } = collectionRate(save);
@@ -1376,9 +1416,67 @@ function showHint(c: Card) {
   pop.querySelector<HTMLElement>('button[data-pop]')?.focus({ preventScroll: true });
 }
 
-/** 画面の上に出す「カードを手に入れた」のお知らせ */
-function cardToast(c: Card) {
-  return `${c.image ? `<img src="${asset(c.image)}" alt="">` : ''}<span><small>カードを手に入れた！</small><b>${NO(c.no)}「${esc(c.name)}」</b></span>`;
+// ===== カードのポップアップ =====
+// 1枚ずつ、画面の上にキラーンと出す。女神がひとこと、なぜ手に入ったか（なくしたか）を話す。
+// 出ているあいだは後ろの画面をさわれない（Enter で後ろのボタンが押されないように）
+/** 画面が出てから、カードのポップアップを出すまでの間（先に結果を見せる） */
+const CARD_POP_DELAY_MS = 450;
+let popping = false;
+
+/** たまったカードのポップアップを、1枚ずつ順に出す */
+async function showCardPops() {
+  if (popping) return;
+  popping = true;
+  const back = document.activeElement as HTMLElement | null;
+  screen.inert = true;
+  try {
+    while (cardPops.length) await cardPop(cardPops.shift()!, cardPops.length > 0);
+  } finally {
+    screen.inert = false;
+    popping = false;
+    (back && screen.contains(back) ? back : screen.querySelector<HTMLElement>('[data-focus]'))?.focus({ preventScroll: true });
+  }
+}
+
+const POP_TITLE: Record<CardPop['mode'], (name: string) => string> = {
+  got: name => `「${name}」を手に入れた！`,
+  kept: name => `「${name}」は失わずにすんだ！`,
+  lost: name => `「${name}」を失った…`,
+};
+
+/** カード1枚のポップアップ。閉じたら終わる */
+function cardPop({ card: c, mode }: CardPop, more: boolean): Promise<void> {
+  return new Promise(done => {
+    const pop = document.createElement('div');
+    pop.className = `m-gotpop ${mode} r${c.rarity}${FX ? '' : ' still'}`;
+    const line = mode === 'got' ? gotLine(c) : mode === 'kept' ? keptLine(c) : lostLine(c);
+    const sparkles = mode === 'lost' ? '' : Array.from({ length: 6 }, (_, i) => `<i class="m-gotpop-spark s${i}">✦</i>`).join('');
+    pop.innerHTML = `
+      <div class="m-gotpop-shade"></div>
+      <div class="m-gotpop-body" role="dialog" aria-label="${esc(POP_TITLE[mode](c.name))}">
+        <div class="m-gotpop-card">
+          <div class="m-gotpop-rays"></div>
+          <div class="m-gotpop-pic"><img src="${asset(c.image!)}" alt=""></div>
+          ${sparkles}
+        </div>
+        <div class="m-gotpop-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span></div>
+        <h2>${esc(POP_TITLE[mode](c.name))}</h2>
+        <div class="window m-talk">${face(mode === 'lost' ? 'panic' : 'smile')}<div class="m-talk-body"><b>女神</b><p>${esc(line)}</p></div></div>
+        <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>
+      </div>`;
+    game.append(pop);
+    const close = () => {
+      pop.remove();
+      done();
+    };
+    const ok = pop.querySelector<HTMLButtonElement>('[data-pop="ok"]')!;
+    ok.addEventListener('click', () => {
+      ok.disabled = true;
+      if (!FX) return close();
+      pop.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'forwards' }).finished.then(close);
+    }, { once: true });
+    ok.focus({ preventScroll: true });
+  });
 }
 
 // カードは画面を切り替えず、ブックの上に重ねて出す。押した枠から抜き出すように飛び出し、閉じると枠へ戻る
@@ -1494,12 +1592,16 @@ const DEV_JUMP: Record<string, () => void> = {
   dungeon: () => void floorBattle(startDelve()), delve: () => delveBetween({ floor: 3, hp: 70, money: 50 }, '（確認用）'),
   special: () => specialAccept(specialsOpen(save)[0] ?? SPECIALS_FALLBACK()), trueending: trueEnding,
   // 札がたくさん出たボス撃破の結果（画面に収まるかの確認用）
-  clear: () => result({ won: true, points: 150, answers: [], hunted: [{ id: 'x', bounty: 5 }], state: { correctCount: 5, answeredCount: 5, maxCombo: 5, playerHp: 100, config: DEFAULT_CONFIG } } as unknown as Fought, {
+  clear: () => (cardPops.push({ card: CARDS[5], mode: 'got' }, { card: CARDS.find(c => c.kind === 'cond')!, mode: 'got' }), result({ won: true, points: 150, answers: [], hunted: [{ id: 'x', bounty: 5 }], state: { correctCount: 5, answeredCount: 5, maxCombo: 5, playerHp: 100, config: DEFAULT_CONFIG } } as unknown as Fought, {
     head: 'ルートコーズ撃破！', bounty: 60,
-    notes: [cardNote(CARDS[5]), 'ほかに 4枚のカードも<br>持ち帰った！', '預かりの賞金 60 も<br>持ち帰った！', 'はじまりの草原の<br>バグが止まった！', 'Eランクの昇格試験を<br>受けられるようになった！'],
+    notes: ['ほかに 4枚のカードも<br>持ち帰った！', '預かりの賞金 60 も<br>持ち帰った！', 'はじまりの草原の<br>バグが止まった！', 'Eランクの昇格試験を<br>受けられるようになった！'],
     line: 'はじまりの草原、静かになったね……。ほかの地域にも、ワタシの「やらかし」が眠ってるの。',
     buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['map', '世界地図へ', '', () => worldMap()]],
-  }),
+  })),
+  // 倒れて、保険で1枚守り、ほかを失ったときのポップアップの確認用
+  lost: () => (cardPops.push({ card: CARDS[24], mode: 'kept' }, { card: CARDS[3], mode: 'lost' }), result({ won: false, points: 20, answers: [], hunted: [], state: { correctCount: 2, answeredCount: 5, maxCombo: 1, playerHp: 0, config: DEFAULT_CONFIG } } as unknown as Fought, {
+    head: '討伐失敗……', notes: ['預かりの賞金 30 を<br>落としてしまった……'], line: 'ドンマイ！', buttons: [['guild', 'ギルドへ戻る', '', () => guild()]],
+  })),
 };
 const SPECIALS_FALLBACK = () => specialsOpen({ ...save, keys: [], clearedQuests: REGIONS[0].quests.map(q => q.id) })[0];
 if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) {

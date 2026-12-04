@@ -197,12 +197,13 @@ export class ParticleLayer {
     off.width = Math.max(1, Math.round(rect.width));
     off.height = Math.max(1, Math.round(rect.height));
     const octx = off.getContext('2d', { willReadFrequently: true })!;
-    octx.drawImage(img, 0, 0, off.width, off.height);
     let data: Uint8ClampedArray;
     try {
+      // 絵が読みこめていない（壊れた画像）ときは drawImage が例外を投げる
+      octx.drawImage(img, 0, 0, off.width, off.height);
       data = octx.getImageData(0, 0, off.width, off.height).data;
     } catch {
-      // 画像を読めない環境では、色を決めて散らす
+      // 画像を読めないときは、色を決めて散らす
       this.burst(rect.x + rect.width / 2, rect.y + rect.height / 2, ['#f08a4b', '#9b5de5', '#7bd389'], 120, 8);
       return;
     }

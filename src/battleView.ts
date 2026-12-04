@@ -9,7 +9,9 @@ import {
   isCorrect,
   cutChoices,
   chooseTactic,
+  tacticFirst,
   BOSS_RULES,
+  VOWS,
   INTENTS,
   TACTICS,
   TACTIC_IDS,
@@ -22,6 +24,7 @@ import type { GenreId, QuizQuestion } from './questions';
 import { ITEMS, type ItemId } from './items';
 import { enemyArt, type Pose } from './enemyArt';
 import { syllabusPdf } from './syllabusPdf';
+import { kLevel } from './klevel';
 import { ParticleLayer, impact, popText, reducedMotion, screenFlash, shake, shockwave, slamText, slash, speedLines, typewriter, wait } from './effects';
 
 // ===== 素材 =====
@@ -31,7 +34,7 @@ const ATTACK_NAMES = ['鋭い指摘', 'バグ報告', '再現手順の提示', '
 /** ○×問題のボタンに出す画像（choices の添字順） */
 const OX_MARKS = ['ui_maru.png', 'ui_batsu.png'];
 /** はじめての戦闘で出す、答え方の案内 */
-const ATTACK_HINT = '正解すると攻撃！<br><small>まちがえるか時間切れで反撃される</small>';
+const ATTACK_HINT = '正解すると攻撃！<br><small>倒しきれないと反撃が来る。まちがえると大きく</small>';
 
 /** 戦闘の種類：クエスト・地域のボス・最後のボス・手配書の討伐（1問勝負）・昇格試験・適性検査（チュートリアルの1問） */
 export type BattleKind = 'quest' | 'boss' | 'final' | 'wanted' | 'exam' | 'check';
@@ -59,6 +62,10 @@ export type BattleOptions = {
   fx?: boolean;
   /** 始めるときのHP（前のクエストで減ったまま持ち越す）。省略すると満タン */
   startHp?: number;
+  /** 前の戦いから持ちこす連続正解の数（続くと難しい問題が出る） */
+  streak?: number;
+  /** 同じ連戦ですでに出した問題（連続正解で難問を前へ出すとき、これは選ばない） */
+  asked?: readonly string[];
   /** 持ち枠の道具のカード（手札）。戦闘中に使えるもの（切り分け・デバッガ・リトライ）を画面に出す */
   hand?: ItemId[];
   /** 道具のカードを1枚使ったとき（記録から減らすため） */
@@ -91,6 +98,7 @@ const answersEl = $('answers');
 const handEl = $('hand');
 const intentEl = $('intent');
 const ruleTag = $('ruleTag');
+const vowTag = $('vowTag');
 const particles = new ParticleLayer($<HTMLCanvasElement>('fx'));
 const ENEMY_COLORS = ['#f0743a', '#ffb36b', '#f6e2b3', '#e04fd0', '#3fe0e0'];
 const GOLD_COLORS = ['#fff3a8', '#ffd24d', '#ffffff', '#7cf09a'];
@@ -248,10 +256,16 @@ async function showQuestion() {
   timerBox.hidden = false;
   if (isTest()) updateSheet();
   showIntent();
+  if (p.ramped) {
+    // 連続正解が続いたので、Kレベルの高い問題が来た
+    const plate = centerOf(enemyPlate);
+    popText(pops, `${state!.streak}問連続正解！ 難問 K${kLevel(p.question.id)}`, plate.x, plate.y + plate.height * 1.6, 'rule-pop');
+  }
   if (usesTactics()) {
-    // 問題文を読んでから作戦を選び、そのあとで選択肢が出る（問題文の前に選ぶボスもいる）
-    const blind = state.config.rule === 'blind';
-    await say(blind ? '何を元にテストするのか分からない……！ 問題文の前に、作戦を決めよう。' : p.question.text, 18);
+    // 問題文を読んでから作戦を選び、そのあとで選択肢が出る（問題文の前に選ぶボスや誓約もある）
+    const blind = tacticFirst(state.config);
+    const blindLine = state.config.rule === 'blind' ? '何を元にテストするのか分からない……！ 問題文の前に、作戦を決めよう。' : '誓約により、問題文の前に作戦を決める！';
+    await say(blind ? blindLine : p.question.text, 18);
     if (opts?.hints) showHint('問題文と敵の予告を見て、作戦を選ぼう<br><small>自信があれば攻める、なければ守る</small>');
     const tactic = await askTactic();
     state = chooseTactic(state, tactic);
@@ -291,9 +305,11 @@ function showIntent() {
   if (intentEl.hidden) return;
   const id = state.current.shownIntent;
   intentEl.className = `intent i-${id}`;
-  intentEl.innerHTML = id === 'unknown'
+  // 連続正解でKレベルの高い問題が来たときは、予告の札の下に出しておく
+  const ramp = state.current.ramped ? `<em class="ramp">${state.streak}問連続正解 → 難問 K${kLevel(state.current.question.id)}</em>` : '';
+  intentEl.innerHTML = (id === 'unknown'
     ? '<b>予告</b><span>？？？</span><small>次の行動が読めない</small>'
-    : `<b>予告</b><span>${INTENTS[id].name}</span><small>${INTENTS[id].note}</small>`;
+    : `<b>予告</b><span>${INTENTS[id].name}</span><small>${INTENTS[id].note}</small>`) + ramp;
   void intentEl.offsetWidth;
   intentEl.classList.add('pop');
 }
@@ -664,6 +680,8 @@ async function playOutcome() {
       return;
     }
     await Promise.all([attackLine, verdictDone, wait(big ? 560 : 300)]);
+    // 倒しきれなければ、敵は予告どおりに反撃してくる
+    if (r.damageToPlayer > 0) await enemyStrike(r.damageToPlayer, `${quoted(opts.enemy)}の 反撃！`);
     setSprite('idle');
     return;
   }
@@ -679,6 +697,12 @@ async function playOutcome() {
   }
   speech.textContent = pick(opts.taunts);
   speech.hidden = false;
+  await enemyStrike(r.damageToPlayer, `${quoted(opts.enemy)}の 開き直り！`, r.regen);
+  speech.hidden = true;
+}
+
+/** 敵が飛びかかってきて、HPが減る（まちがえたときの攻撃と、正解したあとの反撃） */
+async function enemyStrike(damage: number, line: string, regen = 0) {
   setSprite('attack');
   const lunge = reducedMotion()
     ? Promise.resolve()
@@ -690,20 +714,19 @@ async function playOutcome() {
         ],
         { duration: 520, easing: 'ease-in-out' },
       ).finished;
-  const line = say(`${quoted(opts.enemy)}の 開き直り！`, 22);
+  const said = say(line, 22);
   await wait(200);
   screenFlash(game, 'rgba(255, 50, 50, .55)');
   shake(game, 14, 420);
   const hp = centerOf($('hpFill').parentElement!);
-  popText(pops, `-${r.damageToPlayer}`, hp.left + hp.width * 0.3, hp.y - hp.height * 1.5, 'player-damage');
-  if (r.regen) {
+  popText(pops, `-${damage}`, hp.left + hp.width * 0.3, hp.y - hp.height * 1.5, 'player-damage');
+  if (regen) {
     const plate = centerOf(enemyPlate);
-    popText(pops, `+${r.regen} 自動で修復`, plate.x, plate.y + plate.height * 0.8, 'heal-pop');
+    popText(pops, `+${regen} 自動で修復`, plate.x, plate.y + plate.height * 0.8, 'heal-pop');
   }
   updateBars();
-  await Promise.all([lunge, line, wait(700)]);
+  await Promise.all([lunge, said, wait(700)]);
   setSprite('idle');
-  speech.hidden = true;
 }
 
 /** 予告がウソだったと明かす（予告の札を本当の行動に書き換える） */
@@ -841,6 +864,7 @@ async function knockOut() {
   enemyPlate.hidden = true;
   intentEl.hidden = true;
   ruleTag.hidden = true;
+  vowTag.hidden = true;
   comboEl.hidden = true;
   const e = centerOf(enemyImg);
   const box = enemyImg.getBoundingClientRect();
@@ -890,10 +914,15 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   tacticPick = null;
   handEl.hidden = true;
   intentEl.hidden = true;
-  const rule = o.config.rule;
-  ruleTag.hidden = !rule;
-  ruleTag.textContent = rule ? BOSS_RULES[rule].tag : '';
-  state = createBattle(o.questions, o.config, Math.random, { keepOrder: o.inOrder, playerHp: o.startHp });
+  // ボスのルールと、立てた誓約を札に出す（誓約は短い名前でまとめて1枚に）
+  ruleTag.hidden = !o.config.rule;
+  ruleTag.textContent = o.config.rule ? BOSS_RULES[o.config.rule].tag : '';
+  const vows = o.config.vows ?? [];
+  vowTag.hidden = !vows.length;
+  vowTag.textContent = vows.length ? `誓約 ${vows.map(v => VOWS[v].short).join('・')}` : '';
+  // 敵と戦う戦い（試験・手配書を除く）では、連続正解が続くとKレベルの高い問題を先に出す。はじめての戦い（案内つき）では出さない
+  const ramp = (o.kind === 'quest' || o.kind === 'boss' || o.kind === 'final') && !o.hints;
+  state = createBattle(o.questions, o.config, Math.random, { keepOrder: o.inOrder, playerHp: o.startHp, streak: o.streak, levelOf: ramp ? kLevel : undefined, asked: o.asked });
   const result = new Promise<BattleOutcome>(resolve => (finish = resolve));
 
   game.classList.remove('defeated');

@@ -49,6 +49,7 @@ export type BattleConfig = {
   /** 2問目以降の連続正解1回ごとに足すダメージ */
   comboBonus: number;
   comboBonusMax: number;
+  /** 考える時間（秒）。制限時間は、これに問題文と選択肢を読む時間を足したもの */
   timeLimit: { choice: number; order: number; match: number };
   pointsPerCorrect: number;
   clearBonus: number;
@@ -60,6 +61,8 @@ export type BattleConfig = {
   intents?: boolean;
   /** ボスだけのルール */
   rule?: BossRule;
+  /** 誓約：出発前にプレイヤーが自分で足した危険 */
+  vows?: VowId[];
 };
 
 // ===== 作戦：問題文を見てから、選択肢が出る前に選ぶ。自信があれば攻め、なければ守る =====
@@ -72,12 +75,14 @@ export const TACTICS: Record<Tactic, { name: string; note: string; deal: number;
 export const TACTIC_IDS: Tactic[] = ['guard', 'normal', 'attack'];
 
 // ===== 敵の予告：問題ごとに、敵が次に何をするかを先に見せる =====
+// 敵は毎ターン予告どおりに動く。正解すると先にこちらが攻撃し、敵が倒れなければ反撃（counter）が来る。
+// まちがえたときは、攻撃力 × take のダメージを受ける
 export type IntentId = 'strike' | 'heavy' | 'rush' | 'guard';
-export const INTENTS: Record<IntentId, { name: string; note: string; deal: number; take: number; time: number; weight: number }> = {
-  strike: { name: 'ふつうの攻撃', note: 'まちがえると反撃', deal: 1, take: 1, time: 1, weight: 50 },
-  heavy: { name: '大振り', note: 'まちがえると2倍のダメージ', deal: 1, take: 2, time: 1, weight: 20 },
-  rush: { name: 'せかす', note: '制限時間が6割', deal: 1, take: 1, time: 0.6, weight: 15 },
-  guard: { name: '身構える', note: '与えるダメージ半分', deal: 0.5, take: 1, time: 1, weight: 15 },
+export const INTENTS: Record<IntentId, { name: string; note: string; deal: number; take: number; counter: number; time: number; weight: number }> = {
+  strike: { name: 'ふつうの攻撃', note: '正解しても少し反撃', deal: 1, take: 1, counter: 0.2, time: 1, weight: 50 },
+  heavy: { name: '大振り', note: '正解しても反撃、ミスは2倍', deal: 1, take: 2, counter: 0.5, time: 1, weight: 20 },
+  rush: { name: 'せかす', note: '時間が6割、正解しても少し反撃', deal: 1, take: 1, counter: 0.2, time: 0.6, weight: 15 },
+  guard: { name: '身構える', note: '与えるダメージ半分、正解なら反撃なし', deal: 0.5, take: 1, counter: 0, time: 1, weight: 15 },
 };
 const INTENT_IDS = Object.keys(INTENTS) as IntentId[];
 
@@ -105,6 +110,26 @@ export const BOSS_RULES: Record<BossRule, { tag: string; line: string }> = {
   armor: { tag: 'クリティカルでないと半減', line: 'そいつは硬くて、ふつうに答えてもダメージが半分しか通らないよ！ すばやく正解してクリティカルを出そう！' },
   enrage: { tag: 'HP半分で毎回大振り', line: 'そいつはHPが半分を切ると本気を出して、毎回大振りしてくるよ！ そこからは守りも考えてね！' },
 };
+// ===== 誓約：慣れた人が出発前に自分で選ぶ危険。1つ足すごとに賞金が増える（貢献度は増えない） =====
+export type VowId = 'quick' | 'dark' | 'blind' | 'pain' | 'tough';
+/** short は戦闘の札に出す短い名前 */
+export const VOWS: Record<VowId, { name: string; short: string; note: string }> = {
+  quick: { name: '時間が短い', short: '時短', note: '制限時間が7割' },
+  dark: { name: '予告が見えない', short: '予告なし', note: '次の行動が「？？？」' },
+  blind: { name: '作戦が先', short: '作戦が先', note: '問題文の前に作戦を選ぶ' },
+  pain: { name: '痛手', short: '痛手', note: '受けるダメージ1.5倍' },
+  tough: { name: '敵が硬い', short: '敵HP増', note: '敵のHPが1.5倍' },
+};
+export const VOW_IDS = Object.keys(VOWS) as VowId[];
+const hasVow = (c: BattleConfig, v: VowId) => c.vows?.includes(v) ?? false;
+/** 問題文を見る前に作戦を選ぶ戦いか（ボスのルールか、誓約） */
+export const tacticFirst = (c: BattleConfig) => c.rule === 'blind' || hasVow(c, 'blind');
+/** 受けるダメージの倍率（誓約「痛手」） */
+const takeRate = (c: BattleConfig) => (hasVow(c, 'pain') ? 1.5 : 1);
+/** 誓約「時間が短い」の制限時間の倍率・「敵が硬い」の敵のHPの倍率 */
+const QUICK_RATIO = 0.7;
+const TOUGH_RATIO = 1.5;
+
 /** 起き上がるときのHP（最大HPに対する割合） */
 const REVIVE_RATIO = 0.4;
 /** まちがえたときにボスが回復するHP */
@@ -113,6 +138,16 @@ const REGEN_HP = 12;
 const LIE_RATIO = 0.35;
 /** 時間が短くなるときの割合（せかす・制限時間が6割のボス） */
 const HURRY_RATIO = 0.6;
+/** 読む速さ（1秒に読む文字数）。制限時間には、問題文と選択肢を読む時間を足す */
+export const READ_CPS = 8;
+/** 制限時間をどれだけ縮めても、読む時間のほかに残す考える時間（秒） */
+export const MIN_THINK = 3;
+
+/** 問題文と選択肢（並べ替えの項目・組み合わせの左右）を読むのにかかる秒数 */
+export function readSeconds(q: Question): number {
+  const shown = q.type === 'choice' ? q.choices : q.type === 'order' ? q.items : q.pairs.flat();
+  return (q.text.length + shown.join('').length) / READ_CPS;
+}
 
 export const DEFAULT_CONFIG: BattleConfig = {
   playerMaxHp: 100,
@@ -123,7 +158,7 @@ export const DEFAULT_CONFIG: BattleConfig = {
   criticalMultiplier: 1.5,
   comboBonus: 2,
   comboBonusMax: 8,
-  timeLimit: { choice: 20, order: 30, match: 40 },
+  timeLimit: { choice: 10, order: 18, match: 22 },
   pointsPerCorrect: 10,
   clearBonus: 30,
 };
@@ -140,6 +175,8 @@ export type PresentedQuestion = {
   timeLimit: number;
   /** 敵の本当の行動 */
   intent: IntentId;
+  /** 連続正解が続いたので、Kレベルの高い問題を先に出した */
+  ramped?: boolean;
   /** 画面に出す予告（ウソのこともある。unknown は見えない） */
   shownIntent: IntentId | 'unknown';
 };
@@ -178,6 +215,12 @@ export type BattleState = {
   lastResult: AnswerResult | null;
   /** いまの問題の作戦 */
   tactic: Tactic;
+  /** 連続正解の数（戦いをまたいで持ちこせる。まちがえると0） */
+  streak: number;
+  /** 問題のKレベル（1〜6）。渡されていれば、連続正解に合わせて難しい問題を先に出す */
+  levelOf?: (id: string) => number;
+  /** 同じ連戦ですでに出した問題（難問として前へ出さない） */
+  asked?: readonly string[];
   /** ボスがもう起き上がったか */
   revived: boolean;
   rng: () => number;
@@ -204,14 +247,17 @@ function decideIntent(config: BattleConfig, enemyHp: number, rng: () => number):
   const rule = config.rule;
   if (rule === 'enrage' && enemyHp * 2 <= config.enemyMaxHp) return { intent: 'heavy', shownIntent: 'heavy' };
   const intent = pickIntent(rng, rule === 'hurry' ? ['rush'] : []);
-  if (rule === 'hidden') return { intent, shownIntent: 'unknown' };
+  if (rule === 'hidden' || hasVow(config, 'dark')) return { intent, shownIntent: 'unknown' };
   if (rule === 'liar' && rng() < LIE_RATIO) return { intent, shownIntent: pickIntent(rng, [intent]) };
   return { intent, shownIntent: intent };
 }
 
 function present(question: Question, config: BattleConfig, rng: () => number, enemyHp: number): PresentedQuestion {
   const { intent, shownIntent } = decideIntent(config, enemyHp, rng);
-  const time = (limit: number) => Math.ceil(limit * INTENTS[intent].time * (config.rule === 'hurry' ? HURRY_RATIO : 1));
+  // 考える時間＋読む時間を、せかす・急ぐボス・時間の誓約で縮める。ただし読む時間＋最低限考える時間は残す
+  const ratio = INTENTS[intent].time * (config.rule === 'hurry' ? HURRY_RATIO : 1) * (hasVow(config, 'quick') ? QUICK_RATIO : 1);
+  const read = readSeconds(question);
+  const time = (think: number) => Math.max(Math.ceil((think + read) * ratio), Math.ceil(read + MIN_THINK));
   const base = { question, choiceOrder: [], orderItems: [], matchLeft: [], matchRight: [], intent, shownIntent };
   if (question.type === 'order') {
     const items = shuffle(question.items, rng);
@@ -236,28 +282,51 @@ function present(question: Question, config: BattleConfig, rng: () => number, en
   };
 }
 
-function drawNext(pool: Question[], queue: Question[], lastId: string | null, rng: () => number) {
+/** 連続正解の数から、先に出したい問題のKレベル（0なら並びを変えない） */
+const rampLevel = (streak: number) => (streak >= 6 ? 4 : streak >= 3 ? 3 : 0);
+
+/**
+ * 連続正解が続いていれば、山の中からKレベルの高い問題を先頭へ出す（K4が無ければK3）。
+ * ○×と、K5・K6の問題と、同じ連戦ですでに出した問題（asked）は選ばない（上級のK5・K6には、やさしい○×が多い）。
+ * 見つからなければ並びは変えない。ramped は、高い問題を先に出したか
+ */
+function rampUp(queue: Question[], streak: number, levelOf?: (id: string) => number, asked: readonly string[] = []): { queue: Question[]; ramped: boolean } {
+  const want = rampLevel(streak);
+  if (!levelOf || !want) return { queue, ramped: false };
+  for (let k = want; k >= 3; k--) {
+    const i = queue.findIndex(q => levelOf(q.id) === k && !isOxQuestion(q) && !asked.includes(q.id));
+    if (i >= 0) return { queue: [queue[i], ...queue.slice(0, i), ...queue.slice(i + 1)], ramped: true };
+  }
+  return { queue, ramped: false };
+}
+
+function drawNext(pool: Question[], queue: Question[], lastId: string | null, rng: () => number, streak = 0, levelOf?: (id: string) => number, asked?: readonly string[]) {
   let next = queue;
   if (next.length === 0) {
     next = shuffle(pool, rng);
     // 山を作り直したとき、直前と同じ問題が続かないようにする
     if (next.length > 1 && next[0].id === lastId) next.push(next.shift()!);
   }
-  return { question: next[0], queue: next.slice(1) };
+  const up = rampUp(next, streak, levelOf, asked);
+  return { question: up.queue[0], queue: up.queue.slice(1), ramped: up.ramped };
 }
 
 /**
  * keepOrder：最初の一巡は渡した順に出す（まだ答えていない問題を先に出すため）。二巡目からは混ぜる。
  * playerHp：始めるときのHP（前のクエストで減ったまま持ち越す）。省略すると満タン
+ * streak：前の戦いから持ちこす連続正解の数。levelOf：問題のKレベル（渡すと、連続正解に合わせて難しい問題を先に出す）
+ * asked：同じ連戦ですでに出した問題（難問として前へ出さない）
  */
 export function createBattle(
   questions: Question[],
   config: BattleConfig = DEFAULT_CONFIG,
   rng: () => number = Math.random,
-  { keepOrder = false, playerHp }: { keepOrder?: boolean; playerHp?: number } = {},
+  { keepOrder = false, playerHp, streak = 0, levelOf, asked }: { keepOrder?: boolean; playerHp?: number; streak?: number; levelOf?: (id: string) => number; asked?: readonly string[] } = {},
 ): BattleState {
   if (questions.length === 0) throw new Error('問題が1問もありません');
-  const { question, queue } = keepOrder ? { question: questions[0], queue: questions.slice(1) } : drawNext(questions, [], null, rng);
+  // 誓約「敵が硬い」は、敵の最大HPそのものを増やす（回復・起き上がりの上限も同じ値を使うため）
+  if (hasVow(config, 'tough')) config = { ...config, enemyMaxHp: Math.round(config.enemyMaxHp * TOUGH_RATIO) };
+  const { question, queue, ramped } = keepOrder ? drawNext(questions, questions, null, rng, streak, levelOf, asked) : drawNext(questions, [], null, rng, streak, levelOf, asked);
   return {
     config,
     phase: 'question',
@@ -269,9 +338,12 @@ export function createBattle(
     answeredCount: 0,
     pool: questions,
     queue,
-    current: present(question, config, rng, config.enemyMaxHp),
+    current: { ...present(question, config, rng, config.enemyMaxHp), ...(ramped ? { ramped } : {}) },
     lastResult: null,
     tactic: 'normal',
+    streak,
+    levelOf,
+    ...(asked?.length ? { asked } : {}),
     revived: false,
     rng,
   };
@@ -298,7 +370,8 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   const shown = state.current.shownIntent;
   const lied = shown !== 'unknown' && shown !== state.current.intent;
   if (!correct) {
-    const damageToPlayer = c.exam ? 0 : Math.round(c.enemyAttack * tactic.take * intent.take);
+    // 時間切れは答えていないので、作戦では増えも減りもしない
+    const damageToPlayer = c.exam ? 0 : Math.round(c.enemyAttack * (timedOut ? 1 : tactic.take) * intent.take * takeRate(c));
     // まちがえると自動で直って回復するボス
     const regen = c.rule === 'regen' && state.enemyHp > 0 ? Math.min(REGEN_HP, c.enemyMaxHp - state.enemyHp) : 0;
     return {
@@ -307,6 +380,7 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
       playerHp: Math.max(0, state.playerHp - damageToPlayer),
       enemyHp: state.enemyHp + regen,
       combo: 0,
+      streak: 0,
       answeredCount: state.answeredCount + 1,
       lastResult: { correct: false, timedOut, critical: false, combo: 0, damageToEnemy: 0, damageToPlayer, ...(regen ? { regen } : {}), ...(lied ? { lied } : {}) },
     };
@@ -324,17 +398,21 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   // 一度だけ起き上がるボス
   const revived = c.rule === 'revive' && enemyHp <= 0 && !state.revived;
   if (revived) enemyHp = Math.ceil(c.enemyMaxHp * REVIVE_RATIO);
+  // 敵は予告どおりに動く：倒しきれなければ反撃が来る（起き上がったときは来ない）
+  const damageToPlayer = c.intents && enemyHp > 0 && !revived ? Math.round(c.enemyAttack * intent.counter * tactic.take * takeRate(c)) : 0;
   return {
     ...state,
     phase: 'feedback',
     enemyHp,
+    playerHp: Math.max(0, state.playerHp - damageToPlayer),
     revived: state.revived || revived,
+    streak: state.streak + 1,
     combo,
     maxCombo: Math.max(state.maxCombo, combo),
     correctCount: state.correctCount + 1,
     answeredCount: state.answeredCount + 1,
     lastResult: {
-      correct: true, timedOut: false, critical, combo, damageToEnemy, damageToPlayer: 0,
+      correct: true, timedOut: false, critical, combo, damageToEnemy, damageToPlayer,
       ...(blocked ? { blocked } : {}), ...(revived ? { revived } : {}), ...(lied ? { lied } : {}),
     },
   };
@@ -387,8 +465,9 @@ export function proceed(state: BattleState): BattleState {
 }
 
 function nextQuestion(state: BattleState): BattleState {
-  const { question, queue } = drawNext(state.pool, state.queue, state.current.question.id, state.rng);
-  return { ...state, phase: 'question', queue, current: present(question, state.config, state.rng, state.enemyHp), lastResult: null, tactic: 'normal' };
+  const { question, queue, ramped } = drawNext(state.pool, state.queue, state.current.question.id, state.rng, state.streak, state.levelOf, state.asked);
+  const current = { ...present(question, state.config, state.rng, state.enemyHp), ...(ramped ? { ramped } : {}) };
+  return { ...state, phase: 'question', queue, current, lastResult: null, tactic: 'normal' };
 }
 
 export function calcRewards(state: BattleState) {

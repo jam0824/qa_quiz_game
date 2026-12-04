@@ -2,7 +2,10 @@
 import { describe, it, expect } from 'vitest';
 import { newSave, bankRun, startRun, winStage, applyExam, recordAnswers, MAX_HP, type Save } from './progress';
 import { questFirst, questionsFor, askedLast } from './pool';
-import { REGIONS } from './content';
+import { REGIONS, battleConfigFor } from './content';
+import { createBattle, answerQuestion, proceed } from './battle';
+import { defeatBounty } from './wanted';
+import { kLevel } from './klevel';
 import { CARDS, earnCards, ownedCards, collectionRate } from './cards';
 import { specialsOpen, winSpecial, regionOpen, takeNews, buyMap, dungeonOpen } from './unlock';
 import { startDelve, winFloor, takeReward, bankDelve, noteDepth } from './dungeon';
@@ -82,5 +85,69 @@ describe('統合テスト：同じ連戦で同じ問題を出さない', () => {
       run = winStage(run, MAX_HP, 10, used);
       asked.push(...used);
     }
+  });
+});
+
+describe('統合テスト：連続正解で前へ出す難問も、同じ連戦ですでに出した問題は使わない', () => {
+  it('連戦の記録（run.asked）を戦闘へ渡すと、連続正解が続いていても、出した問題は最初に出ない', () => {
+    const r = REGIONS[0];
+    let run = startRun(r.genre);
+    const asked: string[] = [];
+    for (const enemy of [...r.quests, r.boss]) {
+      // main.ts と同じ組み立て：出した問題を後ろへ回し、連戦の記録を戦闘へも渡す
+      const order = askedLast(questFirst(questionsFor(r.genre), enemy.focus, {}, () => 0.5), run.asked ?? []);
+      const config = { ...battleConfigFor('quest', 1, r.level), enemyMaxHp: 9999 };
+      let b = createBattle(order, config, () => 0.5, { keepOrder: true, streak: run.streak ?? 6, levelOf: kLevel, asked: run.asked });
+      const used: string[] = [];
+      for (let i = 0; i < 6; i++) {
+        const q = b.current.question;
+        used.push(q.id);
+        const right = q.type === 'choice' ? { type: 'choice' as const, index: q.answer } : q.type === 'order' ? { type: 'order' as const, sequence: q.items } : { type: 'match' as const, pairs: q.pairs };
+        b = proceed(answerQuestion(b, right, 5));
+      }
+      expect(used.filter(id => asked.includes(id)), enemy.name).toEqual([]);
+      run = winStage(run, MAX_HP, 10, used, b.streak);
+      asked.push(...used);
+    }
+  });
+});
+
+describe('統合テスト：誓約と連続正解が、連戦・戦闘・賞金・カードを通してつながっているか', () => {
+  it('誓約を2つ立てた連戦：戦闘の設定に誓約が入り、賞金が増え、ルートコーズを倒して帰ると誓約のカードが2枚もらえる', () => {
+    const r = REGIONS[0];
+    let run = startRun('basic', 0, ['quick', 'pain']);
+    for (let i = 0; i < 5; i++) {
+      const kind = i < 4 ? 'quest' : 'boss';
+      const stars = i < 4 ? r.quests[i].stars : 4;
+      // main.ts と同じ組み立て：連戦の誓約を戦闘の設定へ入れ、誓約の数で賞金を決める
+      const config = { ...battleConfigFor(kind, stars, r.level), vows: run.vows };
+      const battle = createBattle(questionsFor('basic'), config, () => 0.5, { keepOrder: true, playerHp: run.hp, streak: run.streak, levelOf: kLevel });
+      const plain = createBattle(questionsFor('basic'), { ...config, vows: [] }, () => 0.5, { keepOrder: true, playerHp: run.hp, streak: run.streak, levelOf: kLevel });
+      expect(battle.current.timeLimit).toBeLessThan(plain.current.timeLimit);
+      run = winStage(run, battle.playerHp, defeatBounty(kind, stars, run.vows?.length), [], battle.streak);
+    }
+    // 誓約が無いときの賞金のおよそ1.4倍（1体ごとに丸める）
+    const plain = r.quests.reduce((n, q) => n + defeatBounty('quest', q.stars), defeatBounty('boss'));
+    expect(Math.abs(run.money - plain * 1.4)).toBeLessThanOrEqual(5);
+    const s = earnCards(bankRun(newSave('a'), run));
+    expect(s.cards).toEqual(expect.arrayContaining([101, 102]));
+    expect(s.cards).not.toContain(103);
+  });
+
+  it('連続正解：戦いの終わりの連続正解を連戦に持ちこすと、次の戦いはK3以上の問題から始まる', () => {
+    const r = REGIONS[0];
+    const order = questFirst(questionsFor('basic'), r.quests[0].focus, {}, () => 0.5);
+    let battle = createBattle(order, battleConfigFor('quest', 1), () => 0.5, { keepOrder: true, levelOf: kLevel });
+    for (let i = 0; i < 3; i++) {
+      const q = battle.current.question;
+      const answer = q.type === 'choice' ? { type: 'choice' as const, index: q.answer } : q.type === 'order' ? { type: 'order' as const, sequence: q.items } : { type: 'match' as const, pairs: q.pairs };
+      battle = { ...answerQuestion(battle, answer, 15), enemyHp: 999 };
+      battle = proceed(battle);
+    }
+    const run = winStage(startRun('basic'), battle.playerHp, 0, [], battle.streak);
+    const next = createBattle(questFirst(questionsFor('basic'), r.quests[1].focus, {}, () => 0.5), battleConfigFor('quest', 1), () => 0.5, { keepOrder: true, streak: run.streak, levelOf: kLevel });
+    expect(run.streak).toBe(3);
+    expect(kLevel(next.current.question.id)).toBeGreaterThanOrEqual(3);
+    expect(next.current.ramped).toBe(true);
   });
 });

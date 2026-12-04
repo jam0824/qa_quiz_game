@@ -368,3 +368,35 @@ describe('地域とクエストのデータ', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
+
+describe('誓約と連続正解（連戦のあいだ持ちこす）', () => {
+  it('出発するときに選んだ誓約を、連戦のあいだ覚えておく', () => {
+    expect(startRun('basic', 0, ['quick', 'pain']).vows).toEqual(['quick', 'pain']);
+    expect(winStage(startRun('basic', 0, ['dark']), 90).vows).toEqual(['dark']);
+    expect(resumeRun({ ...newSave('a'), resume: { basic: 2 } }, 'basic', ['blind'])).toMatchObject({ stage: 2, vows: ['blind'] });
+  });
+
+  it('戦いが終わったときの連続正解の数を、次の戦いへ持ちこす。渡さなければ前のまま', () => {
+    const run = winStage(startRun('basic'), 90, 10, [], 4);
+    expect(run.streak).toBe(4);
+    expect(winStage(run, 80).streak).toBe(4);
+  });
+
+  it('誓約を立ててルートコーズを倒すと、立てた誓約の数のいちばん多い記録が残る', () => {
+    const vowed = (n: number) => {
+      let run = startRun('basic', 0, (['quick', 'dark', 'blind', 'pain'] as const).slice(0, n));
+      for (let i = 0; i < 5; i++) run = winStage(run, MAX_HP);
+      return run;
+    };
+    const s = bankRun(newSave('a'), vowed(2));
+    expect(s.tally.vowBest).toBe(2);
+    expect(bankRun(s, vowed(1)).tally.vowBest).toBe(2);
+    expect(bankRun(s, vowed(3)).tally.vowBest).toBe(3);
+  });
+
+  it('ルートコーズまで倒していなければ、誓約の記録は増えない', () => {
+    let run = startRun('basic', 0, ['quick']);
+    for (let i = 0; i < 4; i++) run = winStage(run, MAX_HP);
+    expect(bankRun(newSave('a'), run).tally.vowBest).toBe(0);
+  });
+});

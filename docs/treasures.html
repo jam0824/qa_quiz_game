@@ -51,7 +51,7 @@ td.say .line { margin-top: .4em; font-size: .9em; color: #6a2a8a; }
 <body><header><h1>お宝一覧</h1><nav><a href="treasures.html" class="here">お宝一覧</a><a href="items.html" class="">アイテム一覧</a><a href="enemies.html" class="">敵一覧</a></nav>
   <div class="tools"><button class="on" data-k="all">全部</button><button data-k="guild">ギルドカード</button><button data-k="hunt">討伐</button><button data-k="answer">正解</button><button data-k="cond">条件つき</button><input id="q" type="search" placeholder="名前・教え・問題IDで探す"></div></header>
 <main>
-  <p class="summary"><span>全 100 枚</span><span>ギルドカード 1</span><span>討伐 41</span><span>正解 39</span><span>条件つき 19</span><span>｜</span><span>★1 10</span><span>★2 43</span><span>★3 26</span><span>★4 19</span><span>★5 2</span></p>
+  <p class="summary"><span>全 104 枚</span><span>ギルドカード 1</span><span>討伐 41</span><span>正解 39</span><span>条件つき 23</span><span>｜</span><span>★1 10</span><span>★2 43</span><span>★3 27</span><span>★4 21</span><span>★5 3</span></p>
   <p>コードのデータ（src/cards.ts・src/cards-answer.ts）から書き出した一覧。どのカードも、条件を満たせば必ずもらえる（運で落ちるものは無い）。同じカードを2枚もらうことはなく、一度もらえば無くならない。</p>
   <section data-kind="guild">
     <h2>ギルドカード（No.001）</h2><p>中身が育つカード。開くと自分の記録が出る</p>
@@ -630,7 +630,7 @@ td.say .line { margin-top: .4em; font-size: .9em; color: #6a2a8a; }
   <td class="lore">振ると、見えている目のほかに、だれにも見えない目が出る骰子。その目を確かめるには、帳簿の奥をのぞくしかない。</td>
   <td class="lesson">ゲームのパラメータは、表示やヒントと実際の効果を比べ、画面に出ない隠しパラメータもデータを見て確かめる。</td>
 </tr></tbody></table></section><section data-kind="cond">
-    <h2>条件つきのカード（No.082〜No.100）</h2><p>記録が条件に届くともらえる。レア度は達成の難しさ</p>
+    <h2>条件つきのカード（No.082〜No.104）</h2><p>記録が条件に届くともらえる。レア度は達成の難しさ</p>
     <table><thead><tr><th>No.</th><th>絵</th><th>名前・レア度</th><th>取得方法</th><th>言い伝え</th><th>教え</th></tr></thead>
     <tbody><tr data-kind="cond" data-text="No.082 船の切符 港町へ渡る船の切符。裏には船長の字で「積み荷は、降ろす前に数えろ」とある。 受け入れテストでは、使う人の立場で、実際の使い方に沿って確かめる。 船長の依頼をこなす  " class="r2">
   <td class="no">No.082</td>
@@ -765,6 +765,34 @@ td.say .line { margin-top: .4em; font-size: .9em; color: #6a2a8a; }
   <td class="how">どれか1つのジャンルの習得率を100%にする</td>
   <td class="lore">ひとつの道を究めた者だけがたどり着く泉。どれほど汲んでも、水はあふれ続ける。</td>
   <td class="lesson">欠陥が無くても、使う人のニーズに合わなければ、そのシステムは役に立たない。</td>
+</tr><tr data-kind="cond" data-text="No.101 誓いの小指輪 みずから枷をはめて旅立った者に、ギルドが贈る細い指輪。内側に、立てた誓いが小さく刻まれている。 テストは時間・人手・環境の制約の中で行う。制約を先に確かめ、その中で何を優先するかを決める。 誓約を1つ以上立てて、地域のルートコーズを倒す  " class="r3">
+  <td class="no">No.101</td>
+  <td class="pic"><img class="" src="../public/assets/cards/101.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>誓いの小指輪</b><br><span class="stars">★★★</span><br><span class="kind">条件つき</span></td>
+  <td class="how">誓約を1つ以上立てて、地域のルートコーズを倒す</td>
+  <td class="lore">みずから枷をはめて旅立った者に、ギルドが贈る細い指輪。内側に、立てた誓いが小さく刻まれている。</td>
+  <td class="lesson">テストは時間・人手・環境の制約の中で行う。制約を先に確かめ、その中で何を優先するかを決める。</td>
+</tr><tr data-kind="cond" data-text="No.102 二筋の誓い紐 二つの誓いを編みこんだ組紐。片方がほどけかけても、もう片方が持ち主を支えるという。 情報や文書が足りないときは、経験とリスクを手がかりに、探索的テストで確かめながら進める。 誓約を2つ以上立てて、地域のルートコーズを倒す  " class="r4">
+  <td class="no">No.102</td>
+  <td class="pic"><img class="" src="../public/assets/cards/102.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>二筋の誓い紐</b><br><span class="stars">★★★★</span><br><span class="kind">条件つき</span></td>
+  <td class="how">誓約を2つ以上立てて、地域のルートコーズを倒す</td>
+  <td class="lore">二つの誓いを編みこんだ組紐。片方がほどけかけても、もう片方が持ち主を支えるという。</td>
+  <td class="lesson">情報や文書が足りないときは、経験とリスクを手がかりに、探索的テストで確かめながら進める。</td>
+</tr><tr data-kind="cond" data-text="No.103 三つ星の誓約書 三つの誓いに署名した者だけが読める誓約書。開くたびに、署名した日の緊張がよみがえる。 すべては試せない。残ったリスクを関係者に伝え、受け入れるかどうかを一緒に判断する。 誓約を3つ以上立てて、地域のルートコーズを倒す  " class="r4">
+  <td class="no">No.103</td>
+  <td class="pic"><img class="" src="../public/assets/cards/103.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>三つ星の誓約書</b><br><span class="stars">★★★★</span><br><span class="kind">条件つき</span></td>
+  <td class="how">誓約を3つ以上立てて、地域のルートコーズを倒す</td>
+  <td class="lore">三つの誓いに署名した者だけが読める誓約書。開くたびに、署名した日の緊張がよみがえる。</td>
+  <td class="lesson">すべては試せない。残ったリスクを関係者に伝え、受け入れるかどうかを一緒に判断する。</td>
+</tr><tr data-kind="cond" data-text="No.104 四つ誓いの王冠 四つの誓いを立て、なお帰ってきた者の頭にだけ載る王冠。その重さは誓いの数と同じ。 テストの厳しさは状況で変える。リスクが高いところほど、深く厳密にテストする。 誓約を4つ以上立てて、地域のルートコーズを倒す  " class="r5">
+  <td class="no">No.104</td>
+  <td class="pic"><img class="" src="../public/assets/cards/104.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>四つ誓いの王冠</b><br><span class="stars">★★★★★</span><br><span class="kind">条件つき</span></td>
+  <td class="how">誓約を4つ以上立てて、地域のルートコーズを倒す</td>
+  <td class="lore">四つの誓いを立て、なお帰ってきた者の頭にだけ載る王冠。その重さは誓いの数と同じ。</td>
+  <td class="lesson">テストの厳しさは状況で変える。リスクが高いところほど、深く厳密にテストする。</td>
 </tr></tbody></table></section></main><script>const hd = document.querySelector("header"); const fit = () => document.documentElement.style.setProperty("--hh", hd.offsetHeight + "px"); fit(); addEventListener("resize", fit);</script>
 <script>
   let kind = 'all';
