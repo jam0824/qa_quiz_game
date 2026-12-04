@@ -416,10 +416,10 @@ function guild(line?: string) {
       <div class="m-menu">
         ${canTakeExam(save) && next ? `<button class="m-menu-btn exam" data-act="exam"><span>${next}ランク昇格試験</span><small>受けられるようになった！</small></button>` : ''}
         <button class="m-menu-btn main" data-act="map" data-focus><span>クエストへ</span><small>世界地図で地域を選ぶ</small></button>
+        <button class="m-menu-btn book" data-act="book"><span>コレクションブック</span><small>集めたカード ${collectionRate(save).owned} / ${CARD_TOTAL}</small></button>
         <button class="m-menu-btn${specials ? ' hot' : ''}" data-act="wanted"><span>掲示板</span><small>${specials ? `特別依頼 ${specials}件・` : ''}指名手配バグ ${save.guildWanted.length + ownPosters().length}件</small></button>
         <button class="m-menu-btn" data-act="shop"><span>交換所</span><small>賞金で道具を買う</small></button>
         <button class="m-menu-btn" data-act="items"><span>持ち物</span><small>道具のカード ${save.items.length} / ${save.slots}</small></button>
-        <button class="m-menu-btn" data-act="book"><span>コレクションブック</span><small>集めたカード ${collectionRate(save).owned} / ${CARD_TOTAL}</small></button>
         <button class="m-menu-btn" data-act="card"><span>ギルドカード</span><small>自分の記録を見る</small></button>
         <button class="m-menu-btn" data-act="roster"><span>ギルド名簿</span><small>ほかの転生者と比べる</small></button>
       </div>

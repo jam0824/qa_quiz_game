@@ -164,6 +164,9 @@
 .m-menu-btn small { opacity: .85; font-weight: 700; }
 .m-menu-btn.main { background: linear-gradient(#d0732a, #9a4a17); }
 .m-menu-btn.main span { font-size: 1.6em; }
+/* コレクションもゲームの柱なので、クエストのすぐ下に大きめに出す */
+.m-menu-btn.book { background: linear-gradient(#6b3fa0, #43216a); }
+.m-menu-btn.book span { font-size: 1.4em; }
 .m-menu-btn.exam { background: linear-gradient(#c0392b, #7a1f16); box-shadow: inset 0 0 0 1.5px rgba(255, 246, 220, .5), 0 4px 0 #8a6220, 0 0 .8em #ffd86b; }
 
 /* 上のバー（戻る＋見出し） */
@@ -484,12 +487,18 @@
 
 /* ===== 賞金・道具のカード・手配書 ===== */
 .m-money { margin-left: 1em; color: #7a4a12; }
-/* ギルドのメニュー：クエストと昇格試験は横いっぱい、ほかは2列 */
+/* ギルドのメニュー：クエスト・コレクションブック・昇格試験は横いっぱい、ほかは2列 */
 .m-menu { grid-template-columns: 1fr 1fr; }
-.m-menu-btn.main, .m-menu-btn.exam { grid-column: 1 / -1; }
-.m-menu-btn:not(.main):not(.exam) { padding: .45em .9em; }
-.m-menu-btn:not(.main):not(.exam) span { font-size: 1.1em; }
-.m-menu-btn:not(.main):not(.exam) small { font-size: .8em; }
+.m-menu-btn.main, .m-menu-btn.exam, .m-menu-btn.book { grid-column: 1 / -1; }
+.m-menu-btn:not(.main):not(.exam):not(.book) { padding: .45em .9em; }
+.m-menu-btn:not(.main):not(.exam):not(.book) span { font-size: 1.1em; }
+.m-menu-btn:not(.main):not(.exam):not(.book) small { font-size: .8em; }
+/* 横長で縦が短い画面（スマホの横持ちなど）では、余白を詰めて受付嬢の窓にかからないようにする */
+@media (max-height: 520px) and (min-aspect-ratio: 4/5) {
+  .m-menu { gap: .35em; }
+  .m-menu-btn { padding: .3em 1em; }
+  .m-menu-btn:not(.main):not(.exam):not(.book) { padding: .25em .8em; }
+}
 
 /* 道具のカード1枚。使う場面で縁の色を変える */
 .m-item {
