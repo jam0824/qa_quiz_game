@@ -113,6 +113,14 @@ let playing: { id: MusicId; el: HTMLAudioElement } | null = null;
 export const audioPrefs = () => prefsNow();
 export const audioOn = () => prefsNow().bgm || prefsNow().se;
 
+/**
+ * URL で決まる音の設定。プレイテスト（エージェントが遊ぶ）は ?fx=off で開くので、そのときは音楽も効果音もオフにする。
+ * それ以外は保存してある設定のまま（オフにしたあとは、ボタンでオンに戻せる）
+ */
+export function audioPrefsForQuery(search: string, current: AudioPrefs): AudioPrefs {
+  return new URLSearchParams(search).get('fx') === 'off' ? { bgm: false, se: false } : current;
+}
+
 export function setAudioPrefs(p: AudioPrefs) {
   saved = p;
   try {

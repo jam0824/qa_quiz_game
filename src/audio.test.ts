@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MUSIC, SOUNDS, screenMusic, battleMusic, parseAudioPrefs, toggleAudio, type MusicId } from './audio';
+import { MUSIC, SOUNDS, screenMusic, battleMusic, parseAudioPrefs, toggleAudio, audioPrefsForQuery, type MusicId } from './audio';
 
 // public/assets/audio にあるファイル（読み込みはせず、名前だけ見る）
 const present = new Set(Object.keys(import.meta.glob('../public/assets/audio/**/*.{mp3,wav}')).map(k => k.replace('../public/assets/', '')));
@@ -68,6 +68,16 @@ describe('音のオン・オフ', () => {
 
   it('保存した設定を読み戻せる', () => {
     expect(parseAudioPrefs(JSON.stringify({ bgm: false, se: true }))).toEqual({ bgm: false, se: true });
+  });
+
+  it('プレイテスト用の ?fx=off で開いたときは、音楽も効果音もオフにする', () => {
+    expect(audioPrefsForQuery('?fx=off', { bgm: true, se: true })).toEqual({ bgm: false, se: false });
+    expect(audioPrefsForQuery('?seed&fx=off', { bgm: true, se: false })).toEqual({ bgm: false, se: false });
+  });
+
+  it('?fx=off が無いときは、保存してある設定のまま', () => {
+    expect(audioPrefsForQuery('', { bgm: true, se: false })).toEqual({ bgm: true, se: false });
+    expect(audioPrefsForQuery('?fx=on', { bgm: false, se: false })).toEqual({ bgm: false, se: false });
   });
 
   it('切り替えは、両方オン → 両方オフ → 両方オン の順', () => {

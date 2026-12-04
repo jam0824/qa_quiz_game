@@ -2,7 +2,7 @@
 import { BOSS_RULES, DEFAULT_CONFIG, VOWS, VOW_IDS, isExhausted, type VowId } from './battle';
 import { runBattle, asset, esc, BATTLE_IMAGES, type BattleOptions, type BattleOutcome } from './battleView';
 import { enemyArt, wantedArtId } from './enemyArt';
-import { audioOn, audioPrefs, battleMusic, installAudioUnlock, playMusic, playSe, screenMusic, setAudioPrefs, stopMusic, toggleAudio } from './audio';
+import { audioOn, audioPrefs, audioPrefsForQuery, battleMusic, installAudioUnlock, playMusic, playSe, screenMusic, setAudioPrefs, stopMusic, toggleAudio } from './audio';
 import { REGIONS, FINAL_BOSS, battleConfigFor, regionOf, type Quest, type Region } from './content';
 import { ALL_QUESTIONS, askedLast, freshOrder, mastery, pickQuestions, questFirst, questionsFor } from './pool';
 import { FL_QUESTIONS } from './questions-fl';
@@ -1731,6 +1731,12 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) {
   s = recordAnswers(s, questionsFor('basic').slice(0, 8).map((q, i) => ({ id: q.id, correct: i % 2 === 0 })));
   s = refillGuildWanted({ ...s, money: 480, items: ['cut', 'debugger', 'retry', 'firstaid', 'insurance'] }, () => 0.5);
   persist(applyExam(s, true));
+}
+// プレイテスト（?fx=off で開く）では音を鳴らさない
+{
+  const prefs = audioPrefs();
+  const forced = audioPrefsForQuery(location.search, prefs);
+  if (forced !== prefs) setAudioPrefs(forced);
 }
 installAudioUnlock();
 // 音のオン・オフのボタン（タイトルとギルドの名札にある）。どの画面でも同じ動きなので、まとめて受ける
