@@ -196,6 +196,8 @@ button { font: inherit; color: inherit; }
 /* 長い問題文は字を小さくして、枠に収める */
 .message .window-body p.long { font-size: .98em; line-height: 1.5; }
 .message .window-body p.xlong { font-size: .88em; line-height: 1.45; }
+/* 作戦を選ぶあいだ、問題文の上に付ける札 */
+.q-tag { display: inline-block; margin-bottom: .3em; padding: .05em .7em; border-radius: 999px; font-size: .82em; font-weight: 900; color: #fff3a8; background: #5a4630; }
 .message .explain { margin-top: .5em; font-size: .9em; font-weight: 600; line-height: 1.55; }
 .message .verdict { font-weight: 900; font-size: 1.1em; }
 .message .verdict.good { color: var(--good); }
@@ -246,12 +248,33 @@ button { font: inherit; color: inherit; }
 .choice.ox:hover:not(:disabled) .ox-mark { transform: scale(1.06); }
 .answers.window.ox { grid-template-rows: minmax(0, 1fr); }
 
-/* 作戦：問題文を読んでから、選択肢の前に選ぶ */
-.answers.window.tactics { grid-template-columns: 1fr; }
-.choice.tactic b { font-size: 1.1em; }
-.choice.tactic small { margin-left: .8em; font-weight: 700; font-size: .82em; color: #6b5a44; }
-.choice.tactic.t-guard b { color: #2c5d9c; }
-.choice.tactic.t-attack b { color: #b3261e; }
+/* 作戦：問題文を読んでから、選択肢の前に選ぶ。
+   答えの欄に並べると問題の選択肢に見えるので、戦場の左に出し、答えの欄は空けておく */
+.tactic-box {
+  /* 上は敵のHPバー（左端から減る）にかからない高さから */
+  position: absolute; left: 2.5%; top: 12%; z-index: 6; width: 33%; max-height: 86%;
+  display: grid; gap: .3em; padding: .45em .55em .5em;
+  background: rgba(20, 14, 32, .84); border: 2px solid #d9a93f; border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .45);
+}
+.tactic-head { margin: 0 0 .1em; font-weight: 900; color: #fff3a8; line-height: 1.3; }
+.tactic-head small { display: block; font-weight: 700; font-size: .78em; color: #e6dcc6; }
+.tactic {
+  display: flex; align-items: center; gap: .55em; text-align: left; padding: .2em .55em; cursor: pointer;
+  color: #fff6dc; font-weight: 800; line-height: 1.25; text-shadow: 0 1px 0 rgba(0, 0, 0, .45);
+  background: #4b4f5c; border: 2px solid rgba(255, 246, 220, .35); border-radius: 8px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, .5); transition: transform .06s, filter .15s;
+}
+.tactic:hover { filter: brightness(1.12); }
+.tactic:active { transform: translateY(2px); }
+.tactic:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
+.tactic .key { flex: none; display: grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%; background: rgba(0, 0, 0, .35); color: #f6dc8c; font-size: .85em; font-weight: 900; }
+.tactic b { font-size: 1.1em; }
+.tactic small { display: block; font-weight: 700; font-size: .78em; color: #e6dcc6; }
+.tactic.t-guard { background: #2c5d9c; }
+.tactic.t-attack { background: #a3322a; }
+.answers.window.waiting { grid-template-columns: 1fr; place-items: center; }
+.answers-wait { margin: 0; padding: 0 1em; text-align: center; font-weight: 800; color: #8a7656; }
 
 /* 組み合わせ問題：左右の項目を線で結ぶ */
 .answers.window.match { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); }
@@ -412,6 +435,11 @@ button { font: inherit; color: inherit; }
   /* 縦持ちでは右上がHPバーなので、左上の時計の下に置く */
   .battle-tags { right: auto; left: 3%; top: calc(3% + 4.8em + env(safe-area-inset-top)); align-items: flex-start; font-size: .85em; }
   .combo { top: 30%; }
+  /* 縦持ちでは敵が横いっぱいなので、作戦は戦場の下に横並びで出す */
+  .tactic-box { left: 2%; right: 2%; top: auto; bottom: 2%; width: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35em; }
+  .tactic-head { grid-column: 1 / -1; }
+  .tactic { flex-direction: column; align-items: flex-start; gap: .15em; padding: .3em .45em; }
+  .tactic small { font-size: .7em; }
   .slam-text { font-size: 3.4em; -webkit-text-stroke-width: 4px; }
   /* 答えのボタンは親指の届く下側に、押しやすい大きさで並べる */
   .hud { padding: .5em .7em calc(.7em + env(safe-area-inset-bottom)); --corner-size: 3em; }

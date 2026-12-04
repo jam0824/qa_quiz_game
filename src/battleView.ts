@@ -99,6 +99,7 @@ const sheet = $('examSheet');
 const hintEl = $('hint');
 const messageEl = $('messageBody');
 const answersEl = $('answers');
+const tacticBox = $('tacticBox');
 const handEl = $('hand');
 const intentEl = $('intent');
 const ruleTag = $('ruleTag');
@@ -185,9 +186,9 @@ const quoted = (name: string) => (name.includes('「') ? name : `「${name}」`)
 const LONG_TEXT = 70;
 const XLONG_TEXT = 95;
 
-async function say(text: string, msPerChar = 28) {
+async function say(text: string, msPerChar = 28, tag = '') {
   const size = text.length > XLONG_TEXT ? ' class="xlong"' : text.length > LONG_TEXT ? ' class="long"' : '';
-  setMessage(`<p id="messageText"${size}></p>`);
+  setMessage(`${tag ? `<span class="q-tag">${tag}</span>` : ''}<p id="messageText"${size}></p>`);
   await typewriter($('messageText'), text, msPerChar);
 }
 
@@ -279,11 +280,11 @@ async function showQuestion() {
     // 問題文を読んでから作戦を選び、そのあとで選択肢が出る（問題文の前に選ぶボスや誓約もある）
     const blind = tacticFirst(state.config);
     const blindLine = state.config.rule === 'blind' ? '何を元にテストするのか分からない……！ 問題文の前に、作戦を決めよう。' : '誓約により、問題文の前に作戦を決める！';
-    await say(blind ? blindLine : p.question.text, 18);
-    if (opts?.tacticHints) showHint('問題文と敵の予告を見て、作戦を選ぼう<br><small>自信があれば攻める、なければ守る</small>');
-    const tactic = await askTactic();
+    // 作戦を選ぶあいだは、問題文に「次の問題」の札を付ける（まだ答える番ではないと分かるように）
+    await say(blind ? blindLine : p.question.text, 18, blind ? '' : '次の問題　作戦のあとに答える');
+    const tactic = await askTactic(!!opts?.tacticHints);
     state = chooseTactic(state, tactic);
-    showHint(null);
+    messageEl.querySelector('.q-tag')?.remove();
     if (tactic !== 'normal') {
       const c = centerOf(field);
       // 敵の絵に重ならないよう、左寄りに出す
@@ -296,20 +297,28 @@ async function showQuestion() {
   renderHand();
 }
 
-/** 作戦のボタンを出し、選ばれるのを待つ（数字のキーでも選べる） */
-function askTactic(): Promise<Tactic> {
-  answersEl.className = 'window answers tactics';
-  answersEl.innerHTML = TACTIC_IDS.map((id, i) =>
-    `<button class="choice tactic t-${id}" data-tactic="${id}"><span class="key">${i + 1}</span><span><b>${TACTICS[id].name}</b><small>${TACTICS[id].note}</small></span></button>`).join('');
+/**
+ * 作戦のボタンを戦場に出し、選ばれるのを待つ（数字のキーでも選べる）。
+ * 答えの欄に並べると、横の問題文の選択肢に見えるので、答えの欄は空けて「ここに出る」とだけ書く
+ */
+function askTactic(teach: boolean): Promise<Tactic> {
+  answersEl.className = 'window answers waiting';
+  answersEl.innerHTML = '<p class="answers-wait">答えの選択肢は、作戦を選んだあとに、ここに出る</p>';
+  const guide = teach ? '<small>自信があれば攻める、なければ守る</small>' : '';
+  tacticBox.innerHTML = `<p class="tactic-head">作戦を選ぶ${guide}</p>` + TACTIC_IDS.map((id, i) =>
+    `<button class="tactic t-${id}" data-tactic="${id}"><span class="key">${i + 1}</span><span><b>${TACTICS[id].name}</b><small>${TACTICS[id].note}</small></span></button>`).join('');
+  tacticBox.hidden = false;
   return new Promise(resolve => {
     tacticPick = t => {
       tacticPick = null;
+      tacticBox.hidden = true;
+      tacticBox.innerHTML = '';
       answersEl.innerHTML = '';
       answersEl.className = 'window answers';
       resolve(t);
     };
-    answersEl.querySelectorAll<HTMLButtonElement>('[data-tactic]').forEach(b => b.addEventListener('click', () => tacticPick?.(b.dataset.tactic as Tactic)));
-    answersEl.querySelector<HTMLButtonElement>('[data-tactic="normal"]')?.focus({ preventScroll: true });
+    tacticBox.querySelectorAll<HTMLButtonElement>('[data-tactic]').forEach(b => b.addEventListener('click', () => tacticPick?.(b.dataset.tactic as Tactic)));
+    tacticBox.querySelector<HTMLButtonElement>('[data-tactic="normal"]')?.focus({ preventScroll: true });
   });
 }
 
@@ -938,6 +947,7 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   hand = isTest() ? [] : [...(o.hand ?? [])];
   retryArmed = false;
   tacticPick = null;
+  tacticBox.hidden = true;
   handEl.hidden = true;
   intentEl.hidden = true;
   // ボスのルールと、立てた誓約を札に出す（誓約は短い名前でまとめて1枚に）
