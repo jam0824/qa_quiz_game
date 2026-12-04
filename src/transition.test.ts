@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fadeFor, fxSetting, createTransition } from './transition';
+import { fadeFor, fxSetting, createTransition, FADE_OUT_MS, FADE_IN_MS, SLOW_FADE_OUT_MS, WHITE_HOLD_MS } from './transition';
 
 // localStorage の代わりの入れ物
 const memory = () => {
@@ -28,9 +28,13 @@ describe('どの色で切り替えるか', () => {
   });
 
   it('白い空間・昇格・エンディングへは白でフェードする', () => {
-    expect(fadeFor('prologue', 'void')).toBe('white');
+    expect(fadeFor('title', 'void')).toBe('white');
     expect(fadeFor('exam', 'rankup')).toBe('white');
     expect(fadeFor('battle', 'ending')).toBe('white');
+  });
+
+  it('オフィスで眠りに落ちて白い空間へ行くときだけは、ゆっくり白くフェードする', () => {
+    expect(fadeFor('prologue', 'void')).toBe('slow-white');
   });
 
   it('それ以外の画面の切り替えは黒でフェードする', () => {
@@ -75,6 +79,37 @@ describe('画面の切り替え', () => {
     const curtain = fakeCurtain([]);
     await createTransition(curtain, { enabled: () => true, sleep: instant }).run('white', () => {});
     expect(curtain.dataset.color).toBe('white');
+  });
+
+  it('ふつうの切り替えは、すぐ閉じてすぐ開く', async () => {
+    const waits: number[] = [];
+    await createTransition(fakeCurtain([]), { enabled: () => true, sleep: async ms => void waits.push(ms) }).run('black', () => {});
+    expect(waits).toEqual([FADE_OUT_MS, FADE_IN_MS]);
+  });
+
+  it('ゆっくりの白は、時間をかけて白くし、真っ白のまま少し止めてから入れ替える', async () => {
+    const log: string[] = [];
+    const waits: number[] = [];
+    const curtain = fakeCurtain(log);
+    const t = createTransition(curtain, { enabled: () => true, sleep: async ms => void waits.push(ms) });
+    await t.run('slow-white', () => log.push(`入れ替え（幕は${curtain.dataset.speed === 'slow' ? 'ゆっくり' : 'ふつう'}）`));
+    expect(log).toEqual(['幕を出す', '入れ替え（幕はゆっくり）', '幕を下げる']);
+    expect(curtain.dataset.color).toBe('white');
+    expect(waits).toEqual([SLOW_FADE_OUT_MS, WHITE_HOLD_MS, FADE_IN_MS]);
+    expect(SLOW_FADE_OUT_MS).toBeGreaterThanOrEqual(1000);
+    expect(SLOW_FADE_OUT_MS).toBeLessThanOrEqual(2000);
+    expect(WHITE_HOLD_MS).toBe(500);
+  });
+
+  it('ゆっくりの白のあとの切り替えは、ふつうの速さに戻る', async () => {
+    const waits: number[] = [];
+    const curtain = fakeCurtain([]);
+    const t = createTransition(curtain, { enabled: () => true, sleep: async ms => void waits.push(ms) });
+    await t.run('slow-white', () => {});
+    waits.length = 0;
+    await t.run('black', () => {});
+    expect(curtain.dataset.speed).not.toBe('slow');
+    expect(waits).toEqual([FADE_OUT_MS, FADE_IN_MS]);
   });
 
   it('演出を切っていると、幕を出さずにすぐ入れ替える', async () => {

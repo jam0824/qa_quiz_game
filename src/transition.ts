@@ -1,7 +1,8 @@
 // 画面の切り替えの演出：黒（ふつう）か白（白い空間・昇格・エンディング）の幕でフェードアウト → 入れ替え → フェードイン
 // プレイテストのときは邪魔になるので、URL に ?fx=off を付けると切れる（次に開いたときも切れたまま。?fx=on で戻る）
 
-export type Fade = 'black' | 'white' | 'none';
+/** slow-white：オフィスで眠りに落ちて白い空間へ行くときだけ。時間をかけて白くし、真っ白のまま少し止める */
+export type Fade = 'black' | 'white' | 'slow-white' | 'none';
 
 /** 白でフェードする画面 */
 const WHITE_SCREENS = new Set(['void', 'rankup', 'ending']);
@@ -9,6 +10,7 @@ const WHITE_SCREENS = new Set(['void', 'rankup', 'ending']);
 /** 前の画面から次の画面へ移るときの幕の色。同じ画面の描き直しはフェードしない */
 export function fadeFor(prev: string | undefined, next: string): Fade {
   if (prev === next) return 'none';
+  if (prev === 'prologue' && next === 'void') return 'slow-white';
   return WHITE_SCREENS.has(next) ? 'white' : 'black';
 }
 
@@ -30,6 +32,9 @@ type Curtain = {
 /** 幕が閉じるまでと開くまでの時間（ミリ秒）。CSS の transition と合わせる */
 export const FADE_OUT_MS = 220;
 export const FADE_IN_MS = 280;
+/** ゆっくりの白：白くなるまでと、真っ白のまま止める時間（ミリ秒）。CSS の .curtain[data-speed="slow"] と合わせる */
+export const SLOW_FADE_OUT_MS = 1500;
+export const WHITE_HOLD_MS = 500;
 
 const sleepMs = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 
@@ -53,9 +58,14 @@ export function createTransition(
       }
       running++;
       queue = queue.then(async () => {
-        curtain.dataset.color = fade;
+        const slow = fade === 'slow-white';
+        curtain.dataset.color = slow ? 'white' : fade;
+        curtain.dataset.speed = slow ? 'slow' : 'normal';
         curtain.classList.add('on');
-        await sleep(FADE_OUT_MS);
+        if (slow) {
+          await sleep(SLOW_FADE_OUT_MS);
+          await sleep(WHITE_HOLD_MS);
+        } else await sleep(FADE_OUT_MS);
         swap();
         curtain.classList.remove('on');
         await sleep(FADE_IN_MS);
