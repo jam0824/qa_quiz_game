@@ -1,5 +1,5 @@
-// お宝一覧（コレクション100枚）・アイテム一覧（道具のカード）・敵一覧を docs に HTML で書き出す
-// 作り直すとき: npm run docs:lists（カードや道具のデータを変えたら流す）
+// お宝一覧（コレクション100枚）・アイテム一覧（道具のカード）・敵一覧・音の一覧を docs に HTML で書き出す
+// 作り直すとき: npm run docs:lists（カードや道具や音のデータを変えたら流す）
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CARDS } from '../src/cards';
@@ -11,6 +11,7 @@ import { ALL_QUESTIONS } from '../src/pool';
 import { ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, slotPrice, SLOTS, SELL_PRICE } from '../src/items';
 import { BOSS_RULES, INTENTS, TACTICS, TACTIC_IDS, type BossRule, type IntentId } from '../src/battle';
 import { MAP_PRICE } from '../src/unlock';
+import { MUSIC, SOUNDS } from '../src/audio';
 
 const OUT = fileURLToPath(new URL('../docs/', import.meta.url));
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -93,10 +94,10 @@ td.say .line { margin-top: .4em; font-size: .9em; color: #6a2a8a; }
 .cap span:first-child { width: 150px; } .cap span { width: 74px; text-align: center; }
 `;
 
-const page = (title: string, here: 'treasures' | 'items' | 'enemies', tools: string, body: string, script = '') => `<!DOCTYPE html>
+const page = (title: string, here: 'treasures' | 'items' | 'enemies' | 'audio', tools: string, body: string, script = '') => `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} - QA転生クエスト</title><style>${STYLE}</style></head>
-<body><header><h1>${title}</h1><nav><a href="treasures.html" class="${here === 'treasures' ? 'here' : ''}">お宝一覧</a><a href="items.html" class="${here === 'items' ? 'here' : ''}">アイテム一覧</a><a href="enemies.html" class="${here === 'enemies' ? 'here' : ''}">敵一覧</a></nav>${tools}</header>
+<body><header><h1>${title}</h1><nav><a href="treasures.html" class="${here === 'treasures' ? 'here' : ''}">お宝一覧</a><a href="items.html" class="${here === 'items' ? 'here' : ''}">アイテム一覧</a><a href="enemies.html" class="${here === 'enemies' ? 'here' : ''}">敵一覧</a><a href="audio.html" class="${here === 'audio' ? 'here' : ''}">音の一覧</a></nav>${tools}</header>
 <main>${body}</main><script>const hd = document.querySelector("header"); const fit = () => document.documentElement.style.setProperty("--hh", hd.offsetHeight + "px"); fit(); addEventListener("resize", fit);</script>${script}</body></html>
 `;
 
@@ -201,4 +202,31 @@ const enemies = page('敵一覧', 'enemies', '', `
   <table><thead><tr><th>予告</th><th>効き目</th><th>出やすさ</th></tr></thead><tbody>${(Object.keys(INTENTS) as IntentId[]).map(id => `<tr><td class="name"><b>${INTENTS[id].name}</b></td><td>${INTENTS[id].note}</td><td>${INTENTS[id].weight}%</td></tr>`).join('')}</tbody></table>
   ${sections.map(([id, title, body]) => `<section id="${id}"><h2>${title}</h2>${body}</section>`).join('')}`);
 writeFileSync(OUT + 'enemies.html', enemies);
+
+// ===== 音の一覧（曲と効果音を、その場で聴ける） =====
+type AudioRow = { file: string; use: string; name: string; author: string; license: string; page: string; volume: number; loop?: boolean };
+const audioRows = (rows: [string, AudioRow][]) => rows.map(([id, a]) => `<tr>
+  <td class="name"><b>${esc(a.use)}</b><small><code>${id}</code>${a.loop === false ? '・1回だけ流す' : a.loop ? '・くり返す' : ''}</small></td>
+  <td class="play"><audio controls preload="none" src="../public/assets/${a.file}"></audio><small>ゲームの中の音量 ${Math.round(a.volume * 100)}%</small></td>
+  <td class="src"><b>${esc(a.name)}</b><small>${esc(a.author)}・${a.license}</small><a href="${a.page}" target="_blank" rel="noopener">元のページ</a></td>
+</tr>`).join('');
+const AUDIO_STYLE = `<style>
+td.name small, td.play small, td.src small { display: block; color: var(--sub); font-size: .85em; }
+td.play audio { width: 100%; max-width: 320px; display: block; }
+p.warn { background: #ffe4dc; border: 2px solid #d9653f; border-radius: 8px; padding: .6em 1em; font-weight: 700; }
+td.src a { font-size: .85em; }
+</style>`;
+const audio = page('音の一覧', 'audio', '', `${AUDIO_STYLE}
+  <p>ゲームで鳴らす曲と効果音（src/audio.ts から書き出した一覧）。▶ でその場で聴ける。素材は OpenGameArt の <b>CC0</b>（作者が権利を放棄していて、クレジット無しでも商用でも使える）。それでも作者と元のページはここに残しておく。ファイルは public/assets/audio に、音量をそろえて入れてある（曲は mp3、効果音は wav）</p>
+  <p>正解の音だけは<b>効果音ラボ</b>の素材（<a href="https://soundeffect-lab.info/agreement/" target="_blank" rel="noopener">利用規約</a>：クレジットは任意、加工した音の配布と効果音集にすることは禁止）。なので加工せずダウンロードしたままの mp3 を入れている。このページは手元で聴き比べるためのもので、外には出さない</p>
+  <p>ゲームでは、最初に画面を押したときから鳴り始める（ブラウザの決まりで、押す前は鳴らせない）。タイトルとギルドの名札の「🔊 音」で、まとめてオン・オフできる</p>
+  <h2>曲（${Object.keys(MUSIC).length}曲）</h2>
+  <p id="offline" class="warn" hidden>この開き方だと音のファイルを読めなくて、▶ が押せない。ゲームの開発サーバー（npm run dev）を動かして、<a href="http://localhost:5173/docs/audio.html">http://localhost:5173/docs/audio.html</a> で開いてね</p>
+  <table><thead><tr><th>使う場面</th><th>試聴</th><th>元の素材</th></tr></thead><tbody>${audioRows(Object.entries(MUSIC))}</tbody></table>
+  <h2>効果音（${Object.keys(SOUNDS).length}種類）</h2>
+  <table><thead><tr><th>鳴る場面</th><th>試聴</th><th>元の素材</th></tr></thead><tbody>${audioRows(Object.entries(SOUNDS))}</tbody></table>`,
+  // 1つ再生したら、ほかの再生は止める（重なって聴き比べにくいので）
+  `<script>{ const probe = new Audio(); probe.preload = "metadata"; probe.onerror = () => { document.getElementById("offline").hidden = false; }; probe.src = document.querySelector("audio").getAttribute("src"); }
+document.addEventListener("play", e => { for (const a of document.querySelectorAll("audio")) if (a !== e.target) a.pause(); }, true);</script>`);
+writeFileSync(OUT + 'audio.html', audio);
 console.log('ok');

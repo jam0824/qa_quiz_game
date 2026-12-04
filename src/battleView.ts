@@ -25,6 +25,7 @@ import { ITEMS, type ItemId } from './items';
 import { enemyArt, type Pose } from './enemyArt';
 import { syllabusPdf } from './syllabusPdf';
 import { kLevel } from './klevel';
+import { playSe, type MusicId } from './audio';
 import { ParticleLayer, impact, popText, reducedMotion, screenFlash, shake, shockwave, slamText, slash, speedLines, typewriter, wait } from './effects';
 
 // ===== 素材 =====
@@ -60,6 +61,8 @@ export type BattleOptions = {
   tacticHints?: boolean;
   /** 最初の一巡は渡した順に出す（まだ答えていない問題を先に並べて渡すとき） */
   inOrder?: boolean;
+  /** 流す曲。省略すると戦闘の種類で決める（地下迷宮の階など、種類だけで決まらないときに渡す） */
+  music?: MusicId;
   /** 派手な演出を出すか（プレイテストで ?fx=off にしたときは短くする）。省略すると出す */
   fx?: boolean;
   /** 始めるときのHP（前のクエストで減ったまま持ち越す）。省略すると満タン */
@@ -233,10 +236,17 @@ function drawTimer(left: number, limit: number) {
 function startTimer(limit: number) {
   timerBox.hidden = false;
   timerStart = performance.now();
+  let lastTick = 0;
   const loop = () => {
     const elapsed = (performance.now() - timerStart) / 1000;
     const left = Math.max(0, limit - elapsed);
     drawTimer(left, limit);
+    // 残り5秒からは、1秒ごとに秒読みの音
+    const sec = Math.ceil(left);
+    if (sec <= 5 && sec > 0 && sec !== lastTick) {
+      lastTick = sec;
+      playSe('tick');
+    }
     if (left <= 0) {
       onTimeout();
       return;
@@ -321,6 +331,7 @@ function askTactic(teach: boolean): Promise<Tactic | null> {
   return new Promise(resolve => {
     tacticPick = t => {
       tacticPick = null;
+      if (t) playSe('tactic');
       tacticBox.hidden = true;
       tacticBox.innerHTML = '';
       answersEl.innerHTML = '';
@@ -378,6 +389,7 @@ function playItem(index: number) {
   hand.splice(index, 1);
   // リトライは、まちがえて効いたときに使ったことにする（効かないまま戦闘が終われば、カードは持ち枠に残る）
   if (id !== 'retry') opts?.onUseItem?.(id);
+  playSe('item');
   const c = centerOf(field);
   popText(pops, ITEMS[id].name + '！', c.x, c.top + c.height * 0.3, 'item-pop');
   if (id === 'cut') {
@@ -633,6 +645,7 @@ function markAnswers(chosen: HTMLButtonElement | null) {
 
 /** 「正解！」を画面の真ん中に叩きつける。着地に合わせて揺れ・フラッシュ・衝撃波・集中線を出す */
 async function slamCorrect(big: boolean) {
+  playSe('correct');
   const c = centerOf(field);
   const x = c.x, y = c.top + c.height * 0.4;
   const verdict = slamText(pops, '正解！', x, y, 'slam-good', big ? 380 : 150);
@@ -670,6 +683,7 @@ async function playOutcome() {
   if (isTest()) {
     if (r.correct) await slamCorrect(big);
     else {
+      playSe(r.timedOut ? 'timeout' : 'wrong');
       const c = centerOf(field);
       popText(pops, r.timedOut ? '時間切れ！' : 'ざんねん！', c.left + c.width * 0.2, c.top + c.height * 0.45, 'verdict-bad');
       await wait(700);
@@ -688,12 +702,14 @@ async function playOutcome() {
     const hits = !big ? 1 : r.critical ? 4 : 2;
     const GAP = 110;
     slash(pops, e.x, e.y, e.width * 0.9, r.critical, hits, GAP);
+    playSe('slash');
     setSprite('hurt');
     for (let i = 0; i < hits; i++) {
       await wait(i === 0 ? 140 : GAP);
       const jx = e.x + (Math.random() - 0.5) * e.width * 0.25;
       const jy = e.y + (Math.random() - 0.5) * e.height * 0.2;
       impact(pops, jx, jy, e.width * (r.critical ? 0.75 : 0.55), r.critical);
+      playSe('hit');
       enemyImg.classList.add('hit');
       setTimeout(() => enemyImg.classList.remove('hit'), 70);
       knockback(r.critical ? 9 : 6);
@@ -702,6 +718,7 @@ async function playOutcome() {
     }
     // 3. ダメージを大きく出す。クリティカルは画面ごと寄せて揺らす
     if (r.critical) {
+      playSe('critical');
       screenFlash(game, 'rgba(255, 214, 77, .6)', 320);
       if (big && !reducedMotion()) field.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.06)', offset: 0.3 }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' });
       shake(game, 20, 480);
@@ -738,6 +755,7 @@ async function playOutcome() {
   }
 
   comboEl.hidden = true;
+  playSe(r.timedOut ? 'timeout' : 'wrong');
   const fc = centerOf(field);
   popText(pops, r.timedOut ? '時間切れ！' : 'ざんねん！', fc.left + fc.width * 0.2, fc.top + fc.height * 0.45, 'verdict-bad');
   if (opts.kind === 'wanted') {
@@ -767,6 +785,7 @@ async function enemyStrike(damage: number, line: string, regen = 0) {
       ).finished;
   const said = say(line, 22);
   await wait(200);
+  playSe('damage');
   screenFlash(game, 'rgba(255, 50, 50, .55)');
   shake(game, 14, 420);
   const hp = centerOf($('hpFill').parentElement!);
@@ -795,6 +814,7 @@ function revealLie() {
 /** 倒したはずのボスが「直りました！」と起き上がる */
 async function reviveBoss() {
   if (!opts) return;
+  playSe('revive');
   setSprite('attack');
   speech.textContent = '直りました！';
   speech.hidden = false;
@@ -915,6 +935,7 @@ function end(won: boolean) {
 async function knockOut() {
   if (!state || !opts || enemyDown) return;
   enemyDown = true;
+  playSe('defeat');
   timerBox.hidden = true;
   enemyPlate.hidden = true;
   intentEl.hidden = true;

@@ -2,6 +2,7 @@
 import { BOSS_RULES, DEFAULT_CONFIG, VOWS, VOW_IDS, isExhausted, type VowId } from './battle';
 import { runBattle, asset, esc, BATTLE_IMAGES, type BattleOptions, type BattleOutcome } from './battleView';
 import { enemyArt, wantedArtId } from './enemyArt';
+import { audioOn, audioPrefs, battleMusic, installAudioUnlock, playMusic, playSe, screenMusic, setAudioPrefs, stopMusic, toggleAudio } from './audio';
 import { REGIONS, FINAL_BOSS, battleConfigFor, regionOf, type Quest, type Region } from './content';
 import { ALL_QUESTIONS, askedLast, freshOrder, mastery, pickQuestions, questFirst, questionsFor } from './pool';
 import { FL_QUESTIONS } from './questions-fl';
@@ -95,6 +96,7 @@ type Handlers = Record<string, (el: HTMLElement) => void>;
 function render(id: string, html: string, handlers: Handlers = {}, onShown?: () => void) {
   const fade = fadeFor(currentScreen, id);
   currentScreen = id;
+  playMusic(screenMusic(id));
   void transition.run(fade, () => {
     game.classList.remove('in-battle');
     screen.dataset.screen = id;
@@ -102,7 +104,10 @@ function render(id: string, html: string, handlers: Handlers = {}, onShown?: () 
     screen.querySelectorAll<HTMLElement>('[data-act]').forEach(el =>
       el.addEventListener('click', () => {
         const fn = handlers[el.dataset.act!];
-        if (fn && !(el as HTMLButtonElement).disabled && !transition.busy) fn(el);
+        if (fn && !(el as HTMLButtonElement).disabled && !transition.busy) {
+          playSe('select');
+          fn(el);
+        }
       }),
     );
     screen.querySelector<HTMLElement>('[data-focus]')?.focus({ preventScroll: true });
@@ -145,6 +150,7 @@ async function fight(o: BattleOptions): Promise<Fought> {
   if (teach) await lesson(teach);
   const fade = fadeFor(currentScreen, 'battle');
   currentScreen = 'battle';
+  playMusic(o.music ?? battleMusic(o.kind));
   // 持ち枠の道具のカードが手札になる（試験と適性検査では使えない）
   const hand = o.kind === 'exam' || o.kind === 'check' ? undefined : save.items;
   await transition.run(fade, () => {
@@ -209,6 +215,7 @@ function playerPlate(s: Save) {
     : `${next}ランクの昇格試験まで あと ${(need - s.points).toLocaleString()}`;
   return `
   <div class="window m-plate">
+    ${soundBtn()}
     <div class="m-plate-name">${nameOf()}</div>
     ${rankBadge(s.rank)}
     <div class="m-points">貢献度 <b>${s.points.toLocaleString()}</b><span class="m-money">賞金 <b>${s.money.toLocaleString()}</b></span></div>
@@ -225,6 +232,7 @@ function title() {
     <div class="m-title">
       <div class="m-logo">QA転生クエスト</div>
       <div class="m-sub">テストせずにリリースされた異世界で、バグを退治せよ</div>
+      ${soundBtn()}
       <div class="m-title-buttons">
         ${hasSave ? btn('cont', 'つづきから', 'big-button', 'data-focus') + btn('new', 'はじめから', 'big-button sub') : btn('new', 'はじめから', 'big-button', 'data-focus')}
       </div>
@@ -428,7 +436,10 @@ function guild(line?: string) {
     exam: examConfirm,
     map: () => worldMap(),
     roster,
-    book: () => book(),
+    book: () => {
+      playSe('book');
+      book();
+    },
     card: () => card(),
     wanted: () => wantedBoard(),
     shop: () => shop(),
@@ -795,6 +806,13 @@ function result(out: Fought, o: ResultOpts) {
     ...(money ? [['獲得した賞金', `+ ${money}`] as [string, string]] : []),
   ];
   const notes = [...(out.hunted.length && !o.noHuntNote ? [`手配書の問題に正解！<br>指名手配バグ ${out.hunted.length}体 討伐<br>賞金 +${hunt}`] : []), ...o.notes];
+  // 勝てば勝利の曲（1回だけ）。負けたら曲を止めて、倒れた音
+  if (out.won) playMusic('victory');
+  else {
+    stopMusic();
+    playSe('lose');
+  }
+  if (money) setTimeout(() => playSe('coin'), 600);
   const handlers: Handlers = {};
   for (const [act, , , fn] of o.buttons) handlers[act] = fn;
   for (const [act, , fn] of o.tools ?? []) handlers[act] = fn;
@@ -860,6 +878,7 @@ async function examBattle() {
 
 function rankUp() {
   const now = RANKS.indexOf(save.rank);
+  playSe('fanfare');
   render('rankup', `
     ${dimBg('bg_guild.png')}
     <div class="m-rays"></div>
@@ -1290,7 +1309,7 @@ async function floorBattle(d: Delve) {
   const out = await fight({
     kind: lord ? 'boss' : 'quest', questions: askedLast(fresh(ALL_QUESTIONS), d.asked ?? []), inOrder: true, config: floorConfig(d.floor),
     enemy: lord ? DUNGEON_LORD.name : q.enemy, taunts: lord ? DUNGEON_LORD.taunts : q.taunts,
-    art: lord ? 'dungeon-lord' : q.id, tint: lord ? BOSS_GLOW : undefined,
+    art: lord ? 'dungeon-lord' : q.id, tint: lord ? BOSS_GLOW : undefined, music: battleMusic(lord ? 'boss' : 'quest', true),
     // 降りるほど暗くする
     bgFilter: `brightness(${(0.5 - d.floor * 0.025).toFixed(3)}) saturate(.45) sepia(.35)`, startHp: d.hp, asked: d.asked,
   });
@@ -1542,6 +1561,7 @@ function cardPop({ card: c, mode }: CardPop, more: boolean): Promise<void> {
   return new Promise(done => {
     const pop = document.createElement('div');
     pop.className = `m-gotpop ${mode} r${c.rarity}${FX ? '' : ' still'}`;
+    if (mode !== 'lost') playSe('card');
     const line = mode === 'got' ? gotLine(c) : mode === 'kept' ? keptLine(c) : lostLine(c);
     const sparkles = mode === 'lost' ? '' : Array.from({ length: 6 }, (_, i) => `<i class="m-gotpop-spark s${i}">✦</i>`).join('');
     pop.innerHTML = `
@@ -1712,6 +1732,17 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) {
   s = refillGuildWanted({ ...s, money: 480, items: ['cut', 'debugger', 'retry', 'firstaid', 'insurance'] }, () => 0.5);
   persist(applyExam(s, true));
 }
+installAudioUnlock();
+// 音のオン・オフのボタン（タイトルとギルドの名札にある）。どの画面でも同じ動きなので、まとめて受ける
+const soundLabel = () => (audioOn() ? '🔊 音 オン' : '🔇 音 オフ');
+const soundBtn = () => `<button class="m-sound" type="button" aria-label="音のオン・オフ">${soundLabel()}</button>`;
+screen.addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('.m-sound');
+  if (!b) return;
+  setAudioPrefs(toggleAudio(audioPrefs()));
+  b.textContent = soundLabel();
+  playSe('select');
+});
 preload().then(() => {
   const jump = DEV_JUMP[location.hash.slice(1)];
   if (jump && loadSave()) jump();

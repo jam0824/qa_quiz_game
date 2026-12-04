@@ -1,0 +1,79 @@
+import { describe, it, expect } from 'vitest';
+import { MUSIC, SOUNDS, screenMusic, battleMusic, parseAudioPrefs, toggleAudio, type MusicId } from './audio';
+
+// public/assets/audio にあるファイル（読み込みはせず、名前だけ見る）
+const present = new Set(Object.keys(import.meta.glob('../public/assets/audio/**/*.{mp3,wav}')).map(k => k.replace('../public/assets/', '')));
+
+describe('音の一覧', () => {
+  it('曲と効果音のファイルが、すべて public/assets/audio にある', () => {
+    expect(present.size).toBeGreaterThan(0);
+    for (const m of Object.values(MUSIC)) expect(present.has(m.file), m.file).toBe(true);
+    for (const s of Object.values(SOUNDS)) expect(present.has(s.file), s.file).toBe(true);
+  });
+
+  it('どの音にも、出典（作者・ライセンス・元のページ）が書いてある', () => {
+    for (const a of [...Object.values(MUSIC), ...Object.values(SOUNDS)]) {
+      expect(a.author, a.file).not.toBe('');
+      if (a.license === 'CC0') expect(a.page, a.file).toMatch(/^https:\/\/opengameart\.org\/content\//);
+      else expect(a.page, a.file).toMatch(/^https:\/\/soundeffect-lab\.info\//);
+    }
+  });
+
+  it('正解の音は効果音ラボの decision16 を、加工しない mp3 のまま使う（加工した音の配布は規約で禁止）', () => {
+    expect(SOUNDS.correct.file).toBe('audio/se/decision16.mp3');
+    expect(SOUNDS.correct.author).toBe('効果音ラボ');
+    expect(SOUNDS.correct.license).toBe('効果音ラボの利用規約');
+  });
+
+  it('勝ったときの曲だけは、くり返さない', () => {
+    expect(MUSIC.victory.loop).toBe(false);
+    for (const [id, m] of Object.entries(MUSIC)) if (id !== 'victory') expect(m.loop, id).toBe(true);
+  });
+});
+
+describe('場面ごとの曲', () => {
+  it('タイトルまわりはタイトルの曲、ギルドの中の画面はギルドの曲', () => {
+    expect(screenMusic('title')).toBe('title');
+    expect(screenMusic('register')).toBe('title');
+    for (const id of ['guild', 'shop', 'items', 'book', 'card', 'roster', 'wanted', 'exam', 'license', 'rankup']) expect(screenMusic(id), id).toBe('guild');
+  });
+
+  it('地図と地域の道のりは地図の曲、地下迷宮の合間は迷宮の曲、ボスの前はボスの曲', () => {
+    expect(screenMusic('map')).toBe('map');
+    expect(screenMusic('quests')).toBe('map');
+    expect(screenMusic('delve')).toBe('dungeon');
+    expect(screenMusic('boss')).toBe('boss');
+  });
+
+  it('講座や結果のように、前の曲を続ける画面では何も返さない', () => {
+    expect(screenMusic('lesson')).toBeUndefined();
+    expect(screenMusic('result')).toBeUndefined();
+  });
+
+  it('戦闘の曲：ボスと最後のボスはボスの曲、試験と適性検査は試験の曲、地下迷宮は迷宮の曲、ほかは戦闘の曲', () => {
+    const cases: [Parameters<typeof battleMusic>[0], MusicId][] = [
+      ['quest', 'battle'], ['wanted', 'battle'], ['boss', 'boss'], ['final', 'boss'], ['exam', 'exam'], ['check', 'exam'],
+    ];
+    for (const [kind, music] of cases) expect(battleMusic(kind), kind).toBe(music);
+    expect(battleMusic('quest', true)).toBe('dungeon');
+    expect(battleMusic('boss', true)).toBe('boss');
+  });
+});
+
+describe('音のオン・オフ', () => {
+  it('保存が無い・壊れているときは、音楽も効果音もオン', () => {
+    expect(parseAudioPrefs(null)).toEqual({ bgm: true, se: true });
+    expect(parseAudioPrefs('{壊れた')).toEqual({ bgm: true, se: true });
+  });
+
+  it('保存した設定を読み戻せる', () => {
+    expect(parseAudioPrefs(JSON.stringify({ bgm: false, se: true }))).toEqual({ bgm: false, se: true });
+  });
+
+  it('切り替えは、両方オン → 両方オフ → 両方オン の順', () => {
+    expect(toggleAudio({ bgm: true, se: true })).toEqual({ bgm: false, se: false });
+    expect(toggleAudio({ bgm: false, se: false })).toEqual({ bgm: true, se: true });
+    // 片方だけオフのときは、まず両方オンに戻す
+    expect(toggleAudio({ bgm: false, se: true })).toEqual({ bgm: true, se: true });
+  });
+});

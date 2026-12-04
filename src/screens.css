@@ -101,6 +101,14 @@
 /* 8 ギルド */
 .m-guild { left: 3%; right: 3%; top: 4%; display: grid; grid-template-columns: 1fr 1fr; gap: 1.5em; align-items: start; }
 .m-plate { padding: .7em 1.2em; }
+/* 音のオン・オフ（タイトルとギルドの名札） */
+.m-sound {
+  font: inherit; font-size: .78em; font-weight: 800; padding: .2em .8em; cursor: pointer;
+  color: #fff3a8; background: rgba(20, 14, 32, .72); border: 2px solid #d9a93f; border-radius: 999px;
+}
+.m-sound:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
+.m-plate .m-sound { position: absolute; top: .6em; right: .7em; }
+.m-title .m-sound { justify-self: center; }
 .m-plate-name { font-size: 1.6em; font-weight: 900; }
 /* ランクの札：英字を大きく。上のランクほど色が豪華になる */
 .m-rank {

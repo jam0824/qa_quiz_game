@@ -48,14 +48,14 @@ td.say .line { margin-top: .4em; font-size: .9em; color: #6a2a8a; }
 .cap { font-size: .75em; color: var(--sub); display: flex; gap: 4px; }
 .cap span:first-child { width: 150px; } .cap span { width: 74px; text-align: center; }
 </style></head>
-<body><header><h1>敵一覧</h1><nav><a href="treasures.html" class="">お宝一覧</a><a href="items.html" class="">アイテム一覧</a><a href="enemies.html" class="here">敵一覧</a></nav></header>
+<body><header><h1>敵一覧</h1><nav><a href="treasures.html" class="">お宝一覧</a><a href="items.html" class="">アイテム一覧</a><a href="enemies.html" class="here">敵一覧</a><a href="audio.html" class="">音の一覧</a></nav></header>
 <main>
   <p>コードのデータ（src/content.ts・src/unlock.ts・src/dungeon.ts）から書き出した一覧。全 44 種類で、それぞれ「ふだん・攻撃・やられ」の3枚の絵がある。強さの数字はどれも仮。賞金は倒したときに入る額、ボーナスは勝ったときの貢献度のボーナス</p>
   <nav class="toc"><a href="#basic">はじまりの草原</a><a href="#mgmt">王都の城塞</a><a href="#design">賢者の塔</a><a href="#tech">火の山の鍛冶場</a><a href="#auto">歯車の町</a><a href="#agile">風車の村</a><a href="#ai">水晶の森</a><a href="#domain">港町</a><a href="#special">特別依頼</a><a href="#final">世界の中心</a><a href="#dungeon">忘れられた地下迷宮</a></nav>
   <h2>戦闘の駆け引き</h2>
   <p>試験・適性検査・手配書の1問勝負のほかは、問題文を読んでから作戦を選び、そのあとで選択肢が出る。敵は問題ごとに次の行動を予告する</p>
   <table><thead><tr><th>作戦</th><th>効き目</th></tr></thead><tbody><tr><td class="name"><b>守る</b></td><td>与えるダメージ ×0.75・受けるダメージ ×0.5</td></tr><tr><td class="name"><b>ふつう</b></td><td>与えるダメージ ×1・受けるダメージ ×1</td></tr><tr><td class="name"><b>攻める</b></td><td>与えるダメージ ×2・受けるダメージ ×2</td></tr></tbody></table><br>
-  <table><thead><tr><th>予告</th><th>効き目</th><th>出やすさ</th></tr></thead><tbody><tr><td class="name"><b>ふつうの攻撃</b></td><td>正解しても少し反撃</td><td>50%</td></tr><tr><td class="name"><b>大振り</b></td><td>正解しても反撃、ミスは2倍</td><td>20%</td></tr><tr><td class="name"><b>せかす</b></td><td>時間が6割、正解しても少し反撃</td><td>15%</td></tr><tr><td class="name"><b>身構える</b></td><td>与えるダメージ半分、正解なら反撃なし</td><td>15%</td></tr></tbody></table>
+  <table><thead><tr><th>予告</th><th>効き目</th><th>出やすさ</th></tr></thead><tbody><tr><td class="name"><b>ふつうの攻撃</b></td><td>正解しても敵が少し反撃</td><td>50%</td></tr><tr><td class="name"><b>大振り</b></td><td>正解しても敵が反撃。まちがえると食らうダメージ2倍</td><td>20%</td></tr><tr><td class="name"><b>せかす</b></td><td>時間が6割。正解しても敵が少し反撃</td><td>15%</td></tr><tr><td class="name"><b>身構える</b></td><td>敵へのダメージ半分。正解なら敵は反撃しない</td><td>15%</td></tr></tbody></table>
   <section id="basic"><h2>はじまりの草原（テストの基礎・入門）</h2><p>はじめから開いている。出題のもと：CTFL</p><table><thead><tr><th>絵</th><th>名前</th><th>強さ</th><th>どんな敵</th><th>セリフ</th></tr></thead><tbody><tr class="">
   <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/basic-1.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/basic-1_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/basic-1_hurt.webp" alt="" loading="lazy"></td>
   <td class="name"><b>言い張る「仕様です」</b><br><span class="stars">★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.002「照合の天秤」</small><br><small>連戦の1体目</small></td>

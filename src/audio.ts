@@ -1,0 +1,224 @@
+// 音楽と効果音。素材は OpenGameArt の CC0 と、正解の音だけ効果音ラボ（作者・元のページは下の一覧と docs/audio.html）
+// 効果音ラボの規約：クレジットは任意。加工した音の配布と、音を自由に鳴らせる効果音集にすることは禁止。
+// なので効果音ラボの音はダウンロードしたまま入れ、音量はここの volume で合わせる（docs/audio.html は手元で聴く用で、公開しない）
+// 効果音は Web Audio で鳴らし（遅れが少ない）、曲は <audio> でくり返す。
+// ブラウザは、人が画面を押すまで音を出させないので、最初の操作で鳴らし始める（unlockAudio）
+import type { BattleKind } from './battleView';
+
+type Credit = { name: string; author: string; license: 'CC0' | '効果音ラボの利用規約'; page: string };
+type MusicDef = Credit & { file: string; use: string; volume: number; loop: boolean };
+type SoundDef = Credit & { file: string; use: string; volume: number };
+
+const OGA = 'https://opengameart.org/content/';
+const RANDOM_MIND = 'RandomMind';
+const KENNEY = 'Kenney';
+const JUNKALA = 'Juhani Junkala（SubspaceAudio）';
+const RUBBERDUCK = 'rubberduck';
+const RPG80 = { author: RUBBERDUCK, license: 'CC0', page: `${OGA}80-cc0-rpg-sfx` } as const;
+const RETRO512 = { author: JUNKALA, license: 'CC0', page: `${OGA}512-sound-effects-8-bit-style` } as const;
+const KENNEY_RPG = { author: KENNEY, license: 'CC0', page: `${OGA}50-rpg-sound-effects` } as const;
+const KENNEY_UI = { author: KENNEY, license: 'CC0', page: `${OGA}51-ui-sound-effects-buttons-switches-and-clicks` } as const;
+
+export const MUSIC = {
+  title: { file: 'audio/bgm/title.mp3', use: 'タイトル・名前の登録', name: 'Happy Adventure (Loop)', author: 'TinyWorlds', license: 'CC0', page: `${OGA}happy-adventure-loop`, volume: 0.45, loop: true },
+  guild: { file: 'audio/bgm/guild.mp3', use: 'ギルド（交換所・持ち物・コレクションブックなど）', name: 'Medieval: The Old Tower Inn', author: RANDOM_MIND, license: 'CC0', page: `${OGA}medieval-the-old-tower-inn`, volume: 0.45, loop: true },
+  map: { file: 'audio/bgm/map.mp3', use: '世界地図・地域の道のり', name: 'Medieval: Exploration', author: RANDOM_MIND, license: 'CC0', page: `${OGA}medieval-exploration`, volume: 0.45, loop: true },
+  battle: { file: 'audio/bgm/battle.mp3', use: 'ふつうの戦闘・手配書の討伐', name: 'Battle Theme A', author: 'cynicmusic', license: 'CC0', page: `${OGA}battle-theme-a`, volume: 0.4, loop: true },
+  exam: { file: 'audio/bgm/exam.mp3', use: '昇格試験・適性検査', name: 'Battle Theme B for RPG', author: 'cynicmusic', license: 'CC0', page: `${OGA}battle-theme-b-for-rpg`, volume: 0.4, loop: true },
+  boss: { file: 'audio/bgm/boss.mp3', use: 'ボス（戦う前の画面から）', name: 'Epic Boss Battle [Seamlessly Looping]', author: JUNKALA, license: 'CC0', page: `${OGA}boss-battle-music`, volume: 0.4, loop: true },
+  dungeon: { file: 'audio/bgm/dungeon.mp3', use: '地下迷宮', name: 'Dark Shrine Loop', author: 'qubodup', license: 'CC0', page: `${OGA}dark-shrine-loop`, volume: 0.45, loop: true },
+  victory: { file: 'audio/bgm/victory.mp3', use: '勝って結果を見るとき（1回だけ流す）', name: 'Medieval: Victory Theme', author: RANDOM_MIND, license: 'CC0', page: `${OGA}medieval-victory-theme`, volume: 0.45, loop: false },
+} satisfies Record<string, MusicDef>;
+export type MusicId = keyof typeof MUSIC;
+
+export const SOUNDS = {
+  select: { file: 'audio/se/select.wav', use: 'ボタンを押す', name: 'click1', ...KENNEY_UI, volume: 0.5 },
+  tactic: { file: 'audio/se/tactic.wav', use: '作戦を選ぶ', name: 'drawKnife1', ...KENNEY_RPG, volume: 0.6 },
+  correct: { file: 'audio/se/decision16.mp3', use: '正解', name: '決定ボタンを押す16', author: '効果音ラボ', license: '効果音ラボの利用規約', page: 'https://soundeffect-lab.info/sound/button/', volume: 0.6 },
+  wrong: { file: 'audio/se/wrong.wav', use: 'まちがい', name: 'sfx_sounds_error1', ...RETRO512, volume: 0.45 },
+  timeout: { file: 'audio/se/timeout.wav', use: '時間切れ', name: 'sfx_sounds_negative1', ...RETRO512, volume: 0.45 },
+  tick: { file: 'audio/se/tick.wav', use: '残り5秒からの秒読み', name: 'sfx_menu_move1', ...RETRO512, volume: 0.3 },
+  slash: { file: 'audio/se/slash.wav', use: 'こちらの攻撃（斬撃）', name: 'blade_01', ...RPG80, volume: 0.6 },
+  hit: { file: 'audio/se/hit.wav', use: '攻撃が敵に当たる', name: 'creature_hurt_01', ...RPG80, volume: 0.45 },
+  critical: { file: 'audio/se/critical.wav', use: 'クリティカル', name: 'spell_02', ...RPG80, volume: 0.6 },
+  damage: { file: 'audio/se/damage.wav', use: '敵の攻撃・反撃を食らう', name: 'sfx_damage_hit3', ...RETRO512, volume: 0.5 },
+  defeat: { file: 'audio/se/defeat.wav', use: '敵を倒す', name: 'creature_die_01', ...RPG80, volume: 0.6 },
+  revive: { file: 'audio/se/revive.wav', use: 'ボスが起き上がる', name: 'creature_roar_01', ...RPG80, volume: 0.6 },
+  item: { file: 'audio/se/item.wav', use: '道具のカードを使う', name: 'spell_01', ...RPG80, volume: 0.55 },
+  card: { file: 'audio/se/card.wav', use: 'カードを手に入れる', name: 'item_gem_01', ...RPG80, volume: 0.6 },
+  coin: { file: 'audio/se/coin.wav', use: '賞金を受け取る', name: 'handleCoins', ...KENNEY_RPG, volume: 0.6 },
+  book: { file: 'audio/se/book.wav', use: 'コレクションブックを開く', name: 'bookOpen', ...KENNEY_RPG, volume: 0.6 },
+  fanfare: { file: 'audio/se/fanfare.wav', use: '昇格試験の合格・ランクアップ', name: 'sfx_sounds_fanfare1', ...RETRO512, volume: 0.5 },
+  lose: { file: 'audio/se/lose.wav', use: '倒れる・試験に落ちる', name: 'sfx_sounds_negative2', ...RETRO512, volume: 0.5 },
+} satisfies Record<string, SoundDef>;
+export type SoundId = keyof typeof SOUNDS;
+
+// ===== 場面ごとの曲 =====
+const SCREEN_MUSIC: Record<string, MusicId> = {
+  title: 'title', prologue: 'title', register: 'title', confirm: 'title', arrive: 'title', ending: 'title', 'true-ending': 'title',
+  guild: 'guild', shop: 'guild', items: 'guild', book: 'guild', card: 'guild', roster: 'guild', wanted: 'guild',
+  exam: 'guild', license: 'guild', rankup: 'guild', special: 'guild', pack: 'guild', basics: 'guild',
+  map: 'map', quests: 'map', accept: 'map',
+  boss: 'boss',
+  delve: 'dungeon', void: 'dungeon', 'void-world': 'dungeon',
+};
+
+/** その画面で流す曲。講座や結果のように、前の曲を続ける画面では undefined */
+export const screenMusic = (screen: string): MusicId | undefined => SCREEN_MUSIC[screen];
+
+/** 戦闘で流す曲。dungeon は地下迷宮の階（主の階はボスの曲） */
+export function battleMusic(kind: BattleKind, dungeon = false): MusicId {
+  if (kind === 'boss' || kind === 'final') return 'boss';
+  if (kind === 'exam' || kind === 'check') return 'exam';
+  return dungeon ? 'dungeon' : 'battle';
+}
+
+// ===== 音のオン・オフ（ページを閉じても覚えておく） =====
+export type AudioPrefs = { bgm: boolean; se: boolean };
+const PREFS_KEY = 'qa-isekai-quest/audio';
+const ALL_ON: AudioPrefs = { bgm: true, se: true };
+
+export function parseAudioPrefs(raw: string | null): AudioPrefs {
+  if (!raw) return { ...ALL_ON };
+  try {
+    const p = JSON.parse(raw) as Partial<AudioPrefs>;
+    return { bgm: p.bgm !== false, se: p.se !== false };
+  } catch {
+    return { ...ALL_ON };
+  }
+}
+
+/** ボタン1つで切り替える：両方オンなら両方オフ、それ以外は両方オン */
+export const toggleAudio = (p: AudioPrefs): AudioPrefs => (p.bgm && p.se ? { bgm: false, se: false } : { ...ALL_ON });
+
+// ===== 鳴らす（ブラウザの中だけ。テストでは何もしない） =====
+const url = (file: string) => `${import.meta.env.BASE_URL}assets/${file}`;
+/** 保存した設定（はじめて使うときに読む。localStorage が無い・使えない所ではすべてオン） */
+let saved: AudioPrefs | null = null;
+function readPrefs(): AudioPrefs {
+  try {
+    return parseAudioPrefs(localStorage.getItem(PREFS_KEY));
+  } catch {
+    return { ...ALL_ON };
+  }
+}
+const prefsNow = () => (saved ??= readPrefs());
+let unlocked = false;
+let ctx: AudioContext | null = null;
+const buffers = new Map<SoundId, Promise<AudioBuffer | null>>();
+/** 流したい曲（音を出せるようになる前に呼ばれたら、出せるようになったときに流す） */
+let wanted: MusicId | null = null;
+let playing: { id: MusicId; el: HTMLAudioElement } | null = null;
+
+export const audioPrefs = () => prefsNow();
+export const audioOn = () => prefsNow().bgm || prefsNow().se;
+
+export function setAudioPrefs(p: AudioPrefs) {
+  saved = p;
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(p));
+  } catch {
+    // 保存できなくても、このページを開いているあいだは切り替えが効く
+  }
+  if (!p.bgm) fadeOut();
+  else startWanted();
+}
+
+function context(): AudioContext | null {
+  if (!ctx && typeof AudioContext !== 'undefined') ctx = new AudioContext();
+  return ctx;
+}
+
+function load(id: SoundId): Promise<AudioBuffer | null> {
+  let b = buffers.get(id);
+  if (!b) {
+    const c = context();
+    b = c
+      ? fetch(url(SOUNDS[id].file)).then(r => r.arrayBuffer()).then(a => c.decodeAudioData(a)).catch(() => null)
+      : Promise.resolve(null);
+    buffers.set(id, b);
+  }
+  return b;
+}
+
+/** 最初の操作（押す・キー）で音を出せるようにする。効果音は前もって読んでおく */
+export function unlockAudio() {
+  if (unlocked) return;
+  unlocked = true;
+  const c = context();
+  void c?.resume();
+  for (const id of Object.keys(SOUNDS) as SoundId[]) void load(id);
+  startWanted();
+}
+
+/** 最初の操作を待つ。index から1回だけ呼ぶ */
+export function installAudioUnlock(target: Window = window) {
+  const go = () => {
+    unlockAudio();
+    target.removeEventListener('pointerdown', go);
+    target.removeEventListener('keydown', go);
+  };
+  target.addEventListener('pointerdown', go);
+  target.addEventListener('keydown', go);
+}
+
+export function playSe(id: SoundId) {
+  if (!prefsNow().se || !unlocked) return;
+  const c = context();
+  if (!c) return;
+  void load(id).then(buf => {
+    if (!buf) return;
+    const src = c.createBufferSource();
+    const gain = c.createGain();
+    gain.gain.value = SOUNDS[id].volume;
+    src.buffer = buf;
+    src.connect(gain).connect(c.destination);
+    src.start();
+  });
+}
+
+/** 曲を流す。同じ曲が流れていればそのまま。undefined なら今の曲を続ける */
+export function playMusic(id: MusicId | undefined) {
+  if (!id) return;
+  wanted = id;
+  if (playing?.id === id && !playing.el.paused) return;
+  startWanted();
+}
+
+/** 曲を止める（倒れたときなど） */
+export function stopMusic() {
+  wanted = null;
+  fadeOut();
+}
+
+const FADE_MS = 500;
+
+function fade(el: HTMLAudioElement, to: number, ms: number, done?: () => void) {
+  const from = el.volume;
+  const start = performance.now();
+  const step = () => {
+    const t = Math.min(1, (performance.now() - start) / ms);
+    el.volume = from + (to - from) * t;
+    if (t < 1) requestAnimationFrame(step);
+    else done?.();
+  };
+  requestAnimationFrame(step);
+}
+
+function fadeOut() {
+  const old = playing;
+  playing = null;
+  if (old) fade(old.el, 0, FADE_MS, () => old.el.pause());
+}
+
+function startWanted() {
+  if (!unlocked || !prefsNow().bgm || !wanted || typeof Audio === 'undefined') return;
+  if (playing?.id === wanted && !playing.el.paused) return;
+  fadeOut();
+  const m = MUSIC[wanted];
+  const el = new Audio(url(m.file));
+  el.loop = m.loop;
+  el.volume = 0;
+  playing = { id: wanted, el };
+  void el.play().then(() => fade(el, m.volume, FADE_MS)).catch(() => undefined);
+}
