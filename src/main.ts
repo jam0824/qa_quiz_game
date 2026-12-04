@@ -189,7 +189,7 @@ const clerk = (text: string) => `
 /** 受付嬢の全身の立ち絵。足元は会話ウィンドウの裏に隠す（背景のすぐ後に置き、手前の窓より奥に描く） */
 const clerkStand = (cls = '') => `<img class="m-clerk-stand ${cls}" src="${asset('receptionist_stand.webp')}" alt="">`;
 const backBtn = (act: string, label: string) => `<button class="m-back" data-act="${act}">◀ ${label}</button>`;
-const stars = (n: number) => '★'.repeat(n) + '<span class="off">' + '★'.repeat(4 - n) + '</span>';
+const stars = (n: number) => '★'.repeat(n) + '<span class="off">' + '☆'.repeat(4 - n) + '</span>';
 const dimBg = (img = 'bg_field.png') => `<img class="m-bg dim" src="${asset(img)}" alt=""><div class="m-shade"></div>`;
 /** 真ん中に置く窓。with-clerk は受付嬢の立ち絵の分だけ右に寄せる */
 const center = (html: string, cls = '') => `<div class="m-center ${cls}">${html}</div>`;
@@ -645,19 +645,29 @@ async function questBattle(r: Region, run: Run, first = false) {
   }
   // 敵を倒した賞金は、持ち帰るまで預かり（倒れるとなくなる）
   const bounty = defeatBounty('quest', q.stars, run.vows?.length);
-  const line = first
-    ? '進めばHPはそのまま、倒れたら拾ったカードと賞金は全部なくなっちゃう。ギルドへ帰れば、持ち帰れるよ！'
-    : pick(['さすがテストのプロ！ ……え、ワタシのコード？ 見なくていいよ!?', 'やった！ この調子で、ほかのバグもよろしくね〜。', 'いい指摘！ ワタシのバグ、ちょっと減った気がする！']);
   // 倒した記録はここでつく（倒れても消えない）。カードは落ちたときだけ拾う
   const d = defeatEnemy(save, run, { hp: out.state.playerHp, bounty, asked: out.answers.map(a => a.id), streak: out.state.streak, sure: first });
   persist(d.save);
   const won = d.run;
+  // 女神のひと言は、残りのHPと正解の数に合わせる（HPが少ないのに「この調子で」と言わない）
+  const hurt = won.hp <= MAX_HP * 0.3;
+  const shaky = out.state.correctCount * 2 <= out.state.answeredCount;
+  const line = first
+    ? '進めばHPはそのまま、倒れたら拾ったカードと賞金は全部なくなっちゃう。ギルドへ帰れば、持ち帰れるよ！'
+    : hurt
+      ? pick(['倒せた……！ でもHPがだいぶ減ってるよ。帰るのも作戦だからね。', '勝てたけど、HPが心配……。無理はしないでね。'])
+      : shaky
+        ? pick(['なんとか倒せたね！ まちがえた問題は、解説をもう一度見ておこう。', '勝てた！ 次は解説を思い出しながらいこう。'])
+        : pick(['さすがテストのプロ！ ……え、ワタシのコード？ 見なくていいよ!?', 'やった！ この調子で、ほかのバグもよろしくね〜。', 'いい指摘！ ワタシのバグ、ちょっと減った気がする！']);
   const got = d.drop ? pendingCards(won).find(c => c.source === q.id) : undefined;
   if (got) cardPops.push({ card: got, mode: 'got' });
   const noCard = !d.drop && !save.huntCards.includes(q.id)
     ? [(save.huntMiss[q.id] ?? 0) >= DROP_PITY ? 'カードは落ちなかった……<br>次に倒せば、必ず落とす！' : 'カードは落ちなかった……']
     : [];
-  const notes = [...noCard, ...examNotes(before)];
+  // 正解でもらうカードなどは、手に入れた時点で自分のもの。「拾ったカード」（倒れると失う）とは別に知らせる
+  const kept = newCards(before, save).filter(c => c.kind !== 'hunt');
+  const keptNote = kept.length ? [`${kept.length === 1 ? `「${kept[0].name}」` : `カード ${kept.length}枚`}は手に入れずみ<br>（倒れてもなくならない）`] : [];
+  const notes = [...noCard, ...keptNote, ...examNotes(before)];
   // 帰るか進むかを選ぶ画面。応急手当を使うと、HPを回復して同じ画面を出し直す
   const choose = (next: Run, healed = false) => {
     const pending = pendingCards(next);

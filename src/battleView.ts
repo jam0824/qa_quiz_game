@@ -181,8 +181,13 @@ function setMessage(html: string) {
 /** 敵の名前をかぎ括弧で囲む。ボスの名前は「ルートコーズの「…」」と括弧を含むので、そのまま出す */
 const quoted = (name: string) => (name.includes('「') ? name : `「${name}」`);
 
+/** この文字数を超える文は、字を小さくして枠に収める（長い問題文でスクロールが出て最後の行が隠れないように） */
+const LONG_TEXT = 70;
+const XLONG_TEXT = 95;
+
 async function say(text: string, msPerChar = 28) {
-  setMessage('<p id="messageText"></p>');
+  const size = text.length > XLONG_TEXT ? ' class="xlong"' : text.length > LONG_TEXT ? ' class="long"' : '';
+  setMessage(`<p id="messageText"${size}></p>`);
   await typewriter($('messageText'), text, msPerChar);
 }
 
@@ -225,6 +230,7 @@ function drawTimer(left: number, limit: number) {
 }
 
 function startTimer(limit: number) {
+  timerBox.hidden = false;
   timerStart = performance.now();
   const loop = () => {
     const elapsed = (performance.now() - timerStart) / 1000;
@@ -258,7 +264,9 @@ async function showQuestion() {
   cutUsed = false;
   timerBox.classList.remove('frozen');
   drawTimer(p.timeLimit, p.timeLimit);
-  timerBox.hidden = false;
+  // 時計は選択肢が出て動き出すときに出す。作戦を選ぶあいだに見えると、時計が減っていると思われたり、
+  // 「作戦が先」で残り秒数から問題の長さが透けたりする
+  timerBox.hidden = true;
   if (isTest()) updateSheet();
   showIntent();
   if (p.ramped) {
@@ -278,7 +286,8 @@ async function showQuestion() {
     showHint(null);
     if (tactic !== 'normal') {
       const c = centerOf(field);
-      popText(pops, `${TACTICS[tactic].name}！`, c.x, c.top + c.height * 0.55, `tactic-pop t-${tactic}`);
+      // 敵の絵に重ならないよう、左寄りに出す
+      popText(pops, `${TACTICS[tactic].name}！`, c.left + c.width * 0.22, c.top + c.height * 0.55, `tactic-pop t-${tactic}`);
     }
     if (blind) await say(p.question.text, 18);
   } else await say(p.question.text, 18);
@@ -763,6 +772,10 @@ async function reviveBoss() {
   screenFlash(game, 'rgba(224, 79, 208, .5)', 320);
   shake(game, 10, 360);
   updateBars();
+  ruleTag.textContent = '起き上がった！ 次はもう起きない';
+  ruleTag.classList.add('spent');
+  const plate = centerOf(enemyPlate);
+  popText(pops, '起き上がった！', plate.x, plate.y + plate.height * 1.6, 'rule-pop');
   await say(`${quoted(opts.enemy)}が 起き上がった！ まだ直っていない！`, 22);
   enemyImg.classList.remove('glitch');
   await wait(500);
@@ -929,6 +942,7 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   intentEl.hidden = true;
   // ボスのルールと、立てた誓約を札に出す（誓約は短い名前でまとめて1枚に）
   ruleTag.hidden = !o.config.rule;
+  ruleTag.classList.remove('spent');
   ruleTag.textContent = o.config.rule ? BOSS_RULES[o.config.rule].tag : '';
   const vows = o.config.vows ?? [];
   vowTag.hidden = !vows.length;

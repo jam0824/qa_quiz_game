@@ -22,10 +22,10 @@ export const AGILE_QUESTIONS: QuizQuestion[] = [
   },
   {
     id: 'at-2', genre: 'agile', type: 'choice',
-    text: 'ユーザーストーリーの「3C」。カード、対話と、もう一つは？',
+    text: 'ユーザーストーリーの「3C」。カード、会話と、もう一つは？',
     choices: ['確認（Confirmation）', 'コード（Code）', '契約（Contract）', '完了（Completion）'],
     answer: 0,
-    explain: '対話で決めた受け入れ基準を使って、ストーリーができあがったかを確かめるのが「確認」。',
+    explain: '会話で決めた受け入れ基準を使って、ストーリーができあがったかを確かめるのが「確認」。',
     source: `${AT} 1.2.2 共同でのユーザストーリー作成（p.13〜14）`,
   },
   {

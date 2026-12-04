@@ -90,6 +90,8 @@ button { font: inherit; color: inherit; }
   padding: .1em .8em; border-radius: 999px; border: 2px solid #e04fd0;
   background: rgba(90, 16, 84, .9); color: #ffe4fb; font-weight: 900; font-size: .8em; white-space: nowrap;
 }
+/* 起き上がったあとのボスのルール（もう起き上がらない） */
+.rule-tag.spent { border-color: #ff6b5b; background: rgba(110, 20, 20, .92); color: #ffd9d4; animation: intent-pop .35s ease-out; }
 /* 立てた誓約 */
 .vow-tag { border-color: #ffb347; background: rgba(84, 46, 8, .9); color: #ffe9c7; }
 /* 敵の予告：次に何をしてくるか */
@@ -128,7 +130,7 @@ button { font: inherit; color: inherit; }
 .timer.danger .timer-text { color: #ffb0a8; animation: tick .5s steps(2) infinite; }
 
 .combo {
-  position: absolute; right: 4%; top: 30%;
+  position: absolute; right: 4%; top: 44%;
   font-weight: 900; font-size: 1.7em; color: #fff3a8; font-style: italic;
   text-shadow: 3px 3px 0 #b8501e, -2px -2px 0 #b8501e, 2px -2px 0 #b8501e, -2px 2px 0 #b8501e;
 }
@@ -191,6 +193,9 @@ button { font: inherit; color: inherit; }
 .window-body { flex: 1; min-height: 0; overflow: auto; }
 
 .message .window-body p { margin: 0; font-size: 1.12em; font-weight: 800; line-height: 1.6; white-space: pre-wrap; }
+/* 長い問題文は字を小さくして、枠に収める */
+.message .window-body p.long { font-size: .98em; line-height: 1.5; }
+.message .window-body p.xlong { font-size: .88em; line-height: 1.45; }
 .message .explain { margin-top: .5em; font-size: .9em; font-weight: 600; line-height: 1.55; }
 .message .verdict { font-weight: 900; font-size: 1.1em; }
 .message .verdict.good { color: var(--good); }

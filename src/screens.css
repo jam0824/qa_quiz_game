@@ -149,6 +149,8 @@
 .m-route.vowed .m-row { padding-top: .35em; padding-bottom: .35em; }
 .m-vow.on { background: linear-gradient(#8f2a1f, #5e1912); color: #ffe9c4; border: 2px solid #ffcf6b; box-shadow: 0 0 10px rgba(255, 120, 60, .55); }
 .m-vow.on small { color: #ffd9a8; }
+/* 選んでいる誓約に印を付ける（前の連戦から残っていることに気づけるように） */
+.m-vow.on b::before { content: '✔ '; }
 .m-vow:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
 @media (max-aspect-ratio: 4/5) { .m-vow-list { grid-template-columns: repeat(3, 1fr); } }
 .m-menu { display: grid; gap: .6em; }
