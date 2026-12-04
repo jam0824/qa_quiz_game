@@ -3,9 +3,10 @@ import { describe, it, expect } from 'vitest';
 import { newSave, bankRun, startRun, winStage, applyExam, recordAnswers, MAX_HP, type Save } from './progress';
 import { questFirst, questionsFor, askedLast } from './pool';
 import { REGIONS, battleConfigFor } from './content';
-import { createBattle, answerQuestion, proceed } from './battle';
+import { createBattle, answerQuestion, proceed, isExhausted } from './battle';
 import { defeatBounty } from './wanted';
 import { kLevel } from './klevel';
+import { firstQuestConfig, lessonBefore, lessonAfter, learn } from './lessons';
 import { CARDS, earnCards, ownedCards, collectionRate } from './cards';
 import { specialsOpen, winSpecial, regionOpen, takeNews, buyMap, dungeonOpen } from './unlock';
 import { startDelve, winFloor, takeReward, bankDelve, noteDepth } from './dungeon';
@@ -149,5 +150,128 @@ describe('統合テスト：誓約と連続正解が、連戦・戦闘・賞金�
     expect(run.streak).toBe(3);
     expect(kLevel(next.current.question.id)).toBeGreaterThanOrEqual(3);
     expect(next.current.ramped).toBe(true);
+  });
+});
+
+describe('統合テスト：最初の依頼は基本だけ、2戦目の前に予告と作戦の講座、正解のターンの反撃で尽きたら拾ったものを持ち帰る', () => {
+  const right = (b: ReturnType<typeof createBattle>) => {
+    const q = b.current.question;
+    return q.type === 'choice' ? { type: 'choice' as const, index: q.answer } : q.type === 'order' ? { type: 'order' as const, sequence: q.items } : { type: 'match' as const, pairs: q.pairs };
+  };
+
+  it('草原の連戦を全問正解で進むと、講座は2戦目の前に1回だけ出る。反撃でHPが尽きたら力尽きて、それまでのカードと賞金を持ち帰る', () => {
+    const r = REGIONS[0];
+    let s = newSave('a');
+    let run = startRun('basic');
+    const shown: string[] = [];
+    let exhaustedAt = -1;
+    for (const [i, enemy] of [...r.quests, r.boss].entries()) {
+      const boss = i === r.quests.length;
+      const base = boss ? { ...battleConfigFor('boss', 4, r.level), enemyAttack: 40 } : { ...battleConfigFor('quest', enemy.stars, r.level), enemyAttack: 40 };
+      // main.ts と同じ組み立て：最初の依頼だけ基本の戦い
+      const config = i === 0 ? firstQuestConfig(base) : base;
+      const before = lessonBefore(s, config);
+      if (before) {
+        shown.push(`${i}:${before}`);
+        s = learn(s, before);
+      }
+      let b = createBattle(questFirst(questionsFor(r.genre), enemy.focus, {}, () => 0.5), config, () => 0.5, { keepOrder: true, playerHp: run.hp, streak: run.streak, levelOf: kLevel });
+      let ramped = 0;
+      while (b.phase === 'question') {
+        // 予告は毎回いちばん痛い大振りにして、作戦は攻める（反撃が最大）
+        b = { ...b, tactic: 'attack', current: { ...b.current, intent: 'heavy', shownIntent: 'heavy' } };
+        if (b.current.ramped) ramped++;
+        b = proceed(answerQuestion(b, right(b), 15));
+      }
+      if (b.phase === 'lost') {
+        // まちがえていないので、倒れたのではなく力尽きた。main.ts と同じく、それまでの連戦を持ち帰る
+        expect(isExhausted(b), enemy.name).toBe(true);
+        exhaustedAt = i;
+        s = bankRun(s, run);
+        break;
+      }
+      expect(b.phase, enemy.name).toBe('won');
+      if (i === 0) expect(b.playerHp).toBe(MAX_HP);
+      const after = lessonAfter(s, ramped);
+      if (after) {
+        shown.push(`${i}:${after}`);
+        s = learn(s, after);
+      }
+      run = winStage(run, b.playerHp, 10, [], b.streak);
+    }
+    expect(shown[0]).toBe('1:tactics');
+    expect(shown.filter(x => x.endsWith('tactics'))).toHaveLength(1);
+    // 毎回大振りを攻めるで受けるので、ルートコーズまでにHPが尽きる
+    expect(exhaustedAt).toBeGreaterThan(0);
+    expect(run.loot).toHaveLength(exhaustedAt);
+    expect(s.clearedQuests).toEqual(expect.arrayContaining(run.loot));
+    expect(s.money).toBe(run.money);
+  });
+});
+
+describe('統合テスト：草原を全問正解で周回しても、1問目が毎回同じにならない', () => {
+  const right = (b: ReturnType<typeof createBattle>) => {
+    const q = b.current.question;
+    return q.type === 'choice' ? { type: 'choice' as const, index: q.answer } : q.type === 'order' ? { type: 'order' as const, sequence: q.items } : { type: 'match' as const, pairs: q.pairs };
+  };
+  /** 最初の依頼を全問正解で戦い、出た問題の順を返す（3問続けて正解すると、4問目に難問が出る） */
+  const firstQuest = (s: Save) => {
+    const r = REGIONS[0];
+    let b = createBattle(questFirst(questionsFor('basic'), r.quests[0].focus, s.seen), battleConfigFor('quest', 1), Math.random, { keepOrder: true, levelOf: kLevel });
+    const ids: string[] = [];
+    while (b.phase === 'question') {
+      ids.push(b.current.question.id);
+      b = proceed(answerQuestion(b, right(b), 15));
+    }
+    return ids;
+  };
+
+  it('はじめての草原では、依頼の名前に合った問題から始まる', () => {
+    expect(firstQuest(newSave('a'))[0]).toBe(REGIONS[0].quests[0].focus[0]);
+  });
+
+  it('草原の問題をすべて正解したあとの周回では、1問目がばらける', () => {
+    let s = recordAnswers(newSave('a'), questionsFor('basic').map(q => ({ id: q.id, correct: true })));
+    const openings = new Set<string>();
+    for (let i = 0; i < 10; i++) {
+      const ids = firstQuest(s);
+      openings.add(ids[0]);
+      s = recordAnswers(s, ids.map(id => ({ id, correct: true })));
+    }
+    expect(openings.size).toBeGreaterThan(3);
+  });
+});
+
+describe('統合テスト：草原を全問正解で2周しても、2周目の難問が1周目と同じ問題ばかりにならない', () => {
+  const right = (b: ReturnType<typeof createBattle>) => {
+    const q = b.current.question;
+    return q.type === 'choice' ? { type: 'choice' as const, index: q.answer } : q.type === 'order' ? { type: 'order' as const, sequence: q.items } : { type: 'match' as const, pairs: q.pairs };
+  };
+  /** main.ts と同じ組み立てで草原をルートコーズまで全問正解で進み、答えた記録と、難問として出た問題を返す */
+  const clearRun = (s: Save) => {
+    const r = REGIONS[0];
+    let run = startRun('basic');
+    const hard: string[] = [];
+    for (const [i, enemy] of [...r.quests, r.boss].entries()) {
+      const boss = i === r.quests.length;
+      const config = boss ? { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule } : battleConfigFor('quest', enemy.stars, r.level);
+      let b = createBattle(askedLast(questFirst(questionsFor(r.genre), enemy.focus, s.seen), run.asked ?? []), config, Math.random, { keepOrder: true, playerHp: run.hp, streak: run.streak, levelOf: kLevel, asked: run.asked });
+      const answered: string[] = [];
+      while (b.phase === 'question') {
+        if (b.current.ramped) hard.push(b.current.question.id);
+        answered.push(b.current.question.id);
+        b = proceed(answerQuestion(b, right(b), 15));
+      }
+      s = recordAnswers(s, answered.map(id => ({ id, correct: true })));
+      run = winStage(run, b.playerHp, 10, answered, b.streak);
+    }
+    return { s, hard };
+  };
+
+  it('1周目に難問で出た問題だけで、2周目の難問が埋まらない', () => {
+    const first = clearRun(newSave('a'));
+    const second = clearRun(first.s);
+    expect(second.hard.length).toBeGreaterThan(0);
+    expect(second.hard.filter(id => !first.hard.includes(id)).length).toBeGreaterThan(0);
   });
 });

@@ -47,14 +47,33 @@ describe('同じ問題ばかり出ないようにする', () => {
     expect(freshOrder(qs, seen, () => 0.5).map(q => q.id)).toEqual([id(1), id(3), id(0), id(2)]);
   });
 
-  it('クエストの名前に合った問題を、答えたことがあっても先に出す', () => {
+  it('クエストの名前に合った問題を、まだ正解していなければ（前回まちがえていても）先に出す', () => {
     const all = questionsFor('ai');
     const focus = [all[5].id, all[2].id];
-    const seen = { [all[5].id]: { n: 1, ok: true } };
+    const seen = { [all[5].id]: { n: 1, ok: false } };
     const order = questFirst(all, focus, seen, () => 0.5).map(q => q.id);
     expect(order.slice(0, 2).sort()).toEqual([...focus].sort());
     expect(order).toHaveLength(all.length);
     expect(new Set(order).size).toBe(all.length);
+  });
+
+  it('名前に合った問題でも、正解したことがあれば先に出さない（周回のたびに1問目が同じにならない）', () => {
+    const all = questionsFor('ai');
+    const seen = { [all[5].id]: { n: 1, ok: true } };
+    const order = questFirst(all, [all[5].id], seen, () => 0.5).map(q => q.id);
+    expect(order[0]).not.toBe(all[5].id);
+    expect(order).toHaveLength(all.length);
+  });
+
+  it('正解した問題どうしは、毎回同じ順にならない', () => {
+    const seen = Object.fromEntries(qs.map((q, i) => [q.id, { n: i + 1, ok: true }]));
+    const orders = new Set(Array.from({ length: 30 }, () => freshOrder(qs, seen).map(q => q.id).join()));
+    expect(orders.size).toBeGreaterThan(1);
+  });
+
+  it('ずっと前に正解した問題は、最近正解した問題より先に出す', () => {
+    const seen = { [id(0)]: { n: 1000, ok: true }, [id(1)]: { n: 1, ok: true } };
+    for (let i = 0; i < 20; i++) expect(freshOrder([qs[0], qs[1]], seen).map(q => q.id)).toEqual([id(1), id(0)]);
   });
 
   it('同じ連戦ですでに出た問題は、答えたことのない問題より後ろへ回す（並びはそのまま）', () => {

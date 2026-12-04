@@ -34,7 +34,7 @@ const ATTACK_NAMES = ['鋭い指摘', 'バグ報告', '再現手順の提示', '
 /** ○×問題のボタンに出す画像（choices の添字順） */
 const OX_MARKS = ['ui_maru.png', 'ui_batsu.png'];
 /** はじめての戦闘で出す、答え方の案内 */
-const ATTACK_HINT = '正解すると攻撃！<br><small>倒しきれないと反撃が来る。まちがえると大きく</small>';
+const ATTACK_HINT = '正解すると攻撃！<br><small>まちがえる・時間切れで、敵の攻撃を受ける</small>';
 
 /** 戦闘の種類：クエスト・地域のボス・最後のボス・手配書の討伐（1問勝負）・昇格試験・適性検査（チュートリアルの1問） */
 export type BattleKind = 'quest' | 'boss' | 'final' | 'wanted' | 'exam' | 'check';
@@ -56,6 +56,8 @@ export type BattleOptions = {
   examTitle?: string;
   /** はじめての戦闘で出す、短い案内 */
   hints?: boolean;
+  /** はじめて作戦を選ぶ戦闘で、作戦の選び方の案内を出す */
+  tacticHints?: boolean;
   /** 最初の一巡は渡した順に出す（まだ答えていない問題を先に並べて渡すとき） */
   inOrder?: boolean;
   /** 派手な演出を出すか（プレイテストで ?fx=off にしたときは短くする）。省略すると出す */
@@ -78,6 +80,8 @@ export type BattleOutcome = {
   points: number;
   /** 答えた問題とそのジャンル・正誤（昇格試験に出すジャンルと、同じ問題を続けて出さないため・習得率に使う） */
   answers: { id: string; genre: GenreId; correct: boolean }[];
+  /** 連続正解で前へ出した難問の数（はじめて出たときに女神が説明するため） */
+  ramped: number;
 };
 
 // ===== 画面の部品 =====
@@ -111,6 +115,7 @@ let opts: BattleOptions | null = null;
 let state: BattleState | null = null;
 let finish: ((o: BattleOutcome) => void) | null = null;
 let answers: BattleOutcome['answers'] = [];
+let rampedCount = 0;
 let busy = false;
 /** この戦闘で敵がもう倒れたか（とどめの演出を二度流さないため） */
 let enemyDown = false;
@@ -132,8 +137,8 @@ let cutUsed = false;
 let tacticPick: ((t: Tactic) => void) | null = null;
 
 const isTest = () => opts?.kind === 'exam' || opts?.kind === 'check';
-/** 作戦を選ぶ戦闘か（試験・適性検査・手配書の1問勝負では選ばない） */
-const usesTactics = () => !isTest() && opts?.kind !== 'wanted';
+/** 作戦を選ぶ戦闘か。敵が予告どおりに動く戦闘でだけ選ぶ（試験・適性検査・手配書の1問勝負・最初の依頼では選ばない） */
+const usesTactics = () => !isTest() && opts?.kind !== 'wanted' && !!state?.config.intents;
 
 // ===== 表示の更新 =====
 function setBar(fillId: string, lagId: string | null, ratio: number, instant = false) {
@@ -189,7 +194,7 @@ function centerOf(el: HTMLElement) {
 }
 
 function showHint(html: string | null) {
-  hintEl.hidden = !html || !opts?.hints;
+  hintEl.hidden = !html || !(opts?.hints || opts?.tacticHints);
   if (html) hintEl.innerHTML = html;
 }
 
@@ -258,6 +263,7 @@ async function showQuestion() {
   showIntent();
   if (p.ramped) {
     // 連続正解が続いたので、Kレベルの高い問題が来た
+    rampedCount++;
     const plate = centerOf(enemyPlate);
     popText(pops, `${state!.streak}問連続正解！ 難問 K${kLevel(p.question.id)}`, plate.x, plate.y + plate.height * 1.6, 'rule-pop');
   }
@@ -266,10 +272,10 @@ async function showQuestion() {
     const blind = tacticFirst(state.config);
     const blindLine = state.config.rule === 'blind' ? '何を元にテストするのか分からない……！ 問題文の前に、作戦を決めよう。' : '誓約により、問題文の前に作戦を決める！';
     await say(blind ? blindLine : p.question.text, 18);
-    if (opts?.hints) showHint('問題文と敵の予告を見て、作戦を選ぼう<br><small>自信があれば攻める、なければ守る</small>');
+    if (opts?.tacticHints) showHint('問題文と敵の予告を見て、作戦を選ぼう<br><small>自信があれば攻める、なければ守る</small>');
     const tactic = await askTactic();
     state = chooseTactic(state, tactic);
-    showHint(opts?.hints ? ATTACK_HINT : null);
+    showHint(null);
     if (tactic !== 'normal') {
       const c = centerOf(field);
       popText(pops, `${TACTICS[tactic].name}！`, c.x, c.top + c.height * 0.55, `tactic-pop t-${tactic}`);
@@ -682,6 +688,12 @@ async function playOutcome() {
     await Promise.all([attackLine, verdictDone, wait(big ? 560 : 300)]);
     // 倒しきれなければ、敵は予告どおりに反撃してくる
     if (r.damageToPlayer > 0) await enemyStrike(r.damageToPlayer, `${quoted(opts.enemy)}の 反撃！`);
+    // 正解したターンの反撃でHPが尽きたら、力尽きる（まちがえて倒れたのとは違い、拾ったものは持ち帰れる）
+    if (r.exhausted) {
+      const pc = centerOf(field);
+      popText(pops, '力尽きた…', pc.x, pc.top + pc.height * 0.55, 'rule-pop');
+      await say('反撃でHPが尽きた……。正解したので、拾ったものは持ち帰れる！', 22);
+    }
     setSprite('idle');
     return;
   }
@@ -853,7 +865,7 @@ function end(won: boolean) {
   handEl.innerHTML = '';
   // 戦闘の画面は次の画面の下に残るので、押せるボタンを片づけておく（キーボードで触れないように）
   answersEl.innerHTML = '';
-  done({ won, state, points: calcRewards(state).points, answers });
+  done({ won, state, points: calcRewards(state).points, answers, ramped: rampedCount });
 }
 
 /** 敵を倒す演出（とどめの一撃の直後に流す）。解説を読んだあとは、そのまま結果へ進む */
@@ -907,6 +919,7 @@ async function defeat() {
 export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   opts = o;
   answers = [];
+  rampedCount = 0;
   busy = true;
   enemyDown = false;
   hand = isTest() ? [] : [...(o.hand ?? [])];

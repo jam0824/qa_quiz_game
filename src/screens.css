@@ -64,6 +64,7 @@
 .m-issue { display: grid; justify-items: center; gap: .2em; }
 .m-howto { margin: .6em 0 .9em; padding-left: 1.4em; text-align: left; font-weight: 800; line-height: 1.9; }
 .m-howto b { color: #7a3a12; }
+.m-lesson .m-license-label { font-size: 1.05em; letter-spacing: .08em; }
 /* 適性検査の水晶 */
 .m-crystal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: .4em; }
 .m-crystal-gem {

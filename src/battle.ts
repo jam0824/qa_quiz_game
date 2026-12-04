@@ -49,7 +49,7 @@ export type BattleConfig = {
   /** 2問目以降の連続正解1回ごとに足すダメージ */
   comboBonus: number;
   comboBonusMax: number;
-  /** 考える時間（秒）。制限時間は、これに問題文と選択肢を読む時間を足したもの */
+  /** 考える時間（秒）。4択・○×は1問、並べ替えは項目1つ、組み合わせは1組あたり。制限時間は、これに問題文と選択肢を読む時間を足したもの */
   timeLimit: { choice: number; order: number; match: number };
   pointsPerCorrect: number;
   clearBonus: number;
@@ -67,10 +67,11 @@ export type BattleConfig = {
 
 // ===== 作戦：問題文を見てから、選択肢が出る前に選ぶ。自信があれば攻め、なければ守る =====
 export type Tactic = 'guard' | 'normal' | 'attack';
-export const TACTICS: Record<Tactic, { name: string; note: string; deal: number; take: number }> = {
-  guard: { name: '守る', note: '与える・受けるダメージ半分', deal: 0.5, take: 0.5 },
-  normal: { name: 'ふつう', note: 'いつもどおり', deal: 1, take: 1 },
-  attack: { name: '攻める', note: '与える・受けるダメージ2倍', deal: 2, take: 2 },
+// deal は与えるダメージ、take はまちがえたときに受けるダメージ、counter は正解したターンの反撃にかける倍率
+export const TACTICS: Record<Tactic, { name: string; note: string; deal: number; take: number; counter: number }> = {
+  guard: { name: '守る', note: '受けるダメージ半分（反撃も）。こちらの攻撃は3/4', deal: 0.75, take: 0.5, counter: 0.5 },
+  normal: { name: 'ふつう', note: 'いつもどおり', deal: 1, take: 1, counter: 1 },
+  attack: { name: '攻める', note: '与える・受けるダメージ2倍', deal: 2, take: 2, counter: 2 },
 };
 export const TACTIC_IDS: Tactic[] = ['guard', 'normal', 'attack'];
 
@@ -140,8 +141,12 @@ const LIE_RATIO = 0.35;
 const HURRY_RATIO = 0.6;
 /** 読む速さ（1秒に読む文字数）。制限時間には、問題文と選択肢を読む時間を足す */
 export const READ_CPS = 8;
-/** 制限時間をどれだけ縮めても、読む時間のほかに残す考える時間（秒） */
-export const MIN_THINK = 3;
+/** 考える時間（秒）。並べ替え・組み合わせは、選んで動かす手間があるので項目の数に比例させる */
+export function thinkSeconds(q: Question, c: BattleConfig): number {
+  if (q.type === 'order') return q.items.length * c.timeLimit.order;
+  if (q.type === 'match') return q.pairs.length * c.timeLimit.match;
+  return c.timeLimit.choice;
+}
 
 /** 問題文と選択肢（並べ替えの項目・組み合わせの左右）を読むのにかかる秒数 */
 export function readSeconds(q: Question): number {
@@ -158,7 +163,7 @@ export const DEFAULT_CONFIG: BattleConfig = {
   criticalMultiplier: 1.5,
   comboBonus: 2,
   comboBonusMax: 8,
-  timeLimit: { choice: 10, order: 18, match: 22 },
+  timeLimit: { choice: 10, order: 4, match: 5 },
   pointsPerCorrect: 10,
   clearBonus: 30,
 };
@@ -196,6 +201,8 @@ export type AnswerResult = {
   regen?: number;
   /** 予告がウソだった */
   lied?: boolean;
+  /** 正解したターンの反撃でHPが尽きた（まちがえて倒れたのではなく、力尽きた） */
+  exhausted?: boolean;
 };
 
 export type BattlePhase = 'question' | 'feedback' | 'won' | 'lost';
@@ -254,16 +261,15 @@ function decideIntent(config: BattleConfig, enemyHp: number, rng: () => number):
 
 function present(question: Question, config: BattleConfig, rng: () => number, enemyHp: number): PresentedQuestion {
   const { intent, shownIntent } = decideIntent(config, enemyHp, rng);
-  // 考える時間＋読む時間を、せかす・急ぐボス・時間の誓約で縮める。ただし読む時間＋最低限考える時間は残す
-  const ratio = INTENTS[intent].time * (config.rule === 'hurry' ? HURRY_RATIO : 1) * (hasVow(config, 'quick') ? QUICK_RATIO : 1);
-  const read = readSeconds(question);
-  const time = (think: number) => Math.max(Math.ceil((think + read) * ratio), Math.ceil(read + MIN_THINK));
+  // 制限時間は読む時間＋考える時間。せかす・急ぐボス・時間の誓約で縮めるのは考える時間だけで、重なっても強いほうだけかける
+  const ratio = Math.min(INTENTS[intent].time, config.rule === 'hurry' ? HURRY_RATIO : 1, hasVow(config, 'quick') ? QUICK_RATIO : 1);
+  const timeLimit = Math.ceil(readSeconds(question) + thinkSeconds(question, config) * ratio);
   const base = { question, choiceOrder: [], orderItems: [], matchLeft: [], matchRight: [], intent, shownIntent };
   if (question.type === 'order') {
     const items = shuffle(question.items, rng);
     // たまたま正しい順になったら、1つずらして答えが見えないようにする
     if (items.every((item, i) => item === question.items[i])) items.push(items.shift()!);
-    return { ...base, orderItems: items, timeLimit: time(config.timeLimit.order) };
+    return { ...base, orderItems: items, timeLimit };
   }
   if (question.type === 'match') {
     const left = shuffle(question.pairs.map(([l]) => l), rng);
@@ -271,19 +277,22 @@ function present(question: Question, config: BattleConfig, rng: () => number, en
     // 右側が左の正解とそろった並びになったら、1つずらして答えが見えないようにする
     const answerOrder = left.map(l => question.pairs.find(([x]) => x === l)![1]);
     if (right.every((r, i) => r === answerOrder[i])) right.push(right.shift()!);
-    return { ...base, matchLeft: left, matchRight: right, timeLimit: time(config.timeLimit.match) };
+    return { ...base, matchLeft: left, matchRight: right, timeLimit };
   }
   const indices = question.choices.map((_, i) => i);
   return {
     ...base,
     // ○×は並びを固定する。それ以外は正解の位置が偏らないよう混ぜる
     choiceOrder: isOxChoices(question.choices) ? indices : shuffle(indices, rng),
-    timeLimit: time(config.timeLimit.choice),
+    timeLimit,
   };
 }
 
-/** 連続正解の数から、先に出したい問題のKレベル（0なら並びを変えない） */
-const rampLevel = (streak: number) => (streak >= 6 ? 4 : streak >= 3 ? 3 : 0);
+/**
+ * 連続正解の数から、先に出したい問題のKレベル（0なら並びを変えない）。
+ * 難問は3問続けて正解するごとに1問だけ（6問目からはK4）。毎問出すと、難問の少ない地域ではすぐ使い切って周回のたびに同じ難問になるため
+ */
+const rampLevel = (streak: number) => (streak > 0 && streak % 3 === 0 ? (streak >= 6 ? 4 : 3) : 0);
 
 /**
  * 連続正解が続いていれば、山の中からKレベルの高い問題を先頭へ出す（K4が無ければK3）。
@@ -398,13 +407,16 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   // 一度だけ起き上がるボス
   const revived = c.rule === 'revive' && enemyHp <= 0 && !state.revived;
   if (revived) enemyHp = Math.ceil(c.enemyMaxHp * REVIVE_RATIO);
-  // 敵は予告どおりに動く：倒しきれなければ反撃が来る（起き上がったときは来ない）
-  const damageToPlayer = c.intents && enemyHp > 0 && !revived ? Math.round(c.enemyAttack * intent.counter * tactic.take * takeRate(c)) : 0;
+  // 敵は予告どおりに動く：倒しきれなければ反撃が来る（起き上がったときは来ない）。
+  // 正解したターンの反撃でHPが尽きたら「力尽きた」。まちがい・時間切れで倒れたのとは区別する（連戦では持ち帰れる）
+  const counter = c.intents && enemyHp > 0 && !revived ? Math.round(c.enemyAttack * intent.counter * tactic.counter * takeRate(c)) : 0;
+  const damageToPlayer = Math.min(counter, state.playerHp);
+  const exhausted = counter > 0 && damageToPlayer === state.playerHp;
   return {
     ...state,
     phase: 'feedback',
     enemyHp,
-    playerHp: Math.max(0, state.playerHp - damageToPlayer),
+    playerHp: state.playerHp - damageToPlayer,
     revived: state.revived || revived,
     streak: state.streak + 1,
     combo,
@@ -413,7 +425,7 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
     answeredCount: state.answeredCount + 1,
     lastResult: {
       correct: true, timedOut: false, critical, combo, damageToEnemy, damageToPlayer,
-      ...(blocked ? { blocked } : {}), ...(revived ? { revived } : {}), ...(lied ? { lied } : {}),
+      ...(blocked ? { blocked } : {}), ...(revived ? { revived } : {}), ...(lied ? { lied } : {}), ...(exhausted ? { exhausted } : {}),
     },
   };
 }
@@ -448,6 +460,9 @@ export function timeoutQuestion(state: BattleState): BattleState {
 }
 
 /** フィードバックの後に進める：決着がついていれば勝敗へ、そうでなければ次の問題へ */
+/** 正解したターンの反撃で力尽きて終わった戦いか（まちがい・時間切れで倒れたのではない） */
+export const isExhausted = (state: BattleState) => state.phase === 'lost' && !!state.lastResult?.exhausted;
+
 export function proceed(state: BattleState): BattleState {
   if (state.phase !== 'feedback') return state;
   if (state.config.oneShot) return { ...state, phase: state.lastResult?.correct ? 'won' : 'lost' };

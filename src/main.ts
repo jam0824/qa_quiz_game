@@ -1,5 +1,5 @@
 // 画面の流れ：タイトル → オープニング → チュートリアル → ギルドを中心にクエスト・昇格試験・ボス → エンディング
-import { BOSS_RULES, DEFAULT_CONFIG, VOWS, VOW_IDS, type VowId } from './battle';
+import { BOSS_RULES, DEFAULT_CONFIG, VOWS, VOW_IDS, isExhausted, type VowId } from './battle';
 import { runBattle, asset, esc, BATTLE_IMAGES, type BattleOptions, type BattleOutcome } from './battleView';
 import { enemyArt, wantedArtId } from './enemyArt';
 import { REGIONS, FINAL_BOSS, battleConfigFor, regionOf, type Quest, type Region } from './content';
@@ -49,6 +49,7 @@ import {
 } from './items';
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { SYLLABUS_LOS } from './syllabus-los';
+import { BASICS, LESSONS, firstQuestConfig, learn, lessonAfter, lessonBefore, type Lesson, type LessonId } from './lessons';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
 const UI_IMAGES = {
@@ -138,6 +139,9 @@ type Fought = BattleOutcome & { hunted: Hunt[] };
 
 async function fight(o: BattleOptions): Promise<Fought> {
   let battle!: Promise<BattleOutcome>;
+  // 敵が予告どおりに動く戦いがはじめてなら、その前に女神が予告と作戦を教える
+  const teach = lessonBefore(save, o.config);
+  if (teach) await lesson(teach);
   const fade = fadeFor(currentScreen, 'battle');
   currentScreen = 'battle';
   // 持ち枠の道具のカードが手札になる（試験と適性検査では使えない）
@@ -145,9 +149,12 @@ async function fight(o: BattleOptions): Promise<Fought> {
   await transition.run(fade, () => {
     screen.innerHTML = '';
     game.classList.add('in-battle');
-    battle = runBattle({ ...o, fx: FX, hand, onUseItem: id => persist(useItem(save, id)) });
+    battle = runBattle({ ...o, tacticHints: teach === 'tactics', fx: FX, hand, onUseItem: id => persist(useItem(save, id)) });
   });
   const out = await battle;
+  // 連続正解で難問がはじめて出たら、戦いのあとに女神がKレベルを教える
+  const after = lessonAfter(save, out.ramped);
+  if (after) await lesson(after);
   if (o.kind === 'check') return { ...out, hunted: [] };
   // 手配書の問題に正解していたら賞金を払う（前にまちがえたかを見るので、答えを記録する前に）
   const paid = payBounties(save, out.answers);
@@ -336,8 +343,40 @@ function license() {
       ${btn('next', '受け取る', 'big-button', 'data-focus')}
     </div>`, 'with-clerk')}
     ${clerk('こちらがギルドカードです。最初はみなさん Fランクから。くわしい仕組みは、そのときどきにご案内しますね。')}`, {
+    next: basics,
+  });
+}
+
+/** 講座の窓：見出しと、覚えることの箇条書き */
+const lessonCard = (l: Lesson, label: string) => `<div class="window m-card m-issue m-lesson">
+  <div class="m-license-label">${l.title}</div>
+  <ol class="m-howto">${l.points.map(p => `<li>${p}</li>`).join('')}</ol>
+  ${btn('next', label, 'big-button', 'data-focus')}
+</div>`;
+
+/** 最初の依頼の前に、受付嬢が戦い方の基本を話す */
+function basics() {
+  render('basics', `
+    ${dimBg('bg_guild.png')}
+    ${clerkStand()}
+    ${center(lessonCard(BASICS, '依頼を見る'), 'with-clerk')}
+    ${clerk(BASICS.line)}`, {
     next: () => accept(REGIONS[0], REGIONS[0].quests[0]),
   });
+}
+
+/** 女神の講座：戦いの応用のルールを、はじめて出会ったときに1回だけ話す */
+function lesson(id: LessonId): Promise<void> {
+  const l = LESSONS[id];
+  return new Promise(resolve => render('lesson', `
+    ${dimBg()}
+    ${center(lessonCard(l, 'わかった'))}
+    ${talk(l.line)}`, {
+    next: () => {
+      persist(learn(save, id));
+      resolve();
+    },
+  }));
 }
 
 // ===== 8 ギルド =====
@@ -517,7 +556,7 @@ function route(r: Region) {
         <span class="m-row-name">${r.boss.name}${beaten ? '<small>撃破ずみ</small>' : ''}</span>
         <span class="m-stars">${stars(4)}</span>
       </div>
-      <p class="m-note">上から順に戦う。倒すたびに「ギルドへ帰る」か「次へ進む」かを選べる。<br>HPは途中で回復しない。倒れると、拾ったカードと賞金は全部なくなる（✔ は持ち帰りずみ）</p>
+      <p class="m-note">上から順に戦う。倒すたびに「ギルドへ帰る」か「次へ進む」かを選べる。<br>HPは途中で回復しない（応急手当は別）。まちがい・時間切れで倒れると、拾ったカードと賞金は全部なくなる。正解したターンの反撃で力尽きたときは持ち帰れる（✔ は持ち帰りずみ）</p>
       ${vowPanel}
       ${handStrip()}
       <div class="m-accept-buttons">${resumeAt
@@ -590,10 +629,15 @@ async function questBattle(r: Region, run: Run, first = false) {
   const before = save;
   const out = await fight({
     kind: 'quest', questions: askedLast(questFirst(questionsFor(r.genre), q.focus, save.seen), run.asked ?? []), inOrder: true,
-    config: { ...battleConfigFor('quest', q.stars, r.level), vows: run.vows },
+    // 最初の依頼は、予告も作戦も反撃もない基本だけの戦い
+    config: first ? firstQuestConfig(battleConfigFor('quest', q.stars, r.level)) : { ...battleConfigFor('quest', q.stars, r.level), vows: run.vows },
     enemy: q.enemy, art: q.id, taunts: q.taunts, bgFilter: r.tint, hints: first, startHp: run.hp, streak: run.streak, asked: run.asked,
   });
   persist(applyBattle(save, battleResult(out, r.genre)));
+  if (!out.won && isExhausted(out.state)) {
+    exhaustedHome(out, run, before);
+    return;
+  }
   if (!out.won) {
     fallen(out, run, before, pick(['ドンマイ！ 解説を読んだら、次はきっと勝てるよ。……バグが強いのはワタシのせいだけど。', 'ちょっと!? テストのプロでしょ!? もう1回！ もう1回だけお願い！']));
     return;
@@ -681,6 +725,21 @@ function fallen(out: Fought, run: Run, before: Save, line: string) {
     ],
     line,
     buttons: [['guild', 'ギルドへ戻る', '', () => guild(BACK_HURT)]],
+  });
+}
+
+/** 正解したターンの反撃で力尽きた：まちがえて倒れたのではないので、拾ったカードと賞金は持ち帰る。連戦はここで終わり */
+function exhaustedHome(out: Fought, run: Run, before: Save) {
+  const got = pendingCards(run).length;
+  persist(bankRun(save, run));
+  result(out, {
+    head: '力尽きて帰還',
+    notes: [
+      ...(got || run.money ? [`${[...(got ? [`拾ったカード ${got}枚`] : []), ...(run.money ? [`賞金 ${run.money}`] : [])].join('と')}を<br>持ち帰った`] : []),
+      ...examNotes(before),
+    ],
+    line: '正解したのに、反撃でHPが尽きちゃった……。でも、まちがえて倒れたんじゃないから、拾ったものは全部持ち帰れるよ。HPと相談して帰るのも作戦だね。',
+    buttons: [['guild', 'ギルドへ戻る', '', () => guild('おかえりなさい！ 力尽きて戻ってきたんですね。拾ったものはお預かりしました。HPは満タンにしておきましたよ。')]],
   });
 }
 
@@ -827,6 +886,10 @@ async function bossBattle(r: Region, run: Run) {
     startHp: run.hp, streak: run.streak, asked: run.asked,
   });
   persist(applyBattle(save, battleResult(out, r.genre)));
+  if (!out.won && isExhausted(out.state)) {
+    exhaustedHome(out, run, before);
+    return;
+  }
   if (!out.won) {
     fallen(out, run, before, 'ルートコーズは手強いね……。ここまで来られたんだから、次はきっといけるよ！');
     return;
@@ -1214,6 +1277,18 @@ async function floorBattle(d: Delve) {
     bgFilter: `brightness(${(0.5 - d.floor * 0.025).toFixed(3)}) saturate(.45) sepia(.35)`, startHp: d.hp, asked: d.asked,
   });
   persist({ ...countAnswers(save, out.answers), points: save.points + out.points });
+  if (!out.won && isExhausted(out.state)) {
+    // 正解したターンの反撃で力尽きたときは、預かりの賞金を持ち帰る
+    persist(bankDelve(save, d));
+    result(out, {
+      head: `地下${d.floor}階で力尽きて帰還`,
+      notes: [...(d.money ? [`預かりの賞金 ${d.money} を<br>持ち帰った`] : []), ...examNotes(before)],
+      stats: [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`], ['獲得した貢献度', `+ ${out.points}`], ['いちばん深く', `地下${save.tally.dungeonBest}階まで突破`]],
+      line: '正解したのに、反撃でHPが尽きちゃった……。まちがえて倒れたんじゃないから、賞金は持ち帰れたよ。',
+      buttons: [['guild', 'ギルドへ戻る', '', () => guild(BACK_HURT)]],
+    });
+    return;
+  }
   if (!out.won) {
     result(out, {
       head: `地下${d.floor}階で力尽きた……`,
@@ -1588,6 +1663,8 @@ const DEV_JUMP: Record<string, () => void> = {
   guild: () => guild(), map: () => worldMap(), card: () => card(), book, roster, ending, exam: examConfirm,
   quests: () => route(REGIONS[0]), quest: () => nextStage(REGIONS[0], startRun('basic')),
   boss: () => bossIntro(REGIONS[0], { ...startRun('basic'), stage: 4, hp: 60 }),
+  // HP1で2体目に挑む（正解して反撃を受けると、力尽きて帰還する）
+  exhaust: () => nextStage(REGIONS[0], { ...startRun('basic'), stage: 1, hp: 1, loot: ['basic-1'], money: 20 }),
   shop: () => shop(), items: () => itemsView(), wanted: wantedBoard,
   dungeon: () => void floorBattle(startDelve()), delve: () => delveBetween({ floor: 3, hp: 70, money: 50 }, '（確認用）'),
   special: () => specialAccept(specialsOpen(save)[0] ?? SPECIALS_FALLBACK()), trueending: trueEnding,

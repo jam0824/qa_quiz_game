@@ -34,9 +34,12 @@ export function mastery(seen: Seen, genre?: GenreId): { mastered: number; total:
   return { mastered: questions.filter(q => seen[q.id]?.ok).length, total: questions.length };
 }
 
+/** 答えた問題どうしの並びをまぜる幅（答えた数）。周回1〜2回ぶんの差なら、古い順が入れかわることがある */
+const SEEN_JITTER = 40;
+
 /**
  * 同じ問題ばかり出ないよう並べる：まだ答えたことのない問題（混ぜる）→ 前回まちがえた問題 → 正解した問題。
- * 答えた問題どうしは、答えたのが古い順
+ * 答えた問題どうしは、だいたい答えたのが古い順。毎回同じ順にならないよう、近い時期に答えた問題どうしはまぜる
  */
 export function freshOrder<T extends { id: string }>(questions: readonly T[], seen: Seen, rng: () => number = Math.random): T[] {
   const a = questions.slice();
@@ -46,7 +49,7 @@ export function freshOrder<T extends { id: string }>(questions: readonly T[], se
   }
   const rank = (q: T) => {
     const s = seen[q.id];
-    return s ? [s.ok ? 2 : 1, s.n] : [0, 0];
+    return s ? [s.ok ? 2 : 1, s.n + rng() * SEEN_JITTER] : [0, 0];
   };
   return a
     .map((q, i) => ({ q, i, r: rank(q) }))
@@ -54,9 +57,12 @@ export function freshOrder<T extends { id: string }>(questions: readonly T[], se
     .map(x => x.q);
 }
 
-/** クエストで出す順：名前に合った問題（focus）を先に、残りは freshOrder の順 */
+/**
+ * クエストで出す順：名前に合った問題（focus）のうち、まだ正解していない問題を先に、残りは freshOrder の順。
+ * 正解したことのある問題まで先に出すと、周回のたびに1問目が同じになるため
+ */
 export function questFirst<T extends { id: string }>(questions: readonly T[], focus: string[], seen: Seen, rng: () => number = Math.random): T[] {
-  const isFocus = (q: T) => focus.includes(q.id);
+  const isFocus = (q: T) => focus.includes(q.id) && !seen[q.id]?.ok;
   return [...freshOrder(questions.filter(isFocus), seen, rng), ...freshOrder(questions.filter(q => !isFocus(q)), seen, rng)];
 }
 
