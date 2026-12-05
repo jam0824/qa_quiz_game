@@ -1,0 +1,115 @@
+{
+  "title": "QAクイズゲームの参考になるクイズ・ゲーム（抜き書き）",
+  "question": "QAエンジニア向けの一人用クイズRPG（JSTQBシラバスから出題・バグ討伐）の参考になるクイズやゲームは何か。既に調べた一般的なクイズゲーム以外で、テストを題材にしたゲーム、まちがえた問題を戻す仕組み、クイズ×戦闘の作り方、その元になった研究。",
+  "stopped": "調査の論点の全部に原文の場所が付いた（論点6は資格アプリそのものへの利用者の声が取れず、一部のみ）。2周目は検索役2本が別の仮説を追ったので、飽和は数えていない。",
+  "claims": [
+    {
+      "claim": "この分野の知見はどこに集まっているか（媒体・言語圏）",
+      "status": "一部のみ",
+      "note": "テストを教えるゲームは英語の論文（arXiv・ICSE-SEET・JSS・JSERD）に、クイズで戦うゲームの作り方は作者の制作記（Substack・itch.io）と日本のゲーム誌のインタビューに出た。日本語のテスト系の場（JaSST）ではゲームテストの話は出たが、テストを学ぶゲームの発表は取れなかった。",
+      "quotes": [
+        {"file": "arxiv-2003.03843-testing-education-mapping.txt", "line": 1016, "text": "Gamification may increase motivation for students studying software testing.", "ja": "ゲーム化は、ソフトウェアテストを学ぶ学生の意欲を上げるかもしれない。", "mark": "〔論文〕"},
+        {"file": "arxiv-2003.03843-testing-education-mapping.txt", "line": 1018, "text": "also be achieved through educational games: HALO (Highly Addictive sociaLly Optimized Software Engineering) [P5,", "ja": "教育用のゲームでも実現できる：HALO（…）[P5,", "mark": "〔論文〕"},
+        {"file": "jasst-2025-b4-game-test.txt", "line": 1, "text": "ゲームテストシラバスを読み込んでみた", "mark": "〔本人〕"}
+      ]
+    },
+    {
+      "claim": "ソフトウェアテストを題材にした学習ゲームにはどんなものがあり、学習効果はどれくらい測られているか",
+      "status": "根拠あり",
+      "note": "測られているのは主に楽しさ・意欲・テストの書き方の変化で、ゲーム化で意欲が下がった報告もある。",
+      "quotes": [
+        {"file": "rojas-2016-code-defenders.txt", "line": 58, "text": "mutation testing game where players take the role of an attacker,", "ja": "プレイヤーが攻撃側の役をとるミューテーションテストのゲームで、", "mark": "〔論文〕"},
+        {"file": "rojas-2016-code-defenders.txt", "line": 60, "text": "a defender, who aims to create strong tests to kill these mutants.", "ja": "守る側は、そのミュータントを倒す強いテストを作ろうとする。", "mark": "〔論文〕"},
+        {"file": "arxiv-2504.19291-sojourner-teaching.txt", "line": 188, "text": "Our evaluation with 79 students", "ja": "79人の学生での評価", "mark": "〔論文〕測定あり"},
+        {"file": "arxiv-2504.19291-sojourner-teaching.txt", "line": 176, "text": "Over 80% of participants enjoyed the game, praising its storyline,", "ja": "参加者の8割超がゲームを楽しみ、話の筋をほめた", "mark": "〔論文〕測定あり"},
+        {"file": "arxiv-2401.17740-gamifying-testing-course.txt", "line": 27, "text": "significant improvement in the accuracy of their results compared", "ja": "（ゲーム化しなかった前年の授業と）比べて、結果の正確さが有意に上がった", "mark": "〔論文〕測定あり"},
+        {"file": "jserd-2020-gamification-worth-testing.txt", "line": 28, "text": "learned with the traditional approach felt more motivated than those who learned with the gamified approach.", "ja": "従来の方法で学んだ学生のほうが、ゲーム化した方法で学んだ学生より意欲が高かった。", "mark": "〔論文〕測定あり"},
+        {"file": "jserd-2020-gamification-worth-testing.txt", "line": 29, "text": "performance of both groups was similar, however, feedback questionnaires indicated that the gamified class was", "ja": "成績は両群で同じくらいだったが、アンケートではゲーム化した授業のほうが（注意を引き、楽しかった）", "mark": "〔論文〕測定あり"},
+        {"file": "arxiv-2305.08346-gamification-negative-effects.txt", "line": 24, "text": "negative effects were lack of effect, worsened performance, motivational issues,", "ja": "（よく挙がる）悪い影響は、効果が無い、成績が下がる、意欲の問題、", "mark": "〔論文〕"},
+        {"file": "arxiv-2003.03843-testing-education-mapping.txt", "line": 1846, "text": "gamification: students ‘game’ the assessment system.", "ja": "ゲーム化の悪い面：学生が評価の仕組みを「攻略」してしまう。", "mark": "〔論文〕"}
+      ]
+    },
+    {
+      "claim": "まちがえた問題を戻す（間隔反復・復習）仕組みをゲームに入れた作品はどう作っていて、新しい問題との取り合いをどう解いているか",
+      "status": "根拠あり",
+      "note": "Duolingo はまちがいをレッスンの最後に戻し、前の単元の問題を1問ずつ混ぜている。復習ばかり出ると避けたくなる、という利用者の声もある。",
+      "quotes": [
+        {"file": "duolingo-blog-spaced-repetition.md", "line": 43, "text": "At the end of a lesson, you’ll review any mistakes you made. We wait until the end of the lesson to take advantage of a little spaced repetition!", "ja": "レッスンの最後に、まちがえた所を復習する。少し間を空ける効果を使うため、レッスンの終わりまで待っている。", "mark": "〔公式〕"},
+        {"file": "duolingo-blog-spaced-repetition.md", "line": 60, "text": "Review things you got wrong sooner, and you can wait a little longer to review concepts you got right.", "ja": "まちがえたものは早めに、正解したものは少し長く空けて復習する。", "mark": "〔公式〕"},
+        {"file": "duolingo-blog-review-exercises.md", "line": 17, "text": "sometimes, we sneak in an extra exercise that comes from an earlier part of the course.", "ja": "ときどき、コースの前のほうの問題を1つこっそり混ぜる。", "mark": "〔公式〕測定あり"},
+        {"file": "duolingo-blog-review-exercises.md", "line": 41, "text": "Our analysis suggests that moving forward to the next skills in the course may help reinforce recently-learned concepts.", "ja": "分析では、次の単元へ進むことが、最近学んだことの定着を助けるらしい。", "mark": "〔公式〕測定あり"},
+        {"file": "settles-2016-hlr.txt", "line": 11, "text": "We present half-life regression (HLR), a", "ja": "半減期回帰（HLR）を提案する", "mark": "〔論文〕"},
+        {"file": "anki-forum-gamifying-features.md", "line": 22, "text": "This sometimes causes me to subconsciously want to avoid using Anki", "ja": "そのせいで、無意識に Anki を避けたくなることがある", "mark": "〔本人〕"},
+        {"file": "lesswrong-building-language-app.md", "line": 66, "text": "The most common reason people stop studying is because they fall out of the habit and simply forget.", "ja": "勉強をやめるいちばん多い理由は、習慣が切れて単に忘れること。", "mark": "〔本人〕"}
+      ]
+    },
+    {
+      "claim": "クイズで戦う（正解が攻撃になる）ゲームは、ルールの層や緊張感をどう作っているか。どこで失敗するか",
+      "status": "根拠あり",
+      "note": "ウィズはクイズ以外の要素を減らす方向、Prodigy は答えるだけの戦闘を作戦のある戦闘へ作り直す方向で、向きが逆。",
+      "quotes": [
+        {"file": "4gamer-2013-wiz-interview.md", "line": 426, "text": "クイズ以外の要素をたくさん入れず，きちんとクイズが前面に出ていて，ほかの要素が邪魔をしていないと思います。", "mark": "〔本人〕"},
+        {"file": "4gamer-2013-wiz-interview.md", "line": 294, "text": "これだけで，全工数の7割くらいを割いています。", "mark": "〔本人〕"},
+        {"file": "prodigy-battle-remake.md", "line": 19, "text": "Our previous battle system simply involved answering math questions and didn’t give our players as much choice, control, or opportunity to be rewarded for their strategic thinking.", "ja": "前の戦闘は算数の問題に答えるだけで、選ぶ・操る・作戦が報われる余地が少なかった。", "mark": "〔公式〕"},
+        {"file": "prodigy-battle-remake.md", "line": 25, "text": "Now, battles will require you to answer math questions to earn Magic Points that members of your team can use to cast spells.", "ja": "今は、問題に答えてマジックポイントを稼ぎ、仲間がそれで呪文を使う。", "mark": "〔公式〕"},
+        {"file": "gmtk-2025-how-i-made-word-play.md", "line": 69, "text": "So it's a bit weird to lose a life when you do something correctly. That just feels weird.", "ja": "正しいことをしたのにライフが減るのは変だ。変に感じる。", "mark": "〔本人〕"},
+        {"file": "letters-legends-devlog-inspiring.md", "line": 29, "text": "if you then have to make actual words the timing of the whole affair gets very difficult", "ja": "本当に単語を作らなければならないと、全体のタイミングがとても難しくなる", "mark": "〔本人〕宣伝あり"},
+        {"file": "letters-legends-devlog-inspiring.md", "line": 31, "text": "In Bookworm, the enemies have special attacks that are unrelated to the letters on the grid", "ja": "Bookworm では、敵の特殊攻撃が盤面の文字と関係ない", "mark": "〔本人〕宣伝あり"},
+        {"file": "letters-legends-devlog-inspiring.md", "line": 31, "text": "Instead, I let my enemies make words of their own", "ja": "そこで、敵にも自分の単語を作らせた", "mark": "〔本人〕宣伝あり"},
+        {"file": "gamedeveloper-bookworm-adventures-analysis.md", "line": 206, "text": "We never set out to make an educational game, nor have we ever modified a game in development in order to make it more educational.", "ja": "教育ゲームを作ろうとしたことはなく、開発中に教育的にするため手を入れたことも無い。", "mark": "〔本人〕（インタビュー）"},
+        {"file": "cutting-2022-learning-by-doing.txt", "line": 38, "text": "conclusion that intrinsic integration increased learning via an attentional mechanism where players only", "ja": "内在的統合は、注意の仕組みを通して学習を増やした、という結論（プレイヤーは…）", "mark": "〔論文〕測定あり"},
+        {"file": "cutting-2022-learning-by-doing.txt", "line": 39, "text": "pay attention to features needed for the game task and ignore task-irrelevant information.", "ja": "ゲームの課題に要る特徴にだけ注意を向け、関係ない情報は無視する。", "mark": "〔論文〕測定あり"},
+        {"file": "gamebiz-magimemo-interview.md", "line": 72, "text": "分かりそうで分からないというギリギリのラインを模索したり", "mark": "〔本人〕"}
+      ]
+    },
+    {
+      "claim": "「自信があってまちがえた答えは直すと残る」など、案の元になった研究（原典）はあるか",
+      "status": "根拠あり",
+      "note": "Metcalfe & Eich 2019 は、自信を持ってまちがえた直後は、誤った情報も同じように覚えてしまうと報告している。",
+      "quotes": [
+        {"file": "nsf-10309371-hypercorrection.txt", "line": 17, "text": "participants hypercorrected when they had made a mistake; that is, they remembered better the correct", "ja": "参加者はまちがえたとき過剰に訂正した。つまり、正しい（フィードバックを）よく覚えていた", "mark": "〔論文〕測定あり"},
+        {"file": "nsf-10309371-hypercorrection.txt", "line": 18, "text": "feedback to errors made with high compared to low confidence.", "ja": "自信が低い誤りより、自信が高い誤りへのフィードバックのほうを。", "mark": "〔論文〕測定あり"},
+        {"file": "nsf-10309371-hypercorrection.txt", "line": 23, "text": "suggesting that when people are wrong initially, they are susceptible to further incorrect information.", "ja": "最初にまちがえたとき、人はさらに誤った情報を受け入れやすいことを示す。", "mark": "〔論文〕測定あり"},
+        {"file": "eedi-confidence-scores.md", "line": 53, "text": "The Hypercorrection Effect tells us that errors made with high confidence will likely lead to the most significant learning gains when corrected.", "ja": "ハイパーコレクション効果によれば、自信を持ってした誤りは、直したときにいちばん大きな学びにつながりやすい。", "mark": "〔本人〕宣伝あり"},
+        {"file": "eedi-confidence-scores.md", "line": 85, "text": "don’t ask students to assign them as they go; instead, do it at the end before the answers are revealed.", "ja": "解きながら（確信度を）付けさせず、答えを明かす前の最後に付けさせる。", "mark": "〔本人〕宣伝あり"}
+      ]
+    },
+    {
+      "claim": "資格試験（ISTQB 等）の学習アプリ・クイズは何が足りないと言われているか",
+      "status": "一部のみ",
+      "note": "ISTQB/JSTQB のアプリへの利用者の不満そのものは取れなかった。取れたのは、過去問の丸暗記への批判、解説の有無の比較実験、受験記、子ども向けクイズアプリの開発記。",
+      "quotes": [
+        {"file": "hamradio-trouble-with-practice-exams.md", "line": 7, "text": "As volunteer examiners we see people getting their ham radio license by memorizing the answers using practice exams, learning little in the process", "ja": "試験官として、模擬試験で答えを丸暗記して免許を取り、ほとんど学ばない人を見ている", "mark": "〔本人〕"},
+        {"file": "frontiers-2021-feedback-quiz-apps.txt", "line": 23, "text": "Irrespective of feedback type and setting, cognitive outcomes (quiz scores) and", "ja": "フィードバックの種類と場所にかかわらず、成績（クイズの点）と", "mark": "〔論文〕測定あり"},
+        {"file": "frontiers-2021-feedback-quiz-apps.txt", "line": 24, "text": "metacognitive outcomes (response certainty) increased similarly in the short term and", "ja": "メタ認知（答えの確信度）は、短期でも（長期でも）同じように上がった", "mark": "〔論文〕測定あり"},
+        {"file": "zenn-tamasan4-jstqb.md", "line": 71, "text": "試験ではテス友アプリで出ていた問題よりも少し難しく出題されていました。", "mark": "〔本人〕"},
+        {"file": "zenn-7788-quiz-app.md", "line": 42, "text": "特に小中学生では、正答率や結果表示だけではモチベーションが続かないのが現実です。", "mark": "〔本人〕"}
+      ]
+    }
+  ],
+  "disagreements": [
+    {
+      "topic": "テストの授業をゲーム化すると意欲や成績は上がるか",
+      "quotes": [
+        {"file": "arxiv-2401.17740-gamifying-testing-course.txt", "line": 27, "text": "significant improvement in the accuracy of their results compared", "ja": "（前年と）比べて結果の正確さが有意に上がった", "who": "Straubinger & Fraser 2024（Gamekins）"},
+        {"file": "jserd-2020-gamification-worth-testing.txt", "line": 28, "text": "learned with the traditional approach felt more motivated than those who learned with the gamified approach.", "ja": "従来の方法のほうが意欲が高かった", "who": "JSERD 2020（ブラジルの4大学）"}
+      ]
+    },
+    {
+      "topic": "正解だけ示すフィードバックと、説明を足したフィードバックで差が出るか",
+      "quotes": [
+        {"file": "frontiers-2021-feedback-quiz-apps.txt", "line": 89, "text": "both lower- and higher-order learning outcomes.", "ja": "（説明を足したフィードバックは）低次・高次の両方の学習に効く（とメタ分析）", "who": "Van der Kleij ら 2015 のメタ分析（Rüth ら 2021 が引用）"},
+        {"file": "frontiers-2021-feedback-quiz-apps.txt", "line": 23, "text": "Irrespective of feedback type and setting, cognitive outcomes (quiz scores) and", "ja": "フィードバックの種類にかかわらず成績は同じように上がった", "who": "Rüth ら 2021 の2つの実験"}
+      ]
+    }
+  ],
+  "unreached": [
+    "Metcalfe & Finn 2011（hypercorrection が1週間残る）: PMC が captcha、Europe PMC に全文なし",
+    "Butterfield & Metcalfe 2006（Metacognition and Learning）: Springer の有料の壁",
+    "SQiP 2024 A3-4（自動テストを学ぶカードゲーム）: 404",
+    "Habgood 2007 博士論文（intrinsic integration）: 404",
+    "Puzzle Quest の postmortem（Game Developer）: 冒頭しか取れなかった",
+    "Bookworm Adventures Post-Mortem（GDC Vault）: 中身は未確認",
+    "Reddit の ISTQB 学習スレッド: 検索で1件も出なかった"
+  ]
+}

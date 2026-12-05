@@ -1,6 +1,9 @@
 # JSTQB/ISTQB シラバスのPDFは再配布不可のためリポジトリに含めない
 syllabus/
 
+# 調べもので保存した論文・記事の原文は手元で読むための写しで、再配布しない
+docs/research/*/sources/
+
 # 依存パッケージとビルド成果物
 node_modules/
 dist/

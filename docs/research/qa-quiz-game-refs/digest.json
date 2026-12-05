@@ -1,0 +1,148 @@
+{
+  "title": "QAクイズゲームの参考になるクイズ・ゲーム（詳細レポート）",
+  "question": "QAエンジニア向けの一人用クイズRPGの参考になるクイズやゲームは何か。テストを題材にしたゲーム、まちがえた問題を戻す仕組み、クイズ×戦闘の作り方、その元になった研究。",
+  "stopped": "調査の論点の全部に原文の場所が付いた（論点6は一部のみ）。2周たどった。",
+  "claims": [
+    {"claim": "この分野の知見はどこに集まっているか（媒体・言語圏）", "status": "一部のみ"},
+    {"claim": "テストを題材にした学習ゲームと、その効果の測られ方", "status": "根拠あり"},
+    {"claim": "まちがえた問題を戻す仕組みの作り方", "status": "根拠あり"},
+    {"claim": "クイズで戦うゲームのルールの層と失敗", "status": "根拠あり"},
+    {"claim": "自信のある誤答を直すと残る、の原典", "status": "根拠あり"},
+    {"claim": "資格学習アプリ・クイズに足りないと言われていること", "status": "一部のみ"}
+  ],
+  "levels": {
+    "lv1": {
+      "summary": [
+        {"text": "テストの知識を教えるゲームは大学の授業向けに作られていて、Code Defenders ではプレイヤーがバグを仕込む側と、それを見つけるテストを書く側に分かれて戦う。", "quotes": [
+          {"file": "rojas-2016-code-defenders.txt", "line": 58, "text": "mutation testing game where players take the role of an attacker,"},
+          {"file": "rojas-2016-code-defenders.txt", "line": 60, "text": "a defender, who aims to create strong tests to kill these mutants."}]},
+        {"text": "Duolingo は、まちがえた問題をそのレッスンの最後に戻し、前の単元の問題をときどき1問混ぜている。", "quotes": [
+          {"file": "duolingo-blog-spaced-repetition.md", "line": 43, "text": "At the end of a lesson, you’ll review any mistakes you made."},
+          {"file": "duolingo-blog-review-exercises.md", "line": 17, "text": "sometimes, we sneak in an extra exercise that comes from an earlier part of the course."}]},
+        {"text": "黒猫のウィズの社長は、クイズ以外の要素をたくさん入れずクイズを前面に出したことを強みに挙げている。", "quotes": [
+          {"file": "4gamer-2013-wiz-interview.md", "line": 426, "text": "クイズ以外の要素をたくさん入れず，きちんとクイズが前面に出ていて，ほかの要素が邪魔をしていないと思います。"}]}
+      ],
+      "terms": [
+        {"term": "間隔反復（spaced repetition）", "sentences": [
+          {"text": "Duolingo のブログは、まちがえたものは早めに、正解したものは間を長めに空けて復習するように勧めている。", "quotes": [
+            {"file": "duolingo-blog-spaced-repetition.md", "line": 60, "text": "Review things you got wrong sooner, and you can wait a little longer to review concepts you got right."}]}]},
+        {"term": "ハイパーコレクション効果", "sentences": [
+          {"text": "Eedi の記事は、自信を持ってした誤りほど、直したときに大きく学べるという効果だと説明している。", "quotes": [
+            {"file": "eedi-confidence-scores.md", "line": 53, "text": "The Hypercorrection Effect tells us that errors made with high confidence will likely lead to the most significant learning gains when corrected."}]}]},
+        {"term": "内在的統合（intrinsic integration）", "sentences": [
+          {"text": "Cutting と Iacovides は、学ぶ内容をゲームの中心の操作に組み込むと、プレイヤーはゲームに要る特徴にだけ注意を向けると報告した。", "quotes": [
+            {"file": "cutting-2022-learning-by-doing.txt", "line": 39, "text": "pay attention to features needed for the game task and ignore task-irrelevant information."}]}]}
+      ],
+      "answers": [
+        {"claim": "テストを題材にした学習ゲームと、その効果の測られ方", "sentences": [
+          {"text": "Sojourner under Sabotage は79人の学生で試され、8割超がゲームを楽しんだと答えた。", "quotes": [
+            {"file": "arxiv-2504.19291-sojourner-teaching.txt", "line": 188, "text": "Our evaluation with 79 students"},
+            {"file": "arxiv-2504.19291-sojourner-teaching.txt", "line": 176, "text": "Over 80% of participants enjoyed the game"}]},
+          {"text": "ブラジルの4大学の実験では、ゲーム化しなかった授業のほうが意欲が高く、成績は同じくらいだった。", "quotes": [
+            {"file": "jserd-2020-gamification-worth-testing.txt", "line": 28, "text": "learned with the traditional approach felt more motivated than those who learned with the gamified approach."},
+            {"file": "jserd-2020-gamification-worth-testing.txt", "line": 29, "text": "performance of both groups was similar"}]}]},
+        {"claim": "まちがえた問題を戻す仕組みの作り方", "sentences": [
+          {"text": "Anki の利用者は、知らないカードばかり出るので無意識に Anki を避けたくなることがあると書いている。", "quotes": [
+            {"file": "anki-forum-gamifying-features.md", "line": 22, "text": "This sometimes causes me to subconsciously want to avoid using Anki"}]}]},
+        {"claim": "クイズで戦うゲームのルールの層と失敗", "sentences": [
+          {"text": "Word Play の作者は、正しく単語を作るたびにライフが減るのは変に感じると書き、呼び名を変えた。", "quotes": [
+            {"file": "gmtk-2025-how-i-made-word-play.md", "line": 69, "text": "So it's a bit weird to lose a life when you do something correctly. That just feels weird."}]},
+          {"text": "Letters & Legends の作者は、Bookworm の敵の攻撃が盤面の文字と無関係だったのを変え、敵にも単語を作らせた。", "quotes": [
+            {"file": "letters-legends-devlog-inspiring.md", "line": 31, "text": "In Bookworm, the enemies have special attacks that are unrelated to the letters on the grid"},
+            {"file": "letters-legends-devlog-inspiring.md", "line": 31, "text": "Instead, I let my enemies make words of their own"}]}]},
+        {"claim": "資格学習アプリ・クイズに足りないと言われていること", "sentences": [
+          {"text": "JSTQB の受験記の書き手は、本番はテス友アプリの問題より少し難しかったと書いている。", "quotes": [
+            {"file": "zenn-tamasan4-jstqb.md", "line": 71, "text": "試験ではテス友アプリで出ていた問題よりも少し難しく出題されていました。"}]}]}
+      ],
+      "quiz": [
+        {"q": "Duolingo は、まちがえた問題をいつ戻している？", "answer": [
+          {"text": "そのレッスンの最後に戻している。", "quotes": [
+            {"file": "duolingo-blog-spaced-repetition.md", "line": 43, "text": "At the end of a lesson, you’ll review any mistakes you made."}]}]},
+        {"q": "ウィズの開発で、クイズバトルの1周の部分に工数のどれくらいを使った？", "answer": [
+          {"text": "全工数の7割くらい。", "quotes": [
+            {"file": "4gamer-2013-wiz-interview.md", "line": 294, "text": "これだけで，全工数の7割くらいを割いています。"}]}]}
+      ]
+    },
+    "lv2": {
+      "summary": [
+        {"text": "Duolingo の HLR は、単語ごとの記憶の半減期を学習記録から推定して、復習の時期を決めるモデル。", "quotes": [
+          {"file": "settles-2016-hlr.txt", "line": 11, "text": "We present half-life regression (HLR), a"}]},
+        {"text": "Prodigy は、問題に答えるだけの戦闘を、正解でマジックポイントを稼いで仲間が呪文を使う形に作り直した。", "quotes": [
+          {"file": "prodigy-battle-remake.md", "line": 25, "text": "Now, battles will require you to answer math questions to earn Magic Points that members of your team can use to cast spells."}]}
+      ],
+      "terms": [
+        {"term": "KCRF と AIF", "sentences": [
+          {"text": "Rüth らは、正誤と正解だけを示すフィードバックと、正解の選択肢に説明を足したフィードバックを比べた。", "quotes": [
+            {"file": "frontiers-2021-feedback-quiz-apps.txt", "line": 23, "text": "Irrespective of feedback type and setting, cognitive outcomes (quiz scores) and"}]}]}
+      ],
+      "answers": [
+        {"claim": "まちがえた問題を戻す仕組みの作り方", "sentences": [
+          {"text": "Duolingo の分析では、前の単元へ戻るより、次の単元へ進むほうが最近学んだことの定着と結びついていた。", "quotes": [
+            {"file": "duolingo-blog-review-exercises.md", "line": 41, "text": "Our analysis suggests that moving forward to the next skills in the course may help reinforce recently-learned concepts."}]}]},
+        {"claim": "テストを題材にした学習ゲームと、その効果の測られ方", "sentences": [
+          {"text": "Gamekins を入れたテストの授業では、ゲーム化しなかった前年より結果の正確さが有意に上がった。", "quotes": [
+            {"file": "arxiv-2401.17740-gamifying-testing-course.txt", "line": 27, "text": "significant improvement in the accuracy of their results compared"}]},
+          {"text": "教育ソフトのゲーム化の悪い影響として、効果が無い、成績が下がる、意欲の問題がよく報告されている。", "quotes": [
+            {"file": "arxiv-2305.08346-gamification-negative-effects.txt", "line": 24, "text": "negative effects were lack of effect, worsened performance, motivational issues,"}]}]},
+        {"claim": "クイズで戦うゲームのルールの層と失敗", "sentences": [
+          {"text": "Cutting らの210人の事前登録実験では、内容を組み込んだ版のほうが学習が多く、意欲や認知負荷の差は有意でなかった。", "quotes": [
+            {"file": "cutting-2022-learning-by-doing.txt", "line": 35, "text": "(n=210)"},
+            {"file": "cutting-2022-learning-by-doing.txt", "line": 37, "text": "intrinsically integrated version with no significant effects of motivation or cognitive load"}]}]}
+      ],
+      "quiz": [
+        {"q": "Prodigy の新しい戦闘で、正解すると何がもらえる？", "answer": [
+          {"text": "仲間が呪文に使うマジックポイント。", "quotes": [
+            {"file": "prodigy-battle-remake.md", "line": 25, "text": "to earn Magic Points that members of your team can use to cast spells."}]}]},
+        {"q": "Cutting らは、内在的統合が学習を増やした仕組みを何だと結論した？", "answer": [
+          {"text": "注意の仕組み。", "quotes": [
+            {"file": "cutting-2022-learning-by-doing.txt", "line": 38, "text": "intrinsic integration increased learning via an attentional mechanism"}]}]}
+      ]
+    },
+    "lv3": {
+      "summary": [
+        {"text": "Metcalfe と Eich は、自信を持ってまちがえた直後には、誤ったフィードバックも同じように覚えてしまうことを示した。", "quotes": [
+          {"file": "nsf-10309371-hypercorrection.txt", "line": 23, "text": "suggesting that when people are wrong initially, they are susceptible to further incorrect information."}]}
+      ],
+      "terms": [],
+      "answers": [
+        {"claim": "自信のある誤答を直すと残る、の原典", "sentences": [
+          {"text": "5つの実験のすべてで、自信が高い誤りへの正しいフィードバックのほうがよく覚えられていた。", "quotes": [
+            {"file": "nsf-10309371-hypercorrection.txt", "line": 17, "text": "participants hypercorrected when they had made a mistake; that is, they remembered better the correct"},
+            {"file": "nsf-10309371-hypercorrection.txt", "line": 18, "text": "feedback to errors made with high compared to low confidence."}]},
+          {"text": "Eedi の記事の書き手は、確信度は解きながらではなく、答えを明かす前の最後に付けさせるよう勧めている。", "quotes": [
+            {"file": "eedi-confidence-scores.md", "line": 85, "text": "don’t ask students to assign them as they go; instead, do it at the end before the answers are revealed."}]}]},
+        {"claim": "資格学習アプリ・クイズに足りないと言われていること", "sentences": [
+          {"text": "Rüth らの2つの実験では、フィードバックの種類にかかわらず成績と確信度が同じように上がり、説明を足した効果を示したメタ分析とは結果が合わなかった。", "quotes": [
+            {"file": "frontiers-2021-feedback-quiz-apps.txt", "line": 23, "text": "Irrespective of feedback type and setting, cognitive outcomes (quiz scores) and"},
+            {"file": "frontiers-2021-feedback-quiz-apps.txt", "line": 89, "text": "both lower- and higher-order learning outcomes."}]}]},
+        {"claim": "クイズで戦うゲームのルールの層と失敗", "sentences": [
+          {"text": "Ke の系統的レビューは、学習とゲームの内在的統合を調べた研究はまだ少なく散発的だと述べている。", "quotes": [
+            {"file": "ke-2016-designing-integrated-learning-games.txt", "line": 71, "text": "intrinsic integration between learning and gameplay is still limited and sporadic"}]},
+          {"text": "Bookworm Adventures のプロデューサーは、教育ゲームを作ろうとしたことは無く、教育のために手を入れたことも無いと答えている。", "quotes": [
+            {"file": "gamedeveloper-bookworm-adventures-analysis.md", "line": 206, "text": "We never set out to make an educational game, nor have we ever modified a game in development in order to make it more educational."}]}]}
+      ],
+      "quiz": [
+        {"q": "自信を持ってまちがえた直後に、誤ったフィードバックを見せると何が起きる？", "answer": [
+          {"text": "誤った情報も受け入れやすくなる。", "quotes": [
+            {"file": "nsf-10309371-hypercorrection.txt", "line": 23, "text": "they are susceptible to further incorrect information."}]}]},
+        {"q": "テストの授業のゲーム化で、意欲が下がった結果を報告したのはどの研究？", "answer": [
+          {"text": "ブラジルの4大学での JSERD 2020 の実験。", "quotes": [
+            {"file": "jserd-2020-gamification-worth-testing.txt", "line": 27, "text": "with undergraduate students from four Brazilian institutions of higher education."}]}]}
+      ]
+    }
+  },
+  "people_places": [
+    {"text": "テスト教育のゲームでは、University of Passau の Straubinger と Fraser が Gamekins と Sojourner under Sabotage を書いている。", "quotes": [
+      {"file": "arxiv-2401.17740-gamifying-testing-course.txt", "line": 4, "text": "Philipp Straubinger"},
+      {"file": "arxiv-2401.17740-gamifying-testing-course.txt", "line": 6, "text": "University of Passau"}]},
+    {"text": "日本では ASTER ゲームテスト研究会が JaSST'25 Tokyo で JSTQB のゲームテストシラバスを紹介した。", "quotes": [
+      {"file": "jasst-2025-b4-game-test.txt", "line": 5, "text": "ASTER ゲームテスト研究会"}]}
+  ],
+  "unresolved": [
+    "ISTQB/JSTQB の学習アプリへの利用者の不満は取れていない（Reddit の該当スレッドは検索で出ず、App Store のレビュー本文は読んでいない）",
+    "Metcalfe & Finn 2011（hypercorrection が1週間残る）は PMC の captcha で取れず",
+    "SQiP 2024 A3-4 の自動テストを学ぶカードゲームは 404",
+    "Habgood 2007 の博士論文（intrinsic integration の原典）は 404",
+    "Bookworm Adventures の GDC の Post-Mortem は中身を確認できず"
+  ]
+}
