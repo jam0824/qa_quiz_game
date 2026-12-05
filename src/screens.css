@@ -475,7 +475,8 @@
   .m-title { inset: 0; place-content: stretch; grid-template-rows: auto auto 1fr auto; padding: calc(3% + env(safe-area-inset-top)) 0 calc(6% + env(safe-area-inset-bottom)); }
   .m-title-buttons { grid-row: 4; margin-top: .4em; }
   .mock > .m-sound { top: auto; right: 3%; bottom: calc(3% + env(safe-area-inset-bottom)); }
-  .m-title-goddess { left: 50%; right: auto; height: 70%; transform: translateX(-50%); }
+  /* 顔が説明文の帯に隠れないよう、足元を画面の下へはみ出させて下げる */
+  .m-title-goddess { left: 50%; right: auto; bottom: -9%; height: 70%; transform: translateX(-50%); }
   .m-center { padding: 0 0 34%; }
   .m-bottom { bottom: calc(2% + env(safe-area-inset-bottom)); }
   .m-next-mark { bottom: calc(2% + .4em + env(safe-area-inset-bottom)); }
