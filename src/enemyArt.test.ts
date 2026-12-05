@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { REGIONS, FINAL_BOSS } from './content';
+import { REGIONS, FINAL_BOSS, DUNGEON_BG, FINAL_BG } from './content';
 import { ENEMY_IDS, enemyArt, wantedArtId } from './enemyArt';
 
 describe('敵の絵', () => {
@@ -28,5 +28,14 @@ describe('敵の絵', () => {
     for (const id of ids) expect(quests).toContain(id);
     expect(wantedArtId('cai-3', 'ai')).toBe(wantedArtId('cai-3', 'ai'));
     expect(new Set(ids).size).toBeGreaterThan(1);
+  });
+});
+
+describe('戦闘の背景', () => {
+  it('地域・地下迷宮・世界の中心ごとに、ほかと違う背景の絵があり、その画像ファイルが public/assets にある', () => {
+    const files = new Set(Object.keys(import.meta.glob('../public/assets/bg_*.{png,webp}')).map(f => f.replace('../public/assets/', '')));
+    const bgs = [...REGIONS.map(r => r.bg), DUNGEON_BG, FINAL_BG];
+    expect(new Set(bgs).size).toBe(bgs.length);
+    for (const bg of bgs) expect(files.has(bg), bg).toBe(true);
   });
 });

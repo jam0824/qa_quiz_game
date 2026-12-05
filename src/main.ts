@@ -3,7 +3,7 @@ import { BOSS_RULES, DEFAULT_CONFIG, VOWS, VOW_IDS, isExhausted, type VowId } fr
 import { runBattle, asset, esc, BATTLE_IMAGES, type BattleOptions, type BattleOutcome } from './battleView';
 import { enemyArt, wantedArtId } from './enemyArt';
 import { audioOn, audioPrefs, audioPrefsForQuery, battleMusic, installAudioUnlock, playMusic, playSe, screenMusic, setAudioPrefs, stopMusic, toggleAudio } from './audio';
-import { REGIONS, FINAL_BOSS, battleConfigFor, regionOf, type Quest, type Region } from './content';
+import { REGIONS, FINAL_BOSS, DUNGEON_BG, FINAL_BG, battleConfigFor, regionOf, type Quest, type Region } from './content';
 import { ALL_QUESTIONS, askedLast, freshOrder, mastery, pickQuestions, questFirst, questionsFor, shelfMastery, stageOrder } from './pool';
 import { FL_QUESTIONS } from './questions-fl';
 import type { GenreId, QuizQuestion, ShelfId } from './questions';
@@ -80,7 +80,7 @@ const toasts: string[] = [];
 /** カードのポップアップ：手に入れた・失った・保険で守った。次に画面を描いたあと、1枚ずつ順に出す */
 type CardPop = { card: Card; mode: 'got' | 'lost' | 'kept' };
 /** 地域のバグが止まった・道が開いた などの大きな出来事。カードと同じ並びで、絵と見出しだけを出す */
-type NewsPop = { news: string; image: string; filter?: string };
+type NewsPop = { news: string; image: string };
 const cardPops: (CardPop | NewsPop)[] = [];
 /** 記録を書きかえて保存する。正解・条件つきのカードの条件を満たしていたら、ここでもらう */
 const persist = (s: Save) => {
@@ -151,8 +151,12 @@ function showToasts() {
 /** 戦いの結果と、その戦いで討伐した手配書 */
 type Fought = BattleOutcome & { hunted: Hunt[] };
 
+/** いちばん最後に戦った場所の背景（結果画面の後ろに出す） */
+let lastBg = 'bg_field.png';
+
 async function fight(o: BattleOptions): Promise<Fought> {
   let battle!: Promise<BattleOutcome>;
+  lastBg = o.kind === 'exam' || o.kind === 'check' ? 'bg_guild.png' : o.bg ?? 'bg_field.png';
   // 敵が予告どおりに動く戦いがはじめてなら、その前に女神が予告と作戦を教える
   const teach = lessonBefore(save, o.config);
   if (teach) await lesson(teach);
@@ -778,7 +782,7 @@ async function questBattle(r: Region, run: Run, first = false) {
     kind: 'quest', questions: askedLast(stageOrder(questFirst(stageQuestions(r, run), q.focus, save.seen), run.stage, runStages(r.genre).length), run.asked ?? []), inOrder: true,
     // 最初の依頼は、予告も作戦も反撃もない基本だけの戦い
     config: first ? firstQuestConfig(battleConfigFor('quest', q.stars, r.level)) : { ...battleConfigFor('quest', q.stars, r.level), vows: run.vows },
-    enemy: q.enemy, art: q.id, taunts: q.taunts, bgFilter: r.tint, bg: r.bg, hints: first, startHp: run.hp, streak: run.streak, asked: run.asked,
+    enemy: q.enemy, art: q.id, taunts: q.taunts, bg: r.bg, hints: first, startHp: run.hp, streak: run.streak, asked: run.asked,
   });
   persist(applyBattle(save, battleResult(out, r.genre)));
   if (!out.won && isExhausted(out.state)) {
@@ -972,7 +976,7 @@ function result(out: Fought, o: ResultOpts) {
   for (const [act, , , fn] of o.buttons) handlers[act] = fn;
   for (const [act, , fn] of o.tools ?? []) handlers[act] = fn;
   render('result', `
-    ${dimBg(out.state.config.exam ? 'bg_guild.png' : 'bg_field.png')}
+    ${dimBg(lastBg)}
     ${center(`<div class="window m-card m-result-card">
       <h2 class="${out.won ? '' : 'm-lose'}">${o.head}</h2>
       <div class="m-result">
@@ -1056,7 +1060,7 @@ function bossIntro(r: Region | null, run?: Run) {
   const boss = r ? r.boss : FINAL_BOSS;
   const short = boss.name.replace(/^ルートコーズの/, '');
   render('boss', `
-    <img class="m-bg boss${final ? ' final' : ''}" src="${asset(r?.bg ?? 'bg_field.png')}" alt="">
+    <img class="m-bg boss${final ? ' final' : ''}" src="${asset(r?.bg ?? FINAL_BG)}" alt="">
     <div class="m-boss-glitch${final ? ' final' : ''}"></div>
     <div class="m-boss-stage">
     <img class="m-boss${final ? ' final' : ''}" src="${asset(enemyArt(boss.id, 'attack'))}" alt="">
@@ -1078,7 +1082,7 @@ async function bossBattle(r: Region, run: Run) {
   const before = save;
   const out = await fight({
     kind: 'boss', questions: askedLast(stageOrder(questFirst(stageQuestions(r, run), r.boss.focus, save.seen), run.stage, runStages(r.genre).length), run.asked ?? []), inOrder: true, config: { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule, vows: run.vows },
-    enemy: r.boss.name, art: r.boss.id, taunts: r.boss.taunts, bgFilter: `${r.tint === 'none' ? '' : r.tint} brightness(.4) saturate(1.2)`, bg: r.bg, tint: BOSS_GLOW,
+    enemy: r.boss.name, art: r.boss.id, taunts: r.boss.taunts, bgFilter: 'brightness(.4) saturate(1.2)', bg: r.bg, tint: BOSS_GLOW,
     startHp: run.hp, streak: run.streak, asked: run.asked,
   });
   persist(applyBattle(save, battleResult(out, r.genre)));
@@ -1100,7 +1104,7 @@ async function bossBattle(r: Region, run: Run) {
   const notes: string[] = [];
   if (bossCard) cardPops.push({ card: bossCard, mode: 'got' });
   // 地域のバグが止まったこと・最後の道が開いたことは、結果画面の札ではなくポップアップで大きく出す
-  if (!before.bosses.includes(r.genre)) cardPops.push({ news: `${r.place}のバグが止まった！`, image: r.bg ?? 'bg_field.png', filter: r.tint });
+  if (!before.bosses.includes(r.genre)) cardPops.push({ news: `${r.place}のバグが止まった！`, image: r.bg });
   if (!finalUnlocked(before) && finalUnlocked(save)) cardPops.push({ news: '世界の中心への道が開いた！', image: 'pop_world_center.webp' });
   notes.push(...examNotes(before));
   result(out, {
@@ -1122,7 +1126,7 @@ async function finalBattle() {
   const out = await fight({
     // 言の葉の書庫の用語は、最後のルートコーズには出さない（シラバスの章の問題で戦う）
     kind: 'final', questions: fresh(ALL_QUESTIONS.filter(q => q.genre !== 'terms')), inOrder: true, config: { ...battleConfigFor('final'), rule: FINAL_BOSS.rule },
-    enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, taunts: FINAL_BOSS.taunts, bgFilter: 'hue-rotate(250deg) brightness(.35) saturate(1.5)', tint: 'drop-shadow(0 0 26px rgba(255, 60, 200, 1))',
+    enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, taunts: FINAL_BOSS.taunts, bg: FINAL_BG, bgFilter: 'brightness(.6)', tint: 'drop-shadow(0 0 26px rgba(255, 60, 200, 1))',
   });
   const before = save;
   persist(applyFinal(save, out.won, out.points, out.answers));
@@ -1476,7 +1480,7 @@ async function specialBattle(x: Special) {
   const out = await fight({
     kind: 'quest', questions: fresh(specialQuestions(x.genre)), inOrder: true,
     config: { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 40, enemyAttack: 20, clearBonus: 50 },
-    enemy: x.enemy, art: `special-${x.key}`, taunts: x.taunts, bgFilter: r.tint,
+    enemy: x.enemy, art: `special-${x.key}`, taunts: x.taunts, bg: r.bg,
   });
   persist(applyBattle(save, battleResult(out, x.genre)));
   if (out.won) persist(winSpecial(save, x.key));
@@ -1508,7 +1512,7 @@ async function floorBattle(d: Delve) {
     enemy: lord ? DUNGEON_LORD.name : q.enemy, taunts: lord ? DUNGEON_LORD.taunts : q.taunts,
     art: lord ? 'dungeon-lord' : q.id, tint: lord ? BOSS_GLOW : undefined, music: battleMusic(lord ? 'boss' : 'quest', true),
     // 降りるほど暗くする
-    bgFilter: `brightness(${(0.5 - d.floor * 0.025).toFixed(3)}) saturate(.45) sepia(.35)`, startHp: d.hp, asked: d.asked,
+    bg: DUNGEON_BG, bgFilter: `brightness(${(1 - d.floor * 0.04).toFixed(2)})`, startHp: d.hp, asked: d.asked,
   });
   persist({ ...countAnswers(save, out.answers), points: save.points + out.points });
   if (!out.won && isExhausted(out.state)) {
@@ -1572,7 +1576,7 @@ async function floorBattle(d: Delve) {
 function delveBetween(d: Delve, line: string) {
   const canAid = save.items.includes('firstaid') && d.hp < MAX_HP;
   render('delve', `
-    ${dimBg()}
+    ${dimBg(DUNGEON_BG)}
     ${center(`<div class="window m-card m-result-card">
       <h2>地下${d.floor - 1}階 → 地下${d.floor}階</h2>
       <div class="m-result"><dl class="m-dl big">
@@ -1608,7 +1612,7 @@ async function hunt(id: string) {
   const out = await fight({
     kind: 'wanted', questions: [q], inOrder: true,
     config: { ...DEFAULT_CONFIG, oneShot: true, enemyMaxHp: 1, enemyAttack: 0, clearBonus: 0 },
-    enemy: fromGuild ? 'ギルド手配のバグ' : fromClue ? '手がかりのバグ' : '手配中のバグ', art: wantedArtId(id, q.genre), taunts: [], bgFilter: r.tint,
+    enemy: fromGuild ? 'ギルド手配のバグ' : fromClue ? '手がかりのバグ' : '手配中のバグ', art: wantedArtId(id, q.genre), taunts: [], bg: r.bg,
   });
   persist(applyBattle(save, battleResult(out, q.genre)));
   result(out, {
@@ -1851,7 +1855,7 @@ function openPop(pop: HTMLElement): Promise<void> {
 }
 
 /** 大きな出来事のポップアップ：横長の絵と見出しだけ（女神の台詞は結果画面のほうで言う） */
-function newsPop({ news, image, filter }: NewsPop, more: boolean): Promise<void> {
+function newsPop({ news, image }: NewsPop, more: boolean): Promise<void> {
   const pop = document.createElement('div');
   pop.className = `m-gotpop news${FX ? '' : ' still'}`;
   playSe('card');
@@ -1860,7 +1864,7 @@ function newsPop({ news, image, filter }: NewsPop, more: boolean): Promise<void>
     <div class="m-gotpop-body" role="dialog" aria-label="${esc(news)}">
       <div class="m-gotpop-card">
         <div class="m-gotpop-rays"></div>
-        <div class="m-gotpop-pic"><img src="${asset(image)}" alt=""${filter && filter !== 'none' ? ` style="filter:${filter}"` : ''}></div>
+        <div class="m-gotpop-pic"><img src="${asset(image)}" alt=""></div>
         ${popSparkles()}
       </div>
       <h2>${esc(news)}</h2>
@@ -2072,6 +2076,8 @@ screen.addEventListener('click', e => {
   playSe('select');
 });
 preload().then(() => {
+  // 地域・地下迷宮・世界の中心の戦闘の背景は、始めるのを待たせないように、始めたあとで読んでおく
+  for (const bg of [...REGIONS.map(r => r.bg), DUNGEON_BG, FINAL_BG]) new Image().src = asset(bg);
   const jump = DEV_JUMP[location.hash.slice(1)];
   if (jump && loadSave()) jump();
   else title();

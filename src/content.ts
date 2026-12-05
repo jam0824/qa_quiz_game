@@ -27,10 +27,8 @@ export type Region = {
   /** 世界地図の上の位置（%） */
   x: number;
   y: number;
-  /** 戦闘の背景の色を地域ごとに変える（CSSのfilter）。敵は1体ずつ絵があるので色を変えない */
-  tint: string;
-  /** 戦闘の背景の絵（無ければ草原） */
-  bg?: string;
+  /** 戦闘の背景の絵（地域ごとに1枚） */
+  bg: string;
   quests: Quest[];
   boss: Quest & { line: string; rule: BossRule };
 };
@@ -43,9 +41,13 @@ const boss = (genre: GenreId, name: string, rule: BossRule, note: string, line: 
   id: `${genre}-boss`, name: `ルートコーズの「${name}」`, enemy: `ルートコーズの「${name}」`, stars: 4 as const, rule, note, line, taunts, focus,
 });
 
+/** 地下迷宮と世界の中心（最後のルートコーズ）の戦闘の背景 */
+export const DUNGEON_BG = 'bg_dungeon.webp';
+export const FINAL_BG = 'bg_world_center.webp';
+
 export const REGIONS: Region[] = [
   {
-    genre: 'basic', level: '入門', label: 'テストの基礎', place: 'はじまりの草原', src: 'CTFL', x: 25, y: 19, tint: 'none',
+    genre: 'basic', level: '入門', label: 'テストの基礎', place: 'はじまりの草原', src: 'CTFL', x: 25, y: 19, bg: 'bg_field.png',
     quests: [
       q('basic', 1, '言い張る「仕様です」', '仕様です', 1, '何を報告しても「仕様です」と言い張るバグ。', ['仕様です！', 'それ、仕様です！'], ['fl-3']),
       q('basic', 2, '消える「再現しません」', '再現しません', 1, '報告すると姿を消し、だれも再現できないバグ。', ['再現しません！', 'こちらでは起きません！'], ['fl-5', 'fl-4']),
@@ -55,7 +57,7 @@ export const REGIONS: Region[] = [
     boss: boss('basic', '確認したつもり', 'revive', '「見たはず」「動いたはず」から生まれたルートコーズ。', 'あっ、それ……ワタシが最初に書いたコードから生まれた子かも……！', ['確認しました！ たぶん！', '動いたはずです！'], ['fl-8', 'fl-13', 'fl-15']),
   },
   {
-    genre: 'mgmt', level: '上級', label: 'マネジメント', place: '王都の城塞', src: 'CTAL-TM ほか', x: 50, y: 10, tint: 'hue-rotate(200deg)',
+    genre: 'mgmt', level: '上級', label: 'マネジメント', place: '王都の城塞', src: 'CTAL-TM ほか', x: 50, y: 10, bg: 'bg_mgmt.webp',
     quests: [
       q('mgmt', 1, 'ズレる「見積りは気合いです」', '見積りは気合いです', 1, '根拠のない見積りで、計画をずらしていくバグ。', ['気合いで間に合います！'], ['tm-7']),
       q('mgmt', 2, '燃える「たぶん大丈夫です」', 'たぶん大丈夫です', 2, 'リスクを見ないまま、プロジェクトに火をつけるバグ。', ['たぶん大丈夫です！'], ['mgmt-1', 'tm-1', 'mgmt-3']),
@@ -65,7 +67,7 @@ export const REGIONS: Region[] = [
     boss: boss('mgmt', '計画は頭の中', 'hidden', 'テスト計画を書かず、全部を頭の中に置いたルートコーズ。', '計画書？ ……ワタシの頭の中にはあったんだけどなぁ。', ['計画は頭の中です！'], ['mgmt-2', 'mgmt-4']),
   },
   {
-    genre: 'design', level: '上級', label: '分析・設計', place: '賢者の塔', src: 'CTAL-TA ほか', x: 73, y: 13, tint: 'hue-rotate(260deg)',
+    genre: 'design', level: '上級', label: '分析・設計', place: '賢者の塔', src: 'CTAL-TA ほか', x: 73, y: 13, bg: 'bg_design.webp',
     quests: [
       q('design', 1, 'すり抜ける「境界はだいたいで」', '境界はだいたいで', 1, '境界の値をだいたいで決めて、すき間をすり抜けるバグ。', ['だいたいで大丈夫！'], ['design-1', 'design-3']),
       q('design', 2, '抜け落ちる「その組み合わせは想定外」', 'その組み合わせは想定外', 2, '試していない条件の組み合わせに住みつくバグ。', ['想定外です！'], ['design-2', 'ta-5']),
@@ -75,7 +77,7 @@ export const REGIONS: Region[] = [
     boss: boss('design', 'テストベースはどこ', 'blind', '何を元にテストするかを決めずに生まれたルートコーズ。', '仕様書？ えーっと、たしかこの辺に……。', ['テストベース？ 知りません！'], ['ta-1', 'ta-7']),
   },
   {
-    genre: 'tech', level: '上級', label: '技術・非機能', place: '火の山の鍛冶場', src: 'CTAL-TTA ほか', x: 82, y: 38, tint: 'hue-rotate(320deg) saturate(1.4)',
+    genre: 'tech', level: '上級', label: '技術・非機能', place: '火の山の鍛冶場', src: 'CTAL-TTA ほか', x: 82, y: 38, bg: 'bg_tech.webp',
     quests: [
       q('tech', 1, '重くなる「本番だけ遅いです」', '本番だけ遅いです', 1, '試験環境ではおとなしく、本番で重くなるバグ。', ['本番だけ遅いです！'], ['tech-1', 'tech-3', 'pt-3']),
       q('tech', 2, '漏れる「メモリは無限です」', 'メモリは無限です', 2, '少しずつメモリを食べ続けるバグ。', ['メモリは無限です！'], ['tech-2', 'tta-5']),
@@ -85,7 +87,7 @@ export const REGIONS: Region[] = [
     boss: boss('tech', '性能はリリース後に', 'hurry', '非機能のテストを後回しにして生まれたルートコーズ。', '重い世界でごめんね……性能テスト、やってなかったの。', ['性能はリリース後に見ます！'], ['pt-2', 'pt-1']),
   },
   {
-    genre: 'auto', level: '上級', label: '自動化', place: '歯車の町', src: 'CTAL-TAE ほか', x: 76, y: 64, tint: 'hue-rotate(160deg)',
+    genre: 'auto', level: '上級', label: '自動化', place: '歯車の町', src: 'CTAL-TAE ほか', x: 76, y: 64, bg: 'bg_auto.webp',
     quests: [
       q('auto', 1, 'こわれる「画面が変わったので全滅です」', '画面が変わったので全滅です', 1, '画面が少し変わるだけで、テストを全部こわすバグ。', ['全滅です！'], ['tae-3', 'tae-4']),
       q('auto', 2, 'ゆらぐ「たまに落ちます」', 'たまに落ちます', 2, '同じテストなのに、たまに落ちるバグ。', ['たまに落ちます！'], ['tae-6']),
@@ -95,7 +97,7 @@ export const REGIONS: Region[] = [
     boss: boss('auto', '自動化すれば全部解決', 'regen', '目的を決めずに自動化を始めて生まれたルートコーズ。', '自動化って魔法じゃないんだね……ワタシ知らなかった。', ['自動化すれば全部解決です！'], ['auto-2', 'tae-1', 'tas-4']),
   },
   {
-    genre: 'agile', level: '中級', label: 'アジャイル', place: '風車の村', src: 'CTFL-AT ほか', x: 50, y: 70, tint: 'hue-rotate(90deg)',
+    genre: 'agile', level: '中級', label: 'アジャイル', place: '風車の村', src: 'CTFL-AT ほか', x: 50, y: 70, bg: 'bg_agile.webp',
     quests: [
       q('agile', 1, 'ふくらむ「ついでにこれも」', 'ついでにこれも', 1, 'スプリントの途中で、やることを増やしていくバグ。', ['ついでにこれも！'], ['agile-4', 'at-2']),
       q('agile', 2, 'まぼろし「完了の定義？」', '完了の定義？', 2, '何をもって完了かが決まっていないバグ。', ['完了です！ たぶん！'], ['at-4', 'agile-4']),
@@ -105,7 +107,7 @@ export const REGIONS: Region[] = [
     boss: boss('agile', '品質はQAの担当', 'streak', '品質をだれか一人に押しつけて生まれたルートコーズ。', 'チームみんなで品質を……耳が痛いなぁ。', ['品質はQAの担当です！'], ['agile-3', 'at-5']),
   },
   {
-    genre: 'ai', level: '中級', label: 'AI', place: '水晶の森', src: 'CT-AI ほか', x: 20, y: 64, tint: 'hue-rotate(130deg) saturate(1.3)',
+    genre: 'ai', level: '中級', label: 'AI', place: '水晶の森', src: 'CT-AI ほか', x: 20, y: 64, bg: 'bg_ai.webp',
     quests: [
       q('ai', 1, '言い切る「自信満々のでたらめ」', '自信満々のでたらめ', 1, 'もっともらしい作り話を、自信満々に言うバグ。', ['まちがいありません！（ちがう）'], ['ai-1']),
       q('ai', 2, 'かたよる「学習データのクセ」', '学習データのクセ', 2, 'かたよったデータで、かたよった判断をするバグ。', ['データがそう言ってます！'], ['ai-4', 'cai-2']),
@@ -115,7 +117,7 @@ export const REGIONS: Region[] = [
     boss: boss('ai', 'AIが言うなら正しい', 'liar', 'AIの出力を確かめずに使って生まれたルートコーズ。', 'AIに書かせたコード、そのまま入れちゃった……かも。', ['AIが言うなら正しいです！'], ['cai-5', 'ai-1']),
   },
   {
-    genre: 'domain', level: '中級', label: '分野別', place: '港町', src: 'モバイル ほか', x: 15, y: 33, tint: 'hue-rotate(40deg)',
+    genre: 'domain', level: '中級', label: '分野別', place: '港町', src: 'モバイル ほか', x: 15, y: 33, bg: 'bg_domain.webp',
     quests: [
       q('domain', 1, 'とぎれる「圏外になると固まります」', '圏外になると固まります', 1, '電波がとぎれると、そのまま固まるバグ。', ['圏外です！ 固まります！'], ['mat-3']),
       q('domain', 2, 'ちらばる「その端末は持っていません」', 'その端末は持っていません', 2, '試していない端末でだけ暴れるバグ。', ['その端末は知りません！'], ['domain-4', 'mat-2']),
@@ -126,7 +128,7 @@ export const REGIONS: Region[] = [
   },
   {
     // 全シラバスの章の頭のキーワードを集めた書庫。棚（分野）は、同じ分野の地域が開くと増える
-    genre: 'terms', level: '用語', label: '用語', place: '言の葉の書庫', src: '全シラバスの章のキーワード', x: 63, y: 54, tint: 'none', bg: 'bg_library.png',
+    genre: 'terms', level: '用語', label: '用語', place: '言の葉の書庫', src: '全シラバスの章のキーワード', x: 63, y: 54, bg: 'bg_library.png',
     quests: [
       q('terms', 1, 'まぜる「エラーもバグも同じです」', 'エラーもバグも同じです', 1, '誤り・欠陥・故障を、ぜんぶ同じ言葉で呼ぶバグ。', ['エラーもバグも同じです！', '故障？ バグのことです！'], ['term-basic-4', 'term-basic-30', 'term-basic-3']),
       q('terms', 2, 'ごまかす「略語は雰囲気で読みます」', '略語は雰囲気で読みます', 2, '略語の元の言葉を知らないまま、雰囲気で使うバグ。', ['雰囲気で読みます！', '略語は略語です！'], ['term-agile-15', 'term-agile-17', 'term-agile-16']),
