@@ -13,6 +13,8 @@
   --night: #1b1628;
   --brass: linear-gradient(135deg, #f7dc85, #b07e25 25%, #f1cf6e 45%, #8c5f17 70%, #dcb04e);
   font-family: "BIZ UDPGothic", "Hiragino Kaku Gothic ProN", "Meiryo", system-ui, sans-serif;
+  /* 見出し・ボタン・名前・数字の書体。長い文（問題・解説・会話）は上の本文の書体のまま */
+  --font-display: "M PLUS Rounded 1c", "BIZ UDPGothic", "Hiragino Kaku Gothic ProN", "Meiryo", system-ui, sans-serif;
   color: var(--ink);
 }
 
@@ -511,3 +513,6 @@ button { font: inherit; color: inherit; }
 .choice.cut { opacity: .15 !important; filter: grayscale(1); text-decoration: line-through; }
 .timer.frozen .timer-fill { stroke: #7fd6ff; }
 .timer.frozen .timer-text { color: #bfeaff; }
+
+/* 戦闘の時計・連続正解・予告・作戦の名前・HP・選択肢の番号は、見出しと同じゲーム用の書体（screens.css の「書体」） */
+.timer-text, .combo, .intent, .rule-tag, .tactic-head, .tactic b, .status .label, .choice .key, .choice.next { font-family: var(--font-display); }

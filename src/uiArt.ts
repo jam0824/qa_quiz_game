@@ -2,6 +2,8 @@
 export const UI_ART = {
   /** タイトルのロゴ（字も絵の中に描いてある） */
   logo: 'title_logo.webp',
+  /** タイトル画面の女神（こちらを指さす看板の絵） */
+  titleGoddess: 'title_goddess.webp',
   /** 適性検査の水晶 */
   crystal: 'crystal.webp',
   /** 交換所の品：道具のカードの束・持ち枠のポーチ・古い地図 */
@@ -26,6 +28,17 @@ export const MENU_ICONS = {
   roster: 'icon_roster.webp',
   exam: 'icon_exam.webp',
 } as const;
+
+/** 結果の表の行の頭に置く記号。項目ごと（賞金は金貨の絵を使い回す） */
+export const STAT_ICONS = {
+  check: 'mark_check.webp',
+  flame: 'mark_flame.webp',
+  merit: 'mark_merit.webp',
+  heart: 'mark_heart.webp',
+  cards: 'mark_cards.webp',
+  coin: UI_ART.coin,
+} as const;
+export type StatIcon = keyof typeof STAT_ICONS;
 
 /** 文の横に置く小さな記号。絵文字は端末ごとに絵が違い、塗りの画風から浮くので絵にする */
 export const MARKS = {

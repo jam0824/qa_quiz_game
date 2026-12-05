@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>音の一覧 - QA転生クエスト</title><style>
+<title>音の一覧 - クイズ異世界テスト無双</title><style>
 :root { --ink: #3a1c08; --sub: #6b5a44; --line: #c9a35a; --bg: #f3e6c4; --paper: #fffaf0; --teal: #1f5a4c; }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; color: var(--ink); background: var(--bg); line-height: 1.6; }
@@ -56,7 +56,7 @@ p.warn { background: #ffe4dc; border: 2px solid #d9653f; border-radius: 8px; pad
 td.src a { font-size: .85em; }
 </style>
   <p>ゲームで鳴らす曲と効果音（src/audio.ts から書き出した一覧）。▶ でその場で聴ける。素材は OpenGameArt の <b>CC0</b>（作者が権利を放棄していて、クレジット無しでも商用でも使える）。それでも作者と元のページはここに残しておく。ファイルは public/assets/audio に、音量をそろえて入れてある（曲は mp3、効果音は wav）</p>
-  <p>正解・攻撃が当たった・クリティカル・敵を倒した・コレクションブックを開く・白い空間へ行く音は<b>効果音ラボ</b>の素材（<a href="https://soundeffect-lab.info/agreement/" target="_blank" rel="noopener">利用規約</a>：クレジットは任意、加工した音の配布と効果音集にすることは禁止）。なので加工せずダウンロードしたままの mp3 を入れている。このページは手元で聴き比べるためのもので、外には出さない</p>
+  <p>正解の音だけは<b>効果音ラボ</b>の素材（<a href="https://soundeffect-lab.info/agreement/" target="_blank" rel="noopener">利用規約</a>：クレジットは任意、加工した音の配布と効果音集にすることは禁止）。なので加工せずダウンロードしたままの mp3 を入れている。このページは手元で聴き比べるためのもので、外には出さない</p>
   <p>ゲームでは、最初に画面を押したときから鳴り始める（ブラウザの決まりで、押す前は鳴らせない）。タイトルとギルドの名札の「🔊 音」で、まとめてオン・オフできる</p>
   <h2>曲（8曲）</h2>
   <p id="offline" class="warn" hidden>この開き方だと音のファイルを読めなくて、▶ が押せない。ゲームの開発サーバー（npm run dev）を動かして、<a href="http://localhost:5173/docs/audio.html">http://localhost:5173/docs/audio.html</a> で開いてね</p>
@@ -93,7 +93,7 @@ td.src a { font-size: .85em; }
   <td class="play"><audio controls preload="none" src="../public/assets/audio/bgm/victory.mp3"></audio><small>ゲームの中の音量 45%</small></td>
   <td class="src"><b>Medieval: Victory Theme</b><small>RandomMind・CC0</small><a href="https://opengameart.org/content/medieval-victory-theme" target="_blank" rel="noopener">元のページ</a></td>
 </tr></tbody></table>
-  <h2>効果音（18種類）</h2>
+  <h2>効果音（19種類）</h2>
   <table><thead><tr><th>鳴る場面</th><th>試聴</th><th>元の素材</th></tr></thead><tbody><tr>
   <td class="name"><b>ボタンを押す</b><small><code>select</code></small></td>
   <td class="play"><audio controls preload="none" src="../public/assets/audio/se/select.wav"></audio><small>ゲームの中の音量 50%</small></td>
@@ -156,14 +156,14 @@ td.src a { font-size: .85em; }
   <td class="src"><b>handleCoins</b><small>Kenney・CC0</small><a href="https://opengameart.org/content/50-rpg-sound-effects" target="_blank" rel="noopener">元のページ</a></td>
 </tr><tr>
   <td class="name"><b>コレクションブックを開く</b><small><code>book</code></small></td>
-  <td class="play"><audio controls preload="none" src="../public/assets/audio/se/カードを扇状に開く.mp3"></audio><small>ゲームの中の音量 140%（元の音が小さいので上げている）</small></td>
+  <td class="play"><audio controls preload="none" src="../public/assets/audio/se/カードを扇状に開く.mp3"></audio><small>ゲームの中の音量 140%</small></td>
   <td class="src"><b>カードを扇状に開く</b><small>効果音ラボ・効果音ラボの利用規約</small><a href="https://soundeffect-lab.info/sound/various/various3.html" target="_blank" rel="noopener">元のページ</a></td>
 </tr><tr>
   <td class="name"><b>昇格試験の合格・ランクアップ</b><small><code>fanfare</code></small></td>
   <td class="play"><audio controls preload="none" src="../public/assets/audio/se/fanfare.wav"></audio><small>ゲームの中の音量 50%</small></td>
   <td class="src"><b>sfx_sounds_fanfare1</b><small>Juhani Junkala（SubspaceAudio）・CC0</small><a href="https://opengameart.org/content/512-sound-effects-8-bit-style" target="_blank" rel="noopener">元のページ</a></td>
 </tr><tr>
-  <td class="name"><b>オープニングで白い空間へ行く</b><small><code>aura</code></small></td>
+  <td class="name"><b>オープニングで白い空間へ行く（画面が白くなる）</b><small><code>aura</code></small></td>
   <td class="play"><audio controls preload="none" src="../public/assets/audio/se/オーラ2.mp3"></audio><small>ゲームの中の音量 60%</small></td>
   <td class="src"><b>オーラ2</b><small>効果音ラボ・効果音ラボの利用規約</small><a href="https://soundeffect-lab.info/sound/battle/battle2.html" target="_blank" rel="noopener">元のページ</a></td>
 </tr><tr>

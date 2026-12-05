@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>お宝一覧 - QA転生クエスト</title><style>
+<title>お宝一覧 - クイズ異世界テスト無双</title><style>
 :root { --ink: #3a1c08; --sub: #6b5a44; --line: #c9a35a; --bg: #f3e6c4; --paper: #fffaf0; --teal: #1f5a4c; }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: "BIZ UDPGothic", "Yu Gothic UI", "Meiryo", sans-serif; color: var(--ink); background: var(--bg); line-height: 1.6; }
@@ -51,7 +51,7 @@ td.say .line { margin-top: .4em; font-size: .9em; color: #6a2a8a; }
 <body><header><h1>お宝一覧</h1><nav><a href="treasures.html" class="here">お宝一覧</a><a href="items.html" class="">アイテム一覧</a><a href="enemies.html" class="">敵一覧</a><a href="audio.html" class="">音の一覧</a></nav>
   <div class="tools"><button class="on" data-k="all">全部</button><button data-k="guild">ギルドカード</button><button data-k="hunt">討伐</button><button data-k="answer">正解</button><button data-k="cond">条件つき</button><input id="q" type="search" placeholder="名前・教え・問題IDで探す"></div></header>
 <main>
-  <p class="summary"><span>全 117 枚</span><span>ギルドカード 1</span><span>討伐 46</span><span>正解 39</span><span>条件つき 31</span><span>｜</span><span>★1 11</span><span>★2 45</span><span>★3 36</span><span>★4 22</span><span>★5 3</span></p>
+  <p class="summary"><span>全 118 枚</span><span>ギルドカード 1</span><span>討伐 46</span><span>正解 39</span><span>条件つき 32</span><span>｜</span><span>★1 11</span><span>★2 45</span><span>★3 36</span><span>★4 23</span><span>★5 3</span></p>
   <p>コードのデータ（src/cards.ts・src/cards-answer.ts）から書き出した一覧。どのカードも、条件を満たせば必ずもらえる（運で落ちるものは無い）。同じカードを2枚もらうことはなく、一度もらえば無くならない。</p>
   <section data-kind="guild">
     <h2>ギルドカード（No.001）</h2><p>中身が育つカード。開くと自分の記録が出る</p>
@@ -451,7 +451,7 @@ td.say .line { margin-top: .4em; font-size: .9em; color: #6a2a8a; }
   <td class="no">No.056</td>
   <td class="pic"><img class="" src="../public/assets/cards/056.webp" alt="" loading="lazy"></td>
   <td class="name"><b>書き足しの値札</b><br><span class="stars">★★★★</span><br><span class="kind">正解・マネジメント</span></td>
-  <td class="how">「マネジメント」の次の2問に、最後に答えたとき全部正解している<ul><li><code>tm-6</code> ツール導入の費用対効果は、ライセンス料など毎回かかるコストだけで考えればよい。</li><li><code>tm-46</code> テストのやり方がまだ定まっていない組織が、高機能なテスト自動化ツールの導入を考え…</li></ul></td>
+  <td class="how">「マネジメント」の次の2問に、最後に答えたとき全部正解している<ul><li><code>tm-6</code> ツール導入の費用対効果は、ライセンス料など毎回かかるコストだけで考えればよい。</li><li><code>tm-46</code> ある組織が、高機能なテスト自動化ツールの導入を考えている。ベンダーは保守方針を長…</li></ul></td>
   <td class="lore">店先では安く見えるが、使いこなすまでの日々と手間が、あとからこっそり書き足されていく値札。</td>
   <td class="lesson">ツールの費用対効果は、導入や教育などの最初だけかかるコストと、使う組織の成熟度まで含めて考える。</td>
 </tr><tr data-kind="answer" data-text="No.057 渇きの水差し 空になると旅人はたちまち気力をなくすが、満たしただけで歌いだした者はいなかったという水差し。 働く環境などの衛生要因は欠けるとやる気を下げるが、満たすだけでは上がらず、承認や成長の機会がやる気を高める。  tm-78 tm-79 マネジメント" class="r2">
@@ -665,7 +665,7 @@ td.say .line { margin-top: .4em; font-size: .9em; color: #6a2a8a; }
   <td class="lore">振ると、見えている目のほかに、だれにも見えない目が出る骰子。その目を確かめるには、帳簿の奥をのぞくしかない。</td>
   <td class="lesson">ゲームのパラメータは、表示やヒントと実際の効果を比べ、画面に出ない隠しパラメータもデータを見て確かめる。</td>
 </tr></tbody></table></section><section data-kind="cond">
-    <h2>条件つきのカード（No.087〜No.117）</h2><p>記録が条件に届くともらえる。レア度は達成の難しさ</p>
+    <h2>条件つきのカード（No.087〜No.118）</h2><p>記録が条件に届くともらえる。レア度は達成の難しさ</p>
     <table><thead><tr><th>No.</th><th>絵</th><th>名前・レア度</th><th>取得方法</th><th>言い伝え</th><th>教え</th></tr></thead>
     <tbody><tr data-kind="cond" data-text="No.087 船の切符 港町へ渡る船の切符。裏には船長の字で「積み荷は、降ろす前に数えろ」とある。 受け入れテストでは、使う人の立場で、実際の使い方に沿って確かめる。 船長の依頼をこなす  " class="r2">
   <td class="no">No.087</td>
@@ -688,198 +688,205 @@ td.say .line { margin-top: .4em; font-size: .9em; color: #6a2a8a; }
   <td class="how">交換所で古い地図を買う</td>
   <td class="lore">地下迷宮の入口が描かれた古い地図。描かれていない通路のほうが、ずっと多い。</td>
   <td class="lesson">探索的テストでは、テストチャーターで目的と範囲を決めてから歩き回る。</td>
-</tr><tr data-kind="cond" data-text="No.090 澄んだ鏡の盾 一度も曇らせずにルートコーズの前に立った者だけが持てる盾。映るものは、いつも少しだけ足りない。 欠陥が見つからないことは、欠陥が無いことの証明にはならない。 ノーミスでボスを倒す（地下迷宮の主も数える）  " class="r3">
+</tr><tr data-kind="cond" data-text="No.090 渡り鴉の羽根ペン 情報屋クロウが帳面に書きつける黒い羽根ペン。これで書いた知らせは、誰が読んでも同じ判断ができるという。 テストの報告は、読む人が判断に使える形でまとめる。 情報屋クロウから賞金で買う  " class="r4">
   <td class="no">No.090</td>
   <td class="pic"><img class="" src="../public/assets/cards/090.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>渡り鴉の羽根ペン</b><br><span class="stars">★★★★</span><br><span class="kind">条件つき</span></td>
+  <td class="how">情報屋クロウから賞金で買う</td>
+  <td class="lore">情報屋クロウが帳面に書きつける黒い羽根ペン。これで書いた知らせは、誰が読んでも同じ判断ができるという。</td>
+  <td class="lesson">テストの報告は、読む人が判断に使える形でまとめる。</td>
+</tr><tr data-kind="cond" data-text="No.091 澄んだ鏡の盾 一度も曇らせずにルートコーズの前に立った者だけが持てる盾。映るものは、いつも少しだけ足りない。 欠陥が見つからないことは、欠陥が無いことの証明にはならない。 ノーミスでボスを倒す（地下迷宮の主も数える）  " class="r3">
+  <td class="no">No.091</td>
+  <td class="pic"><img class="" src="../public/assets/cards/091.webp" alt="" loading="lazy"></td>
   <td class="name"><b>澄んだ鏡の盾</b><br><span class="stars">★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">ノーミスでボスを倒す（地下迷宮の主も数える）</td>
   <td class="lore">一度も曇らせずにルートコーズの前に立った者だけが持てる盾。映るものは、いつも少しだけ足りない。</td>
   <td class="lesson">欠陥が見つからないことは、欠陥が無いことの証明にはならない。</td>
-</tr><tr data-kind="cond" data-text="No.091 ほつれた命綱 切れる寸前で持ちこたえた命綱。結び目は、いちばん危ない所から順に固めてあった。 リスクの高いところから先にテストすれば、時間が尽きても大事な確認は済んでいる。 HP10以下で戦いに勝つ  " class="r2">
-  <td class="no">No.091</td>
-  <td class="pic"><img class="" src="../public/assets/cards/091.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.092 ほつれた命綱 切れる寸前で持ちこたえた命綱。結び目は、いちばん危ない所から順に固めてあった。 リスクの高いところから先にテストすれば、時間が尽きても大事な確認は済んでいる。 HP10以下で戦いに勝つ  " class="r2">
+  <td class="no">No.092</td>
+  <td class="pic"><img class="" src="../public/assets/cards/092.webp" alt="" loading="lazy"></td>
   <td class="name"><b>ほつれた命綱</b><br><span class="stars">★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">HP10以下で戦いに勝つ</td>
   <td class="lore">切れる寸前で持ちこたえた命綱。結び目は、いちばん危ない所から順に固めてあった。</td>
   <td class="lesson">リスクの高いところから先にテストすれば、時間が尽きても大事な確認は済んでいる。</td>
-</tr><tr data-kind="cond" data-text="No.092 連なる星の首飾り 十の星が連なる首飾り。十一個めの星は、同じ形では付けられないという。 同じテストをくり返すだけでは、新しい欠陥は見つからなくなる。テストは見直して変えていく。 1つの戦いで10問続けて正解する  " class="r3">
-  <td class="no">No.092</td>
-  <td class="pic"><img class="" src="../public/assets/cards/092.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.093 連なる星の首飾り 十の星が連なる首飾り。十一個めの星は、同じ形では付けられないという。 同じテストをくり返すだけでは、新しい欠陥は見つからなくなる。テストは見直して変えていく。 1つの戦いで10問続けて正解する  " class="r3">
+  <td class="no">No.093</td>
+  <td class="pic"><img class="" src="../public/assets/cards/093.webp" alt="" loading="lazy"></td>
   <td class="name"><b>連なる星の首飾り</b><br><span class="stars">★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">1つの戦いで10問続けて正解する</td>
   <td class="lore">十の星が連なる首飾り。十一個めの星は、同じ形では付けられないという。</td>
   <td class="lesson">同じテストをくり返すだけでは、新しい欠陥は見つからなくなる。テストは見直して変えていく。</td>
-</tr><tr data-kind="cond" data-text="No.093 途切れない轍 草原から城まで、一度も止まらずに走りきった馬車の轍。どこで道が切れていたかは、走った者にしかわからない。 エンドツーエンドのテストで、業務の流れを最初から最後まで通して確かめる。 地域の連戦を最初から休まずにルートコーズまで倒しきる  " class="r3">
-  <td class="no">No.093</td>
-  <td class="pic"><img class="" src="../public/assets/cards/093.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.094 途切れない轍 草原から城まで、一度も止まらずに走りきった馬車の轍。どこで道が切れていたかは、走った者にしかわからない。 エンドツーエンドのテストで、業務の流れを最初から最後まで通して確かめる。 地域の連戦を最初から休まずにルートコーズまで倒しきる  " class="r3">
+  <td class="no">No.094</td>
+  <td class="pic"><img class="" src="../public/assets/cards/094.webp" alt="" loading="lazy"></td>
   <td class="name"><b>途切れない轍</b><br><span class="stars">★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">地域の連戦を最初から休まずにルートコーズまで倒しきる</td>
   <td class="lore">草原から城まで、一度も止まらずに走りきった馬車の轍。どこで道が切れていたかは、走った者にしかわからない。</td>
   <td class="lesson">エンドツーエンドのテストで、業務の流れを最初から最後まで通して確かめる。</td>
-</tr><tr data-kind="cond" data-text="No.094 賞金稼ぎの拍車 腕利きの賞金稼ぎがつけていた拍車。バグの巣のそばを通ると、ひとりでに鳴る。 欠陥は一部の場所に集まりやすい。見つかった所のまわりを重点的に調べる。 指名手配バグを10体討伐する  " class="r2">
-  <td class="no">No.094</td>
-  <td class="pic"><img class="" src="../public/assets/cards/094.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.095 賞金稼ぎの拍車 腕利きの賞金稼ぎがつけていた拍車。バグの巣のそばを通ると、ひとりでに鳴る。 欠陥は一部の場所に集まりやすい。見つかった所のまわりを重点的に調べる。 指名手配バグを10体討伐する  " class="r2">
+  <td class="no">No.095</td>
+  <td class="pic"><img class="" src="../public/assets/cards/095.webp" alt="" loading="lazy"></td>
   <td class="name"><b>賞金稼ぎの拍車</b><br><span class="stars">★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">指名手配バグを10体討伐する</td>
   <td class="lore">腕利きの賞金稼ぎがつけていた拍車。バグの巣のそばを通ると、ひとりでに鳴る。</td>
   <td class="lesson">欠陥は一部の場所に集まりやすい。見つかった所のまわりを重点的に調べる。</td>
-</tr><tr data-kind="cond" data-text="No.095 ギルドの銀星章 ギルドの難しい手配書を片づけた者に贈られる銀の星。裏には、過去に逃げたバグの名が刻んである。 エラー推測では、過去の欠陥や経験から、起こりそうな誤りをねらってテストする。 ギルドの手配書を5枚討伐する  " class="r3">
-  <td class="no">No.095</td>
-  <td class="pic"><img class="" src="../public/assets/cards/095.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.096 ギルドの銀星章 ギルドの難しい手配書を片づけた者に贈られる銀の星。裏には、過去に逃げたバグの名が刻んである。 エラー推測では、過去の欠陥や経験から、起こりそうな誤りをねらってテストする。 ギルドの手配書を5枚討伐する  " class="r3">
+  <td class="no">No.096</td>
+  <td class="pic"><img class="" src="../public/assets/cards/096.webp" alt="" loading="lazy"></td>
   <td class="name"><b>ギルドの銀星章</b><br><span class="stars">★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">ギルドの手配書を5枚討伐する</td>
   <td class="lore">ギルドの難しい手配書を片づけた者に贈られる銀の星。裏には、過去に逃げたバグの名が刻んである。</td>
   <td class="lesson">エラー推測では、過去の欠陥や経験から、起こりそうな誤りをねらってテストする。</td>
-</tr><tr data-kind="cond" data-text="No.096 使いこまれた工具袋 中身が何度も入れ替わった工具袋。どの道具も、何に使うかを決めてから入れられた。 テストツールは目的に合わせて選び、導入にかかる手間と得られる効果を見積もる。 道具のカードを20枚使う  " class="r2">
-  <td class="no">No.096</td>
-  <td class="pic"><img class="" src="../public/assets/cards/096.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.097 使いこまれた工具袋 中身が何度も入れ替わった工具袋。どの道具も、何に使うかを決めてから入れられた。 テストツールは目的に合わせて選び、導入にかかる手間と得られる効果を見積もる。 道具のカードを20枚使う  " class="r2">
+  <td class="no">No.097</td>
+  <td class="pic"><img class="" src="../public/assets/cards/097.webp" alt="" loading="lazy"></td>
   <td class="name"><b>使いこまれた工具袋</b><br><span class="stars">★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">道具のカードを20枚使う</td>
   <td class="lore">中身が何度も入れ替わった工具袋。どの道具も、何に使うかを決めてから入れられた。</td>
   <td class="lesson">テストツールは目的に合わせて選び、導入にかかる手間と得られる効果を見積もる。</td>
-</tr><tr data-kind="cond" data-text="No.097 八つ穴の鞄 八つの仕切りがある旅の鞄。何を入れるかは、出発の前に決めておくものだ。 テストに要る人・環境・道具などの資源は、計画の段階で見積もっておく。 持ち枠を8枠まで広げる  " class="r3">
-  <td class="no">No.097</td>
-  <td class="pic"><img class="" src="../public/assets/cards/097.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.098 八つ穴の鞄 八つの仕切りがある旅の鞄。何を入れるかは、出発の前に決めておくものだ。 テストに要る人・環境・道具などの資源は、計画の段階で見積もっておく。 持ち枠を8枠まで広げる  " class="r3">
+  <td class="no">No.098</td>
+  <td class="pic"><img class="" src="../public/assets/cards/098.webp" alt="" loading="lazy"></td>
   <td class="name"><b>八つ穴の鞄</b><br><span class="stars">★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">持ち枠を8枠まで広げる</td>
   <td class="lore">八つの仕切りがある旅の鞄。何を入れるかは、出発の前に決めておくものだ。</td>
   <td class="lesson">テストに要る人・環境・道具などの資源は、計画の段階で見積もっておく。</td>
-</tr><tr data-kind="cond" data-text="No.098 地底の灯 地下五階で見つかったランタン。照らした先を見て、次に進む道を決めるための灯。 探索的テストでは、試しながら学び、その結果から次に試すことを決めていく。 地下迷宮の5階を倒す  " class="r3">
-  <td class="no">No.098</td>
-  <td class="pic"><img class="" src="../public/assets/cards/098.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.099 地底の灯 地下五階で見つかったランタン。照らした先を見て、次に進む道を決めるための灯。 探索的テストでは、試しながら学び、その結果から次に試すことを決めていく。 地下迷宮の5階を倒す  " class="r3">
+  <td class="no">No.099</td>
+  <td class="pic"><img class="" src="../public/assets/cards/099.webp" alt="" loading="lazy"></td>
   <td class="name"><b>地底の灯</b><br><span class="stars">★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">地下迷宮の5階を倒す</td>
   <td class="lore">地下五階で見つかったランタン。照らした先を見て、次に進む道を決めるための灯。</td>
   <td class="lesson">探索的テストでは、試しながら学び、その結果から次に試すことを決めていく。</td>
-</tr><tr data-kind="cond" data-text="No.099 迷宮の主の角笛 迷宮の主が持っていた角笛。吹くと、まだ歩いていない通路の数だけこだまが返ってくる。 すべての組み合わせを試すことはできない。リスクと優先度でテストを絞りこむ。 地下迷宮の10階を倒す  " class="r4">
-  <td class="no">No.099</td>
-  <td class="pic"><img class="" src="../public/assets/cards/099.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.100 迷宮の主の角笛 迷宮の主が持っていた角笛。吹くと、まだ歩いていない通路の数だけこだまが返ってくる。 すべての組み合わせを試すことはできない。リスクと優先度でテストを絞りこむ。 地下迷宮の10階を倒す  " class="r4">
+  <td class="no">No.100</td>
+  <td class="pic"><img class="" src="../public/assets/cards/100.webp" alt="" loading="lazy"></td>
   <td class="name"><b>迷宮の主の角笛</b><br><span class="stars">★★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">地下迷宮の10階を倒す</td>
   <td class="lore">迷宮の主が持っていた角笛。吹くと、まだ歩いていない通路の数だけこだまが返ってくる。</td>
   <td class="lesson">すべての組み合わせを試すことはできない。リスクと優先度でテストを絞りこむ。</td>
-</tr><tr data-kind="cond" data-text="No.100 若葉のギルド章 ひとり立ちした冒険者に配られる若葉の章。品質の番人になる、最初の約束のしるし。 テストの目的は欠陥を見つけるだけでなく、品質への信頼を築き、判断の材料を出すことにもある。 Dランクになる  " class="r2">
-  <td class="no">No.100</td>
-  <td class="pic"><img class="" src="../public/assets/cards/100.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.101 若葉のギルド章 ひとり立ちした冒険者に配られる若葉の章。品質の番人になる、最初の約束のしるし。 テストの目的は欠陥を見つけるだけでなく、品質への信頼を築き、判断の材料を出すことにもある。 Dランクになる  " class="r2">
+  <td class="no">No.101</td>
+  <td class="pic"><img class="" src="../public/assets/cards/101.webp" alt="" loading="lazy"></td>
   <td class="name"><b>若葉のギルド章</b><br><span class="stars">★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">Dランクになる</td>
   <td class="lore">ひとり立ちした冒険者に配られる若葉の章。品質の番人になる、最初の約束のしるし。</td>
   <td class="lesson">テストの目的は欠陥を見つけるだけでなく、品質への信頼を築き、判断の材料を出すことにもある。</td>
-</tr><tr data-kind="cond" data-text="No.101 銀の天秤章 作り手とは別の目で量るように、と授けられる銀の章。 テストの独立性を高めると、作った人が見落としやすい欠陥を見つけやすくなる。 Bランクになる  " class="r3">
-  <td class="no">No.101</td>
-  <td class="pic"><img class="" src="../public/assets/cards/101.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.102 銀の天秤章 作り手とは別の目で量るように、と授けられる銀の章。 テストの独立性を高めると、作った人が見落としやすい欠陥を見つけやすくなる。 Bランクになる  " class="r3">
+  <td class="no">No.102</td>
+  <td class="pic"><img class="" src="../public/assets/cards/102.webp" alt="" loading="lazy"></td>
   <td class="name"><b>銀の天秤章</b><br><span class="stars">★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">Bランクになる</td>
   <td class="lore">作り手とは別の目で量るように、と授けられる銀の章。</td>
   <td class="lesson">テストの独立性を高めると、作った人が見落としやすい欠陥を見つけやすくなる。</td>
-</tr><tr data-kind="cond" data-text="No.102 虹の冠章 ギルドの歴史に名を残す者の冠。見る場所によって、ちがう色に光る。 テストは状況しだい。同じやり方が、どこでも通じるわけではない。 Sランクになる  " class="r4">
-  <td class="no">No.102</td>
-  <td class="pic"><img class="" src="../public/assets/cards/102.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.103 虹の冠章 ギルドの歴史に名を残す者の冠。見る場所によって、ちがう色に光る。 テストは状況しだい。同じやり方が、どこでも通じるわけではない。 Sランクになる  " class="r4">
+  <td class="no">No.103</td>
+  <td class="pic"><img class="" src="../public/assets/cards/103.webp" alt="" loading="lazy"></td>
   <td class="name"><b>虹の冠章</b><br><span class="stars">★★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">Sランクになる</td>
   <td class="lore">ギルドの歴史に名を残す者の冠。見る場所によって、ちがう色に光る。</td>
   <td class="lesson">テストは状況しだい。同じやり方が、どこでも通じるわけではない。</td>
-</tr><tr data-kind="cond" data-text="No.103 八方の王印 八つの地域のルートコーズを鎮めた証の印。押すと、八方向に光が伸びる。 機能だけでなく、性能・使いやすさ・セキュリティなどの品質特性を広く見て、テストの抜けを防ぐ。 8地域すべてのルートコーズを倒す  " class="r4">
-  <td class="no">No.103</td>
-  <td class="pic"><img class="" src="../public/assets/cards/103.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.104 八方の王印 八つの地域のルートコーズを鎮めた証の印。押すと、八方向に光が伸びる。 機能だけでなく、性能・使いやすさ・セキュリティなどの品質特性を広く見て、テストの抜けを防ぐ。 8地域すべてのルートコーズを倒す  " class="r4">
+  <td class="no">No.104</td>
+  <td class="pic"><img class="" src="../public/assets/cards/104.webp" alt="" loading="lazy"></td>
   <td class="name"><b>八方の王印</b><br><span class="stars">★★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">8地域すべてのルートコーズを倒す</td>
   <td class="lore">八つの地域のルートコーズを鎮めた証の印。押すと、八方向に光が伸びる。</td>
   <td class="lesson">機能だけでなく、性能・使いやすさ・セキュリティなどの品質特性を広く見て、テストの抜けを防ぐ。</td>
-</tr><tr data-kind="cond" data-text="No.104 知恵の半月 知恵の半分を満たした者の手に現れる、半分だけ光る月の飾り。 レビューなどの静的テストは、動かす前に欠陥を見つけられ、直すのも安くすむ。 全体の習得率を50%にする  " class="r4">
-  <td class="no">No.104</td>
-  <td class="pic"><img class="" src="../public/assets/cards/104.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.105 知恵の半月 知恵の半分を満たした者の手に現れる、半分だけ光る月の飾り。 レビューなどの静的テストは、動かす前に欠陥を見つけられ、直すのも安くすむ。 全体の習得率を50%にする  " class="r4">
+  <td class="no">No.105</td>
+  <td class="pic"><img class="" src="../public/assets/cards/105.webp" alt="" loading="lazy"></td>
   <td class="name"><b>知恵の半月</b><br><span class="stars">★★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">全体の習得率を50%にする</td>
   <td class="lore">知恵の半分を満たした者の手に現れる、半分だけ光る月の飾り。</td>
   <td class="lesson">レビューなどの静的テストは、動かす前に欠陥を見つけられ、直すのも安くすむ。</td>
-</tr><tr data-kind="cond" data-text="No.105 満ちる知恵の泉 ひとつの道を究めた者だけがたどり着く泉。どれほど汲んでも、水はあふれ続ける。 欠陥が無くても、使う人のニーズに合わなければ、そのシステムは役に立たない。 どれか1つのジャンルの習得率を100%にする  " class="r5">
-  <td class="no">No.105</td>
-  <td class="pic"><img class="" src="../public/assets/cards/105.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.106 満ちる知恵の泉 ひとつの道を究めた者だけがたどり着く泉。どれほど汲んでも、水はあふれ続ける。 欠陥が無くても、使う人のニーズに合わなければ、そのシステムは役に立たない。 どれか1つのジャンルの習得率を100%にする  " class="r5">
+  <td class="no">No.106</td>
+  <td class="pic"><img class="" src="../public/assets/cards/106.webp" alt="" loading="lazy"></td>
   <td class="name"><b>満ちる知恵の泉</b><br><span class="stars">★★★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">どれか1つのジャンルの習得率を100%にする</td>
   <td class="lore">ひとつの道を究めた者だけがたどり着く泉。どれほど汲んでも、水はあふれ続ける。</td>
   <td class="lesson">欠陥が無くても、使う人のニーズに合わなければ、そのシステムは役に立たない。</td>
-</tr><tr data-kind="cond" data-text="No.106 誓いの小指輪 みずから枷をはめて旅立った者に、ギルドが贈る細い指輪。内側に、立てた誓いが小さく刻まれている。 テストは時間・人手・環境の制約の中で行う。制約を先に確かめ、その中で何を優先するかを決める。 誓約を1つ以上立てて、地域のルートコーズを倒す  " class="r3">
-  <td class="no">No.106</td>
-  <td class="pic"><img class="" src="../public/assets/cards/106.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.107 誓いの小指輪 みずから枷をはめて旅立った者に、ギルドが贈る細い指輪。内側に、立てた誓いが小さく刻まれている。 テストは時間・人手・環境の制約の中で行う。制約を先に確かめ、その中で何を優先するかを決める。 誓約を1つ以上立てて、地域のルートコーズを倒す  " class="r3">
+  <td class="no">No.107</td>
+  <td class="pic"><img class="" src="../public/assets/cards/107.webp" alt="" loading="lazy"></td>
   <td class="name"><b>誓いの小指輪</b><br><span class="stars">★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">誓約を1つ以上立てて、地域のルートコーズを倒す</td>
   <td class="lore">みずから枷をはめて旅立った者に、ギルドが贈る細い指輪。内側に、立てた誓いが小さく刻まれている。</td>
   <td class="lesson">テストは時間・人手・環境の制約の中で行う。制約を先に確かめ、その中で何を優先するかを決める。</td>
-</tr><tr data-kind="cond" data-text="No.107 二筋の誓い紐 二つの誓いを編みこんだ組紐。片方がほどけかけても、もう片方が持ち主を支えるという。 情報や文書が足りないときは、経験とリスクを手がかりに、探索的テストで確かめながら進める。 誓約を2つ以上立てて、地域のルートコーズを倒す  " class="r4">
-  <td class="no">No.107</td>
-  <td class="pic"><img class="" src="../public/assets/cards/107.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.108 二筋の誓い紐 二つの誓いを編みこんだ組紐。片方がほどけかけても、もう片方が持ち主を支えるという。 情報や文書が足りないときは、経験とリスクを手がかりに、探索的テストで確かめながら進める。 誓約を2つ以上立てて、地域のルートコーズを倒す  " class="r4">
+  <td class="no">No.108</td>
+  <td class="pic"><img class="" src="../public/assets/cards/108.webp" alt="" loading="lazy"></td>
   <td class="name"><b>二筋の誓い紐</b><br><span class="stars">★★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">誓約を2つ以上立てて、地域のルートコーズを倒す</td>
   <td class="lore">二つの誓いを編みこんだ組紐。片方がほどけかけても、もう片方が持ち主を支えるという。</td>
   <td class="lesson">情報や文書が足りないときは、経験とリスクを手がかりに、探索的テストで確かめながら進める。</td>
-</tr><tr data-kind="cond" data-text="No.108 三つ星の誓約書 三つの誓いに署名した者だけが読める誓約書。開くたびに、署名した日の緊張がよみがえる。 すべては試せない。残ったリスクを関係者に伝え、受け入れるかどうかを一緒に判断する。 誓約を3つ以上立てて、地域のルートコーズを倒す  " class="r4">
-  <td class="no">No.108</td>
-  <td class="pic"><img class="" src="../public/assets/cards/108.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.109 三つ星の誓約書 三つの誓いに署名した者だけが読める誓約書。開くたびに、署名した日の緊張がよみがえる。 すべては試せない。残ったリスクを関係者に伝え、受け入れるかどうかを一緒に判断する。 誓約を3つ以上立てて、地域のルートコーズを倒す  " class="r4">
+  <td class="no">No.109</td>
+  <td class="pic"><img class="" src="../public/assets/cards/109.webp" alt="" loading="lazy"></td>
   <td class="name"><b>三つ星の誓約書</b><br><span class="stars">★★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">誓約を3つ以上立てて、地域のルートコーズを倒す</td>
   <td class="lore">三つの誓いに署名した者だけが読める誓約書。開くたびに、署名した日の緊張がよみがえる。</td>
   <td class="lesson">すべては試せない。残ったリスクを関係者に伝え、受け入れるかどうかを一緒に判断する。</td>
-</tr><tr data-kind="cond" data-text="No.109 四つ誓いの王冠 四つの誓いを立て、なお帰ってきた者の頭にだけ載る王冠。その重さは誓いの数と同じ。 テストの厳しさは状況で変える。リスクが高いところほど、深く厳密にテストする。 誓約を4つ以上立てて、地域のルートコーズを倒す  " class="r5">
-  <td class="no">No.109</td>
-  <td class="pic"><img class="" src="../public/assets/cards/109.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.110 四つ誓いの王冠 四つの誓いを立て、なお帰ってきた者の頭にだけ載る王冠。その重さは誓いの数と同じ。 テストの厳しさは状況で変える。リスクが高いところほど、深く厳密にテストする。 誓約を4つ以上立てて、地域のルートコーズを倒す  " class="r5">
+  <td class="no">No.110</td>
+  <td class="pic"><img class="" src="../public/assets/cards/110.webp" alt="" loading="lazy"></td>
   <td class="name"><b>四つ誓いの王冠</b><br><span class="stars">★★★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">誓約を4つ以上立てて、地域のルートコーズを倒す</td>
   <td class="lore">四つの誓いを立て、なお帰ってきた者の頭にだけ載る王冠。その重さは誓いの数と同じ。</td>
   <td class="lesson">テストの厳しさは状況で変える。リスクが高いところほど、深く厳密にテストする。</td>
-</tr><tr data-kind="cond" data-text="No.110 若草の栞 書庫の「テストの基礎」の棚に挟まっていた若草色の栞。ここで覚えた言葉は、どの地域でも通じる。 テストの基礎の用語は、ほかのどの分野の話にも出てくる共通の土台になる。 言の葉の書庫で「テストの基礎」の棚を選んで出発し、ルートコーズを倒す  " class="r3">
-  <td class="no">No.110</td>
-  <td class="pic"><img class="" src="../public/assets/cards/110.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.111 若草の栞 書庫の「テストの基礎」の棚に挟まっていた若草色の栞。ここで覚えた言葉は、どの地域でも通じる。 テストの基礎の用語は、ほかのどの分野の話にも出てくる共通の土台になる。 言の葉の書庫で「テストの基礎」の棚を選んで出発し、ルートコーズを倒す  " class="r3">
+  <td class="no">No.111</td>
+  <td class="pic"><img class="" src="../public/assets/cards/111.webp" alt="" loading="lazy"></td>
   <td class="name"><b>若草の栞</b><br><span class="stars">★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">言の葉の書庫で「テストの基礎」の棚を選んで出発し、ルートコーズを倒す</td>
   <td class="lore">書庫の「テストの基礎」の棚に挟まっていた若草色の栞。ここで覚えた言葉は、どの地域でも通じる。</td>
   <td class="lesson">テストの基礎の用語は、ほかのどの分野の話にも出てくる共通の土台になる。</td>
-</tr><tr data-kind="cond" data-text="No.111 王城の栞 王都の書記が使っていた紅の栞。計画も見積りもリスクも、この栞を挟んだ頁から話が始まる。 テスト計画・リスク・メトリクスなどの用語をそろえると、関係者と同じ言葉で話せる。 言の葉の書庫で「マネジメント」の棚を選んで出発し、ルートコーズを倒す  " class="r3">
-  <td class="no">No.111</td>
-  <td class="pic"><img class="" src="../public/assets/cards/111.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.112 王城の栞 王都の書記が使っていた紅の栞。計画も見積りもリスクも、この栞を挟んだ頁から話が始まる。 テスト計画・リスク・メトリクスなどの用語をそろえると、関係者と同じ言葉で話せる。 言の葉の書庫で「マネジメント」の棚を選んで出発し、ルートコーズを倒す  " class="r3">
+  <td class="no">No.112</td>
+  <td class="pic"><img class="" src="../public/assets/cards/112.webp" alt="" loading="lazy"></td>
   <td class="name"><b>王城の栞</b><br><span class="stars">★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">言の葉の書庫で「マネジメント」の棚を選んで出発し、ルートコーズを倒す</td>
   <td class="lore">王都の書記が使っていた紅の栞。計画も見積りもリスクも、この栞を挟んだ頁から話が始まる。</td>
   <td class="lesson">テスト計画・リスク・メトリクスなどの用語をそろえると、関係者と同じ言葉で話せる。</td>
-</tr><tr data-kind="cond" data-text="No.112 賢者の栞 塔の賢者が、技法の名を一つずつ書きこんだ栞。名を知っている技法だけが、手の中で使える。 テスト技法は、名前と「何を見つけるのに向くか」を結びつけて覚える。 言の葉の書庫で「分析・設計」の棚を選んで出発し、ルートコーズを倒す  " class="r3">
-  <td class="no">No.112</td>
-  <td class="pic"><img class="" src="../public/assets/cards/112.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.113 賢者の栞 塔の賢者が、技法の名を一つずつ書きこんだ栞。名を知っている技法だけが、手の中で使える。 テスト技法は、名前と「何を見つけるのに向くか」を結びつけて覚える。 言の葉の書庫で「分析・設計」の棚を選んで出発し、ルートコーズを倒す  " class="r3">
+  <td class="no">No.113</td>
+  <td class="pic"><img class="" src="../public/assets/cards/113.webp" alt="" loading="lazy"></td>
   <td class="name"><b>賢者の栞</b><br><span class="stars">★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">言の葉の書庫で「分析・設計」の棚を選んで出発し、ルートコーズを倒す</td>
   <td class="lore">塔の賢者が、技法の名を一つずつ書きこんだ栞。名を知っている技法だけが、手の中で使える。</td>
   <td class="lesson">テスト技法は、名前と「何を見つけるのに向くか」を結びつけて覚える。</td>
-</tr><tr data-kind="cond" data-text="No.113 鍛冶の栞 炉の熱でも焦げない鉄の栞。性能・セキュリティ・保守性と、品質の特性の名が刻まれている。 非機能の品質特性は、名前と、それを確かめるテストの種類をセットで覚える。 言の葉の書庫で「技術・非機能」の棚を選んで出発し、ルートコーズを倒す  " class="r3">
-  <td class="no">No.113</td>
-  <td class="pic"><img class="" src="../public/assets/cards/113.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.114 鍛冶の栞 炉の熱でも焦げない鉄の栞。性能・セキュリティ・保守性と、品質の特性の名が刻まれている。 非機能の品質特性は、名前と、それを確かめるテストの種類をセットで覚える。 言の葉の書庫で「技術・非機能」の棚を選んで出発し、ルートコーズを倒す  " class="r3">
+  <td class="no">No.114</td>
+  <td class="pic"><img class="" src="../public/assets/cards/114.webp" alt="" loading="lazy"></td>
   <td class="name"><b>鍛冶の栞</b><br><span class="stars">★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">言の葉の書庫で「技術・非機能」の棚を選んで出発し、ルートコーズを倒す</td>
   <td class="lore">炉の熱でも焦げない鉄の栞。性能・セキュリティ・保守性と、品質の特性の名が刻まれている。</td>
   <td class="lesson">非機能の品質特性は、名前と、それを確かめるテストの種類をセットで覚える。</td>
-</tr><tr data-kind="cond" data-text="No.114 歯車の栞 歯車の形をした真鍮の栞。挟むと、頁が一枚ずつ正確に送られていく。 テスト自動化の用語で、仕組みの部品と役割を言い分けると、設計の話が通じる。 言の葉の書庫で「自動化」の棚を選んで出発し、ルートコーズを倒す  " class="r3">
-  <td class="no">No.114</td>
-  <td class="pic"><img class="" src="../public/assets/cards/114.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.115 歯車の栞 歯車の形をした真鍮の栞。挟むと、頁が一枚ずつ正確に送られていく。 テスト自動化の用語で、仕組みの部品と役割を言い分けると、設計の話が通じる。 言の葉の書庫で「自動化」の棚を選んで出発し、ルートコーズを倒す  " class="r3">
+  <td class="no">No.115</td>
+  <td class="pic"><img class="" src="../public/assets/cards/115.webp" alt="" loading="lazy"></td>
   <td class="name"><b>歯車の栞</b><br><span class="stars">★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">言の葉の書庫で「自動化」の棚を選んで出発し、ルートコーズを倒す</td>
   <td class="lore">歯車の形をした真鍮の栞。挟むと、頁が一枚ずつ正確に送られていく。</td>
   <td class="lesson">テスト自動化の用語で、仕組みの部品と役割を言い分けると、設計の話が通じる。</td>
-</tr><tr data-kind="cond" data-text="No.115 風車の栞 風車の羽根を削って作った栞。頁をめくる風が、いつも次のイテレーションへ吹いている。 ユーザーストーリーや完了の定義などの用語は、チームの共通語になる。 言の葉の書庫で「アジャイル」の棚を選んで出発し、ルートコーズを倒す  " class="r3">
-  <td class="no">No.115</td>
-  <td class="pic"><img class="" src="../public/assets/cards/115.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.116 風車の栞 風車の羽根を削って作った栞。頁をめくる風が、いつも次のイテレーションへ吹いている。 ユーザーストーリーや完了の定義などの用語は、チームの共通語になる。 言の葉の書庫で「アジャイル」の棚を選んで出発し、ルートコーズを倒す  " class="r3">
+  <td class="no">No.116</td>
+  <td class="pic"><img class="" src="../public/assets/cards/116.webp" alt="" loading="lazy"></td>
   <td class="name"><b>風車の栞</b><br><span class="stars">★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">言の葉の書庫で「アジャイル」の棚を選んで出発し、ルートコーズを倒す</td>
   <td class="lore">風車の羽根を削って作った栞。頁をめくる風が、いつも次のイテレーションへ吹いている。</td>
   <td class="lesson">ユーザーストーリーや完了の定義などの用語は、チームの共通語になる。</td>
-</tr><tr data-kind="cond" data-text="No.116 水晶の栞 水晶を薄く磨いた栞。透かして見ると、学習やモデルの言葉が光って浮かぶ。 AIのテストでは、学習データ・モデル・ハルシネーションなどの用語を正しく押さえる。 言の葉の書庫で「AI」の棚を選んで出発し、ルートコーズを倒す  " class="r3">
-  <td class="no">No.116</td>
-  <td class="pic"><img class="" src="../public/assets/cards/116.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.117 水晶の栞 水晶を薄く磨いた栞。透かして見ると、学習やモデルの言葉が光って浮かぶ。 AIのテストでは、学習データ・モデル・ハルシネーションなどの用語を正しく押さえる。 言の葉の書庫で「AI」の棚を選んで出発し、ルートコーズを倒す  " class="r3">
+  <td class="no">No.117</td>
+  <td class="pic"><img class="" src="../public/assets/cards/117.webp" alt="" loading="lazy"></td>
   <td class="name"><b>水晶の栞</b><br><span class="stars">★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">言の葉の書庫で「AI」の棚を選んで出発し、ルートコーズを倒す</td>
   <td class="lore">水晶を薄く磨いた栞。透かして見ると、学習やモデルの言葉が光って浮かぶ。</td>
   <td class="lesson">AIのテストでは、学習データ・モデル・ハルシネーションなどの用語を正しく押さえる。</td>
-</tr><tr data-kind="cond" data-text="No.117 港の栞 船乗りが航海日誌に挟んでいた栞。端末・車・ゲームと、寄った港の数だけ言葉が増える。 分野ごとに独自の用語がある。モバイル・自動車・ゲームの言葉は、その分野の意味で使う。 言の葉の書庫で「分野別」の棚を選んで出発し、ルートコーズを倒す  " class="r3">
-  <td class="no">No.117</td>
-  <td class="pic"><img class="" src="../public/assets/cards/117.webp" alt="" loading="lazy"></td>
+</tr><tr data-kind="cond" data-text="No.118 港の栞 船乗りが航海日誌に挟んでいた栞。端末・車・ゲームと、寄った港の数だけ言葉が増える。 分野ごとに独自の用語がある。モバイル・自動車・ゲームの言葉は、その分野の意味で使う。 言の葉の書庫で「分野別」の棚を選んで出発し、ルートコーズを倒す  " class="r3">
+  <td class="no">No.118</td>
+  <td class="pic"><img class="" src="../public/assets/cards/118.webp" alt="" loading="lazy"></td>
   <td class="name"><b>港の栞</b><br><span class="stars">★★★</span><br><span class="kind">条件つき</span></td>
   <td class="how">言の葉の書庫で「分野別」の棚を選んで出発し、ルートコーズを倒す</td>
   <td class="lore">船乗りが航海日誌に挟んでいた栞。端末・車・ゲームと、寄った港の数だけ言葉が増える。</td>

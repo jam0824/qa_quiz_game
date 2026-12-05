@@ -96,7 +96,7 @@ td.say .line { margin-top: .4em; font-size: .9em; color: #6a2a8a; }
 
 const page = (title: string, here: 'treasures' | 'items' | 'enemies' | 'audio', tools: string, body: string, script = '') => `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} - QA転生クエスト</title><style>${STYLE}</style></head>
+<title>${title} - クイズ異世界テスト無双</title><style>${STYLE}</style></head>
 <body><header><h1>${title}</h1><nav><a href="treasures.html" class="${here === 'treasures' ? 'here' : ''}">お宝一覧</a><a href="items.html" class="${here === 'items' ? 'here' : ''}">アイテム一覧</a><a href="enemies.html" class="${here === 'enemies' ? 'here' : ''}">敵一覧</a><a href="audio.html" class="${here === 'audio' ? 'here' : ''}">音の一覧</a></nav>${tools}</header>
 <main>${body}</main><script>const hd = document.querySelector("header"); const fit = () => document.documentElement.style.setProperty("--hh", hd.offsetHeight + "px"); fit(); addEventListener("resize", fit);</script>${script}</body></html>
 `;

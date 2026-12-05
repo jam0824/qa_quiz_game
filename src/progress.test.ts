@@ -64,6 +64,10 @@ describe('はじめの状態', () => {
     expect(s.huntCards).toEqual([]);
     expect(s.huntMiss).toEqual({});
   });
+
+  it('はじめは、図鑑でまだ見ていないカードが無い（はじめから持っているギルドカードもNEWにしない）', () => {
+    expect(newSave('テスト太郎').unseenCards).toEqual([]);
+  });
 });
 
 describe('記録（条件つきのカードの判定に使う）', () => {
@@ -434,6 +438,19 @@ describe('保存と読み込み', () => {
     const { money: _m, items: _i, slots: _s, guildWanted: _g, resume: _r, ...old } = newSave('a');
     store.setItem('qa-isekai-quest/save', JSON.stringify(old));
     expect(loadSave(store)).toMatchObject({ money: 0, items: [], slots: 5, guildWanted: [], resume: {} });
+  });
+
+  it('図鑑でまだ見ていないカードの記録が無い前の保存データは、見ていないカードが無いことにする（持っているカードが全部NEWにならない）', () => {
+    const store = memory();
+    const { unseenCards: _u, ...old } = { ...newSave('a'), huntCards: ['basic-1'] };
+    store.setItem('qa-isekai-quest/save', JSON.stringify(old));
+    expect(loadSave(store)!.unseenCards).toEqual([]);
+  });
+
+  it('図鑑でまだ見ていないカードの記録は、番号だけを読み込む', () => {
+    const store = memory();
+    store.setItem('qa-isekai-quest/save', JSON.stringify({ ...newSave('a'), unseenCards: [3, 'x', null, 7] }));
+    expect(loadSave(store)!.unseenCards).toEqual([3, 7]);
   });
 
   it('栞の記録（shelfBosses）が無い前の保存データは、まだどの棚でもルートコーズを倒していないことにする', () => {

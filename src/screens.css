@@ -4,6 +4,11 @@
 /* メッセージだけの画面：画面のどこを押しても次へ進む（いちばん手前に置く透明なボタン）。会話ウィンドウの右下で ▼ を弾ませて合図する */
 .m-tap-next { position: absolute; inset: 0; z-index: 30; margin: 0; padding: 0; background: none; border: 0; cursor: pointer; outline: none; }
 #screen:has(.m-tap-next) .m-bottom .window { padding-right: 2.4em; } /* 文の最後の行が ▼ に重ならないように */
+/* オープニングの話を飛ばすボタン（右上。画面のどこでも押せる透明なボタンより手前に置く） */
+.mock > .m-skip {
+  top: calc(3% + env(safe-area-inset-top)); right: 2%; z-index: 31; padding: .35em 1em; cursor: pointer;
+  font-family: var(--font-display); font-weight: 800; color: #fff8e0; background: rgba(27, 22, 40, .72); border: 2px solid #dcb04e; border-radius: 999px;
+}
 .m-next-mark { position: absolute; right: calc(2% + .9em); bottom: calc(3% + .5em); color: #dcb04e; font-size: 1.1em; animation: m-bob 1s ease-in-out infinite; }
 /* 起動してタイトルを出すまでの幕 */
 .m-boot { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #e8dcc8; font-weight: 800; letter-spacing: .1em; }
@@ -104,10 +109,14 @@
 .m-hint::after { content: ""; position: absolute; left: 50%; top: 100%; transform: translateX(-50%); border: .6em solid transparent; border-top-color: #e0a21c; }
 @keyframes m-bob { 50% { transform: translateY(-4px); } }
 
-/* 1 タイトル */
-.m-title { inset: 0; display: grid; place-content: center; text-align: center; gap: .6em; }
-.m-logo img { display: block; width: 34em; max-width: 92vw; height: auto; margin: 0 auto; filter: drop-shadow(0 .25em .2em rgba(0, 0, 0, .45)); }
-.m-sub { justify-self: center; color: #fff; font-weight: 800; font-size: 1.1em; padding: .3em 1.2em; border-radius: 999px; background: rgba(20, 14, 32, .62); }
+/* 1 タイトル：右に女神、左にロゴとボタン（縦持ちは、上にロゴ、真ん中に女神、下にボタン） */
+.m-title { inset: 0 36% 0 0; display: grid; place-content: center; text-align: center; gap: .6em; }
+.m-title-goddess { right: 4%; bottom: 0; height: 97%; width: auto; filter: drop-shadow(0 0 1.2em rgba(255, 246, 200, .55)); animation: m-title-goddess .7s ease-out both; }
+@keyframes m-title-goddess { from { opacity: 0; translate: 6% 0; } }
+.m-logo img { display: block; width: 27em; max-width: 92vw; height: auto; margin: 0 auto; filter: drop-shadow(0 .25em .2em rgba(0, 0, 0, .45)); animation: m-title-logo .5s .15s ease-out both; }
+@keyframes m-title-logo { from { opacity: 0; scale: .9; } }
+@media (prefers-reduced-motion: reduce) { .m-title-goddess, .m-logo img { animation: none; } }
+.m-sub { justify-self: center; color: #fff; font-weight: 800; font-size: 1.1em; padding: .3em 1.2em; border-radius: 999px; background: rgba(20, 14, 32, .62); text-wrap: balance; }
 .m-title-buttons { display: flex; gap: 1em; justify-content: center; margin-top: 1.4em; }
 
 /* 5 ギルド登録（名前の入力） */
@@ -119,14 +128,18 @@
 /* 8 ギルド */
 .m-guild { left: 3%; right: 3%; top: 4%; display: grid; grid-template-columns: 1fr 1fr; gap: 1.5em; align-items: start; }
 .m-plate { padding: .7em 1.2em; }
-/* 音のオン・オフ（タイトルとギルドの名札） */
+/* 音のオン・オフ：スピーカーの絵だけの丸いボタン（タイトルの隅とギルドの名札の右上） */
 .m-sound {
-  font: inherit; font-size: .78em; font-weight: 800; padding: .2em .8em; cursor: pointer;
-  color: #fff3a8; background: rgba(20, 14, 32, .72); border: 2px solid #d9a93f; border-radius: 999px;
+  display: grid; place-items: center; width: 2.4em; height: 2.4em; padding: 0; cursor: pointer;
+  background: rgba(20, 14, 32, .72); border: 2px solid #d9a93f; border-radius: 50%;
 }
+.m-sound .m-mark { height: 1.45em; margin: 0; vertical-align: 0; }
 .m-sound:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
-.m-plate .m-sound { position: absolute; top: .6em; right: .7em; }
-.m-title .m-sound { justify-self: center; }
+/* 名札の中は名前の行の高さに合わせて小さく（押せる範囲はタッチの端末で 44px 四方に広げる。下の「指で押すもの」） */
+.m-plate .m-sound { position: absolute; top: .95em; right: .7em; width: 1.9em; height: 1.9em; }
+.m-plate .m-sound .m-mark { height: 1.15em; }
+/* タイトルでは画面の右上（縦持ちでは、ロゴの剣にかからないよう右下） */
+.mock > .m-sound { top: calc(3% + env(safe-area-inset-top)); right: 2%; z-index: 3; }
 .m-plate-name { font-size: 1.6em; font-weight: 900; }
 /* ランクの札：英字を大きく。上のランクほど色が豪華になる */
 .m-rank {
@@ -327,9 +340,29 @@
 /* 結果の窓は会話ウィンドウの上に収める。札が多いときは札の欄だけスクロールする */
 .m-center.m-result-wrap { grid-template-rows: minmax(0, 1fr); padding: 1.5% 0 15.5%; }
 .m-result-wrap .m-result-card { max-height: 100%; display: flex; flex-direction: column; }
-.m-result-wrap .m-result { min-height: 0; overflow: hidden; grid-template-rows: minmax(0, auto); }
+/* それでも収まらないときは、切らずに窓の中をスクロールできるようにする（上下の真ん中にそろえたままだと、はみ出した上の分に届かないので safe） */
+.m-result-wrap .m-result { min-height: 0; overflow: hidden auto; align-items: safe center; grid-template-rows: minmax(0, auto); }
 .m-result-wrap .m-extra { min-height: 0; max-height: 100%; overflow-y: auto; padding-right: .3em; }
 .m-result .m-dl dd { white-space: nowrap; } /* 右に札が出ても「4 / 6」などが折り返さないように */
+/* 結果の表：行の頭に記号、値は右にそろえ、帳簿のように点線で区切る。
+   行は、画面の切り替えの幕が開くのを待ってから、上から順に出てくる。
+   横長の画面は高さが足りないので2列に並べる（右に札が出るときは、札の幅を空けるため1列） */
+.m-dl.m-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2.2em; margin: 0; font-size: 1.05em; }
+.m-result:has(.m-extra) .m-stats { grid-template-columns: minmax(0, 1fr); }
+.m-stat { display: flex; align-items: center; justify-content: space-between; gap: 1.2em; padding: .18em 0; border-bottom: 1px dashed rgba(107, 90, 68, .35); animation: m-stat-in .32s calc(200ms + var(--i) * 70ms) ease-out both; }
+.m-stats dt { display: flex; align-items: center; gap: .45em; }
+.m-stats dd { text-align: right; font-variant-numeric: tabular-nums; color: #3a1c08; }
+.m-stats dd[data-count] { color: #a0520c; }
+.m-stat-icon { flex: none; width: 1.45em; height: 1.45em; object-fit: contain; }
+@keyframes m-stat-in { from { opacity: 0; translate: -.6em 0; } }
+.m-stats.still .m-stat { animation: none; }
+@media (prefers-reduced-motion: reduce) { .m-stat { animation: none; } }
+/* 横長で7行（手配書の賞金の行が増えたとき）は、2列でも4段になるので、行の上下の余白をなくす */
+@media not all and (max-aspect-ratio: 4/5) { .m-stats:has(> .m-stat:nth-child(7)) .m-stat { padding-block: 0; } }
+@media (max-aspect-ratio: 4/5) {
+  .m-dl.m-stats { grid-template-columns: minmax(0, 1fr); font-size: 1.15em; }
+  .m-stat { padding: .3em 0; }
+}
 .m-rankup { padding: .6em 1em; font-weight: 900; color: #7a3a12; background: #fff3a8; border: 2px dashed #dcb04e; border-radius: 8px; line-height: 1.7; }
 /* 連戦の道のり：倒した・次・まだ先・ボスの印を横に並べ、次の相手の名前を添える */
 .m-path { display: grid; justify-items: center; gap: .35em; margin: -.2em 0 .7em; }
@@ -433,6 +466,10 @@
 @media (max-aspect-ratio: 4/5) {
   .m-sub { margin: 0 1em; font-size: .9em; border-radius: 10px; }
   .m-title-buttons { flex-direction: column; align-items: center; }
+  .m-title { inset: 0; place-content: stretch; grid-template-rows: auto auto 1fr auto; padding: calc(3% + env(safe-area-inset-top)) 0 calc(6% + env(safe-area-inset-bottom)); }
+  .m-title-buttons { grid-row: 4; margin-top: .4em; }
+  .mock > .m-sound { top: auto; right: 3%; bottom: calc(3% + env(safe-area-inset-bottom)); }
+  .m-title-goddess { left: 50%; right: auto; height: 70%; transform: translateX(-50%); }
   .m-center { padding: 0 0 34%; }
   .m-bottom { bottom: calc(2% + env(safe-area-inset-bottom)); }
   .m-next-mark { bottom: calc(2% + .4em + env(safe-area-inset-bottom)); }
@@ -442,12 +479,11 @@
 
   .m-guild { grid-template-columns: 1fr; top: calc(2% + env(safe-area-inset-top)); gap: 1em; }
 
-  .m-topbar { top: calc(1.5% + env(safe-area-inset-top)); gap: .8em; }
+  .m-topbar { top: calc(1.5% + env(safe-area-inset-top)); gap: .6em; }
   /* 指で押すボタンは、高さを 44px より小さくしない */
   .m-back { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; padding: 0; font-size: 1.1em; }
   .m-back-label { display: none; }
   .m-topbar .m-progress { margin-left: auto; white-space: nowrap; }
-  .m-sound { min-height: 36px; padding: .2em 1em; }
   .m-heading { font-size: 1.2em; min-width: 0; text-wrap: balance; line-height: 1.25; }
 
   /* 地図は縦に詰めて、ピンを小さくする */
@@ -582,6 +618,19 @@
 .m-slot-guild { width: 100%; aspect-ratio: 1; display: grid; place-content: center; justify-items: center; line-height: 1; background: linear-gradient(#2f7f6c, #1f5a4c); border-radius: 4px; color: #fff3a8; }
 .m-slot-guild b { font-size: 2em; font-family: Georgia, "Times New Roman", serif; color: #fff3a8; -webkit-text-stroke: 2px #5a2a10; paint-order: stroke fill; }
 .m-slot .m-slot-guild small { font-size: .6em; font-weight: 900; }
+/* NEW の印：手に入れてから、まだ図鑑で見ていないカード。ギルドの図鑑のボタンは右上にはみ出させ、
+   図鑑のカードは枠の内側に置く（並びがスクロールする窓なので、はみ出すと1段目の印が切れる） */
+.m-menu-btn.has-new, .m-slot.new { position: relative; }
+.m-menu-btn.has-new::after, .m-slot.new::after {
+  content: "NEW"; position: absolute; top: -.6em; right: -.4em; z-index: 1; padding: .1em .55em .15em;
+  font-family: var(--font-display); font-size: .8em; font-weight: 800; letter-spacing: .04em; line-height: 1.2; color: #fff;
+  -webkit-text-stroke: 2px #8a1c0c; paint-order: stroke fill;
+  background: linear-gradient(#ff7a45, #d8341c); border: 2px solid #fff3c4; border-radius: 999px; box-shadow: 0 2px 4px rgba(0, 0, 0, .35);
+  animation: m-new 1.6s ease-in-out infinite;
+}
+.m-slot.new::after { top: .15em; right: .15em; font-size: .55em; padding: .05em .45em .1em; -webkit-text-stroke-width: 1.5px; }
+@keyframes m-new { 50% { scale: 1.08; } }
+@media (prefers-reduced-motion: reduce) { .m-menu-btn.has-new::after, .m-slot.new::after { animation: none; } }
 .r2 { --rare: #9aa6b4; }
 .r3 { --rare: #dcb04e; }
 .r4 { --rare: #b44bd1; }
@@ -613,7 +662,8 @@
   .m-slot b { font-size: max(10px, .7em); }
   .m-slot span { font-size: max(11px, .8em); font-feature-settings: "palt"; }
   .m-slot.empty span { font-size: 1.1em; }
-  .m-pct { display: none; }
+  /* 見出し（コレクションブック）が折れないよう、右の札は数だけにする（完成したらトロフィーの絵が付く） */
+  .m-pct, .m-pill-word { display: none; }
   .m-cardview { grid-template-columns: 1fr; justify-items: center; text-align: left; max-height: 80vh; overflow: auto; margin-top: 3em; }
   .m-cardview-pic { width: 11em; }
   .m-cardpop .m-cardview { margin-top: 0; max-height: none; overflow: visible; } /* 角の飾りの分だけはみ出してスクロールバーが出るので、重ねるときはスクロールさせない */
@@ -999,8 +1049,9 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
   .m-pin { font-size: .92em; }
   .m-pin-state, .m-lv { font-size: max(11px, .78em); }
   .m-menu-btn small, .m-menu-btn:not(.main):not(.exam):not(.book) small { font-size: max(12px, .8em); }
+  /* 2列のボタンは、名前（「ギルドカード」）が1行に収まるよう、左右の余白と絵との間を詰める */
+  .m-menu-btn:not(.main):not(.exam):not(.book) { padding-left: .55em; padding-right: .55em; column-gap: .45em; }
   .m-shop-row .big-button small { font-size: max(12px, .7em); }
-  .m-sound { font-size: max(12px, .8em); }
   .m-side-label { font-size: max(12px, .8em); }
   .m-item-when { font-size: max(12px, .8em); }
   .m-note { font-size: max(12px, .85em); }
@@ -1023,30 +1074,41 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
    スマホは :hover が効かないので、押しているあいだボタンを沈ませて暗くし、押せたことを見せる。
    ボタンの位置合わせの transform（地図の札・手配書の傾き）と重ならないよう、translate の指定で動かす */
 .game { -webkit-tap-highlight-color: transparent; }
-.mock .big-button, .m-gotpop .big-button, .m-menu-btn, .m-back, .m-sound, .m-row, .m-tool-btn, .m-pin, .m-slot, button.m-item, .m-notice, .m-poster, .m-vow {
+.mock .big-button, .m-gotpop .big-button, .m-menu-btn, .m-back, .m-sound, .m-skip, .m-row, .m-tool-btn, .m-pin, .m-slot, button.m-item, .m-notice, .m-poster, .m-vow {
   transition: translate .06s, filter .12s, box-shadow .06s;
 }
 :is(.mock .big-button, .m-gotpop .big-button, .m-menu-btn):not(:disabled):hover { filter: brightness(1.08); }
 :is(.mock .big-button, .m-gotpop .big-button, .m-menu-btn):not(:disabled):active {
   translate: 0 3px; filter: brightness(.9); box-shadow: inset 0 0 0 1.5px rgba(255, 246, 220, .5), 0 1px 0 #8a6220;
 }
-:is(.m-back, .m-sound, .m-row, .m-tool-btn, .m-pin, .m-slot:not(.empty), button.m-item, .m-notice, .m-vow):not(:disabled):active { translate: 0 2px; filter: brightness(.9); }
+:is(.m-back, .m-sound, .m-skip, .m-row, .m-tool-btn, .m-pin, .m-slot:not(.empty), button.m-item, .m-notice, .m-vow):not(:disabled):active { translate: 0 2px; filter: brightness(.9); }
 /* 手配書は傾きの transition を残し、filter は使わない（字が欠けて描かれることがある） */
 .m-poster { transition: transform .15s, translate .06s; }
 .m-poster:active { translate: 0 2px; }
 
 /* ===== スクロールできる窓のバー =====
    スマホのバーは動かすまで見えないので、スクロールできると分かるよう、羊皮紙に合う色のバーをいつも出す（Chrome・Edge・Android） */
-:is(.m-wanted-body, .m-book-grid, .m-shop, .m-result-wrap .m-extra, .m-license, .m-cardview)::-webkit-scrollbar { width: 8px; }
-:is(.m-wanted-body, .m-book-grid, .m-shop, .m-result-wrap .m-extra, .m-license, .m-cardview)::-webkit-scrollbar-track { background: rgba(107, 90, 68, .15); border-radius: 4px; margin: 1em 0; }
-:is(.m-wanted-body, .m-book-grid, .m-shop, .m-result-wrap .m-extra, .m-license, .m-cardview)::-webkit-scrollbar-thumb { background: #a8834a; border-radius: 4px; }
+:is(.m-wanted-body, .m-book-grid, .m-shop, .m-result-wrap .m-result, .m-result-wrap .m-extra, .m-license, .m-cardview)::-webkit-scrollbar { width: 8px; }
+:is(.m-wanted-body, .m-book-grid, .m-shop, .m-result-wrap .m-result, .m-result-wrap .m-extra, .m-license, .m-cardview)::-webkit-scrollbar-track { background: rgba(107, 90, 68, .15); border-radius: 4px; margin: 1em 0; }
+:is(.m-wanted-body, .m-book-grid, .m-shop, .m-result-wrap .m-result, .m-result-wrap .m-extra, .m-license, .m-cardview)::-webkit-scrollbar-thumb { background: #a8834a; border-radius: 4px; }
 
 /* ===== 指で押すもの（タッチの端末）は高さ44px以上にする =====
    Apple HIG の 44pt・WCAG 2.5.5 の目安。スマホの縦持ちでは字に合わせると31〜36pxしかなかった */
 @media (pointer: coarse) {
-  .mock .big-button, .m-gotpop .big-button, .m-tool-btn, .m-sound, .m-map-more { min-height: 44px; }
+  .mock .big-button, .m-gotpop .big-button, .m-tool-btn, .mock > .m-sound, .mock > .m-skip, .m-map-more { min-height: 44px; }
+  .mock > .m-sound { min-width: 44px; }
+  /* 名札の音のボタンは、絵は小さいまま、押せる範囲だけ 44px 四方に広げる */
+  .m-plate .m-sound::before { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; translate: -50% -50%; }
   .m-shop-peek summary { display: inline-flex; align-items: center; min-height: 44px; }
 }
 
 /* 賞金と持ち枠の数字の幅をそろえる（増え減りで字がずれない） */
 .m-progress, .m-money, .m-points b, .m-shop-count { font-variant-numeric: tabular-nums; }
+
+/* ===== 書体 =====
+   見出し・ボタン・名前・数字は、ゲーム用の丸ゴシック（M PLUS Rounded 1c）。端末ごとに書体が変わらないよう、書体のファイルを配る。
+   問題文・解説・会話・説明のような長い文は、読みやすい本文の書体（BIZ UDPゴシックなど）のまま */
+.mock :is(h1, h2, h3), .m-gotpop :is(h2, h3), .m-heading, .mock .big-button, .m-gotpop .big-button, .m-menu-btn, .m-plate-name, .m-points, .m-progress,
+.m-sub, .m-back, .m-pin, .m-place, .m-boss-name, .m-row, .m-accept-head, .m-toast, .m-lv, .m-talk-body b, .m-shop-count, .m-dl.big { font-family: var(--font-display); }
+/* この書体は「行の高さ：normal」が本文の書体より大きいので、ボタンは行の高さを決めて、前と同じ高さにする */
+.m-menu-btn, .mock .big-button, .m-gotpop .big-button { line-height: 1.25; }

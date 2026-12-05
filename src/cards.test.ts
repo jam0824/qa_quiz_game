@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CARDS, CARD_TOTAL, cardOf, vowCard, ownedCards, newCards, collectionRate, earnCards, cardHint, gotLine, lostLine, keptLine } from './cards';
+import { CARDS, CARD_TOTAL, cardOf, vowCard, ownedCards, newCards, noteNewCards, collectionRate, earnCards, cardHint, gotLine, lostLine, keptLine } from './cards';
 import { questionsFor } from './pool';
 import { REGIONS, FINAL_BOSS } from './content';
 import { SHELVES } from './terms';
@@ -132,6 +132,32 @@ describe('新しく手に入れたカード', () => {
   it('何も手に入れていなければ空', () => {
     const s = newSave('テスト太郎');
     expect(newCards(s, bring(s))).toEqual([]);
+  });
+});
+
+describe('図鑑でまだ見ていないカード（NEWの印）', () => {
+  it('持ち帰って初めて手に入れた討伐のカードは、まだ見ていないカードになる', () => {
+    const before = newSave('テスト太郎');
+    const after = noteNewCards(before, bring(before, 'basic-1', 'basic-3'));
+    expect(after.unseenCards).toEqual([cardOf('basic-1')!.no, cardOf('basic-3')!.no]);
+  });
+
+  it('正解のカード・条件つきのカードも、まだ見ていないカードになる', () => {
+    const before = newSave('テスト太郎');
+    const answer = CARDS.find(c => c.kind === 'answer')!;
+    const cond = CARDS.find(c => c.kind === 'cond')!;
+    expect(noteNewCards(before, { ...before, cards: [answer.no, cond.no] }).unseenCards).toEqual([answer.no, cond.no]);
+  });
+
+  it('前から持っていたカードは足さない。まだ見ていないカードは、新しいカードを手に入れても残る', () => {
+    const before = { ...bring(newSave('テスト太郎'), 'basic-1'), unseenCards: [cardOf('basic-1')!.no] };
+    const after = noteNewCards(before, bring(before, 'basic-1', 'basic-2'));
+    expect(after.unseenCards).toEqual([cardOf('basic-1')!.no, cardOf('basic-2')!.no]);
+  });
+
+  it('何も手に入れていなければ、記録をそのまま返す', () => {
+    const s = newSave('テスト太郎');
+    expect(noteNewCards(s, s)).toBe(s);
   });
 });
 

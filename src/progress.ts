@@ -117,6 +117,8 @@ export type Save = {
   notified: string[];
   /** 真のエンディングを見た */
   trueEnding: boolean;
+  /** 手に入れてから、まだ図鑑を開いて見ていないカードの番号（図鑑のボタンとカードに NEW の印を出す） */
+  unseenCards: number[];
 };
 
 export function newSave(name: string): Save {
@@ -147,6 +149,7 @@ export function newSave(name: string): Save {
     // 言の葉の書庫と、はじめから開いている地域の棚も、はじめから開いているので知らせない
     notified: [...START_REGIONS, 'terms', ...START_REGIONS.map(g => `shelf:${g}`)],
     trueEnding: false,
+    unseenCards: [],
   };
 }
 
@@ -422,6 +425,8 @@ export function loadSave(store: Store = localStorage): Save | null {
       shelfBosses: strings(d.shelfBosses) as ShelfId[],
       notified: Array.isArray(d.notified) ? strings(d.notified) : [...new Set([...START_REGIONS, ...played])],
       trueEnding: d.trueEnding === true,
+      // 図鑑のNEWの印も後から足した。無い記録では、持っているカードを全部NEWにしないよう、見ていないカードは無しにする
+      unseenCards: Array.isArray(d.unseenCards) ? d.unseenCards.filter((x: unknown) => typeof x === 'number') : [],
     } as Save;
   } catch {
     return null;

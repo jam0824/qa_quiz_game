@@ -214,6 +214,12 @@ export function newCards(before: Save, after: Save): Card[] {
   return ownedCards(after).filter(no => !had.has(no)).map(no => CARDS[no - 1]);
 }
 
+/** before から after で初めて手に入れたカードを、図鑑でまだ見ていないカード（unseenCards）に足す */
+export function noteNewCards(before: Save, after: Save): Save {
+  const got = newCards(before, after).map(c => c.no).filter(no => !after.unseenCards.includes(no));
+  return got.length ? { ...after, unseenCards: [...after.unseenCards, ...got] } : after;
+}
+
 export const collectionRate = (s: Save) => ({ owned: ownedCards(s).length, total: CARD_TOTAL });
 
 // ===== カードを手に入れた・失ったときに、女神が話すひとこと（なぜもらえたかが分かるように） =====
