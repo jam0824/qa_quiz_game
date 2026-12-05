@@ -76,3 +76,28 @@ export function buyCrowCard(s: Save): Save | null {
   if (s.money < CROW_CARD.price || ownedCards(s).includes(crowCard.no)) return null;
   return { ...s, money: s.money - CROW_CARD.price, cards: [...s.cards, crowCard.no] };
 }
+
+// ===== 情報屋との取引の画面 =====
+/** 取引の画面に出すこと：値段、何が手に入るか、足りない賞金（足りていれば0）、クロウの台詞 */
+export type Offer = { price: number; what: string; short: number; line: string };
+
+/** 手がかりか、クロウが売っているカードの取引。売っていないカードは null */
+export function offerOf(s: Save, c: Card): Offer | null {
+  const crow = c.no === crowCard.no;
+  const price = crow ? CROW_CARD.price : cluePrice(c);
+  if (price === null) return null;
+  const short = Math.max(0, price - s.money);
+  const what = crow
+    ? 'このカードが手に入る'
+    : c.kind === 'hunt'
+      ? 'どの敵が落とすかが分かる'
+      : `まだ正解していない${c.questions!.filter(id => !s.seen[id]?.ok).length}問が、掲示板に貼られる`;
+  const line = short
+    ? '……賞金が足りないな。稼いでから出直してきな。'
+    : crow
+      ? `こいつは売り物だ。オレが帳面を書くのに使ってる羽根ペンでな……賞金${price}なら譲ってやる。`
+      : c.kind === 'hunt'
+        ? `そのカードを落とす奴なら知ってるぜ。賞金${price}で教えてやる。`
+        : `その知識に絡む問題なら、掲示板に貼ってやれる。賞金${price}でどうだ。`;
+  return { price, what, short, line };
+}

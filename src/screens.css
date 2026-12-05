@@ -52,7 +52,9 @@
 /* 立ち絵を出している画面では、会話ウィンドウの小さい顔は出さず（二重になるため）、台詞は立ち絵の右から始める */
 .m-clerk-stand ~ .m-bottom .m-goddess { display: none; }
 .m-clerk-stand ~ .m-bottom .m-talk { padding-left: 27%; }
-.m-goddess-big { left: 50%; top: 6%; height: 52%; transform: translateX(-50%); filter: drop-shadow(0 0 30px rgba(51, 209, 176, .6)); }
+/* 女神の立ち絵（白い空間）。膝から下は会話の窓の裏に隠す。立ち絵があるので、会話の窓に小さい顔は出さない */
+.m-goddess-big { left: 50%; top: 2%; height: 122%; transform: translateX(-50%); filter: drop-shadow(0 0 30px rgba(51, 209, 176, .6)); }
+.m-goddess-big ~ .m-bottom .m-goddess { display: none; }
 /* 白い空間で女神の表情が変わるとき：前の顔を消しながら、新しい顔を重ねて出す */
 .m-goddess-big.fade-out { animation: m-goddess-fade .45s ease-in both reverse; }
 .m-goddess-big.fade-in { animation: m-goddess-fade .45s ease-out both; }
@@ -456,14 +458,14 @@
   .m-boss.final { height: 46%; }
   .m-hint { right: 4%; left: 4%; bottom: 61%; max-width: none; }
   .game:has(.answers.feedback) .m-hint { bottom: calc(74% + .9em); }
-  .m-goddess-big { height: 40%; }
+  .m-goddess-big { top: 3%; height: 100%; }
   /* 縦持ちでは、窓やメニューを上半分に寄せ、下半分に立ち絵を立たせる（腰から下は会話ウィンドウの裏に隠す） */
   .m-center.with-clerk { padding: 0 0 52%; }
   .m-clerk-stand { left: 50%; top: 61%; height: 90%; z-index: auto; transform: translateX(-46%); } /* 窓が縦に長い画面でも顔が隠れない高さ */
   .m-clerk-stand ~ .m-bottom .m-talk { padding-left: .8em; }
-  /* ギルドはメニューが縦に長く、立ち絵がその裏に隠れてしまうので、立ち絵をやめて会話ウィンドウの顔のアイコンで出す */
-  .m-clerk-stand.at-guild { display: none; }
-  .m-clerk-stand.at-guild ~ .m-bottom .m-goddess { display: block; }
+  /* ギルドのメニューや真のエンディングの窓は縦に長く、立ち絵がその裏に隠れてしまうので、立ち絵をやめて会話ウィンドウの顔のアイコンで出す */
+  .m-clerk-stand.at-guild, .m-clerk-stand.tall-window { display: none; }
+  .m-clerk-stand.at-guild ~ .m-bottom .m-goddess, .m-clerk-stand.tall-window ~ .m-bottom .m-goddess { display: block; }
   /* 縦持ちでは、上から ボスの絵・名前・ボタン・会話の窓 と並べる。台詞やボタンの数で下が高くなったぶん、絵を縮める */
   .m-boss-stage { display: flex; flex-direction: column; align-items: center; top: 6%; left: 2%; right: 2%; bottom: calc(2% + env(safe-area-inset-bottom)); }
   .m-boss-stage > .m-boss, .m-boss-stage > .m-boss-name, .m-boss-stage > .m-boss-name.long, .m-boss-dock > .m-boss-go, .m-boss-dock > .m-bottom { position: relative; left: auto; right: auto; top: auto; bottom: auto; }
@@ -818,6 +820,14 @@ button.m-item:hover { filter: brightness(1.06); transform: translateY(-2px); }
 .m-hintview .m-note { margin: 0 0 .6em; }
 .m-clue-progress { margin: 0 0 .6em; font-weight: 700; }
 .m-clue-progress b { font-size: 1.15em; color: #1f5a4c; }
+/* 情報屋との取引の窓：何が手に入るかと、値段・持っている賞金を、スマホでも読める大きさで出す */
+.m-offer-what { margin: .4em 0 .7em; padding: .55em .8em; border: 2px solid #c9a24a; border-radius: 6px; background: #fff6dc; color: #3b2a12; font-size: 1.1em; font-weight: 800; line-height: 1.5; }
+.m-offer-price { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .2em 1em; margin: 0 0 .5em; font-size: 1.05em; font-weight: 800; }
+.m-offer-price dt { color: #6b5a44; }
+.m-offer-price dd { margin: 0; text-align: right; }
+.m-offer-price b { font-size: 1.35em; color: #2a2014; }
+.m-offer-price dd.short b { color: var(--bad); }
+.m-offer-price .after { padding-top: .25em; border-top: 1px dashed #c9b48a; color: #6b5a44; font-size: .9em; }
 /* 情報屋に聞いた直後：下に情報屋の会話の窓を出し、手がかりの窓はその上へ寄せる。変わった手がかりを光らせる */
 .m-cardpop > .m-bottom, .m-cardpop > .m-informant-stand { position: absolute; }
 .m-cardpop.with-talk { place-items: start center; padding-top: 12vh; }

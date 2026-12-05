@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CLUE_PRICE, cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, CROW_CARD, crowCard, buyCrowCard } from './clues';
+import { CLUE_PRICE, cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, CROW_CARD, crowCard, buyCrowCard, offerOf } from './clues';
 import { CARDS, cardOf, earnCards, ownedCards, cardHint, gotLine } from './cards';
 import { newSave, loadSave, type Save } from './progress';
 
@@ -109,6 +109,34 @@ describe('クロウから買うカード', () => {
 
   it('手に入れたときの女神のひとことは、クロウから買ったことにふれる', () => {
     expect(gotLine(crowCard)).toContain('クロウ');
+  });
+});
+
+describe('情報屋との取引の画面', () => {
+  it('討伐のカード：何が分かるかと値段を出し、クロウは値段を言って売りこむ', () => {
+    const o = offerOf(rich(), hunt3)!;
+    expect(o).toMatchObject({ price: CLUE_PRICE.hunt, short: 0 });
+    expect(o.what).toBe('どの敵が落とすかが分かる');
+    expect(o.line).toContain(`賞金${CLUE_PRICE.hunt}`);
+  });
+
+  it('正解のカード：まだ正解していない問題の数を出す', () => {
+    const o = offerOf(rich({ seen: { [q1]: { n: 1, ok: true } } }), answer)!;
+    expect(o.price).toBe(CLUE_PRICE.answer * answer.rarity);
+    expect(o.what).toBe(`まだ正解していない${answer.questions!.length - 1}問が、掲示板に貼られる`);
+  });
+
+  it('クロウが売っているカード：カードそのものを売る', () => {
+    const o = offerOf(rich(), crowCard)!;
+    expect(o).toMatchObject({ price: CROW_CARD.price, what: 'このカードが手に入る' });
+    expect(o.line).toContain('羽根ペン');
+  });
+
+  it('賞金が足りないときは足りないことが分かり、クロウは断る（足りない額は言わない）', () => {
+    const o = offerOf(rich({ money: 15 }), hunt3)!;
+    expect(o.short).toBe(CLUE_PRICE.hunt - 15);
+    expect(o.line).toContain('足りない');
+    expect(o.line).not.toContain(String(CLUE_PRICE.hunt - 15));
   });
 });
 

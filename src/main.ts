@@ -53,7 +53,7 @@ import {
   ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, SLOTS, SELL_PRICE, buyPack, buySlot, sellItems, slotPrice, useItem, fallWithInsurance,
   startArrange, autoArrange, moveCard, arrangeDone, finishArrange, fillEmpty, type Arrange, type Spot, type Zone, type ItemId, type ItemTiming,
 } from './items';
-import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, CROW_CARD, crowCard, buyCrowCard } from './clues';
+import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, crowCard, buyCrowCard, offerOf } from './clues';
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { difficulty } from './difficulty';
 import { BASICS, LESSONS, firstQuestConfig, heardRouteTalk, learn, lessonAfter, lessonBefore, routeTalkDue, type Lesson, type LessonId } from './lessons';
@@ -313,8 +313,8 @@ function voidTalk(i = 0) {
   const fade = FX && prev && prev !== mood;
   render('void', `
     <img class="m-bg" src="${asset('bg_void.png')}" alt="">
-    ${fade ? `<img class="m-goddess-big fade-out" src="${asset(`goddess_face_${prev}.png`)}" alt="">` : ''}
-    <img class="m-goddess-big${i === 0 ? ' rush' : fade ? ' fade-in' : ''}" src="${asset(`goddess_face_${mood}.png`)}" alt="女神">
+    ${fade ? `<img class="m-goddess-big fade-out" src="${asset(`goddess_stand_${prev}.webp`)}" alt="">` : ''}
+    <img class="m-goddess-big${i === 0 ? ' rush' : fade ? ' fade-in' : ''}" src="${asset(`goddess_stand_${mood}.webp`)}" alt="女神">
     ${talk(text, mood)}
     ${tapNext()}`, { next: () => (i + 1 < VOID_TALK.length ? voidTalk(i + 1) : arrive()) });
 }
@@ -1169,7 +1169,7 @@ function trueEnding() {
   persist({ ...save, trueEnding: true });
   render('true-ending', `
     <img class="m-bg" src="${asset('bg_void.png')}" alt="">
-    <img class="m-goddess-big" src="${asset('goddess_face_smile.png')}" alt="女神">
+    <img class="m-clerk-stand tall-window" src="${asset('goddess_stand_smile.webp')}" alt="女神">
     ${center(`<div class="window m-card m-ending">
       <h2>コレクションブック 完成</h2>
       <p>${CARD_TOTAL}枚のカードには、この世界のバグと、それを退治した知恵が、全部刻まれている。</p>
@@ -1180,7 +1180,7 @@ function trueEnding() {
       </ol>
       <p class="m-sign">― 次の世界の開発チーム　女神・${nameOf()}</p>
       <div class="m-accept-buttons">${btn('next', 'ギルドへ戻る', 'big-button', 'data-focus')}</div>
-    </div>`)}
+    </div>`, 'with-clerk')}
     ${talk(`前に言ったよね、「次の世界は最初からキミと一緒に作りたい」って。……あれ、本気だよ。${nameOf()}、ワタシのチームに入ってくれる？ 最初の日から、テストの担当として！`)}`, {
     next: () => guild('ギルドの歴史で、コレクションブックを完成させたのはあなたが初めてです。……え、女神さまのチームに？ ふふ、ギルドもずっと応援していますね。'),
   });
@@ -1709,98 +1709,93 @@ function book() {
   });
 }
 
+/** ブックの上に重ねる窓を出す。外側を押すか Esc で閉じる。data-pop の付いたボタンを押すと、窓を閉じてから handlers の同じ名前の関数を呼ぶ */
+function overlay(html: string, cls: string, handlers: Record<string, () => void> = {}) {
+  screen.querySelector('.m-cardpop')?.remove();
+  const pop = document.createElement('div');
+  pop.className = `m-cardpop ${cls}`;
+  pop.innerHTML = `<div class="m-cardpop-shade" data-pop="close"></div>${html}`;
+  screen.append(pop);
+  const close = () => {
+    pop.remove();
+    removeEventListener('keydown', onKey);
+  };
+  const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
+  addEventListener('keydown', onKey);
+  pop.querySelectorAll<HTMLElement>('[data-pop]').forEach(el => el.addEventListener('click', () => {
+    close();
+    handlers[el.dataset.pop!]?.();
+  }));
+  (pop.querySelector<HTMLElement>('[data-focus]:not(:disabled)') ?? pop.querySelector<HTMLElement>('button[data-pop]'))?.focus({ preventScroll: true });
+}
+
+/** 持っていないカードの窓の頭：番号・レア度・？？？・種類 */
+const unknownHead = (c: Card) => `
+  <div class="m-cardview-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span></div>
+  <h2>？？？</h2>
+  <div class="m-license-label">${c.kind === 'hunt' ? '討伐のカード' : c.kind === 'answer' ? '正解のカード' : '条件つきのカード'}</div>`;
+
+/** 情報屋の立ち絵と、下の会話の窓 */
+const informantTalk = (text: string) => `<img class="m-clerk-stand m-informant-stand" src="${asset('informant_stand.webp')}" alt="">${informant(text)}`;
+
 /**
- * 持っていない枠を押したとき：入手の手がかりを、ブックの上に小さく出す。
- * 討伐のカードと正解のカードは、情報屋に賞金を払うと、ゲームの中でどうすれば取れるかが分かる。
- * クロウが売っているカード（No.090）は、はじめからクロウが売りこみに出てきて、その場で買える
+ * 持っていない枠を押したとき：入手の手がかりを、ブックの上に出す。
+ * 討伐のカードと正解のカードは「情報屋に聞く」から、クロウとの取引の窓（offerView）へ進める。
+ * クロウが売っているカード（No.090）は、はじめから取引の窓を出す
  * @param said 情報屋に聞いた直後：情報屋が下の会話の窓で言うこと。変わった手がかりを光らせる
  */
 function showHint(c: Card, said?: string) {
-  screen.querySelector('.m-cardpop')?.remove();
-  if (c.no === crowCard.no) return crowOffer();
-  const price = cluePrice(c);
+  if (c.no === crowCard.no) return offerView(c);
   const bought = save.clues.includes(c.no);
   const posted = cluePosted(save, c);
   const progress = c.kind === 'answer' && bought ? clueProgress(save, c) : null;
-  // 情報屋に聞けるとき：何が分かるかと、値段のボタン
-  const canAsk = price !== null && !posted && !(c.kind === 'hunt' && bought);
-  const ask = canAsk
-    ? `<p class="m-note">情報屋に聞くと、${c.kind === 'hunt' ? 'どの敵が落とすかが分かる' : 'まだ正解していない問題を、掲示板に手配書として貼ってもらえる'}（いまの賞金 ${save.money.toLocaleString()}）</p>`
-    : '';
+  const canAsk = cluePrice(c) !== null && !posted && !(c.kind === 'hunt' && bought);
   const action = canAsk
-    ? `<button class="big-button" data-pop="buy"${save.money < price! ? ' disabled' : ''}>${bought ? 'もう一度聞く' : '情報屋に聞く'}<small>賞金 ${price}</small></button>`
-    : posted ? '<button class="big-button" data-pop="board">掲示板へ</button>' : '';
-  const pop = document.createElement('div');
-  pop.className = `m-cardpop${said ? ' with-talk' : ''}`;
-  pop.innerHTML = `
-    <div class="m-cardpop-shade" data-pop="close"></div>
+    ? `<button class="big-button" data-pop="ask" data-focus>${bought ? 'もう一度聞く' : '情報屋に聞く'}</button>`
+    : posted ? '<button class="big-button" data-pop="board" data-focus>掲示板へ</button>' : '';
+  overlay(`
     <div class="window m-hintview${said ? ' told' : ''}">
-      <div class="m-cardview-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span></div>
-      <h2>？？？</h2>
-      <div class="m-license-label">${c.kind === 'hunt' ? '討伐のカード' : c.kind === 'answer' ? '正解のカード' : '条件つきのカード'}</div>
+      ${unknownHead(c)}
       <p class="m-lesson">手がかり：${esc(clueText(save, c))}</p>
       ${progress ? `<p class="m-clue-progress">正解ずみ <b>${progress.ok} / ${progress.total}</b> 問${posted ? '。残りは掲示板の「手がかりの手配書」にある' : ''}</p>` : ''}
-      ${ask}
       <div class="m-accept-buttons"><button class="big-button${action ? ' sub' : ''}" data-pop="close">閉じる</button>${action}</div>
     </div>
-    ${said ? `<img class="m-clerk-stand m-informant-stand" src="${asset('informant_stand.webp')}" alt="">${informant(said)}` : ''}`;
-  screen.append(pop);
-  const close = () => {
-    pop.remove();
-    removeEventListener('keydown', onKey);
-  };
-  const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
-  addEventListener('keydown', onKey);
-  pop.querySelectorAll<HTMLElement>('[data-pop="close"]').forEach(el => el.addEventListener('click', close));
-  pop.querySelector('[data-pop="buy"]')?.addEventListener('click', () => {
-    const s = buyClue(save, c);
-    if (!s) return;
-    playSe('coin');
-    persist(s);
-    close();
-    showHint(c, clueLine(save, c));
+    ${said ? informantTalk(said) : ''}`, said ? 'with-talk' : '', {
+    ask: () => offerView(c),
+    board: () => wantedBoard(true),
   });
-  pop.querySelector('[data-pop="board"]')?.addEventListener('click', () => {
-    close();
-    wantedBoard(true);
-  });
-  (pop.querySelector<HTMLElement>('[data-pop="buy"]:not(:disabled), [data-pop="board"]') ?? pop.querySelector<HTMLElement>('button[data-pop]'))?.focus({ preventScroll: true });
 }
 
-/** クロウが売っているカードの空き枠を押したとき：クロウが売りこみ、賞金で買える。買うとブックに戻ってカードのポップアップを出す */
-function crowOffer() {
-  const c = crowCard;
-  const pop = document.createElement('div');
-  pop.className = 'm-cardpop with-talk';
-  pop.innerHTML = `
-    <div class="m-cardpop-shade" data-pop="close"></div>
-    <div class="window m-hintview">
-      <div class="m-cardview-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span></div>
-      <h2>？？？</h2>
-      <div class="m-license-label">条件つきのカード</div>
-      <p class="m-lesson">手がかり：${esc(clueText(save, c))}</p>
-      <p class="m-note">いまの賞金 ${save.money.toLocaleString()}</p>
-      <div class="m-accept-buttons"><button class="big-button sub" data-pop="close">閉じる</button><button class="big-button" data-pop="buy"${save.money < CROW_CARD.price ? ' disabled' : ''}>クロウから買う<small>賞金 ${CROW_CARD.price}</small></button></div>
+/**
+ * 情報屋クロウとの取引の窓：何が手に入るか・値段・持っている賞金を大きく出し、クロウが下の会話の窓で売りこむ。
+ * 手がかりを買うと手がかりの窓に戻ってクロウが教え、クロウが売っているカードを買うとブックに戻ってカードのポップアップを出す
+ */
+function offerView(c: Card) {
+  const o = offerOf(save, c)!;
+  const crow = c.no === crowCard.no;
+  overlay(`
+    <div class="window m-hintview m-offer">
+      ${unknownHead(c)}
+      <p class="m-offer-what">${o.what}</p>
+      <dl class="m-offer-price">
+        <dt>値段</dt><dd>賞金 <b>${o.price.toLocaleString()}</b></dd>
+        <dt>持っている賞金</dt><dd${o.short ? ' class="short"' : ''}><b>${save.money.toLocaleString()}</b></dd>
+        ${o.short ? '' : `<dt class="after">買ったあと</dt><dd class="after">${(save.money - o.price).toLocaleString()}</dd>`}
+      </dl>
+      <div class="m-accept-buttons"><button class="big-button sub" data-pop="back">${crow ? '閉じる' : 'やめる'}</button><button class="big-button" data-pop="buy" data-focus${o.short ? ' disabled' : ''}>買う</button></div>
     </div>
-    <img class="m-clerk-stand m-informant-stand" src="${asset('informant_stand.webp')}" alt="">${informant(`こいつは売り物だ。オレが帳面を書くのに使ってる羽根ペンでな……賞金${CROW_CARD.price}なら譲ってやる。`)}`;
-  screen.append(pop);
-  const close = () => {
-    pop.remove();
-    removeEventListener('keydown', onKey);
-  };
-  const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
-  addEventListener('keydown', onKey);
-  pop.querySelectorAll<HTMLElement>('[data-pop="close"]').forEach(el => el.addEventListener('click', close));
-  pop.querySelector('[data-pop="buy"]')?.addEventListener('click', () => {
-    const s = buyCrowCard(save);
-    if (!s) return;
-    playSe('coin');
-    persist(s);
-    close();
-    cardPops.push({ card: c, mode: 'got' });
-    book();
+    ${informantTalk(o.line)}`, 'with-talk', {
+    back: () => (crow ? undefined : showHint(c)),
+    buy: () => {
+      const s = crow ? buyCrowCard(save) : buyClue(save, c);
+      if (!s) return;
+      playSe('coin');
+      persist(s);
+      if (!crow) return showHint(c, clueLine(save, c));
+      cardPops.push({ card: c, mode: 'got' });
+      book();
+    },
   });
-  (pop.querySelector<HTMLElement>('[data-pop="buy"]:not(:disabled)') ?? pop.querySelector<HTMLElement>('button[data-pop]'))?.focus({ preventScroll: true });
 }
 
 // ===== カードのポップアップ =====
@@ -1987,7 +1982,7 @@ function openCard(first: Card) {
 // 画像を読み込んでから始める
 function preload() {
   const names = [
-    ...BATTLE_IMAGES, ...Object.values(UI_IMAGES), 'goddess_face_smile.png', 'goddess_face_panic.png', 'receptionist_face_smile.png', 'receptionist_stand.webp', 'informant_stand.webp',
+    ...BATTLE_IMAGES, ...Object.values(UI_IMAGES), 'goddess_face_smile.png', 'goddess_face_panic.png', 'goddess_stand_smile.webp', 'goddess_stand_panic.webp', 'receptionist_face_smile.png', 'receptionist_stand.webp', 'informant_stand.webp',
     'bg_office_night.png', 'bg_void.png', 'bg_town.png', 'map_world.png',
     'ui_route_done.png', 'ui_route_next.png', 'ui_route_todo.png', 'ui_route_boss.png', 'pop_world_center.webp', 'pop_domain.webp', 'pop_ai.webp',
   ];
@@ -2004,6 +1999,8 @@ function preload() {
 // ?seed を付けると、途中まで進めた記録を入れてから始める（撮影用。本番のビルドには入らない）
 const DEV_JUMP: Record<string, () => void> = {
   guild: () => guild(), map: () => worldMap(), card: () => card(), book, roster, ending, exam: examConfirm,
+  // 白い空間の女神（#void は1つめ、#void3 のように番号で途中から）
+  ...Object.fromEntries(VOID_TALK.map((_, i) => [i ? `void${i}` : 'void', () => voidTalk(i)])),
   quests: () => route(REGIONS[0]), quest: () => nextStage(REGIONS[0], startRun('basic')),
   // 言の葉の書庫：棚を選ぶ画面・1体目・ボスの登場
   library: () => route(LIBRARY), libquest: () => nextStage(LIBRARY, startRun('terms', 0, [], [])),
