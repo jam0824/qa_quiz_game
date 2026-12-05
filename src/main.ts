@@ -34,6 +34,7 @@ import {
   MAIN_REGIONS,
   examGenres,
   isCleared,
+  regionCards,
   loadSave,
   storeSave,
   type Save,
@@ -498,13 +499,13 @@ function worldMap(selected: MapPin = mapSelected) {
   const mainBeaten = MAIN_REGIONS.filter(g => save.bosses.includes(g)).length;
   const r = selected === 'final' || selected === 'dungeon' ? undefined : regionOf(selected);
   const open = r ? regionOpen(save, r.genre) : true;
-  const done = (reg: Region) => reg.quests.filter(q => isCleared(save, q.id)).length;
+  const cards = (reg: Region) => regionCards(save, reg.genre);
   const dOpen = dungeonOpen(save);
   // 閉じた地域も霧をかけて見せ、開き方の手がかりを出す
   const pin = (g: Region) => regionOpen(save, g.genre)
     ? `<button class="m-pin ${bossState(g)}${g.genre === selected ? ' selected' : ''}" style="left:${g.x}%;top:${g.y}%" data-act="pin" data-genre="${g.genre}">
         <span class="m-pin-genre"><i class="m-lv lv-${LEVEL_CLASS[g.level]}">${g.level}</i>${g.genre === 'terms' ? g.place : g.label}</span>
-        <span class="m-pin-state">${g.genre === 'terms' ? `棚 ${openShelves(save).length} / ${SHELF_IDS.length}・` : ''}${bossState(g) === 'cleared' ? '✔ ボス撃破' : `カード ${done(g)} / 4`}</span>
+        <span class="m-pin-state">${g.genre === 'terms' ? `棚 ${openShelves(save).length} / ${SHELF_IDS.length}・` : ''}${bossState(g) === 'cleared' ? '✔ ボス撃破' : `カード ${cards(g)} / 4`}</span>
       </button>`
     : `<i class="m-fog" style="left:${g.x}%;top:${g.y}%"></i><button class="m-pin fog${g.genre === selected ? ' selected' : ''}" style="left:${g.x}%;top:${g.y}%" data-act="pin" data-genre="${g.genre}">
         <span class="m-pin-genre">🔒 ${g.place}</span><span class="m-pin-state">霧に包まれている</span>
@@ -520,13 +521,13 @@ function worldMap(selected: MapPin = mapSelected) {
       <div class="m-side-label">選んでいる場所</div>
       <h3>${r.place}</h3>
       <div class="m-side-place">シラバスの用語が集まる書庫</div>
-      <dl class="m-dl"><dt>難しさ</dt><dd>${LEVEL_NOTE[r.level]}</dd><dt>出題</dt><dd>${r.src}</dd><dt>棚</dt><dd>${openShelves(save).length} / ${SHELF_IDS.length}（地域が開くと増える）</dd><dt>カード</dt><dd>クエストの敵 ${done(r)} / 4</dd><dt>ボス</dt><dd>${bossState(r) === 'cleared' ? '撃破' : 'まだ'}</dd></dl>
+      <dl class="m-dl"><dt>難しさ</dt><dd>${LEVEL_NOTE[r.level]}</dd><dt>出題</dt><dd>${r.src}</dd><dt>棚</dt><dd>${openShelves(save).length} / ${SHELF_IDS.length}（地域が開くと増える）</dd><dt>カード</dt><dd>クエストの敵 ${cards(r)} / 4</dd><dt>ボス</dt><dd>${bossState(r) === 'cleared' ? '撃破' : 'まだ'}</dd></dl>
       ${btn('go', 'この書庫へ', 'big-button', 'data-focus')}`;
     if (r) return `
       <div class="m-side-label">選んでいる地域</div>
       <h3>${r.label}</h3>
       <div class="m-side-place">${r.place}</div>
-      <dl class="m-dl"><dt>難しさ</dt><dd>${LEVEL_NOTE[r.level]}</dd><dt>出題</dt><dd>${r.src}</dd><dt>カード</dt><dd>クエストの敵 ${done(r)} / 4</dd><dt>ボス</dt><dd>${bossState(r) === 'cleared' ? '撃破' : 'まだ'}</dd></dl>
+      <dl class="m-dl"><dt>難しさ</dt><dd>${LEVEL_NOTE[r.level]}</dd><dt>出題</dt><dd>${r.src}</dd><dt>カード</dt><dd>クエストの敵 ${cards(r)} / 4</dd><dt>ボス</dt><dd>${bossState(r) === 'cleared' ? '撃破' : 'まだ'}</dd></dl>
       ${r.level !== '入門' && !save.bosses.includes('basic') ? '<p class="m-note">はじめてなら、まずは「テストの基礎」がおすすめ</p>' : ''}
       ${btn('go', 'この地域へ', 'big-button', 'data-focus')}`;
     if (selected === 'dungeon') return `

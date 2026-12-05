@@ -170,7 +170,11 @@
 /* 選んでいる誓約に印を付ける（前の連戦から残っていることに気づけるように） */
 .m-vow.on b::before { content: '✔ '; }
 .m-vow:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
-@media (max-aspect-ratio: 4/5) { .m-vow-list { grid-template-columns: repeat(3, 1fr); } }
+/* 縦長の画面（スマホ）では3列にし、説明は折り返す（折り返さないと、説明の長さで欄が画面の外へはみ出す） */
+@media (max-aspect-ratio: 4/5) {
+  .m-vow-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .m-vow small { white-space: normal; }
+}
 /* 言の葉の書庫の棚：押して選ぶ（何も選ばなければ、開いている棚の全部から出る）。閉じた棚は開き方の手がかりを出す */
 .m-shelves { margin: 0 .2em .1em; }
 .m-shelf-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35em; margin-top: .3em; }

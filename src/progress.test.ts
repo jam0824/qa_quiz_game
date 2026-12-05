@@ -25,6 +25,7 @@ import {
   storeSave,
   EXAM_POINTS,
   tallyBattle,
+  regionCards,
   type Save,
 } from './progress';
 import { REGIONS } from './content';
@@ -221,6 +222,21 @@ describe('敵を倒したときのカード（50%で落ちる）', () => {
   it('同じ敵を何度倒しても、倒した記録は1つのまま', () => {
     const d = defeatEnemy({ ...newSave('a'), clearedQuests: [q1.id] }, startRun('basic'), { hp: 80 }, hit);
     expect(d.save.clearedQuests).toEqual([q1.id]);
+  });
+});
+
+describe('地図に出す、地域のカードの数', () => {
+  const basic = REGIONS.find(r => r.genre === 'basic')!;
+  const [q1, q2, q3] = basic.quests;
+
+  it('倒しただけでカードを持ち帰っていない敵は、数に入れない', () => {
+    const s: Save = { ...newSave('a'), clearedQuests: [q1.id, q2.id, q3.id], huntCards: [q1.id] };
+    expect(regionCards(s, 'basic')).toBe(1);
+  });
+
+  it('クエストの敵のカードだけを数える（ボスや、ほかの地域のカードは入れない）', () => {
+    const s: Save = { ...newSave('a'), huntCards: [q1.id, q2.id, basic.boss.id, 'agile-1'] };
+    expect(regionCards(s, 'basic')).toBe(2);
   });
 });
 

@@ -206,6 +206,8 @@ const regionOf = (genre: GenreId) => {
   if (!r) throw new Error(`地域が無い：${genre}`);
   return r;
 };
+/** 地域のクエストの敵のうち、討伐のカードを持ち帰った数（倒しただけでカードが落ちなかった敵は入れない） */
+export const regionCards = (s: Save, genre: GenreId) => regionOf(genre).quests.filter(q => s.huntCards.includes(q.id)).length;
 /** 連戦で戦う敵の順番 */
 export const runStages = (genre: GenreId) => {
   const r = regionOf(genre);
