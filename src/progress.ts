@@ -1,7 +1,7 @@
 // プレイヤーの進み具合（ランク・貢献度・達成したクエスト）と、その保存
 import type { GenreId, ShelfId } from './questions';
 import { REGIONS } from './content';
-import type { Seen } from './pool';
+import type { DifficultyMix, Seen } from './pool';
 import type { ItemId } from './items';
 import type { VowId } from './battle';
 
@@ -13,6 +13,19 @@ export type Rank = (typeof RANKS)[number];
 export const EXAM_POINTS: Record<Rank, number | null> = { F: 100, E: 400, D: 900, C: 1600, B: 2500, A: 3600, S: null };
 /** 昇格試験の問題数と合格ライン（仮の値） */
 export const EXAM = { questions: 10, pass: 7 };
+/**
+ * 昇格試験の難しさの内訳（上がる先のランクごと）：少なくとも入れる「難しい」「ふつう」の問題の数。残りは難しさを問わない。
+ * 何もしなければ8割近くが常識で解ける「易しい」問題になり、試験が易しすぎたため（仮の値）
+ */
+export const EXAM_MIX: Record<Rank, DifficultyMix> = {
+  F: { hard: 0, normal: 0 }, // F へ上がる試験は無い
+  E: { hard: 0, normal: 2 },
+  D: { hard: 1, normal: 3 },
+  C: { hard: 2, normal: 4 },
+  B: { hard: 3, normal: 4 },
+  A: { hard: 4, normal: 4 },
+  S: { hard: 5, normal: 5 },
+};
 
 /** プレイヤーのHPの最大。HPは地域の連戦のあいだだけ持ち越し、ギルドに戻ると満タンに戻る */
 export const MAX_HP = 100;

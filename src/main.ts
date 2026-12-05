@@ -4,12 +4,14 @@ import { runBattle, asset, esc, BATTLE_IMAGES, type BattleOptions, type BattleOu
 import { enemyArt, wantedArtId } from './enemyArt';
 import { audioOn, audioPrefs, audioPrefsForQuery, battleMusic, installAudioUnlock, playMusic, playSe, screenMusic, setAudioPrefs, stopMusic, toggleAudio } from './audio';
 import { REGIONS, FINAL_BOSS, battleConfigFor, regionOf, type Quest, type Region } from './content';
-import { ALL_QUESTIONS, askedLast, freshOrder, mastery, pickQuestions, questFirst, questionsFor, shelfMastery } from './pool';
+import { ALL_QUESTIONS, askedLast, freshOrder, mastery, pickQuestions, questFirst, questionsFor, shelfMastery, stageOrder } from './pool';
 import { FL_QUESTIONS } from './questions-fl';
 import type { GenreId, QuizQuestion, ShelfId } from './questions';
 import {
   RANKS,
   EXAM,
+  runStages,
+  EXAM_MIX,
   EXAM_POINTS,
   newSave,
   nextRank,
@@ -161,7 +163,7 @@ async function fight(o: BattleOptions): Promise<Fought> {
     battle = runBattle({ ...o, tacticHints: teach === 'tactics', fx: FX, hand, onUseItem: id => persist(useItem(save, id)) });
   });
   const out = await battle;
-  // 連続正解で難問がはじめて出たら、戦いのあとに女神がKレベルを教える
+  // 連続正解で難問がはじめて出たら、戦いのあとに女神が難問のことを教える
   const after = lessonAfter(save, out.ramped);
   if (after) await lesson(after);
   if (o.kind === 'check') return { ...out, hunted: [] };
@@ -713,7 +715,7 @@ async function questBattle(r: Region, run: Run, first = false) {
   const q = r.quests[run.stage];
   const before = save;
   const out = await fight({
-    kind: 'quest', questions: askedLast(questFirst(stageQuestions(r, run), q.focus, save.seen), run.asked ?? []), inOrder: true,
+    kind: 'quest', questions: askedLast(stageOrder(questFirst(stageQuestions(r, run), q.focus, save.seen), run.stage, runStages(r.genre).length), run.asked ?? []), inOrder: true,
     // 最初の依頼は、予告も作戦も反撃もない基本だけの戦い
     config: first ? firstQuestConfig(battleConfigFor('quest', q.stars, r.level)) : { ...battleConfigFor('quest', q.stars, r.level), vows: run.vows },
     enemy: q.enemy, art: q.id, taunts: q.taunts, bgFilter: r.tint, bg: r.bg, hints: first, startHp: run.hp, streak: run.streak, asked: run.asked,
@@ -926,7 +928,7 @@ function examConfirm() {
         <div>
           <h2>${next}ランク昇格試験</h2>
           <dl class="m-dl"><dt>出題</dt><dd>${genres}</dd><dt>問題数</dt><dd>最大${EXAM.questions}問</dd><dt>合格</dt><dd>${EXAM.pass}問 正解した時点で合格</dd><dt>落ちたら</dt><dd>何も失わない。また受けられる</dd></dl>
-          <p class="m-note">これまでに遊んだジャンルから、まだ見ていない問題を中心に出る。HPは減らない。</p>
+          <p class="m-note">これまでに遊んだジャンルから、まだ見ていない問題を中心に出る。上のランクの試験ほど難問が多い。HPは減らない。</p>
         </div>
       </div>
       <div class="m-accept-buttons">${btn('back', 'あとで', 'big-button sub')}${btn('go', '受ける', 'big-button', 'data-focus')}</div>
@@ -940,7 +942,7 @@ function examConfirm() {
 async function examBattle() {
   const next = nextRank(save.rank)!;
   const out = await fight({
-    kind: 'exam', questions: pickQuestions(examGenres(save), EXAM.questions, Math.random, save.seen), enemy: '', taunts: [],
+    kind: 'exam', questions: pickQuestions(examGenres(save), EXAM.questions, Math.random, save.seen, EXAM_MIX[next]), enemy: '', taunts: [],
     config: { ...DEFAULT_CONFIG, exam: EXAM }, examTitle: `${next}ランク昇格試験`,
   });
   persist(countAnswers(save, out.answers));
@@ -999,7 +1001,7 @@ const BOSS_GLOW = 'drop-shadow(0 0 18px rgba(224, 79, 208, .9))';
 async function bossBattle(r: Region, run: Run) {
   const before = save;
   const out = await fight({
-    kind: 'boss', questions: askedLast(questFirst(stageQuestions(r, run), r.boss.focus, save.seen), run.asked ?? []), inOrder: true, config: { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule, vows: run.vows },
+    kind: 'boss', questions: askedLast(stageOrder(questFirst(stageQuestions(r, run), r.boss.focus, save.seen), run.stage, runStages(r.genre).length), run.asked ?? []), inOrder: true, config: { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule, vows: run.vows },
     enemy: r.boss.name, art: r.boss.id, taunts: r.boss.taunts, bgFilter: `${r.tint === 'none' ? '' : r.tint} brightness(.4) saturate(1.2)`, bg: r.bg, tint: BOSS_GLOW,
     startHp: run.hp, streak: run.streak, asked: run.asked,
   });

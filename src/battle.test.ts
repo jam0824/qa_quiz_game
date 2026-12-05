@@ -27,6 +27,7 @@ import {
   type Question,
   type ChoiceQuestion,
 } from './battle';
+import type { Difficulty } from './difficulty';
 
 const OX = ['○', '×'];
 
@@ -783,11 +784,11 @@ describe('誓約（出発前に自分で危険を足す）', () => {
   });
 });
 
-describe('正解が続くと、難しい問題（Kレベルの高い問題）が出る', () => {
-  // 問題の id の頭の数字を、その問題のKレベルとする
-  const levelOf = (id: string) => Number(id[0]);
-  const qs = ['2a', '2b', '3a', '2c', '4a', '2d', '3b'].map(id => choiceQ(id));
-  const begin = (streak = 0) => createBattle(qs, { ...config, enemyMaxHp: 999 }, fixedRng(), { keepOrder: true, levelOf, streak });
+describe('正解が続くと、難しい問題が出る', () => {
+  // 問題の id の頭の文字を、その問題の難しさとする（e 易しい／n ふつう／h 難しい）
+  const difficultyOf = (id: string): Difficulty => ({ e: 'easy', n: 'normal', h: 'hard' } as const)[id[0] as 'e' | 'n' | 'h'];
+  const qs = ['ea', 'eb', 'na', 'ec', 'ha', 'ed', 'nb'].map(id => choiceQ(id));
+  const begin = (streak = 0) => createBattle(qs, { ...config, enemyMaxHp: 999 }, fixedRng(), { keepOrder: true, difficultyOf, streak });
 
   it('連続正解が3問に届くまでは、渡した順のまま出る', () => {
     let s = begin();
@@ -796,16 +797,24 @@ describe('正解が続くと、難しい問題（Kレベルの高い問題）が
       s = proceed(answerCorrectly(s));
       ids.push(s.current.question.id);
     }
-    expect(ids).toEqual(['2a', '2b', '3a']);
+    expect(ids).toEqual(['ea', 'eb', 'na']);
     expect(s.current.ramped).toBeFalsy();
   });
 
-  it('連続正解が3問になると、次はK3以上の問題が先に出る', () => {
+  it('連続正解が3問になると、次は「難しい」問題が先に出る', () => {
     let s = begin();
     for (let i = 0; i < 3; i++) s = proceed(answerCorrectly(s));
     expect(s.streak).toBe(3);
-    expect(levelOf(s.current.question.id)).toBeGreaterThanOrEqual(3);
+    expect(s.current.question.id).toBe('ha');
     expect(s.current.ramped).toBe(true);
+  });
+
+  it('「難しい」問題が無ければ「ふつう」の問題を出す。「易しい」問題は難問として出さない', () => {
+    const noHard = createBattle(qs.filter(q => q.id !== 'ha'), { ...config }, fixedRng(), { keepOrder: true, difficultyOf, streak: 3 });
+    expect(noHard.current.question.id).toBe('na');
+    const easyOnly = createBattle(qs.filter(q => q.id[0] === 'e'), { ...config }, fixedRng(), { keepOrder: true, difficultyOf, streak: 3 });
+    expect(easyOnly.current.question.id).toBe('ea');
+    expect(easyOnly.current.ramped).toBeFalsy();
   });
 
   it('難問は3問続けて正解するごとに1問だけ。難問のあとは、また3問続くまでふつうの順に戻る', () => {
@@ -821,16 +830,10 @@ describe('正解が続くと、難しい問題（Kレベルの高い問題）が
     expect(s.current.ramped).toBe(true);
   });
 
-  it('連続正解が9問・12問…でも、3問ごとに難問が来る（6問目からはK4）', () => {
+  it('連続正解が9問・12問…でも、3問ごとに難問が来る', () => {
     expect(begin(9).current.ramped).toBe(true);
-    expect(begin(9).current.question.id).toBe('4a');
+    expect(begin(9).current.question.id).toBe('ha');
     expect(begin(10).current.ramped).toBeFalsy();
-  });
-
-  it('連続正解が6問になると、K4の問題が先に出る。無ければK3', () => {
-    expect(begin(6).current.question.id).toBe('4a');
-    const noK4 = createBattle(qs.filter(q => q.id !== '4a'), { ...config }, fixedRng(), { keepOrder: true, levelOf, streak: 6 });
-    expect(levelOf(noK4.current.question.id)).toBe(3);
   });
 
   it('まちがえると連続正解が0に戻り、ふつうの順に戻る', () => {
@@ -845,28 +848,22 @@ describe('正解が続くと、難しい問題（Kレベルの高い問題）が
   });
 
   it('同じ連戦ですでに出した問題は、難問として前へ出さない（無ければふつうの順のまま）', () => {
-    const s = createBattle(qs, { ...config }, fixedRng(), { keepOrder: true, levelOf, streak: 3, asked: ['3a'] });
-    expect(s.current.question.id).toBe('3b');
-    const none = createBattle(qs, { ...config }, fixedRng(), { keepOrder: true, levelOf, streak: 3, asked: ['3a', '3b', '4a'] });
-    expect(none.current.question.id).toBe('2a');
+    const s = createBattle(qs, { ...config }, fixedRng(), { keepOrder: true, difficultyOf, streak: 3, asked: ['ha'] });
+    expect(s.current.question.id).toBe('na');
+    const none = createBattle(qs, { ...config }, fixedRng(), { keepOrder: true, difficultyOf, streak: 3, asked: ['ha', 'na', 'nb'] });
+    expect(none.current.question.id).toBe('ea');
     expect(none.current.ramped).toBeFalsy();
   });
 
   it('○×は難問として出さない（4択・並べ替え・組み合わせから選ぶ）', () => {
-    const withOx = [choiceQ('2a'), oxQ('4x'), choiceQ('3a')];
-    const s = createBattle(withOx, { ...config }, fixedRng(), { keepOrder: true, levelOf, streak: 6 });
-    expect(s.current.question.id).toBe('3a');
+    const withOx = [choiceQ('ea'), oxQ('hx'), choiceQ('na')];
+    const s = createBattle(withOx, { ...config }, fixedRng(), { keepOrder: true, difficultyOf, streak: 6 });
+    expect(s.current.question.id).toBe('na');
   });
 
-  it('K5・K6の問題は難問として出さない（K4、無ければK3だけ）', () => {
-    const high = [choiceQ('2a'), choiceQ('6a'), choiceQ('5a'), choiceQ('3a')];
-    expect(createBattle(high, { ...config }, fixedRng(), { keepOrder: true, levelOf, streak: 6 }).current.question.id).toBe('3a');
-    expect(createBattle(high, { ...config }, fixedRng(), { keepOrder: true, levelOf, streak: 3 }).current.question.id).toBe('3a');
-  });
-
-  it('Kレベルを渡さない戦い（試験など）では、並びは変わらない', () => {
+  it('難しさを渡さない戦い（試験など）では、並びは変わらない', () => {
     const s = createBattle(qs, { ...config }, fixedRng(), { keepOrder: true, streak: 6 });
-    expect(s.current.question.id).toBe('2a');
+    expect(s.current.question.id).toBe('ea');
   });
 });
 

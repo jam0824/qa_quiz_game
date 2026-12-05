@@ -40,8 +40,8 @@ export const LESSONS: Record<LessonId, Lesson> = {
     title: '連続正解と難問',
     line: '連続で正解してると、バグも本気の問題を出してくるの。難しいけど、そのぶん力がつくはず！',
     points: [
-      '正解が<b>3問</b>続くごとに、<b>難問</b>が1問来る（6問目からはK4。K4の無い地域ではK3）',
-      'Kは問われる深さの段階。<b>K1</b> 覚えている／<b>K2</b> 説明できる／<b>K3</b> 使える／<b>K4</b> 分析できる',
+      '正解が<b>3問</b>続くごとに、<b>難問</b>が1問来る',
+      '難問は、詳しい人でも迷う問題や、当てはめ・計算が要る問題。常識だけでは解けない',
       'まちがえると連続正解は0に戻る。連戦の次の戦いへは持ちこす',
     ],
   },
@@ -63,7 +63,7 @@ export function lessonBefore(s: Save, c: BattleConfig): LessonId | null {
   return c.intents && !learned(s, 'tactics') ? 'tactics' : null;
 }
 
-/** 戦いのあとに出す講座：連続正解で難問がはじめて出たなら、Kレベル */
+/** 戦いのあとに出す講座：連続正解で難問がはじめて出たなら、難問の説明 */
 export function lessonAfter(s: Save, ramped: number): LessonId | null {
   return ramped > 0 && !learned(s, 'ramp') ? 'ramp' : null;
 }

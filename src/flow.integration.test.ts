@@ -1,11 +1,11 @@
 // 統合テスト：地域の開き方・特別依頼・地下迷宮・カードが、記録を通してつながっているか
 import { describe, it, expect } from 'vitest';
 import { newSave, bankRun, startRun, winStage, defeatEnemy, runCleared, applyExam, recordAnswers, MAX_HP, type Save, type Run } from './progress';
-import { questFirst, questionsFor, askedLast } from './pool';
+import { questFirst, questionsFor, askedLast, stageOrder } from './pool';
 import { REGIONS, battleConfigFor } from './content';
 import { createBattle, answerQuestion, proceed, isExhausted } from './battle';
 import { defeatBounty } from './wanted';
-import { kLevel } from './klevel';
+import { difficulty } from './difficulty';
 import { firstQuestConfig, lessonBefore, lessonAfter, learn } from './lessons';
 import { CARDS, earnCards, ownedCards, collectionRate } from './cards';
 import { specialsOpen, winSpecial, regionOpen, takeNews, buyMap, dungeonOpen } from './unlock';
@@ -99,7 +99,7 @@ describe('統合テスト：連続正解で前へ出す難問も、同じ連戦�
       // main.ts と同じ組み立て：出した問題を後ろへ回し、連戦の記録を戦闘へも渡す
       const order = askedLast(questFirst(questionsFor(r.genre), enemy.focus, {}, () => 0.5), run.asked ?? []);
       const config = { ...battleConfigFor('quest', 1, r.level), enemyMaxHp: 9999 };
-      let b = createBattle(order, config, () => 0.5, { keepOrder: true, streak: run.streak ?? 6, levelOf: kLevel, asked: run.asked });
+      let b = createBattle(order, config, () => 0.5, { keepOrder: true, streak: run.streak ?? 6, difficultyOf: difficulty, asked: run.asked });
       const used: string[] = [];
       for (let i = 0; i < 6; i++) {
         const q = b.current.question;
@@ -139,8 +139,8 @@ describe('統合テスト：誓約と連続正解が、連戦・戦闘・賞金�
       const stars = i < 4 ? r.quests[i].stars : 4;
       // main.ts と同じ組み立て：連戦の誓約を戦闘の設定へ入れ、誓約の数で賞金を決める
       const config = { ...battleConfigFor(kind, stars, r.level), vows: run.vows };
-      const battle = createBattle(questionsFor('basic'), config, () => 0.5, { keepOrder: true, playerHp: run.hp, streak: run.streak, levelOf: kLevel });
-      const plain = createBattle(questionsFor('basic'), { ...config, vows: [] }, () => 0.5, { keepOrder: true, playerHp: run.hp, streak: run.streak, levelOf: kLevel });
+      const battle = createBattle(questionsFor('basic'), config, () => 0.5, { keepOrder: true, playerHp: run.hp, streak: run.streak, difficultyOf: difficulty });
+      const plain = createBattle(questionsFor('basic'), { ...config, vows: [] }, () => 0.5, { keepOrder: true, playerHp: run.hp, streak: run.streak, difficultyOf: difficulty });
       expect(battle.current.timeLimit).toBeLessThan(plain.current.timeLimit);
       run = winStage(run, battle.playerHp, defeatBounty(kind, stars, run.vows?.length), [], battle.streak);
     }
@@ -152,10 +152,10 @@ describe('統合テスト：誓約と連続正解が、連戦・戦闘・賞金�
     expect(s.cards).not.toContain(108);
   });
 
-  it('連続正解：戦いの終わりの連続正解を連戦に持ちこすと、次の戦いはK3以上の問題から始まる', () => {
+  it('連続正解：戦いの終わりの連続正解を連戦に持ちこすと、次の戦いは難しい問題から始まる', () => {
     const r = REGIONS[0];
     const order = questFirst(questionsFor('basic'), r.quests[0].focus, {}, () => 0.5);
-    let battle = createBattle(order, battleConfigFor('quest', 1), () => 0.5, { keepOrder: true, levelOf: kLevel });
+    let battle = createBattle(order, battleConfigFor('quest', 1), () => 0.5, { keepOrder: true, difficultyOf: difficulty });
     for (let i = 0; i < 3; i++) {
       const q = battle.current.question;
       const answer = q.type === 'choice' ? { type: 'choice' as const, index: q.answer } : q.type === 'order' ? { type: 'order' as const, sequence: q.items } : { type: 'match' as const, pairs: q.pairs };
@@ -163,9 +163,9 @@ describe('統合テスト：誓約と連続正解が、連戦・戦闘・賞金�
       battle = proceed(battle);
     }
     const run = winStage(startRun('basic'), battle.playerHp, 0, [], battle.streak);
-    const next = createBattle(questFirst(questionsFor('basic'), r.quests[1].focus, {}, () => 0.5), battleConfigFor('quest', 1), () => 0.5, { keepOrder: true, streak: run.streak, levelOf: kLevel });
+    const next = createBattle(questFirst(questionsFor('basic'), r.quests[1].focus, {}, () => 0.5), battleConfigFor('quest', 1), () => 0.5, { keepOrder: true, streak: run.streak, difficultyOf: difficulty });
     expect(run.streak).toBe(3);
-    expect(kLevel(next.current.question.id)).toBeGreaterThanOrEqual(3);
+    expect(difficulty(next.current.question.id)).not.toBe('easy');
     expect(next.current.ramped).toBe(true);
   });
 });
@@ -192,7 +192,7 @@ describe('統合テスト：最初の依頼は基本だけ、2戦目の前に予
         shown.push(`${i}:${before}`);
         s = learn(s, before);
       }
-      let b = createBattle(questFirst(questionsFor(r.genre), enemy.focus, {}, () => 0.5), config, () => 0.5, { keepOrder: true, playerHp: run.hp, streak: run.streak, levelOf: kLevel });
+      let b = createBattle(questFirst(questionsFor(r.genre), enemy.focus, {}, () => 0.5), config, () => 0.5, { keepOrder: true, playerHp: run.hp, streak: run.streak, difficultyOf: difficulty });
       let ramped = 0;
       while (b.phase === 'question') {
         // 予告は毎回いちばん痛い大振りにして、作戦は攻める（反撃が最大）
@@ -234,7 +234,7 @@ describe('統合テスト：草原を全問正解で周回しても、1問目が
   /** 最初の依頼を全問正解で戦い、出た問題の順を返す（3問続けて正解すると、4問目に難問が出る） */
   const firstQuest = (s: Save) => {
     const r = REGIONS[0];
-    let b = createBattle(questFirst(questionsFor('basic'), r.quests[0].focus, s.seen), battleConfigFor('quest', 1), Math.random, { keepOrder: true, levelOf: kLevel });
+    let b = createBattle(questFirst(questionsFor('basic'), r.quests[0].focus, s.seen), battleConfigFor('quest', 1), Math.random, { keepOrder: true, difficultyOf: difficulty });
     const ids: string[] = [];
     while (b.phase === 'question') {
       ids.push(b.current.question.id);
@@ -272,7 +272,7 @@ describe('統合テスト：草原を全問正解で2周しても、2周目の�
     for (const [i, enemy] of [...r.quests, r.boss].entries()) {
       const boss = i === r.quests.length;
       const config = boss ? { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule } : battleConfigFor('quest', enemy.stars, r.level);
-      let b = createBattle(askedLast(questFirst(questionsFor(r.genre), enemy.focus, s.seen), run.asked ?? []), config, Math.random, { keepOrder: true, playerHp: run.hp, streak: run.streak, levelOf: kLevel, asked: run.asked });
+      let b = createBattle(askedLast(stageOrder(questFirst(questionsFor(r.genre), enemy.focus, s.seen), run.stage, 5), run.asked ?? []), config, Math.random, { keepOrder: true, playerHp: run.hp, streak: run.streak, difficultyOf: difficulty, asked: run.asked });
       const answered: string[] = [];
       while (b.phase === 'question') {
         if (b.current.ramped) hard.push(b.current.question.id);
@@ -290,6 +290,37 @@ describe('統合テスト：草原を全問正解で2周しても、2周目の�
     const second = clearRun(first.s);
     expect(second.hard.length).toBeGreaterThan(0);
     expect(second.hard.filter(id => !first.hard.includes(id)).length).toBeGreaterThan(0);
+  });
+});
+
+describe('統合テスト：上級の連戦は、ルートコーズに近づくほど「易しい」問題が減る', () => {
+  it('マネジメントの連戦を全問正解で進むと、ルートコーズ戦は半分以上が「ふつう」か「難しい」問題で、同じ連戦で出た問題は出ない', () => {
+    const r = REGIONS.find(x => x.genre === 'mgmt')!;
+    let run = startRun('mgmt');
+    const easyShare: number[] = [];
+    let bossIds: string[] = [];
+    const before: string[] = [];
+    for (const enemy of [...r.quests, r.boss]) {
+      const boss = enemy === r.boss;
+      const config = boss ? { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule } : battleConfigFor('quest', 4, r.level);
+      // main.ts と同じ組み立て：名前に合った問題を先に → 何体目かで難しさを並べ直す → 出した問題を後ろへ
+      const order = askedLast(stageOrder(questFirst(questionsFor(r.genre), enemy.focus, {}, () => 0.5), run.stage, r.quests.length + 1), run.asked ?? []);
+      let b = createBattle(order, config, () => 0.5, { keepOrder: true, playerHp: MAX_HP, difficultyOf: difficulty, asked: run.asked });
+      const answered: string[] = [];
+      while (b.phase === 'question') {
+        answered.push(b.current.question.id);
+        const q = b.current.question;
+        b = proceed(answerQuestion(b, q.type === 'choice' ? { type: 'choice', index: q.answer } : q.type === 'order' ? { type: 'order', sequence: q.items } : { type: 'match', pairs: q.pairs }, 15));
+      }
+      easyShare.push(answered.filter(id => difficulty(id) === 'easy').length / answered.length);
+      if (boss) bossIds = answered;
+      else before.push(...answered);
+      run = winStage(run, MAX_HP, 10, answered, 0);
+    }
+    expect(bossIds.length).toBeGreaterThan(0);
+    expect(bossIds.filter(id => difficulty(id) !== 'easy').length).toBeGreaterThanOrEqual(bossIds.length / 2);
+    expect(easyShare[4]).toBeLessThan(easyShare[0]);
+    expect(bossIds.filter(id => before.includes(id))).toEqual([]);
   });
 });
 

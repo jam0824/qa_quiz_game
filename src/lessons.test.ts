@@ -26,7 +26,7 @@ describe('戦いのルールの講座（はじめて出会ったときに1回だ
     expect(lessonBefore(s0(), { ...DEFAULT_CONFIG, exam: { questions: 10, pass: 7 } })).toBeNull();
   });
 
-  it('連続正解で難問がはじめて出た戦いのあとに、Kレベルの講座を出す', () => {
+  it('連続正解で難問がはじめて出た戦いのあとに、難問の講座を出す', () => {
     expect(lessonAfter(s0(), 0)).toBeNull();
     expect(lessonAfter(s0(), 1)).toBe('ramp');
     expect(lessonAfter(learn(s0(), 'ramp'), 2)).toBeNull();

@@ -1,4 +1,5 @@
 // 戦闘の進行（画面に依存しない純粋なロジック）
+import type { Difficulty } from './difficulty';
 
 export type ChoiceQuestion = {
   id: string;
@@ -247,8 +248,8 @@ export type BattleState = {
   tactic: Tactic;
   /** 連続正解の数（戦いをまたいで持ちこせる。まちがえると0） */
   streak: number;
-  /** 問題のKレベル（1〜6）。渡されていれば、連続正解に合わせて難しい問題を先に出す */
-  levelOf?: (id: string) => number;
+  /** 問題の難しさ。渡されていれば、連続正解に合わせて難しい問題を先に出す */
+  difficultyOf?: (id: string) => Difficulty;
   /** 同じ連戦ですでに出した問題（難問として前へ出さない） */
   asked?: readonly string[];
   /** ボスがもう起き上がったか */
@@ -333,53 +334,54 @@ function present(question: Question, config: BattleConfig, rng: () => number, en
 }
 
 /**
- * 連続正解の数から、先に出したい問題のKレベル（0なら並びを変えない）。
- * 難問は3問続けて正解するごとに1問だけ（6問目からはK4）。毎問出すと、難問の少ない地域ではすぐ使い切って周回のたびに同じ難問になるため
+ * 難問を出すか：3問続けて正解するごと。毎問出すと、難問の少ない地域ではすぐ使い切って周回のたびに同じ難問になるため
  */
-const rampLevel = (streak: number) => (streak > 0 && streak % 3 === 0 ? (streak >= 6 ? 4 : 3) : 0);
+const rampDue = (streak: number) => streak > 0 && streak % 3 === 0;
+
+/** 難問として先に出す難しさの順（「難しい」が無ければ「ふつう」。「易しい」は出さない） */
+const RAMP_ORDER: readonly Difficulty[] = ['hard', 'normal'];
 
 /**
- * 連続正解が続いていれば、山の中からKレベルの高い問題を先頭へ出す（K4が無ければK3）。
- * ○×と、K5・K6の問題と、同じ連戦ですでに出した問題（asked）は選ばない（上級のK5・K6には、やさしい○×が多い）。
- * 見つからなければ並びは変えない。ramped は、高い問題を先に出したか
+ * 連続正解が続いていれば、山の中から難しい問題を先頭へ出す。
+ * ○×と、同じ連戦ですでに出した問題（asked）は選ばない。
+ * 見つからなければ並びは変えない。ramped は、難しい問題を先に出したか
  */
-function rampUp(queue: Question[], streak: number, levelOf?: (id: string) => number, asked: readonly string[] = []): { queue: Question[]; ramped: boolean } {
-  const want = rampLevel(streak);
-  if (!levelOf || !want) return { queue, ramped: false };
-  for (let k = want; k >= 3; k--) {
-    const i = queue.findIndex(q => levelOf(q.id) === k && !isOxQuestion(q) && !asked.includes(q.id));
+function rampUp(queue: Question[], streak: number, difficultyOf?: (id: string) => Difficulty, asked: readonly string[] = []): { queue: Question[]; ramped: boolean } {
+  if (!difficultyOf || !rampDue(streak)) return { queue, ramped: false };
+  for (const d of RAMP_ORDER) {
+    const i = queue.findIndex(q => difficultyOf(q.id) === d && !isOxQuestion(q) && !asked.includes(q.id));
     if (i >= 0) return { queue: [queue[i], ...queue.slice(0, i), ...queue.slice(i + 1)], ramped: true };
   }
   return { queue, ramped: false };
 }
 
-function drawNext(pool: Question[], queue: Question[], lastId: string | null, rng: () => number, streak = 0, levelOf?: (id: string) => number, asked?: readonly string[]) {
+function drawNext(pool: Question[], queue: Question[], lastId: string | null, rng: () => number, streak = 0, difficultyOf?: (id: string) => Difficulty, asked?: readonly string[]) {
   let next = queue;
   if (next.length === 0) {
     next = shuffle(pool, rng);
     // 山を作り直したとき、直前と同じ問題が続かないようにする
     if (next.length > 1 && next[0].id === lastId) next.push(next.shift()!);
   }
-  const up = rampUp(next, streak, levelOf, asked);
+  const up = rampUp(next, streak, difficultyOf, asked);
   return { question: up.queue[0], queue: up.queue.slice(1), ramped: up.ramped };
 }
 
 /**
  * keepOrder：最初の一巡は渡した順に出す（まだ答えていない問題を先に出すため）。二巡目からは混ぜる。
  * playerHp：始めるときのHP（前のクエストで減ったまま持ち越す）。省略すると満タン
- * streak：前の戦いから持ちこす連続正解の数。levelOf：問題のKレベル（渡すと、連続正解に合わせて難しい問題を先に出す）
+ * streak：前の戦いから持ちこす連続正解の数。difficultyOf：問題の難しさ（渡すと、連続正解に合わせて難しい問題を先に出す）
  * asked：同じ連戦ですでに出した問題（難問として前へ出さない）
  */
 export function createBattle(
   questions: Question[],
   config: BattleConfig = DEFAULT_CONFIG,
   rng: () => number = Math.random,
-  { keepOrder = false, playerHp, streak = 0, levelOf, asked }: { keepOrder?: boolean; playerHp?: number; streak?: number; levelOf?: (id: string) => number; asked?: readonly string[] } = {},
+  { keepOrder = false, playerHp, streak = 0, difficultyOf, asked }: { keepOrder?: boolean; playerHp?: number; streak?: number; difficultyOf?: (id: string) => Difficulty; asked?: readonly string[] } = {},
 ): BattleState {
   if (questions.length === 0) throw new Error('問題が1問もありません');
   // 誓約「敵が硬い」は、敵の最大HPそのものを増やす（回復・起き上がりの上限も同じ値を使うため）
   if (hasVow(config, 'tough')) config = { ...config, enemyMaxHp: Math.round(config.enemyMaxHp * TOUGH_RATIO) };
-  const { question, queue, ramped } = keepOrder ? drawNext(questions, questions, null, rng, streak, levelOf, asked) : drawNext(questions, [], null, rng, streak, levelOf, asked);
+  const { question, queue, ramped } = keepOrder ? drawNext(questions, questions, null, rng, streak, difficultyOf, asked) : drawNext(questions, [], null, rng, streak, difficultyOf, asked);
   return {
     config,
     phase: 'question',
@@ -396,7 +398,7 @@ export function createBattle(
     lastResult: null,
     tactic: 'normal',
     streak,
-    levelOf,
+    difficultyOf,
     ...(asked?.length ? { asked } : {}),
     revived: false,
     rng,
@@ -531,7 +533,7 @@ export function proceed(state: BattleState): BattleState {
 }
 
 function nextQuestion(state: BattleState): BattleState {
-  const { question, queue, ramped } = drawNext(state.pool, state.queue, state.current.question.id, state.rng, state.streak, state.levelOf, state.asked);
+  const { question, queue, ramped } = drawNext(state.pool, state.queue, state.current.question.id, state.rng, state.streak, state.difficultyOf, state.asked);
   const current = { ...present(question, state.config, state.rng, state.enemyHp), ...(ramped ? { ramped } : {}) };
   return { ...state, phase: 'question', queue, current, lastResult: null, tactic: 'normal' };
 }

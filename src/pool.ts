@@ -9,6 +9,7 @@ import { AGILE_QUESTIONS } from './questions-agile';
 import { AI_QUESTIONS } from './questions-ai';
 import { DOMAIN_QUESTIONS } from './questions-domain';
 import { TERM_QUESTIONS } from './terms';
+import { difficulty, type Difficulty } from './difficulty';
 
 export const ALL_QUESTIONS: QuizQuestion[] = [
   ...FL_QUESTIONS,
@@ -79,9 +80,47 @@ export function askedLast<T extends { id: string }>(order: readonly T[], asked: 
   return [...order.filter(q => !done.has(q.id)), ...order.filter(q => done.has(q.id))];
 }
 
-/** いくつかのジャンルから、重ならないように count 問を選ぶ（昇格試験で使う）。まだ答えていない問題を先に選ぶ */
-export function pickQuestions(genres: GenreId[], count: number, rng: () => number = Math.random, seen: Seen = {}): QuizQuestion[] {
-  const chosen = freshOrder(ALL_QUESTIONS.filter(q => genres.includes(q.genre)), seen, rng).slice(0, count);
+/**
+ * 連戦で、敵が進むほど難しい問題を出す。stage は何体目か（0から）、stages は連戦の敵の数（ルートコーズを含む）。
+ * - 1体目：「難しい」問題を後ろへ回す（入りやすくする）
+ * - 最後の2体（4体目とルートコーズ）：「ふつう」「難しい」の問題を、どこまで出しても TOUGH_SHARE の割合以上になるよう混ぜる
+ * - そのほか：並びを変えない
+ * 同じ難しさどうしの順（まだ答えていない問題が先、など）は変えない
+ */
+export function stageOrder<T extends { id: string }>(order: readonly T[], stage: number, stages: number): T[] {
+  if (stage === 0) return [...order.filter(q => difficulty(q.id) !== 'hard'), ...order.filter(q => difficulty(q.id) === 'hard')];
+  const share = TOUGH_SHARE[stages - 1 - stage];
+  if (!share) return order.slice();
+  const tough = order.filter(q => difficulty(q.id) !== 'easy');
+  const easy = order.filter(q => difficulty(q.id) === 'easy');
+  const out: T[] = [];
+  let taken = 0;
+  while (tough.length || easy.length) {
+    if (tough.length && (!easy.length || taken < share * (out.length + 1))) {
+      out.push(tough.shift()!);
+      taken++;
+    } else out.push(easy.shift()!);
+  }
+  return out;
+}
+
+/** 最後から何体目か（0がルートコーズ）ごとの、「ふつう」「難しい」の問題の割合の下限。何もしなければ8割近くが「易しい」になる（仮の値） */
+const TOUGH_SHARE: readonly number[] = [1 / 2, 1 / 3];
+
+/** 試験の難しさの内訳：少なくとも入れる「難しい」「ふつう」の問題の数（残りは難しさを問わない） */
+export type DifficultyMix = { hard: number; normal: number };
+
+/**
+ * いくつかのジャンルから、重ならないように count 問を選ぶ（昇格試験で使う）。まだ答えていない問題を先に選ぶ。
+ * mix を渡すと、先に「難しい」「ふつう」の問題をその数だけ選ぶ。「難しい」が足りなければ、足りない分も「ふつう」から選ぶ
+ */
+export function pickQuestions(genres: GenreId[], count: number, rng: () => number = Math.random, seen: Seen = {}, mix: DifficultyMix = { hard: 0, normal: 0 }): QuizQuestion[] {
+  const order = freshOrder(ALL_QUESTIONS.filter(q => genres.includes(q.genre)), seen, rng);
+  const of = (d: Difficulty) => order.filter(q => difficulty(q.id) === d);
+  const hard = of('hard').slice(0, Math.min(mix.hard, count));
+  const normal = of('normal').slice(0, Math.min(mix.normal + mix.hard - hard.length, count - hard.length));
+  const taken = new Set([...hard, ...normal]);
+  const chosen = [...hard, ...normal, ...order.filter(q => !taken.has(q))].slice(0, count);
   // 選んだ問題の中の順番は混ぜる（まちがえた問題がいつも後ろに固まらないように）
   for (let i = chosen.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));

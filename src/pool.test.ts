@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst, mastery, shelfMastery, askedLast } from './pool';
+import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst, mastery, shelfMastery, askedLast, stageOrder } from './pool';
 import { REGIONS, FINAL_BOSS, battleConfigFor } from './content';
+import { difficulty } from './difficulty';
 
 describe('ジャンルごとの問題の山', () => {
   it('8ジャンルどれにも、1回の戦闘で使い回しが目立たない数（10問以上）の問題がある', () => {
@@ -28,6 +29,32 @@ describe('ジャンルごとの問題の山', () => {
   it('問題が足りなければ、あるだけ返す', () => {
     const n = questionsFor('ai').length;
     expect(pickQuestions(['ai'], n + 5)).toHaveLength(n);
+  });
+
+  const count = (qs: { id: string }[], d: string) => qs.filter(q => difficulty(q.id) === d).length;
+
+  it('難しさの内訳を渡すと、「難しい」「ふつう」の問題を少なくともその数だけ入れる', () => {
+    for (let i = 0; i < 5; i++) {
+      const picked = pickQuestions(['domain'], 10, Math.random, {}, { hard: 4, normal: 3 });
+      expect(picked).toHaveLength(10);
+      expect(new Set(picked.map(q => q.id)).size).toBe(10);
+      expect(count(picked, 'hard')).toBeGreaterThanOrEqual(4);
+      expect(count(picked, 'normal')).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('「難しい」問題が足りなければ、足りない分を「ふつう」の問題で埋める', () => {
+    const hard = count(questionsFor('basic'), 'hard');
+    const picked = pickQuestions(['basic'], 10, Math.random, {}, { hard: hard + 3, normal: 0 });
+    expect(count(picked, 'hard')).toBe(hard);
+    expect(count(picked, 'normal')).toBeGreaterThanOrEqual(3);
+  });
+
+  it('難しい問題の中でも、まだ答えていない問題を先に選ぶ', () => {
+    const hards = questionsFor('domain').filter(q => difficulty(q.id) === 'hard');
+    const seen = Object.fromEntries(hards.slice(0, -2).map((q, i) => [q.id, { n: i + 1, ok: true }]));
+    const picked = pickQuestions(['domain'], 2, () => 0.5, seen, { hard: 2, normal: 0 }).map(q => q.id).sort();
+    expect(picked).toEqual(hards.slice(-2).map(q => q.id).sort());
   });
 });
 
@@ -95,6 +122,49 @@ describe('同じ問題ばかり出ないようにする', () => {
     const seen = Object.fromEntries(all.slice(0, all.length - 3).map((q, i) => [q.id, { n: i, ok: true }]));
     const picked = pickQuestions(['ai'], 3, () => 0.5, seen).map(q => q.id).sort();
     expect(picked).toEqual(all.slice(-3).map(q => q.id).sort());
+  });
+});
+
+describe('連戦の中で、敵が進むほど難しい問題を出す', () => {
+  const qs = questionsFor('mgmt');
+  const tough = (q: { id: string }) => difficulty(q.id) !== 'easy';
+  const ids = (a: { id: string }[]) => a.map(q => q.id);
+  const STAGES = 5; // 4体＋ルートコーズ
+
+  it('1体目は「難しい」問題を後ろへ回す。ほかの並びは変えない', () => {
+    const out = stageOrder(qs, 0, STAGES);
+    const hard = qs.filter(q => difficulty(q.id) === 'hard');
+    expect(hard.length).toBeGreaterThan(0);
+    expect(ids(out)).toEqual([...ids(qs.filter(q => difficulty(q.id) !== 'hard')), ...ids(hard)]);
+  });
+
+  it('2体目・3体目は並びを変えない', () => {
+    expect(ids(stageOrder(qs, 1, STAGES))).toEqual(ids(qs));
+    expect(ids(stageOrder(qs, 2, STAGES))).toEqual(ids(qs));
+  });
+
+  it('4体目は、どこまで出しても3問に1問以上が「ふつう」か「難しい」問題', () => {
+    const out = stageOrder(qs, 3, STAGES);
+    for (let n = 1; n <= 30; n++) expect(out.slice(0, n).filter(tough).length, `${n}問目まで`).toBeGreaterThanOrEqual(Math.ceil(n / 3));
+  });
+
+  it('ルートコーズは、どこまで出しても2問に1問以上が「ふつう」か「難しい」問題', () => {
+    const out = stageOrder(qs, 4, STAGES);
+    for (let n = 1; n <= 30; n++) expect(out.slice(0, n).filter(tough).length, `${n}問目まで`).toBeGreaterThanOrEqual(Math.ceil(n / 2));
+  });
+
+  it('並べ直しても、問題は増えも減りもせず、同じ難しさどうしの順は変えない', () => {
+    const out = stageOrder(qs, 4, STAGES);
+    expect(ids(out).slice().sort()).toEqual(ids(qs).slice().sort());
+    expect(ids(out.filter(tough))).toEqual(ids(qs.filter(tough)));
+    expect(ids(out.filter(q => !tough(q)))).toEqual(ids(qs.filter(q => !tough(q))));
+  });
+
+  it('「ふつう」「難しい」が足りなくなったら、残りは「易しい」問題を出す', () => {
+    const few = [...qs.filter(tough).slice(0, 2), ...qs.filter(q => !tough(q)).slice(0, 6)];
+    const out = stageOrder(few, 4, STAGES);
+    expect(out).toHaveLength(8);
+    expect(out.slice(4).every(q => !tough(q))).toBe(true);
   });
 });
 

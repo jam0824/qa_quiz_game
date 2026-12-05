@@ -24,6 +24,8 @@ import {
   loadSave,
   storeSave,
   EXAM_POINTS,
+  EXAM,
+  EXAM_MIX,
   tallyBattle,
   regionCards,
   runStages,
@@ -369,6 +371,19 @@ describe('昇格試験とランク', () => {
     const s = newSave('a');
     expect(canTakeExam({ ...s, points: EXAM_POINTS.F! - 1 })).toBe(false);
     expect(canTakeExam({ ...s, points: EXAM_POINTS.F! })).toBe(true);
+  });
+
+  it('昇格試験は、上のランクの試験ほど「難しい」問題が多い（同じなら「ふつう」が多い）', () => {
+    const next = ['E', 'D', 'C', 'B', 'A', 'S'] as const;
+    for (let i = 1; i < next.length; i++) {
+      const [lo, hi] = [EXAM_MIX[next[i - 1]], EXAM_MIX[next[i]]];
+      expect(hi.hard * 100 + hi.normal, next[i]).toBeGreaterThan(lo.hard * 100 + lo.normal);
+    }
+  });
+
+  it('Cランクから上の昇格試験は、半分以上が「ふつう」か「難しい」問題。どの試験も問題数を超えない', () => {
+    for (const r of ['C', 'B', 'A', 'S'] as const) expect(EXAM_MIX[r].hard + EXAM_MIX[r].normal, r).toBeGreaterThanOrEqual(EXAM.questions / 2);
+    for (const r of ['E', 'D', 'C', 'B', 'A', 'S'] as const) expect(EXAM_MIX[r].hard + EXAM_MIX[r].normal, r).toBeLessThanOrEqual(EXAM.questions);
   });
 
   it('Sランクには昇格試験がない', () => {

@@ -26,7 +26,7 @@ import type { GenreId, QuizQuestion } from './questions';
 import { ITEMS, type ItemId } from './items';
 import { enemyArt, type Pose } from './enemyArt';
 import { syllabusPdf } from './syllabusPdf';
-import { kLevel } from './klevel';
+import { difficulty } from './difficulty';
 import { playSe, type MusicId } from './audio';
 import { ParticleLayer, impact, popText, reducedMotion, screenFlash, shake, shockwave, slamText, slash, speedLines, typewriter, wait } from './effects';
 
@@ -284,10 +284,10 @@ async function showQuestion() {
   if (isTest()) updateSheet();
   showIntent();
   if (p.ramped) {
-    // 連続正解が続いたので、Kレベルの高い問題が来た
+    // 連続正解が続いたので、難しい問題が来た
     rampedCount++;
     const plate = centerOf(enemyPlate);
-    popText(pops, `${state!.streak}問連続正解！ 難問 K${kLevel(p.question.id)}`, plate.x, plate.y + plate.height * 1.6, 'rule-pop');
+    popText(pops, `${state!.streak}問連続正解！ 難問`, plate.x, plate.y + plate.height * 1.6, 'rule-pop');
   }
   if (usesTactics()) {
     // 問題文を読んでから作戦を選び、そのあとで選択肢が出る（問題文の前に選ぶボスや誓約もある）
@@ -354,8 +354,8 @@ function showIntent() {
   if (intentEl.hidden) return;
   const id = state.current.shownIntent;
   intentEl.className = `intent i-${id}`;
-  // 連続正解でKレベルの高い問題が来たときは、予告の札の下に出しておく
-  const ramp = state.current.ramped ? `<em class="ramp">${state.streak}問連続正解 → 難問 K${kLevel(state.current.question.id)}</em>` : '';
+  // 連続正解で難しい問題が来たときは、予告の札の下に出しておく
+  const ramp = state.current.ramped ? `<em class="ramp">${state.streak}問連続正解 → 難問</em>` : '';
   intentEl.innerHTML = (id === 'unknown'
     ? '<b>敵の予告</b><span>？？？</span><small>次の行動が読めない</small>'
     : `<b>敵の予告</b><span>${INTENTS[id].name}</span><small>${INTENTS[id].note}</small>`) + ramp;
@@ -1037,9 +1037,9 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   const vows = o.config.vows ?? [];
   vowTag.hidden = !vows.length;
   vowTag.textContent = vows.length ? `誓約 ${vows.map(v => VOWS[v].short).join('・')}` : '';
-  // 敵と戦う戦い（試験・手配書を除く）では、連続正解が続くとKレベルの高い問題を先に出す。はじめての戦い（案内つき）では出さない
+  // 敵と戦う戦い（試験・手配書を除く）では、連続正解が続くと難しい問題を先に出す。はじめての戦い（案内つき）では出さない
   const ramp = (o.kind === 'quest' || o.kind === 'boss' || o.kind === 'final') && !o.hints;
-  state = createBattle(o.questions, o.config, Math.random, { keepOrder: o.inOrder, playerHp: o.startHp, streak: o.streak, levelOf: ramp ? kLevel : undefined, asked: o.asked });
+  state = createBattle(o.questions, o.config, Math.random, { keepOrder: o.inOrder, playerHp: o.startHp, streak: o.streak, difficultyOf: ramp ? difficulty : undefined, asked: o.asked });
   const result = new Promise<BattleOutcome>(resolve => (finish = resolve));
 
   game.classList.remove('defeated');
