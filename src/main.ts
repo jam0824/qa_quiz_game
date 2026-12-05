@@ -1266,7 +1266,7 @@ function shop(line = pick(SHOP_LINES)) {
   render('shop', `
     ${dimBg('bg_guild.png')}
     <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">交換所</div><span class="m-progress">${coin()}賞金 ${save.money.toLocaleString()}</span></div>
-    ${center(`<div class="window m-card m-shop">
+    ${center(`<div class="window m-card m-shop"><div class="m-shop-scroll">
       <div class="m-shop-row">
         <img class="m-shop-icon" src="${asset(UI_ART.pack)}" alt="">
         <div class="m-shop-text"><h3>道具のカードの束</h3><p class="m-note">${PACK.size}枚入り</p></div>
@@ -1286,7 +1286,7 @@ function shop(line = pick(SHOP_LINES)) {
         <div class="m-shop-text"><h3>古い地図</h3><p class="m-note">地下迷宮の入口が描かれているという地図。<span class="m-keep">一度きりの品</span></p></div>
         ${btn('map', `買う<small>${coin()}${MAP_PRICE}</small>`, 'big-button sub', save.money < MAP_PRICE ? 'disabled' : '')}
       </div>`}
-    </div>`, 'm-shop-wrap')}
+    </div></div>`, 'm-shop-wrap')}
     ${clerk(line)}`, {
     back: () => guild(),
     pack: () => {

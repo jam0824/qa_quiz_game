@@ -706,13 +706,15 @@
 
 /* 道具のカード1枚。使う場面で縁の色を変える */
 .m-item {
-  display: grid; justify-items: center; align-content: start; gap: .1em; padding: .35em .3em .4em; font: inherit; color: var(--ink);
+  display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: .1em; padding: .35em .3em .4em; font: inherit; color: var(--ink);
   background: #fffaf0; border: 3px solid var(--item, #b07e25); border-radius: 8px; box-shadow: 0 3px 0 rgba(0, 0, 0, .25);
 }
 button.m-item { cursor: pointer; }
 button.m-item:hover { filter: brightness(1.06); transform: translateY(-2px); }
 .m-item img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; }
 .m-item b { font-size: .9em; white-space: nowrap; }
+/* 長い名前（スナップショット）は1行だとカードからはみ出すので、半分ずつ2行に折る（全体の auto-phrase のままだと1語として折れない） */
+.m-item b.long { white-space: normal; word-break: normal; text-wrap: balance; line-height: 1.15; text-align: center; }
 /* 使う場面の札は、カードの下の帯にする（縁と同じ色） */
 .m-item small {
   align-self: end; justify-self: stretch; margin: .15em -.3em -.4em; padding: .1em .2em; text-align: center;
@@ -731,8 +733,10 @@ button.m-item:hover { filter: brightness(1.06); transform: translateY(-2px); }
 /* 文節の判定が「一／度きり」のように語の途中で折ることがあるので、折らせたくないまとまりを囲む */
 .m-keep { display: inline-block; }
 .m-center.m-shop-wrap { padding: 6.5% 0 20.5%; grid-template-rows: minmax(0, 1fr); } /* 束の中身を開いて高くなっても、窓の中でスクロールさせる */
-.m-shop { width: min(94%, 46em); max-height: 100%; overflow: auto; text-align: left; }
+/* 枠は動かさず、中身だけをスクロールさせる（枠ごとスクロールすると、下の隅の飾りが中身と一緒に流れる） */
+.m-shop { width: min(94%, 46em); max-height: 100%; display: flex; flex-direction: column; padding: 0; overflow: hidden; text-align: left; }
 .m-shop::after { inset: 0; }
+.m-shop-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 1.1em 1.6em 1.4em; }
 .m-shop-row { display: grid; grid-template-columns: 5em 1fr auto; gap: 1em; align-items: center; padding: .5em 0; border-bottom: 2px dashed rgba(168, 119, 42, .4); }
 .m-shop-row:has(+ .m-shop-peek) { border-bottom: 0; padding-bottom: 0; }
 .m-shop-row h3 { margin: 0; }
@@ -887,7 +891,6 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
   .m-poster-go { font-size: .8em; padding: .15em .5em; }
   /* 道具のカードの名前と札は、スマホでも読める大きさより小さくしない */
   .m-item b { font-size: max(11px, .78em); }
-  .m-item b.long { font-size: max(9.5px, .62em); font-feature-settings: "palt"; letter-spacing: -.02em; }
   .m-item small { font-size: max(10.5px, .62em); padding: .05em 0; }
 }
 
