@@ -114,6 +114,22 @@ describe('統合テスト：連続正解で前へ出す難問も、同じ連戦�
   });
 });
 
+describe('統合テスト：言の葉の書庫で棚を選んでルートコーズを倒すと、その棚の栞が届く', () => {
+  it('自動化の棚を選んで出発 → 5体倒して帰る → 歯車の栞がもらえる。棚を選ばずに倒しても栞は増えない', () => {
+    let s = newSave('a');
+    let run = startRun('terms', 0, [], ['auto']);
+    for (let i = 0; i < 5; i++) ({ save: s, run } = defeatEnemy(s, run, { hp: MAX_HP, bounty: 10 }, () => 0));
+    expect(runCleared(run)).toBe(true);
+    s = earnCards(bankRun(s, run));
+    expect(s.cards).toContain(cardNo('歯車の栞'));
+    const marks = (x: Save) => x.cards.filter(n => n >= 110 && n <= 117);
+    expect(marks(s)).toEqual([cardNo('歯車の栞')]);
+    let again = startRun('terms', 0, [], []);
+    for (let i = 0; i < 5; i++) ({ save: s, run: again } = defeatEnemy(s, again, { hp: MAX_HP, bounty: 10 }, () => 0));
+    expect(marks(earnCards(bankRun(s, again)))).toEqual([cardNo('歯車の栞')]);
+  });
+});
+
 describe('統合テスト：誓約と連続正解が、連戦・戦闘・賞金・カードを通してつながっているか', () => {
   it('誓約を2つ立てた連戦：戦闘の設定に誓約が入り、賞金が増え、ルートコーズを倒して帰ると誓約のカードが2枚もらえる', () => {
     const r = REGIONS[0];

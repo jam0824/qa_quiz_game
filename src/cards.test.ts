@@ -181,22 +181,22 @@ describe('正解のカード・条件つきのカード', () => {
     expect(vowCard(5)!.no).toBe(109);
   });
 
-  it('栞のカード（No.110〜117）：言の葉の書庫の棚ごとに、その棚の問題に全部正解するともらえる', () => {
+  it('栞のカード（No.110〜117）：言の葉の書庫で棚を選んで出発し、ルートコーズを倒すと、その棚の栞がもらえる', () => {
     const shelves = SHELVES.map(x => x.shelf);
     const marks = CARDS.slice(109, 117);
     expect(marks.map(c => c.kind)).toEqual(Array(8).fill('cond'));
     for (const [i, c] of marks.entries()) {
       const label = REGIONS.find(r => r.genre === shelves[i])!.label;
       expect(c.name, c.name).toMatch(/の栞$/);
-      expect(cardHint(c), c.name).toBe(`言の葉の書庫で「${label}」の棚の問題に全部正解する`);
+      expect(cardHint(c), c.name).toBe(`言の葉の書庫で「${label}」の棚を選んで出発し、ルートコーズを倒す`);
     }
-    const shelf = SHELVES[2];
-    const ids = shelf.questions.map(q => q.id);
+    expect(earnCards({ ...newSave('a'), shelfBosses: ['design', 'agile'] }).cards).toEqual([112, 115]);
+  });
+
+  it('栞は、棚の問題に全部正解しても、ルートコーズを倒さなければもらえない', () => {
+    const ids = SHELVES[2].questions.map(q => q.id);
     const all = recordAnswers(newSave('a'), ids.map(id => ({ id, correct: true })));
-    expect(earnCards(all).cards).toEqual([112]);
-    // 1問でも最後にまちがえていれば、まだもらえない
-    const miss = recordAnswers(all, [{ id: ids[0], correct: false }]);
-    expect(earnCards(miss).cards).toEqual([]);
+    expect(earnCards(all).cards).toEqual([]);
   });
 
   it('八方の王印と満ちる知恵の泉は、地図の8つの分野の地域で数える（言の葉の書庫は入れない）', () => {

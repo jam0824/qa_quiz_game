@@ -4,10 +4,9 @@
 // 正解・条件つきのカードは、満たした時点で記録（save.cards）に入れる。一度もらえば無くならない
 import { REGIONS, FINAL_BOSS } from './content';
 import { RANKS, type Rank, type Save } from './progress';
-import type { GenreId } from './questions';
+import type { GenreId, ShelfId } from './questions';
 import { mastery } from './pool';
 import { ANSWER_CARDS } from './cards-answer';
-import { SHELVES } from './terms';
 
 export type Card = {
   no: number;
@@ -93,13 +92,8 @@ const atLeast = (s: Save, r: Rank) => RANKS.indexOf(s.rank) >= RANKS.indexOf(r);
 const GENRES: GenreId[] = ['basic', 'mgmt', 'design', 'tech', 'auto', 'agile', 'ai', 'domain'];
 const GENRE_LABEL = Object.fromEntries(REGIONS.map(r => [r.genre, r.label])) as Record<GenreId, string>;
 
-/** 書庫の棚の問題に、最後に答えたとき全部正解しているか（問題の無い棚ではもらえない） */
-const shelfDone = (s: Save, shelf: GenreId) => {
-  const qs = SHELVES.find(x => x.shelf === shelf)?.questions ?? [];
-  return qs.length > 0 && qs.every(q => s.seen[q.id]?.ok);
-};
 /** 栞のカード：[棚, 名前, 言い伝え, 教え, 絵の説明] */
-const MARKS: [GenreId, string, string, string, string][] = [
+const MARKS: [ShelfId, string, string, string, string][] = [
   ['basic', '若草の栞', '書庫の「テストの基礎」の棚に挟まっていた若草色の栞。ここで覚えた言葉は、どの地域でも通じる。', 'テストの基礎の用語は、ほかのどの分野の話にも出てくる共通の土台になる。', 'a bookmark made of a pressed young green grass blade with a small meadow flower charm, lying on an open old book'],
   ['mgmt', '王城の栞', '王都の書記が使っていた紅の栞。計画も見積りもリスクも、この栞を挟んだ頁から話が始まる。', 'テスト計画・リスク・メトリクスなどの用語をそろえると、関係者と同じ言葉で話せる。', 'a crimson silk bookmark with a tiny golden castle crest tassel, lying on an open old book'],
   ['design', '賢者の栞', '塔の賢者が、技法の名を一つずつ書きこんだ栞。名を知っている技法だけが、手の中で使える。', 'テスト技法は、名前と「何を見つけるのに向くか」を結びつけて覚える。', 'a violet parchment bookmark covered in tiny sage handwriting with a small star-topped tower charm, lying on an open old book'],
@@ -136,9 +130,9 @@ const COND: [string, number, string, string, string, (s: Save) => boolean, strin
   ['二筋の誓い紐', 4, '誓約を2つ以上立てて、地域のルートコーズを倒す', '二つの誓いを編みこんだ組紐。片方がほどけかけても、もう片方が持ち主を支えるという。', '情報や文書が足りないときは、経験とリスクを手がかりに、探索的テストで確かめながら進める。', s => s.tally.vowBest >= 2, 'Two braided cords, one crimson and one gold, tied together in an intricate knot that glows softly.'],
   ['三つ星の誓約書', 4, '誓約を3つ以上立てて、地域のルートコーズを倒す', '三つの誓いに署名した者だけが読める誓約書。開くたびに、署名した日の緊張がよみがえる。', 'すべては試せない。残ったリスクを関係者に伝え、受け入れるかどうかを一緒に判断する。', s => s.tally.vowBest >= 3, 'A rolled parchment oath scroll sealed with red wax, three small glowing stars floating above it.'],
   ['四つ誓いの王冠', 5, '誓約を4つ以上立てて、地域のルートコーズを倒す', '四つの誓いを立て、なお帰ってきた者の頭にだけ載る王冠。その重さは誓いの数と同じ。', 'テストの厳しさは状況で変える。リスクが高いところほど、深く厳密にテストする。', s => s.tally.vowBest >= 4, 'A regal crown with four large gemstones of different colors, radiating golden light.'],
-  // 栞のカード（No.110〜117）：言の葉の書庫の棚ごとに、その棚の問題に全部正解するともらえる
+  // 栞のカード（No.110〜117）：言の葉の書庫で、その棚を選んで出発しルートコーズを倒すともらえる
   ...MARKS.map(([shelf, name, lore, lesson, art]): [string, number, string, string, string, (s: Save) => boolean, string] =>
-    [name, 3, `言の葉の書庫で「${GENRE_LABEL[shelf]}」の棚の問題に全部正解する`, lore, lesson, s => shelfDone(s, shelf), art]),
+    [name, 3, `言の葉の書庫で「${GENRE_LABEL[shelf]}」の棚を選んで出発し、ルートコーズを倒す`, lore, lesson, s => s.shelfBosses.includes(shelf), art]),
 ];
 
 const img = (no: number) => `cards/${String(no).padStart(3, '0')}.webp`;
@@ -246,7 +240,7 @@ const COND_LINES: Record<string, string> = {
   二筋の誓い紐: '誓約を2つも立てて勝ちきるなんて！ 2本の紐が、ほどけずにしっかり結ばれたよ。',
   三つ星の誓約書: '誓約3つでルートコーズを撃破！ この誓約書、ワタシにはとても署名できないよ……。',
   四つ誓いの王冠: '誓約を4つも立てて勝っちゃった……！ 四つの誓いの王冠、あなたのものだよ！',
-  ...Object.fromEntries(MARKS.map(([shelf, name]) => [name, `書庫の「${GENRE_LABEL[shelf]}」の棚、全部正解！ 最後の頁に「${name}」が挟まってたよ！`])),
+  ...Object.fromEntries(MARKS.map(([shelf, name]) => [name, `「${GENRE_LABEL[shelf]}」の棚のルートコーズを倒したよ！ 本の最後の頁に「${name}」が挟まってたの！`])),
 };
 
 /** カードを手に入れたときに、女神が理由を話すひとこと */

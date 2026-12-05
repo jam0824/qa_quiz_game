@@ -94,6 +94,8 @@ export type Save = {
   cards: number[];
   /** cards の番号の振り方（CARD_ORDER）。古い振り方の記録は、読み込むときに読み替える */
   cardOrder: number;
+  /** 言の葉の書庫で、棚を選んで出発しルートコーズを倒した棚（栞のカードに使う） */
+  shelfBosses: ShelfId[];
   /** もう知らせた「開いた」こと（地域・特別依頼・地下迷宮） */
   notified: string[];
   /** 真のエンディングを見た */
@@ -122,6 +124,7 @@ export function newSave(name: string): Save {
     tally: newTally(),
     cards: [],
     cardOrder: CARD_ORDER,
+    shelfBosses: [],
     // 言の葉の書庫と、はじめから開いている地域の棚も、はじめから開いているので知らせない
     notified: [...START_REGIONS, 'terms', ...START_REGIONS.map(g => `shelf:${g}`)],
     trueEnding: false,
@@ -282,10 +285,13 @@ export function bankRun(s: Save, run: Run): Save {
   const boss = beatBoss && !s.bosses.includes(run.genre);
   const full = beatBoss && run.fromStart;
   const vows = beatBoss ? (run.vows?.length ?? 0) : 0;
+  // 言の葉の書庫：選んだ棚を、ルートコーズを倒した棚として記録する（棚を選ばずに出発したときは記録しない）
+  const shelves = beatBoss && run.genre === 'terms' ? (run.shelves ?? []).filter(g => !s.shelfBosses.includes(g)) : [];
   return {
     ...s,
     huntCards: cards,
     bosses: boss ? [...s.bosses, run.genre] : s.bosses,
+    shelfBosses: shelves.length ? [...s.shelfBosses, ...shelves] : s.shelfBosses,
     money: s.money + run.money,
     tally: { ...s.tally, fullRuns: s.tally.fullRuns + (full ? 1 : 0), vowBest: Math.max(s.tally.vowBest, vows) },
   };
@@ -380,6 +386,7 @@ export function loadSave(store: Store = localStorage): Save | null {
       keys: strings(d.keys) as KeyId[],
       tally, huntCards, huntMiss,
       cards, cardOrder: CARD_ORDER,
+      shelfBosses: strings(d.shelfBosses) as ShelfId[],
       notified: Array.isArray(d.notified) ? strings(d.notified) : [...new Set([...START_REGIONS, ...played])],
       trueEnding: d.trueEnding === true,
     } as Save;

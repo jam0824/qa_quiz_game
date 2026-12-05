@@ -584,7 +584,7 @@ function vowSummary(n: number): string {
 /** 言の葉の書庫で選んでいる棚（空なら開いている棚の全部。選んだものは、次に来たときも残る） */
 let shelfPick: ShelfId[] = [];
 
-/** 書庫の棚を選ぶ欄：開いている棚は押して選び、棚ごとの習得率を出す。閉じた棚は、開き方の手がかりを出す */
+/** 書庫の棚を選ぶ欄：開いている棚は押して選び、棚ごとの習得率を出す。栞を持っている棚には印を付ける。閉じた棚は、開き方の手がかりを出す */
 function shelfPanel(chosen: ShelfId[]): string {
   const open = openShelves(save);
   const row = (g: ShelfId) => {
@@ -592,10 +592,11 @@ function shelfPanel(chosen: ShelfId[]): string {
     const label = regionOf(g).label;
     if (!open.includes(g)) return `<button class="m-shelf locked" disabled><b>🔒 ${label}</b><small>${regionOf(g).place}が開くと開く</small></button>`;
     const on = chosen.includes(g);
-    return `<button class="m-shelf${on ? ' on' : ''}" data-act="shelf" data-shelf="${g}" aria-pressed="${on}"><b>${label}</b><small>${m.mastered}/${m.total}</small><i class="m-shelf-bar"><i style="width:${m.total ? (m.mastered / m.total) * 100 : 0}%"></i></i></button>`;
+    const mark = save.shelfBosses.includes(g) ? '<i class="m-shelf-mark" title="栞を持っている">🔖</i>' : '';
+    return `<button class="m-shelf${on ? ' on' : ''}" data-act="shelf" data-shelf="${g}" aria-pressed="${on}">${mark}<b>${label}</b><small>${m.mastered}/${m.total}</small><i class="m-shelf-bar"><i style="width:${m.total ? (m.mastered / m.total) * 100 : 0}%"></i></i></button>`;
   };
   return `<div class="m-shelves">
-    <div class="m-vows-head">棚を選ぶ<small>${chosen.length ? `選んだ${chosen.length}つの棚から出題` : '開いている棚の全部から出題'}。数字は覚えた用語の問題の数</small></div>
+    <div class="m-vows-head">棚を選ぶ<small>${chosen.length ? `選んだ${chosen.length}つの棚から出題。ボスを倒すと、その棚の栞🔖がもらえる` : '開いている棚の全部から出題。棚を選んでボスを倒すと栞🔖がもらえる'}。数字は覚えた問題の数</small></div>
     <div class="m-shelf-list">${SHELF_IDS.map(row).join('')}</div>
   </div>`;
 }

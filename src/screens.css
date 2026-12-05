@@ -184,6 +184,9 @@
 }
 .m-shelf b { font-size: .88em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-shelf small { font-size: .7em; font-weight: 700; color: #4f6355; }
+/* 栞を持っている棚の印。名前の幅を取らないよう、ボタンの右上の角に重ねる */
+.m-shelf { position: relative; }
+.m-shelf-mark { position: absolute; top: -.5em; right: -.35em; font-style: normal; font-size: .8em; line-height: 1; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .4)); }
 .m-shelf-bar { grid-column: 1 / -1; display: block; height: .35em; border-radius: 99px; background: rgba(0, 0, 0, .12); overflow: hidden; }
 .m-shelf-bar i { display: block; height: 100%; background: linear-gradient(90deg, #3d9f8f, #2f7f8f); }
 .m-shelf.on { background: linear-gradient(#2f7f8f, #1d5561); color: #f2fff8; border-color: #ffd98a; box-shadow: 0 0 8px rgba(80, 200, 190, .55); }

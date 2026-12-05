@@ -26,8 +26,10 @@ import {
   EXAM_POINTS,
   tallyBattle,
   regionCards,
+  runStages,
   type Save,
 } from './progress';
+import type { ShelfId } from './questions';
 import { REGIONS } from './content';
 import { questionsFor } from './pool';
 
@@ -240,6 +242,26 @@ describe('地図に出す、地域のカードの数', () => {
   });
 });
 
+describe('言の葉の書庫で、棚を選んでルートコーズを倒した記録（栞のカードに使う）', () => {
+  const cleared = (shelves?: ShelfId[]) => ({ ...startRun('terms', 0, [], shelves), stage: runStages('terms').length });
+
+  it('選んだ棚を、ルートコーズを倒して持ち帰ったときに記録する', () => {
+    expect(bankRun(newSave('a'), cleared(['design', 'agile'])).shelfBosses).toEqual(['design', 'agile']);
+  });
+
+  it('同じ棚は2回記録しない', () => {
+    const s = bankRun(newSave('a'), cleared(['design']));
+    expect(bankRun(s, cleared(['design', 'ai'])).shelfBosses).toEqual(['design', 'ai']);
+  });
+
+  it('ルートコーズまで倒しきっていない、棚を選んでいない、書庫でない連戦は記録しない', () => {
+    expect(bankRun(newSave('a'), { ...cleared(['design']), stage: 4 }).shelfBosses).toEqual([]);
+    expect(bankRun(newSave('a'), cleared([])).shelfBosses).toEqual([]);
+    expect(bankRun(newSave('a'), cleared()).shelfBosses).toEqual([]);
+    expect(bankRun(newSave('a'), { ...startRun('basic'), stage: runStages('basic').length }).shelfBosses).toEqual([]);
+  });
+});
+
 describe('連戦で拾う賞金（持ち帰るまで預かり）', () => {
   it('敵を倒した賞金は、連戦の預かりに貯まる', () => {
     const run = winStage(winStage(startRun('basic'), 90, 10), 80, 20);
@@ -396,6 +418,13 @@ describe('保存と読み込み', () => {
     const { money: _m, items: _i, slots: _s, guildWanted: _g, resume: _r, ...old } = newSave('a');
     store.setItem('qa-isekai-quest/save', JSON.stringify(old));
     expect(loadSave(store)).toMatchObject({ money: 0, items: [], slots: 5, guildWanted: [], resume: {} });
+  });
+
+  it('栞の記録（shelfBosses）が無い前の保存データは、まだどの棚でもルートコーズを倒していないことにする', () => {
+    const store = memory();
+    const { shelfBosses: _b, ...old } = newSave('a');
+    store.setItem('qa-isekai-quest/save', JSON.stringify(old));
+    expect(loadSave(store)!.shelfBosses).toEqual([]);
   });
 
   it('持ち枠より多く道具を持ったまま閉じていたら、多い分は売ったことにして読み込む', () => {
