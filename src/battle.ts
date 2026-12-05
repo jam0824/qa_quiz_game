@@ -43,7 +43,7 @@ export type BattleConfig = {
   /** 間違えたとき・時間切れのときに受けるダメージ */
   enemyAttack: number;
   baseDamage: number;
-  /** ふつうの時間（paceLimit）のこの割合以内に正解するとクリティカル */
+  /** 制限時間（timeLimit）のこの割合以内に正解するとクリティカル */
   criticalRatio: number;
   criticalMultiplier: number;
   /** 2問目以降の連続正解1回ごとに足すダメージ */
@@ -147,7 +147,7 @@ const HURRY_RATIO = 0.6;
 export const TACTIC_SECONDS = 3;
 /**
  * 本当の制限時間は、ふつうの時間（読む時間＋考える時間）の何倍か。読むのが遅い人・操作に手間取る人も、
- * 答えが分かっていれば間に合うように延ばす。クリティカルと、せかす・時間の誓約・急ぐボスはふつうの時間で決める
+ * 答えが分かっていれば間に合うように延ばす。せかす・時間の誓約・急ぐボスは、ふつうの時間の考える時間を縮める
  */
 export const GRACE_RATIO = 1.5;
 /** 読む速さ（1秒に読む文字数）。制限時間には、問題文と選択肢を読む時間を足す */
@@ -170,7 +170,7 @@ export const DEFAULT_CONFIG: BattleConfig = {
   enemyMaxHp: 60,
   enemyAttack: 25,
   baseDamage: 10,
-  criticalRatio: 0.3,
+  criticalRatio: 0.4,
   criticalMultiplier: 1.5,
   comboBonus: 2,
   comboBonusMax: 8,
@@ -188,9 +188,9 @@ export type PresentedQuestion = {
   /** 組み合わせ問題で左・右に並べて見せる順 */
   matchLeft: string[];
   matchRight: string[];
-  /** ふつうの時間（秒）。クリティカルはこの3割以内。せかす・時間の誓約・急ぐボスはここを縮める */
+  /** ふつうの時間（秒）。せかす・時間の誓約・急ぐボスはここを縮める */
   paceLimit: number;
-  /** 本当の制限時間（秒）。ふつうの時間の GRACE_RATIO 倍で、過ぎると時間切れ */
+  /** 本当の制限時間（秒）。ふつうの時間の GRACE_RATIO 倍で、過ぎると時間切れ。クリティカルはこの criticalRatio 以内 */
   timeLimit: number;
   /** 敵の本当の行動 */
   intent: IntentId;
@@ -436,7 +436,7 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   }
   const combo = state.combo + 1;
   const bonus = Math.min((combo - 1) * c.comboBonus, c.comboBonusMax);
-  const critical = elapsedSec <= state.current.paceLimit * c.criticalRatio;
+  const critical = elapsedSec <= state.current.timeLimit * c.criticalRatio;
   let damageToEnemy = Math.floor((c.baseDamage + bonus) * (critical ? c.criticalMultiplier : 1) * tactic.deal * intent.deal);
   // 硬いボスは、クリティカルでないと半分しか通らない
   if (c.rule === 'armor' && !critical) damageToEnemy = Math.floor(damageToEnemy / 2);

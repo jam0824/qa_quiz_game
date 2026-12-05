@@ -81,9 +81,9 @@ describe('攻撃（正解したとき）', () => {
     expect(s.enemyHp).toBe(config.enemyMaxHp - 10);
   });
 
-  it('制限時間の3割以内に正解するとクリティカルになりダメージが1.5倍になる', () => {
+  it('制限時間の4割以内に正解するとクリティカルになりダメージが1.5倍になる', () => {
     const s0 = start([choiceQ('1')]);
-    const s = answerCorrectly(s0, Math.floor(s0.current.paceLimit * 0.3));
+    const s = answerCorrectly(s0, Math.floor(s0.current.timeLimit * 0.4));
     expect(s.lastResult).toMatchObject({ critical: true, damageToEnemy: 15 });
   });
 
@@ -429,12 +429,19 @@ describe('制限時間（問題の長さで決まる）', () => {
     expect(p.timeLimit).toBe(Math.ceil(shrunk(longQ('1'), 0.7) * 1.5));
   });
 
-  it('クリティカルは、ふつうの時間の3割以内に正解したときだけ（延ばした時間では測らない）', () => {
-    const s0 = start([choiceQ('1')]);
-    const { paceLimit, timeLimit } = s0.current;
-    expect(answerCorrectly(s0, paceLimit * 0.3).lastResult).toMatchObject({ critical: true });
-    expect(timeLimit * 0.3).toBeGreaterThan(paceLimit * 0.3 + 0.5);
-    expect(answerCorrectly(s0, timeLimit * 0.3).lastResult).toMatchObject({ critical: false });
+  it('クリティカルは、延ばした制限時間の4割以内（残り6割以上）に正解したとき。過ぎると出ない', () => {
+    expect(config.criticalRatio).toBe(0.4);
+    const s0 = start([longQ('1')]);
+    const { timeLimit } = s0.current;
+    expect(answerCorrectly(s0, timeLimit * 0.4).lastResult).toMatchObject({ critical: true });
+    expect(answerCorrectly(s0, timeLimit * 0.4 + 0.1).lastResult).toMatchObject({ critical: false });
+  });
+
+  it('時間が短い誓約で制限時間が縮むと、クリティカルになる時間も縮む', () => {
+    const plain = start([longQ('1')]).current.timeLimit;
+    const quick = start([longQ('1')], { vows: ['quick'] });
+    expect(quick.current.timeLimit).toBeLessThan(plain);
+    expect(answerCorrectly(quick, plain * 0.4).lastResult).toMatchObject({ critical: false });
   });
 
   it('ふつうの時間を過ぎても、本当の制限時間までに正解すれば攻撃が通る', () => {
