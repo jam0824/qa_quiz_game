@@ -23,27 +23,27 @@ export type Item = {
 export const ITEMS: Record<ItemId, Item> = {
   cut: {
     name: '切り分け', timing: 'battle', weight: 24, image: 'items/cut.webp',
-    effect: '戦闘中に使う。まちがいの選択肢を2つ消す（3択なら1つ）。○×・並べ替え・組み合わせには使えない',
+    effect: 'まちがいの選択肢を2つ消す（3択なら1つ）。○×・並べ替え・組み合わせには使えない',
   },
   debugger: {
     name: 'デバッガ', timing: 'battle', weight: 22, image: 'items/debugger.webp',
-    effect: '戦闘中に使う。いまの問題の制限時間を止める。止めた問題はクリティカルにならない',
+    effect: 'いまの問題の制限時間を止める。止めた問題はクリティカルにならない',
   },
   retry: {
     name: 'リトライ', timing: 'battle', weight: 18, image: 'items/retry.webp',
-    effect: '戦闘中に使う。次にまちがえたとき1回だけ、ダメージを受けずに答え直せる（時間切れは守れない）。まちがえないまま戦闘が終われば、カードは残る',
+    effect: '次にまちがえたとき1回だけ、ダメージを受けずに答え直せる（時間切れは守れない）。まちがえないまま戦闘が終われば、カードは残る',
   },
   firstaid: {
     name: '応急手当', timing: 'between', weight: 16, image: 'items/firstaid.webp',
-    effect: '連戦で敵を倒したあとに使う。HPが30回復する',
+    effect: 'HPが30回復する',
   },
   insurance: {
     name: '保険', timing: 'passive', weight: 12, image: 'items/insurance.webp',
-    effect: '持っているだけで効く。連戦で倒れたとき、拾ったカードのうちレア度がいちばん高い1枚を守って持ち帰る',
+    effect: '連戦で倒れたとき、拾ったカードのうちレア度がいちばん高い1枚を守って持ち帰る',
   },
   snapshot: {
     name: 'スナップショット', timing: 'home', weight: 8, image: 'items/snapshot.webp',
-    effect: '連戦の途中でギルドへ帰るときに使う。次の出発を、その続きの敵から始められる',
+    effect: '連戦の途中で帰っても、次の出発をその続きの敵から始められる',
   },
 };
 

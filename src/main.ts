@@ -1030,7 +1030,7 @@ async function examBattle() {
   result(out, {
     head: '昇格試験 不合格……',
     stats: [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`], ['合格ライン', `${EXAM.pass}問`], ['失ったもの', 'なし']],
-    notes: ['いつでも<br>また受けられる'],
+    notes: [],
     line: `${EXAM.pass - out.state.correctCount === 1 ? 'あと1問だったのに〜！' : 'うーん、惜しい！'} 解説を読んで、また挑もう！`,
     buttons: [['retry', 'もう一度受ける', 'sub', examBattle], ['guild', 'ギルドへ戻る', '', () => guild()]],
   });
@@ -1212,7 +1212,7 @@ function shop(line = pick(SHOP_LINES)) {
     ${center(`<div class="window m-card m-shop">
       <div class="m-shop-row">
         <div class="m-pack"><i></i><i></i><i></i></div>
-        <div class="m-shop-text"><h3>道具のカードの束</h3><p class="m-note">${PACK.size}枚入り。何が出るかは開けるまでわからない</p></div>
+        <div class="m-shop-text"><h3>道具のカードの束</h3><p class="m-note">${PACK.size}枚入り</p></div>
         ${btn('pack', `買う<small>賞金 ${PACK.price}</small>`, 'big-button', save.money < PACK.price ? 'disabled' : 'data-focus')}
       </div>
       <details class="m-shop-peek">
@@ -1221,7 +1221,7 @@ function shop(line = pick(SHOP_LINES)) {
       </details>
       <div class="m-shop-row">
         <div class="m-slots-mini">${Array.from({ length: SLOTS.max }, (_, i) => `<i class="${i < save.slots ? 'open' : ''}"></i>`).join('')}</div>
-        <div class="m-shop-text"><h3>持ち枠を広げる</h3><p class="m-note">いま ${save.slots}枠（最大 ${SLOTS.max}枠）。持ち枠のカードが連戦の手札になる</p></div>
+        <div class="m-shop-text"><h3>持ち枠を広げる</h3></div>
         ${price === null ? '<button class="big-button sub" disabled>最大まで広げた</button>' : btn('slot', `広げる<small>賞金 ${price}</small>`, 'big-button sub', save.money < price ? 'disabled' : '')}
       </div>
       ${dungeonOpen(save) ? '' : `<div class="m-shop-row">
@@ -1277,8 +1277,8 @@ function packOpen(a: Arrange, { fresh, sel }: { fresh?: number[]; sel?: Spot } =
       ${selId
         ? `<p class="m-arr-detail"><b>${ITEMS[selId].name}</b><span class="m-item-when">${TIMING_LABEL[ITEMS[selId].timing]}</span>${esc(ITEMS[selId].effect)}</p>`
         : `<p class="m-note">${a.tray.length
-          ? '新しいカードを<b>持ち枠</b>か<b>捨てる枠</b>へドラッグして入れてね。埋まっている枠へ入れると入れ替わる。'
-          : 'いらないカードは<b>捨てる枠</b>へドラッグしてね。'}カードを押すと効き目が見られる</p>`}
+          ? '新しいカードを<b>持ち枠</b>か<b>捨てる枠</b>へドラッグして入れてね。埋まっている枠へ入れると入れ替わる'
+          : 'いらないカードは<b>捨てる枠</b>へドラッグしてね'}</p>`}
       ${a.tray.length ? `<div class="m-arr-label">新しいカード</div>
       <div class="m-arr-row m-arr-tray">${a.tray.map((id, i) => spot('tray', i, id, fresh ? i : null)).join('')}</div>` : ''}
       <div class="m-arr-label">持ち枠 ${a.slots.filter(Boolean).length} / ${a.slots.length}</div>
@@ -1367,7 +1367,7 @@ function itemsView(sel?: number) {
       <div class="m-item-detail">${id
         ? `<h3>${ITEMS[id].name}</h3><div class="m-item-when">${TIMING_LABEL[ITEMS[id].timing]}</div><p>${esc(ITEMS[id].effect)}</p>
            <div class="m-accept-buttons">${btn('sell', `売る（賞金 +${SELL_PRICE}）`, 'big-button sub')}</div>`
-        : `<p class="m-note">カードを押すと効き目が見られる。<br>持ち枠のカードが、そのまま連戦の手札になる。<br>🔒 の枠は交換所で広げられる</p>`}</div>
+        : ''}</div>
     </div>`)}`, {
     back: () => guild(),
     sel: el => itemsView(Number(el.dataset.i)),
@@ -1430,16 +1430,16 @@ function wantedBoard(toClue = false) {
     ${dimBg('bg_guild.png')}
     <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">掲示板</div><span class="m-progress">賞金 ${save.money.toLocaleString()}</span></div>
     <div class="window m-wanted">
-      ${specials.length ? `<div class="m-license-label">特別依頼 <small>勝てば、新しい場所へ行けるアイテムがもらえる。負けても何も失わない</small></div>
+      ${specials.length ? `<div class="m-license-label">特別依頼 <small>負けても何も失わない</small></div>
       <div class="m-notices">${specials.map(notice).join('')}</div>` : ''}
       <div class="m-license-label">ギルドの手配書 <small>まちがえると手配書ははがされる</small></div>
       <div class="m-posters">${guildIds.map(poster).join('') || '<p class="m-note">いまは貼られていない</p>'}</div>
       ${clueIds.length ? `<div class="m-license-label" id="clueBoard">手がかりの手配書 <small>まちがえると手配書ははがされる</small></div>
       <div class="m-own">${clueIds.map(row).join('')}</div>` : ''}
-      <div class="m-license-label">自分の手配書 <small>まちがえた問題 ${own.length}件。正解し直すと討伐</small></div>
+      <div class="m-license-label">自分の手配書 <small>正解し直すと討伐</small></div>
       ${own.length
         ? `<div class="m-own">${own.slice(0, OWN_SHOWN).map(row).join('')}</div>${own.length > OWN_SHOWN ? `<p class="m-note">ほか ${own.length - OWN_SHOWN}件（新しくまちがえた順に ${OWN_SHOWN}件まで出す）</p>` : ''}`
-        : '<p class="m-note">まちがえた問題は、ここに手配書として貼られる。正解し直すと討伐になり、賞金が出る。クエストやボス戦で正解しても討伐になる</p>'}
+        : '<p class="m-note">まちがえた問題が、ここに貼られる</p>'}
     </div>`, {
     back: () => guild(),
     hunt: el => void hunt(el.dataset.id!),
@@ -1491,7 +1491,7 @@ async function specialBattle(x: Special) {
   }
   result(out, {
     head: out.won ? '依頼達成！' : '依頼失敗……',
-    notes: [...(out.won ? [`<b>${x.item}</b>を手に入れた！`] : ['失ったものはない。<br>掲示板から、また受けられる']), ...examNotes(before)],
+    notes: [...(out.won ? [] : ['失ったものはない。<br>掲示板から、また受けられる']), ...examNotes(before)],
     line: out.won ? `${x.item}……！ これで${r.place}に行けるね。ワタシのバグ、あっちにもいっぱいいるんだ……。` : 'あとちょっと！ 解説を読んだら、もう一回いってみよう。',
     buttons: out.won
       ? [['guild', 'ギルドへ', 'sub', () => guild()], ['map', `${r.place}を見に行く`, '', () => worldMap(x.genre)]]
@@ -1544,7 +1544,7 @@ async function floorBattle(d: Delve) {
     persist(bankDelve(save, { ...next, money: total }));
     result(out, {
       head: '地下迷宮 踏破！',
-      notes: [`迷宮の主を倒した！<br>賞金 ${total} を持ち帰った`, ...examNotes(before)],
+      notes: examNotes(before),
       bounty: total,
       line: DUNGEON_LORD.line + ' ……ありがとう。ちゃんと片づけるね。',
       buttons: [['guild', 'ギルドへ', '', () => guild()]],
@@ -1560,7 +1560,7 @@ async function floorBattle(d: Delve) {
   const handlers = rewardOptions(save).map(k => [k, label[k], '', () => {
     const got = takeReward(save, next, k);
     persist(got.save);
-    delveBetween(got.delve, got.item ? `${ITEMS[got.item].name}のカードを拾ったよ！` : k === 'heal' ? `HPが ${got.delve.hp} になったよ。` : `賞金を預かったよ。いま ${got.delve.money}。`);
+    delveBetween(got.delve, got.item ? `${ITEMS[got.item].name}のカードを拾ったよ！` : k === 'heal' ? 'HPが回復したよ！' : '賞金を預かったよ！');
   }] as const);
   result(out, {
     head: `地下${d.floor}階 突破！`,
@@ -1675,7 +1675,6 @@ function card(back: () => void = () => guild()) {
           const m = mastery(save.seen, r.genre);
           return `<div class="m-acc"><span>${r.label}</span><div class="bar"><div class="bar-fill m-acc-fill" style="width:${(m.mastered / m.total) * 100}%"></div></div><b>${pct(m)}%<small>${m.mastered} / ${m.total}</small></b></div>`;
         }).join('')}
-        <p class="m-note">最後に答えたとき正解だった問題の割合。まちがえた問題も、正解し直せば戻る。</p>
       </div>
     </div>`, { back });
 }

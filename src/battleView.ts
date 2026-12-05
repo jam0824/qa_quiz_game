@@ -295,7 +295,7 @@ async function showQuestion() {
     const blind = tacticFirst(state.config);
     const blindLine = state.config.rule === 'blind' ? '何を元にテストするのか分からない……！ 問題文の前に、作戦を決めよう。' : '誓約により、問題文の前に作戦を決める！';
     // 作戦を選ぶあいだは、問題文に「次の問題」の札を付ける（まだ答える番ではないと分かるように）
-    await say(blind ? blindLine : p.question.text, 18, blind ? '' : '次の問題　作戦のあとに答える');
+    await say(blind ? blindLine : p.question.text, 18, blind ? '' : '次の問題');
     // 問題文が出たら時計を動かす。止めておくと、作戦を選ぶあいだにいくらでも考えられてしまう
     // （制限時間には、作戦を選ぶぶんが足してある）。問題文の前に選ぶ戦いは、問題文が出てから動かす
     if (!blind) startTimer(p.timeLimit);
@@ -838,7 +838,7 @@ function revealLie() {
   if (!state) return;
   const real = state.current.intent;
   intentEl.className = `intent i-${real}`;
-  intentEl.innerHTML = `<b>本当は</b><span>${INTENTS[real].name}</span><small>予告はウソだった！</small>`;
+  intentEl.innerHTML = `<b>本当は</b><span>${INTENTS[real].name}</span>`;
   void intentEl.offsetWidth;
   intentEl.classList.add('pop');
   const plate = centerOf(enemyPlate);

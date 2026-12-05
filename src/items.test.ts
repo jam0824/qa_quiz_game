@@ -17,6 +17,10 @@ describe('道具のカード', () => {
     }
   });
 
+  it('効き目の文は、使う場面を言い直さない（使う場面はカードの札に出ている）', () => {
+    for (const id of ITEM_IDS) expect(ITEMS[id].effect, id).not.toMatch(/^(戦闘中に使う|連戦で敵を倒したあとに使う|持っているだけで効く|連戦の途中でギルドへ帰るときに使う)。/);
+  });
+
   it('絵のファイルがそろっている', () => {
     const files = Object.keys(import.meta.glob('../public/assets/items/*.webp')).map(f => f.replace('../public/assets/', ''));
     for (const id of ITEM_IDS) expect(files).toContain(ITEMS[id].image);
