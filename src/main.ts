@@ -78,7 +78,9 @@ let save: Save = loadSave() ?? newSave('');
 const toasts: string[] = [];
 /** カードのポップアップ：手に入れた・失った・保険で守った。次に画面を描いたあと、1枚ずつ順に出す */
 type CardPop = { card: Card; mode: 'got' | 'lost' | 'kept' };
-const cardPops: CardPop[] = [];
+/** 地域のバグが止まった・道が開いた などの大きな出来事。カードと同じ並びで、絵と見出しだけを出す */
+type NewsPop = { news: string; image: string; filter?: string };
+const cardPops: (CardPop | NewsPop)[] = [];
 /** 記録を書きかえて保存する。正解・条件つきのカードの条件を満たしていたら、ここでもらう */
 const persist = (s: Save) => {
   const e = earnCards(s);
@@ -940,7 +942,7 @@ function examConfirm() {
         <div class="m-emblem r-${next} m-exam-emblem"><b>${next}</b><span>ランク</span></div>
         <div>
           <h2>${next}ランク昇格試験</h2>
-          <dl class="m-dl"><dt>出題</dt><dd>${genres}</dd><dt>問題数</dt><dd>最大${EXAM.questions}問</dd><dt>合格</dt><dd>${EXAM.pass}問 正解した時点で合格</dd><dt>落ちたら</dt><dd>何も失わない。また受けられる</dd></dl>
+          <dl class="m-dl"><dt>出題</dt><dd>${genres}</dd><dt>問題数</dt><dd>最大${EXAM.questions}問</dd><dt>合格</dt><dd>${EXAM.pass}問 正解した時点で合格</dd></dl>
           <p class="m-note">これまでに遊んだジャンルから、まだ見ていない問題を中心に出る。上のランクの試験ほど難問が多い。HPは減らない。</p>
         </div>
       </div>
@@ -1032,20 +1034,19 @@ async function bossBattle(r: Region, run: Run) {
   const d = defeatEnemy(save, run, { hp: out.state.playerHp, bounty });
   const done = d.run;
   persist(bankRun(d.save, done));
-  const got = newCards(before, save).filter(c => c.kind === 'hunt');
-  const bossCard = got.find(c => c.source === r.boss.id);
-  const others = got.length - (bossCard ? 1 : 0);
+  // 道中で拾ったカードは、拾ったときにポップアップで見せているので、ここではボスのカードだけ出す
+  const bossCard = newCards(before, save).find(c => c.kind === 'hunt' && c.source === r.boss.id);
   const notes: string[] = [];
   if (bossCard) cardPops.push({ card: bossCard, mode: 'got' });
-  if (others) notes.push(`ほかに ${others}枚のカードも<br>持ち帰った！`);
-  if (done.money > bounty) notes.push(`預かりの賞金 ${done.money - bounty} も<br>持ち帰った！`);
-  if (!before.bosses.includes(r.genre)) notes.push(`${r.place}の<br>バグが止まった！`);
-  if (!finalUnlocked(before) && finalUnlocked(save)) notes.push('世界の中心への<br>道が開いた！');
+  // 地域のバグが止まったこと・最後の道が開いたことは、結果画面の札ではなくポップアップで大きく出す
+  if (!before.bosses.includes(r.genre)) cardPops.push({ news: `${r.place}のバグが止まった！`, image: r.bg ?? 'bg_field.png', filter: r.tint });
+  if (!finalUnlocked(before) && finalUnlocked(save)) cardPops.push({ news: '世界の中心への道が開いた！', image: 'pop_world_center.webp' });
   notes.push(...examNotes(before));
   result(out, {
     head: 'ルートコーズ撃破！',
     notes,
-    bounty,
+    // 賞金は、道中の預かりとボスの分を合わせた1つの数で出す
+    bounty: done.money,
     line: finalUnlocked(save) && !save.finalDefeated
       ? 'これで全部の地域……！ あとは世界の中心。ワタシの、いちばん古いやらかしが待ってる。'
       : `${r.place}、静かになったね……。ほかの地域にも、ワタシの「やらかし」が眠ってるの。`,
@@ -1640,7 +1641,10 @@ async function showCardPops() {
   const back = document.activeElement as HTMLElement | null;
   screen.inert = true;
   try {
-    while (cardPops.length) await cardPop(cardPops.shift()!, cardPops.length > 0);
+    while (cardPops.length) {
+      const p = cardPops.shift()!;
+      await ('news' in p ? newsPop(p, cardPops.length > 0) : cardPop(p, cardPops.length > 0));
+    }
   } finally {
     screen.inert = false;
     popping = false;
@@ -1654,27 +1658,11 @@ const POP_TITLE: Record<CardPop['mode'], (name: string) => string> = {
   lost: name => `「${name}」を失った…`,
 };
 
-/** カード1枚のポップアップ。閉じたら終わる */
-function cardPop({ card: c, mode }: CardPop, more: boolean): Promise<void> {
+const popSparkles = () => Array.from({ length: 6 }, (_, i) => `<i class="m-gotpop-spark s${i}">✦</i>`).join('');
+
+/** ポップアップを開き、OK（つぎへ）を押したら閉じる */
+function openPop(pop: HTMLElement): Promise<void> {
   return new Promise(done => {
-    const pop = document.createElement('div');
-    pop.className = `m-gotpop ${mode} r${c.rarity}${FX ? '' : ' still'}`;
-    if (mode !== 'lost') playSe('card');
-    const line = mode === 'got' ? gotLine(c) : mode === 'kept' ? keptLine(c) : lostLine(c);
-    const sparkles = mode === 'lost' ? '' : Array.from({ length: 6 }, (_, i) => `<i class="m-gotpop-spark s${i}">✦</i>`).join('');
-    pop.innerHTML = `
-      <div class="m-gotpop-shade"></div>
-      <div class="m-gotpop-body" role="dialog" aria-label="${esc(POP_TITLE[mode](c.name))}">
-        <div class="m-gotpop-card">
-          <div class="m-gotpop-rays"></div>
-          <div class="m-gotpop-pic"><img src="${asset(c.image!)}" alt=""></div>
-          ${sparkles}
-        </div>
-        <div class="m-gotpop-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span></div>
-        <h2>${esc(POP_TITLE[mode](c.name))}</h2>
-        <div class="window m-talk">${face(mode === 'lost' ? 'panic' : 'smile')}<div class="m-talk-body"><b>女神</b><p>${esc(line)}</p></div></div>
-        <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>
-      </div>`;
     game.append(pop);
     const close = () => {
       pop.remove();
@@ -1688,6 +1676,48 @@ function cardPop({ card: c, mode }: CardPop, more: boolean): Promise<void> {
     }, { once: true });
     ok.focus({ preventScroll: true });
   });
+}
+
+/** 大きな出来事のポップアップ：横長の絵と見出しだけ（女神の台詞は結果画面のほうで言う） */
+function newsPop({ news, image, filter }: NewsPop, more: boolean): Promise<void> {
+  const pop = document.createElement('div');
+  pop.className = `m-gotpop news${FX ? '' : ' still'}`;
+  playSe('card');
+  pop.innerHTML = `
+    <div class="m-gotpop-shade"></div>
+    <div class="m-gotpop-body" role="dialog" aria-label="${esc(news)}">
+      <div class="m-gotpop-card">
+        <div class="m-gotpop-rays"></div>
+        <div class="m-gotpop-pic"><img src="${asset(image)}" alt=""${filter && filter !== 'none' ? ` style="filter:${filter}"` : ''}></div>
+        ${popSparkles()}
+      </div>
+      <h2>${esc(news)}</h2>
+      <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>
+    </div>`;
+  return openPop(pop);
+}
+
+/** カード1枚のポップアップ。閉じたら終わる */
+function cardPop({ card: c, mode }: CardPop, more: boolean): Promise<void> {
+  const pop = document.createElement('div');
+  pop.className = `m-gotpop ${mode} r${c.rarity}${FX ? '' : ' still'}`;
+  if (mode !== 'lost') playSe('card');
+  const line = mode === 'got' ? gotLine(c) : mode === 'kept' ? keptLine(c) : lostLine(c);
+  const sparkles = mode === 'lost' ? '' : popSparkles();
+  pop.innerHTML = `
+    <div class="m-gotpop-shade"></div>
+    <div class="m-gotpop-body" role="dialog" aria-label="${esc(POP_TITLE[mode](c.name))}">
+      <div class="m-gotpop-card">
+        <div class="m-gotpop-rays"></div>
+        <div class="m-gotpop-pic"><img src="${asset(c.image!)}" alt=""></div>
+        ${sparkles}
+      </div>
+      <div class="m-gotpop-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span></div>
+      <h2>${esc(POP_TITLE[mode](c.name))}</h2>
+      <div class="window m-talk">${face(mode === 'lost' ? 'panic' : 'smile')}<div class="m-talk-body"><b>女神</b><p>${esc(line)}</p></div></div>
+      <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>
+    </div>`;
+  return openPop(pop);
 }
 
 // カードは画面を切り替えず、ブックの上に重ねて出す。押した枠から抜き出すように飛び出し、閉じると枠へ戻る
@@ -1783,6 +1813,7 @@ function preload() {
   const names = [
     ...BATTLE_IMAGES, ...Object.values(UI_IMAGES), 'goddess_face_smile.png', 'goddess_face_panic.png', 'receptionist_face_smile.png', 'receptionist_stand.webp',
     'bg_office_night.png', 'bg_void.png', 'bg_town.png', 'map_world.png',
+    'ui_route_done.png', 'ui_route_next.png', 'ui_route_todo.png', 'ui_route_boss.png', 'pop_world_center.webp',
   ];
   return Promise.all(
     names.map(name => new Promise<void>(resolve => {
@@ -1808,9 +1839,9 @@ const DEV_JUMP: Record<string, () => void> = {
   dungeon: () => void floorBattle(startDelve()), delve: () => delveBetween({ floor: 3, hp: 70, money: 50 }, '（確認用）'),
   special: () => specialAccept(specialsOpen(save)[0] ?? SPECIALS_FALLBACK()), trueending: trueEnding, license: () => license(),
   // 札がたくさん出たボス撃破の結果（画面に収まるかの確認用）
-  clear: () => (cardPops.push({ card: CARDS[5], mode: 'got' }, { card: CARDS.find(c => c.kind === 'cond')!, mode: 'got' }), result({ won: true, points: 150, answers: [], hunted: [{ id: 'x', bounty: 5 }], state: { correctCount: 5, answeredCount: 5, maxCombo: 5, maxStreak: 5, playerHp: 100, config: DEFAULT_CONFIG } } as unknown as Fought, {
-    head: 'ルートコーズ撃破！', bounty: 60,
-    notes: ['ほかに 4枚のカードも<br>持ち帰った！', '預かりの賞金 60 も<br>持ち帰った！', 'はじまりの草原の<br>バグが止まった！', 'Eランクの昇格試験を<br>受けられるようになった！'],
+  clear: () => (cardPops.push({ card: CARDS[5], mode: 'got' }, { news: 'はじまりの草原のバグが止まった！', image: 'bg_field.png' }, { news: '世界の中心への道が開いた！', image: 'pop_world_center.webp' }, { card: CARDS.find(c => c.kind === 'cond')!, mode: 'got' }), result({ won: true, points: 150, answers: [], hunted: [{ id: 'x', bounty: 5 }], state: { correctCount: 5, answeredCount: 5, maxCombo: 5, maxStreak: 5, playerHp: 100, config: DEFAULT_CONFIG } } as unknown as Fought, {
+    head: 'ルートコーズ撃破！', bounty: 120,
+    notes: ['Eランクの昇格試験を<br>受けられるようになった！'],
     line: 'はじまりの草原、静かになったね……。ほかの地域にも、ワタシの「やらかし」が眠ってるの。',
     buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['map', '世界地図へ', '', () => worldMap()]],
   })),

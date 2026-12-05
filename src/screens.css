@@ -852,6 +852,12 @@ body:has(#screen[data-screen="guild"]) .m-toasts { top: 52%; }
 .m-gotpop.lost .m-gotpop-pic { filter: grayscale(1) brightness(.75); box-shadow: none; animation: m-gotpop-lose 1.1s ease-in both; }
 .m-gotpop.lost h2 { color: #c9c4d8; text-shadow: 0 2px 0 rgba(0, 0, 0, .5); }
 .m-gotpop.lost .m-gotpop-no { color: #a9a2b8; }
+/* 大きな出来事（地域のバグが止まった・道が開いた）は、カードより大きい横長の絵で出す */
+.m-gotpop.news .m-gotpop-card { width: min(26em, 100%); aspect-ratio: 16 / 9; }
+.m-gotpop.news .m-gotpop-pic { --rare: #dcb04e; }
+.m-gotpop.news .m-gotpop-pic img { object-fit: cover; }
+.m-gotpop.news .m-gotpop-rays { opacity: 1; }
+.m-gotpop.news h2 { font-size: 2em; }
 .m-gotpop.still *, .m-gotpop.still *::after { animation: none !important; }
 .m-gotpop.still .m-gotpop-pic::after { display: none; }
 @keyframes m-gotpop-fade { from { opacity: 0; } }
@@ -869,4 +875,6 @@ body:has(#screen[data-screen="guild"]) .m-toasts { top: 52%; }
 @media (max-aspect-ratio: 4/5) {
   .m-gotpop-card { width: 10em; }
   .m-gotpop h2 { font-size: 1.35em; }
+  .m-gotpop.news .m-gotpop-card { width: 100%; }
+  .m-gotpop.news h2 { font-size: 1.5em; }
 }
