@@ -40,6 +40,16 @@ export const STAT_ICONS = {
 } as const;
 export type StatIcon = keyof typeof STAT_ICONS;
 
+/**
+ * 会話の窓に出す顔のアイコン（女神の笑顔・あわてた顔と、受付）。
+ * 胸から上の絵を窓の大きさに縮めると顔が小さすぎるので、顔のまわりを正方形に切り抜いた
+ */
+export const FACE_ICONS = {
+  smile: 'face_goddess_smile.webp',
+  panic: 'face_goddess_panic.webp',
+  clerk: 'face_clerk.webp',
+} as const;
+
 /** 文の横に置く小さな記号。絵文字は端末ごとに絵が違い、塗りの画風から浮くので絵にする */
 export const MARKS = {
   lock: 'mark_lock.webp',

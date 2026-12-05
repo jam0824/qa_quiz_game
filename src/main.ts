@@ -59,7 +59,7 @@ import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, cl
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { difficulty } from './difficulty';
 import { BASICS, LESSONS, firstQuestConfig, heardRouteTalk, learn, lessonAfter, lessonBefore, routeTalkDue, type Lesson, type LessonId } from './lessons';
-import { MARKS, MENU_ICONS, STAT_ICONS, UI_ART, type StatIcon } from './uiArt';
+import { FACE_ICONS, MARKS, MENU_ICONS, STAT_ICONS, UI_ART, type StatIcon } from './uiArt';
 import { countAt, splitCount } from './countUp';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
@@ -204,8 +204,9 @@ const fresh = (questions: QuizQuestion[]) => freshOrder(questions, save.seen);
 // ===== 部品 =====
 const btn = (act: string, label: string, cls = 'big-button', extra = '') => `<button class="${cls}" data-act="${act}" ${extra}>${label}</button>`;
 const rankBadge = (r: string, size = '') => `<span class="m-rank r-${r} ${size}"><b>${r}</b><span class="m-rank-word">ランク</span></span>`;
-const face = (who: 'smile' | 'panic' | 'clerk') =>
-  `<img class="m-goddess" src="${asset(who === 'clerk' ? 'receptionist_face_smile.png' : `goddess_face_${who}.png`)}" alt="${who === 'clerk' ? '受付' : '女神'}">`;
+/** 会話の窓の顔のアイコン。受付は、枠の中に敷く色を女神と変える */
+const face = (who: keyof typeof FACE_ICONS) =>
+  `<img class="m-goddess${who === 'clerk' ? ' is-clerk' : ''}" src="${asset(FACE_ICONS[who])}" alt="${who === 'clerk' ? '受付' : '女神'}">`;
 /** 女神：話の節目（転生・ボス・エンディング・戦いの感想） */
 const talk = (text: string, mood: 'smile' | 'panic' = 'smile') => `
   <div class="m-bottom"><div class="window m-talk">${face(mood)}<div class="m-talk-body"><b>女神</b><p>${text}</p></div></div></div>`;
@@ -2045,7 +2046,7 @@ function openCard(first: Card) {
 // 画像を読み込んでから始める
 function preload() {
   const names = [
-    ...BATTLE_IMAGES, ...Object.values(UI_IMAGES), ...Object.values(UI_ART), ...Object.values(MENU_ICONS), ...Object.values(MARKS), ...Object.values(STAT_ICONS), 'goddess_face_smile.png', 'goddess_face_panic.png', 'goddess_stand_smile.webp', 'goddess_stand_panic.webp', 'receptionist_face_smile.png', 'receptionist_stand.webp', 'informant_stand.webp',
+    ...BATTLE_IMAGES, ...Object.values(UI_IMAGES), ...Object.values(UI_ART), ...Object.values(MENU_ICONS), ...Object.values(MARKS), ...Object.values(STAT_ICONS), ...Object.values(FACE_ICONS), 'goddess_stand_smile.webp', 'goddess_stand_panic.webp', 'receptionist_stand.webp', 'informant_stand.webp',
     'bg_office_night.png', 'bg_void.png', 'bg_town.png', 'map_world.png',
     'ui_route_done.png', 'ui_route_next.png', 'ui_route_todo.png', 'ui_route_boss.png', 'pop_world_center.webp', 'pop_domain.webp', 'pop_ai.webp',
   ];

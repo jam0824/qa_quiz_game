@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MARKS, MENU_ICONS, STAT_ICONS, UI_ART } from './uiArt';
+import { FACE_ICONS, MARKS, MENU_ICONS, STAT_ICONS, UI_ART } from './uiArt';
 
 describe('画面の飾りの絵', () => {
   it('タイトルのロゴ・適性検査の水晶・交換所の品の絵がある', () => {
@@ -36,9 +36,13 @@ describe('画面の飾りの絵', () => {
     });
   });
 
+  it('会話の窓に出す顔のアイコン（女神の笑顔・あわてた顔、受付）がある', () => {
+    expect(FACE_ICONS).toEqual({ smile: 'face_goddess_smile.webp', panic: 'face_goddess_panic.webp', clerk: 'face_clerk.webp' });
+  });
+
   it('絵のファイルがそろっている', () => {
     const files = new Set(Object.keys(import.meta.glob('../public/assets/*.webp')).map(f => f.replace('../public/assets/', '')));
-    const missing = [...Object.values(UI_ART), ...Object.values(MENU_ICONS), ...Object.values(MARKS), ...Object.values(STAT_ICONS)].filter(path => !files.has(path));
+    const missing = [...Object.values(UI_ART), ...Object.values(MENU_ICONS), ...Object.values(MARKS), ...Object.values(STAT_ICONS), ...Object.values(FACE_ICONS)].filter(path => !files.has(path));
     expect(missing).toEqual([]);
   });
 });

@@ -40,7 +40,13 @@
 
 /* 会話ウィンドウ（女神） */
 .m-talk { display: flex; align-items: center; gap: 1em; padding: .6em 1.2em; }
-.m-goddess { width: 5.5em; height: 5.5em; object-fit: contain; flex: none; }
+/* 話し手の顔のアイコン（胸から上の絵から、顔のまわりを正方形に切り抜いた絵）。金の枠をつけ、話し手ごとの色を敷く */
+.m-goddess {
+  width: 5.5em; height: 5.5em; object-fit: cover; flex: none;
+  border: 2px solid #b8862e; border-radius: .6em; box-shadow: 0 2px 4px rgba(0, 0, 0, .3);
+  background: radial-gradient(circle at 50% 35%, #fff7fb, #e3cdf0);
+}
+.m-goddess.is-clerk { background: radial-gradient(circle at 50% 35%, #f1faf5, #a7d4c3); }
 .m-talk-body b { color: #7b4bd1; font-size: .95em; }
 .m-talk-body p { margin: .15em 0 0; font-weight: 800; font-size: 1.1em; line-height: 1.6; }
 
@@ -474,7 +480,7 @@
   .m-bottom { bottom: calc(2% + env(safe-area-inset-bottom)); }
   .m-next-mark { bottom: calc(2% + .4em + env(safe-area-inset-bottom)); }
   .m-talk { padding: .5em .8em; gap: .6em; }
-  .m-goddess { width: 4em; height: 4em; }
+  .m-goddess { width: 4.6em; height: 4.6em; border-radius: .5em; } /* 台詞の3行と同じくらいの高さ */
   .m-talk-body p { font-size: 1em; }
 
   .m-guild { grid-template-columns: 1fr; top: calc(2% + env(safe-area-inset-top)); gap: 1em; }
