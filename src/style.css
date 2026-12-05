@@ -7,8 +7,9 @@
   --enemy-hp: #ef5a50;
   --lag: #fff4c9;
   --danger: #ff4d4d;
-  --good: #2e9d4f;
-  --bad: #d23c3c;
+  /* 正解・不正解の字の色。羊皮紙（--paper）の上で 4.5:1 以上になる濃さ */
+  --good: #1b6e34;
+  --bad: #b8322a;
   --night: #1b1628;
   --brass: linear-gradient(135deg, #f7dc85, #b07e25 25%, #f1cf6e 45%, #8c5f17 70%, #dcb04e);
   font-family: "BIZ UDPGothic", "Hiragino Kaku Gothic ProN", "Meiryo", system-ui, sans-serif;
@@ -16,7 +17,8 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--night); overflow: hidden; }
+/* 引っぱって再読み込み・端で跳ねる動きを止める（カードのドラッグや窓のスクロールの途中でページが動かないように） */
+html, body { margin: 0; height: 100%; background: var(--night); overflow: hidden; overscroll-behavior: none; }
 body { display: grid; place-items: center; }
 button { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
@@ -32,7 +34,15 @@ button { font: inherit; color: inherit; }
   background: var(--night);
   font-size: clamp(12px, 1.55vw, 20px);
   user-select: none;
+  /* 日本語は文節の切れ目で折り返す（「再現の砂時／計」のように語の途中で切らない。Chrome・Edge のみ）。
+     行の頭に「ッ」「ー」「、」などが来ないようにする */
+  word-break: auto-phrase; line-break: strict;
+  /* ダブルタップで拡大しない（ボタンを続けて押したときに画面が拡大されないように）。指2本の拡大はできる */
+  touch-action: manipulation;
 }
+/* 見出しは行の長さをそろえ、文は最後の行に1〜2文字だけ残らないように折り返す */
+.game :is(h1, h2, h3) { text-wrap: balance; }
+.game :is(p, li, dd) { text-wrap: pretty; }
 
 /* ===== 戦場 ===== */
 .field { position: relative; overflow: hidden; }
@@ -188,7 +198,7 @@ button { font: inherit; color: inherit; }
 /* 「HP ━━━━ 100 / 100」を1行に並べる */
 .status-item { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .5em; }
 .status .label { display: contents; font-size: .95em; }
-.status #hpText { order: 3; font-size: .85em; color: #5a4630; }
+.status #hpText { order: 3; font-size: .85em; color: #5a4630; font-variant-numeric: tabular-nums; }
 .panel-row { display: grid; grid-template-columns: 1.05fr 1fr; gap: .7em; min-height: 0; }
 
 .window { padding: .75em 1em; --corner-size: 3.2em; }
@@ -293,7 +303,7 @@ button { font: inherit; color: inherit; }
 /* 解説を出すときは、メッセージの窓を答えの欄まで広げ、下に「次へ」だけを置く */
 .panel-row:has(.answers.feedback) { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
 .answers.window.feedback { display: block; padding: 0; background: none; border: none; box-shadow: none; }
-.answers.window.feedback .next { width: 100%; padding: .2em; font-size: .95em; }
+.answers.window.feedback .next { width: 100%; min-height: 2.3em; padding: .2em; font-size: .95em; }
 .message .answer-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1em 1em; font-weight: 800; line-height: 1.5; }
 .message .answer-line .pairs { flex-basis: 100%; }
 .message .pairs { margin: .2em 0 0; padding-left: 1.2em; font-size: .92em; line-height: 1.5; }
@@ -444,7 +454,11 @@ button { font: inherit; color: inherit; }
   .tactic-box { left: 2%; right: 2%; top: auto; bottom: 2%; width: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35em; }
   .tactic-head { grid-column: 1 / -1; }
   .tactic { flex-direction: column; align-items: flex-start; gap: .15em; padding: .3em .45em; }
-  .tactic small { font-size: .7em; }
+  .tactic small { font-size: max(10.5px, .7em); line-height: 1.3; }
+  /* 敵の予告は毎問読むので、スマホでも読める大きさにする */
+  .battle-tags { font-size: 1em; }
+  .intent b, .intent small, .intent .ramp { font-size: max(11px, .78em); }
+  .status #hpText { font-size: max(11px, .85em); }
   .slam-text { font-size: 3.4em; -webkit-text-stroke-width: 4px; }
   /* 答えのボタンは親指の届く下側に、押しやすい大きさで並べる */
   .hud { padding: .5em .7em calc(.7em + env(safe-area-inset-bottom)); --corner-size: 3em; }
@@ -463,6 +477,11 @@ button { font: inherit; color: inherit; }
   .match { column-gap: 1.1em; grid-template-columns: .85fr 1.4fr; }
   .match-item { font-size: .8em; padding: .15em .4em; }
   .panel-row:has(.answers.match:not(.feedback)) { grid-template-columns: 1fr; }
+  /* 解説のあとの「次へ」は毎問押すので、指で押しやすい高さにする */
+  .answers.window.feedback .next { min-height: 48px; font-size: 1.1em; }
+  /* 解説は毎問読む。解説のときは下の窓が広がって余白があるので、字を少し大きくする */
+  .message .answer-line, .message .explain { font-size: 1.08em; }
+  .message .source { font-size: max(12px, .88em); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -57,6 +57,7 @@ import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, cl
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { difficulty } from './difficulty';
 import { BASICS, LESSONS, firstQuestConfig, heardRouteTalk, learn, lessonAfter, lessonBefore, routeTalkDue, type Lesson, type LessonId } from './lessons';
+import { MARKS, MENU_ICONS, UI_ART } from './uiArt';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
 const UI_IMAGES = {
@@ -66,6 +67,8 @@ const UI_IMAGES = {
   '--img-corner-bl': 'ui_corner_bl.png',
   '--img-corner-br': 'ui_corner_br.png',
   '--img-wanted': 'wanted_paper.webp',
+  '--img-ribbon-win': UI_ART.ribbonWin,
+  '--img-ribbon-lose': UI_ART.ribbonLose,
 };
 // 変数の url() は、使う側の CSS ファイル（ビルド後は static/ の中）からの相対で読まれるので、ページを基準にした絶対の URL にして渡す
 for (const [name, file] of Object.entries(UI_IMAGES)) document.documentElement.style.setProperty(name, `url("${new URL(asset(file), document.baseURI).href}")`);
@@ -196,7 +199,7 @@ const fresh = (questions: QuizQuestion[]) => freshOrder(questions, save.seen);
 
 // ===== 部品 =====
 const btn = (act: string, label: string, cls = 'big-button', extra = '') => `<button class="${cls}" data-act="${act}" ${extra}>${label}</button>`;
-const rankBadge = (r: string, size = '') => `<span class="m-rank r-${r} ${size}"><b>${r}</b>ランク</span>`;
+const rankBadge = (r: string, size = '') => `<span class="m-rank r-${r} ${size}"><b>${r}</b><span class="m-rank-word">ランク</span></span>`;
 const face = (who: 'smile' | 'panic' | 'clerk') =>
   `<img class="m-goddess" src="${asset(who === 'clerk' ? 'receptionist_face_smile.png' : `goddess_face_${who}.png`)}" alt="${who === 'clerk' ? '受付' : '女神'}">`;
 /** 女神：話の節目（転生・ボス・エンディング・戦いの感想） */
@@ -212,7 +215,8 @@ const informant = (text: string) => `
 const clerkStand = (cls = '') => `<img class="m-clerk-stand ${cls}" src="${asset('receptionist_stand.webp')}" alt="">`;
 /** メッセージだけの画面：画面のどこを押しても次へ進む（全体を覆う透明なボタン。右下の ▼ が合図） */
 const tapNext = () => `<button class="m-tap-next" data-act="next" data-focus aria-label="次へ"><span class="m-next-mark" aria-hidden="true">▼</span></button>`;
-const backBtn = (act: string, label: string) => `<button class="m-back" data-act="${act}">◀ ${label}</button>`;
+/** 左上の戻るボタン。スマホの縦持ちでは ◀ だけの四角いボタンにする（行き先は aria-label で読み上げる） */
+const backBtn = (act: string, label: string) => `<button class="m-back" data-act="${act}" aria-label="${label}"><span aria-hidden="true">◀</span><span class="m-back-label">${label}</span></button>`;
 const stars = (n: number) => '★'.repeat(n) + '<span class="off">' + '☆'.repeat(4 - n) + '</span>';
 const dimBg = (img = 'bg_field.png') => `<img class="m-bg dim" src="${asset(img)}" alt=""><div class="m-shade"></div>`;
 /** 真ん中に置く窓。with-clerk は受付の立ち絵の分だけ右に寄せる */
@@ -236,11 +240,16 @@ function playerPlate(s: Save) {
     ${soundBtn()}
     <div class="m-plate-name">${nameOf()}</div>
     ${rankBadge(s.rank)}
-    <div class="m-points">貢献度 <b>${s.points.toLocaleString()}</b><span class="m-money">賞金 <b>${s.money.toLocaleString()}</b></span></div>
+    <div class="m-points">貢献度 <b>${s.points.toLocaleString()}</b><span class="m-money">${coin()}賞金 <b>${s.money.toLocaleString()}</b></span></div>
     <div class="m-next"><div class="bar"><div class="bar-fill m-next-fill" style="width:${need ? Math.min(s.points / need, 1) * 100 : 100}%"></div></div>
     <small>${note}</small></div>
   </div>`;
 }
+
+/** 賞金の額の前に置く金貨 */
+const coin = () => `<img class="m-coin" src="${asset(UI_ART.coin)}" alt="">`;
+/** 文の横に置く小さな記号（鍵・王冠など）。字だけで意味が通らない所には alt で読み上げる言葉を付ける */
+const mark = (name: keyof typeof MARKS, alt = '') => `<img class="m-mark" src="${asset(MARKS[name])}" alt="${alt}">`;
 
 // ===== 1 タイトル =====
 function title() {
@@ -248,7 +257,7 @@ function title() {
   render('title', `
     <img class="m-bg" src="${asset('bg_field.png')}" alt="">
     <div class="m-title">
-      <div class="m-logo">QA転生クエスト</div>
+      <div class="m-logo"><img src="${asset(UI_ART.logo)}" alt="QA転生クエスト"></div>
       <div class="m-sub">テストせずにリリースされた異世界で、バグを退治せよ</div>
       ${soundBtn()}
       <div class="m-title-buttons">
@@ -368,7 +377,7 @@ function checkIntro(i = 0) {
   render('check-intro', `
     ${dimBg('bg_guild.png')}
     ${clerkStand()}
-    ${i >= 2 ? center('<div class="m-crystal-gem"></div>', 'with-clerk') : ''}
+    ${i >= 2 ? center(`<img class="m-crystal-gem" src="${asset(UI_ART.crystal)}" alt="">`, 'with-clerk') : ''}
     ${clerk(lines[i])}
     ${tapNext()}`, { next: () => (i + 1 < lines.length ? checkIntro(i + 1) : checkTest()) });
 }
@@ -455,6 +464,10 @@ function guildLine(): string {
   ]);
 }
 
+/** ギルドのメニューのボタン：行き先の絵・名前・いまの数（あるものだけ） */
+const menuBtn = (act: keyof typeof MENU_ICONS, label: string, info = '', cls = '', attrs = '') =>
+  `<button class="m-menu-btn${cls ? ` ${cls}` : ''}" data-act="${act}"${attrs ? ` ${attrs}` : ''}><img class="m-menu-icon" src="${asset(MENU_ICONS[act])}" alt=""><span>${label}</span>${info ? `<small>${info}</small>` : ''}</button>`;
+
 function guild(line?: string) {
   // 全部そろったら、真のエンディングへ（一度だけ）
   if (!save.trueEnding && collectionRate(save).owned >= CARD_TOTAL) return trueEnding();
@@ -474,14 +487,14 @@ function guild(line?: string) {
     <div class="m-guild">
       ${playerPlate(save)}
       <div class="m-menu">
-        ${canTakeExam(save) && next ? `<button class="m-menu-btn exam" data-act="exam"><span>${next}ランク昇格試験</span><small>受けられるようになった！</small></button>` : ''}
-        <button class="m-menu-btn main" data-act="map" data-focus><span>クエストへ</span><small>世界地図で地域を選ぶ</small></button>
-        <button class="m-menu-btn book" data-act="book"><span>コレクションブック</span><small>集めたカード ${collectionRate(save).owned} / ${CARD_TOTAL}</small></button>
-        <button class="m-menu-btn${specials ? ' hot' : ''}" data-act="wanted"><span>掲示板</span><small>${specials ? `特別依頼 ${specials}件・` : ''}指名手配バグ ${save.guildWanted.length + ownPosters().length}件</small></button>
-        <button class="m-menu-btn" data-act="shop"><span>交換所</span><small>賞金で道具を買う</small></button>
-        <button class="m-menu-btn" data-act="items"><span>持ち物</span><small>道具のカード ${save.items.length} / ${save.slots}</small></button>
-        <button class="m-menu-btn" data-act="card"><span>ギルドカード</span><small>自分の記録を見る</small></button>
-        <button class="m-menu-btn" data-act="roster"><span>ギルド名簿</span><small>ほかの転生者と比べる</small></button>
+        ${canTakeExam(save) && next ? menuBtn('exam', `${next}ランク昇格試験`, '', 'exam') : ''}
+        ${menuBtn('map', 'クエストへ', '', 'main', 'data-focus')}
+        ${menuBtn('book', 'コレクションブック', `集めたカード ${collectionRate(save).owned} / ${CARD_TOTAL}`, 'book')}
+        ${menuBtn('wanted', '掲示板', specials ? `特別依頼 ${specials}件` : `指名手配 ${save.guildWanted.length + ownPosters().length}件`, specials ? 'hot' : '')}
+        ${menuBtn('shop', '交換所')}
+        ${menuBtn('items', '持ち物', `カード ${save.items.length} / ${save.slots}`)}
+        ${menuBtn('card', 'ギルドカード')}
+        ${menuBtn('roster', 'ギルド名簿')}
       </div>
     </div>
     ${clerk(line)}`, {
@@ -532,7 +545,7 @@ function worldMap(selected: MapPin = mapSelected) {
         <span class="m-pin-state">${g.genre === 'terms' ? `棚 ${openShelves(save).length} / ${SHELF_IDS.length}・` : ''}${bossState(g) === 'cleared' ? '✔ ボス撃破' : `カード ${cards(g)} / 4`}</span>
       </button>`
     : `<i class="m-fog" style="left:${g.x}%;top:${g.y}%"></i><button class="m-pin fog${g.genre === selected ? ' selected' : ''}" style="left:${g.x}%;top:${g.y}%" data-act="pin" data-genre="${g.genre}">
-        <span class="m-pin-genre">🔒 ${g.place}</span><span class="m-pin-state">霧に包まれている</span>
+        <span class="m-pin-genre">${mark('lock')}${g.place}</span><span class="m-pin-state">霧に包まれている</span>
       </button>`;
   const side = () => {
     if (r && !open) return `
@@ -574,8 +587,8 @@ function worldMap(selected: MapPin = mapSelected) {
     <img class="m-bg" src="${asset('map_world.png')}" alt="">
     <img class="m-landmark" src="${asset('landmark_library.webp')}" style="left:${LIBRARY.x}%;top:${LIBRARY.y}%" alt="">
     ${REGIONS.map(pin).join('')}
-    ${dOpen ? '' : `<i class="m-fog" style="left:${DUNGEON_PIN.x}%;top:${DUNGEON_PIN.y}%"></i>`}<button class="m-pin dungeon${dOpen ? '' : ' fog'}${selected === 'dungeon' ? ' selected' : ''}" style="left:${DUNGEON_PIN.x}%;top:${DUNGEON_PIN.y}%" data-act="pin" data-genre="dungeon"><span class="m-pin-genre">${dOpen ? '<i class="m-lv lv-hard">全</i>地下迷宮' : '🔒 地下への入口？'}</span><span class="m-pin-state">${dOpen ? (save.tally.dungeonBest ? `最深 地下${save.tally.dungeonBest}階` : 'まだもぐっていない') : '霧に包まれている'}</span></button>
-    <button class="m-pin final${finalOpen ? ' open' : ''}${selected === 'final' ? ' selected' : ''}" style="left:50%;top:30%" data-act="pin" data-genre="final"><span class="m-pin-genre">最後のルートコーズ</span><span class="m-pin-state">${save.finalDefeated ? '✔ 撃破' : finalOpen ? '挑める！' : `🔒 6地域のボスを倒すと開く`}</span></button>
+    ${dOpen ? '' : `<i class="m-fog" style="left:${DUNGEON_PIN.x}%;top:${DUNGEON_PIN.y}%"></i>`}<button class="m-pin dungeon${dOpen ? '' : ' fog'}${selected === 'dungeon' ? ' selected' : ''}" style="left:${DUNGEON_PIN.x}%;top:${DUNGEON_PIN.y}%" data-act="pin" data-genre="dungeon"><span class="m-pin-genre">${dOpen ? '<i class="m-lv lv-hard">全</i>地下迷宮' : `${mark('lock')}地下への入口？`}</span><span class="m-pin-state">${dOpen ? (save.tally.dungeonBest ? `最深 地下${save.tally.dungeonBest}階` : 'まだもぐっていない') : '霧に包まれている'}</span></button>
+    <button class="m-pin final${finalOpen ? ' open' : ''}${selected === 'final' ? ' selected' : ''}" style="left:50%;top:30%" data-act="pin" data-genre="final"><span class="m-pin-genre">最後のルートコーズ</span><span class="m-pin-state">${save.finalDefeated ? '✔ 撃破' : finalOpen ? '挑める！' : `${mark('lock')}6地域のボスを倒すと開く`}</span></button>
     </div></div>
     <button class="m-map-more left" type="button" hidden></button><button class="m-map-more right" type="button" hidden></button>
     <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">世界地図</div><div class="m-progress">ボス撃破 ${save.bosses.length} / ${REGIONS.length}</div></div>
@@ -641,13 +654,13 @@ function shelfPanel(chosen: ShelfId[]): string {
   const row = (g: ShelfId) => {
     const m = shelfMastery(save.seen, g);
     const label = regionOf(g).label;
-    if (!open.includes(g)) return `<button class="m-shelf locked" disabled><b>🔒 ${label}</b><small>${regionOf(g).place}が開くと開く</small></button>`;
+    if (!open.includes(g)) return `<button class="m-shelf locked" disabled><b>${mark('lock')}${label}</b><small>${regionOf(g).place}が開くと開く</small></button>`;
     const on = chosen.includes(g);
-    const mark = save.shelfBosses.includes(g) ? '<i class="m-shelf-mark" title="栞を持っている">🔖</i>' : '';
-    return `<button class="m-shelf${on ? ' on' : ''}" data-act="shelf" data-shelf="${g}" aria-pressed="${on}">${mark}<b>${label}</b><small>${m.mastered}/${m.total}</small><i class="m-shelf-bar"><i style="width:${m.total ? (m.mastered / m.total) * 100 : 0}%"></i></i></button>`;
+    const bookmarkTag = save.shelfBosses.includes(g) ? `<i class="m-shelf-mark" title="栞を持っている">${mark('bookmark', '栞')}</i>` : '';
+    return `<button class="m-shelf${on ? ' on' : ''}" data-act="shelf" data-shelf="${g}" aria-pressed="${on}">${bookmarkTag}<b>${label}</b><small>${m.mastered}/${m.total}</small><i class="m-shelf-bar"><i style="width:${m.total ? (m.mastered / m.total) * 100 : 0}%"></i></i></button>`;
   };
   return `<div class="m-shelves">
-    <div class="m-vows-head">棚を選ぶ<small>${chosen.length ? `選んだ${chosen.length}つの棚から出題。ボスを倒すと、その棚の栞🔖がもらえる` : '開いている棚の全部から出題。棚を選んでボスを倒すと栞🔖がもらえる'}。数字は覚えた問題の数</small></div>
+    <div class="m-vows-head">棚を選ぶ<small>${chosen.length ? `選んだ${chosen.length}つの棚から出題。ボスを倒すと、その棚の栞がもらえる` : '開いている棚の全部から出題。棚を選んでボスを倒すと栞がもらえる'}。数字は覚えた問題の数</small></div>
     <div class="m-shelf-list">${SHELF_IDS.map(row).join('')}</div>
   </div>`;
 }
@@ -690,7 +703,7 @@ function route(r: Region, talkAt = 0) {
           <span class="m-stars">${stars(q.stars)}</span>
         </div>`).join('')}
       <div class="m-row boss open${beaten ? ' done' : ''}">
-        <span class="m-row-mark">${beaten ? '✔' : '👑'}</span>
+        <span class="m-row-mark">${beaten ? '✔' : mark('crown', 'ボス')}</span>
         <span class="m-row-name">${r.boss.name}${beaten ? '<small>撃破ずみ</small>' : ''}</span>
         <span class="m-stars">${stars(4)}</span>
       </div>
@@ -962,7 +975,7 @@ function result(out: Fought, o: ResultOpts) {
       ...(out.won && !out.state.config.exam ? [['残りHP', `${o.hp ?? out.state.playerHp} / ${MAX_HP}`] as [string, string]] : []),
       ...(o.more ?? []),
     ]),
-    ...(money ? [['獲得した賞金', `+ ${money}`] as [string, string]] : []),
+    ...(money ? [['獲得した賞金', `${coin()}+ ${money}`] as [string, string]] : []),
   ];
   const notes = [...(out.hunted.length && !o.noHuntNote ? [`手配書の問題に正解！<br>指名手配バグ ${out.hunted.length}体 討伐<br>賞金 +${hunt}`] : []), ...o.notes];
   // 勝てば勝利の曲（1回だけ）。負けたら曲を止めて、倒れた音
@@ -978,7 +991,7 @@ function result(out: Fought, o: ResultOpts) {
   render('result', `
     ${dimBg(lastBg)}
     ${center(`<div class="window m-card m-result-card">
-      <h2 class="${out.won ? '' : 'm-lose'}">${o.head}</h2>
+      <h2 class="m-ribbon${out.won ? '' : ' lose'}">${o.head}</h2>
       <div class="m-result">
         <dl class="m-dl big">${stats.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
         ${notes.length ? `<div class="m-extra">${notes.map(n => `<div class="m-rankup">${n}</div>`).join('')}</div>` : ''}
@@ -1009,7 +1022,7 @@ function examConfirm() {
       </div>
       <div class="m-accept-buttons">${btn('back', 'あとで', 'big-button sub')}${btn('go', '受ける', 'big-button', 'data-focus')}</div>
     </div>`, 'with-clerk')}
-    ${clerk(`昇格試験は最大${EXAM.questions}問。${EXAM.pass}問正解したら、その場で合格です。落ちても何も失いませんから、気楽にどうぞ。`)}`, {
+    ${clerk('落ちても何も失いませんから、気楽にどうぞ。')}`, {
     back: () => guild(),
     go: examBattle,
   });
@@ -1188,9 +1201,11 @@ function trueEnding() {
 
 // ===== 道具のカード（交換所・持ち物） =====
 const TIMING_LABEL: Record<ItemTiming, string> = { battle: '戦闘中に使う', between: '敵を倒したあと', home: '帰るときに使う', passive: '持つだけで効く' };
-/** 道具のカード1枚の見た目 */
+/** カードの札に書く使う場面。札は小さいので4文字までにする（くわしくは押したときの TIMING_LABEL） */
+const TIMING_TAG: Record<ItemTiming, string> = { battle: '戦闘中', between: '倒した後', home: '帰るとき', passive: '持つだけ' };
+/** 道具のカード1枚の見た目。長い名前（スナップショット）は字を詰めて枠に収める */
 const itemCard = (id: ItemId, attrs = '', tag: 'div' | 'button' = 'div', cls = '') =>
-  `<${tag} class="m-item t-${ITEMS[id].timing} ${cls}" title="${esc(ITEMS[id].effect)}" ${attrs}><img src="${asset(ITEMS[id].image)}" alt=""><b>${ITEMS[id].name}</b><small>${TIMING_LABEL[ITEMS[id].timing]}</small></${tag}>`;
+  `<${tag} class="m-item t-${ITEMS[id].timing} ${cls}" title="${esc(ITEMS[id].effect)}" ${attrs}><img src="${asset(ITEMS[id].image)}" alt=""><b${ITEMS[id].name.length > 5 ? ' class="long"' : ''}>${ITEMS[id].name}</b><small>${TIMING_TAG[ITEMS[id].timing]}</small></${tag}>`;
 
 /** 連戦の前に見せる手札（持ち枠のカード） */
 const handStrip = () => `
@@ -1208,26 +1223,26 @@ function shop(line = pick(SHOP_LINES)) {
   const price = slotPrice(save.slots);
   render('shop', `
     ${dimBg('bg_guild.png')}
-    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">交換所</div><span class="m-progress">賞金 ${save.money.toLocaleString()}</span></div>
+    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">交換所</div><span class="m-progress">${coin()}賞金 ${save.money.toLocaleString()}</span></div>
     ${center(`<div class="window m-card m-shop">
       <div class="m-shop-row">
-        <div class="m-pack"><i></i><i></i><i></i></div>
+        <img class="m-shop-icon" src="${asset(UI_ART.pack)}" alt="">
         <div class="m-shop-text"><h3>道具のカードの束</h3><p class="m-note">${PACK.size}枚入り</p></div>
-        ${btn('pack', `買う<small>賞金 ${PACK.price}</small>`, 'big-button', save.money < PACK.price ? 'disabled' : 'data-focus')}
+        ${btn('pack', `買う<small>${coin()}${PACK.price}</small>`, 'big-button', save.money < PACK.price ? 'disabled' : 'data-focus')}
       </div>
       <details class="m-shop-peek">
         <summary>束から出るカード（${ITEM_IDS.length}種）</summary>
         <div class="m-shop-list">${ITEM_IDS.map(id => `<div class="m-shop-item">${itemCard(id)}<p>${esc(ITEMS[id].effect)}</p></div>`).join('')}</div>
       </details>
       <div class="m-shop-row">
-        <div class="m-slots-mini">${Array.from({ length: SLOTS.max }, (_, i) => `<i class="${i < save.slots ? 'open' : ''}"></i>`).join('')}</div>
+        <div class="m-shop-icon"><img src="${asset(UI_ART.slots)}" alt=""><span class="m-shop-count">${save.slots}<small>/${SLOTS.max}</small></span></div>
         <div class="m-shop-text"><h3>持ち枠を広げる</h3></div>
-        ${price === null ? '<button class="big-button sub" disabled>最大まで広げた</button>' : btn('slot', `広げる<small>賞金 ${price}</small>`, 'big-button sub', save.money < price ? 'disabled' : '')}
+        ${price === null ? '<button class="big-button sub" disabled>最大まで広げた</button>' : btn('slot', `広げる<small>${coin()}${price}</small>`, 'big-button sub', save.money < price ? 'disabled' : '')}
       </div>
       ${dungeonOpen(save) ? '' : `<div class="m-shop-row">
-        <div class="m-oldmap">🗺</div>
-        <div class="m-shop-text"><h3>古い地図</h3><p class="m-note">地下迷宮の入口が描かれているという地図。一度きりの品</p></div>
-        ${btn('map', `買う<small>賞金 ${MAP_PRICE}</small>`, 'big-button sub', save.money < MAP_PRICE ? 'disabled' : '')}
+        <img class="m-shop-icon" src="${asset(UI_ART.oldmap)}" alt="">
+        <div class="m-shop-text"><h3>古い地図</h3><p class="m-note">地下迷宮の入口が描かれているという地図。<span class="m-keep">一度きりの品</span></p></div>
+        ${btn('map', `買う<small>${coin()}${MAP_PRICE}</small>`, 'big-button sub', save.money < MAP_PRICE ? 'disabled' : '')}
       </div>`}
     </div>`, 'm-shop-wrap')}
     ${clerk(line)}`, {
@@ -1283,9 +1298,9 @@ function packOpen(a: Arrange, { fresh, sel }: { fresh?: number[]; sel?: Spot } =
       <div class="m-arr-row m-arr-tray">${a.tray.map((id, i) => spot('tray', i, id, fresh ? i : null)).join('')}</div>` : ''}
       <div class="m-arr-label">持ち枠 ${a.slots.filter(Boolean).length} / ${a.slots.length}</div>
       <div class="m-arr-row m-arr-slots">${a.slots.map((id, i) => spot('slot', i, id, a.tray.length || !fresh?.includes(i) ? null : fresh.indexOf(i))).join('')}${
-        Array.from({ length: SLOTS.max - a.slots.length }, () => '<div class="m-spot locked">🔒</div>').join('')}</div>
+        Array.from({ length: SLOTS.max - a.slots.length }, () => `<div class="m-spot locked">${mark('lock', '開いていない枠')}</div>`).join('')}</div>
       <div class="m-arr-trash" data-drop="trash" data-index="0">
-        <span class="m-arr-trash-label">🗑 捨てる枠<small>1枚につき賞金 +${SELL_PRICE}</small></span>
+        <span class="m-arr-trash-label"><span>${mark('trash')}捨てる枠</span><small>1枚につき ${coin()}+${SELL_PRICE}</small></span>
         <div class="m-arr-trash-cards">${a.trash.map((id, i) => itemCard(id, `data-drag="trash" data-index="${i}"`, 'div', picked('trash', i))).join('') || '<small>ここへ入れたカードは売る</small>'}</div>
       </div>
       <div class="m-accept-buttons">${!done && a.slots.includes(null) ? btn('fill', '空き枠に全部入れる', 'big-button sub') : ''}${btn('ok', done ? `これで決める${a.trash.length ? `（賞金 +${a.trash.length * SELL_PRICE}）` : ''}` : '新しいカードを入れてね', 'big-button', done ? 'data-focus' : 'disabled')}</div>
@@ -1352,21 +1367,21 @@ function enableDrag(onDrop: (from: Spot, to: Spot) => void, onTap: (at: Spot) =>
   );
 }
 
-/** 持ち物：持ち枠に入っている道具のカード。押すと効き目を見て、売ることもできる */
-function itemsView(sel?: number) {
+/** 持ち物：持ち枠に入っている道具のカード。押すと効き目を見て、売ることもできる。はじめは1枚目を選んでおく（効き目の欄を空けない） */
+function itemsView(sel: number | undefined = save.items.length ? 0 : undefined) {
   const id = sel === undefined ? undefined : save.items[sel];
   const cell = (i: number) =>
     i < save.items.length
       ? itemCard(save.items[i], `data-act="sel" data-i="${i}"`, 'button', i === sel ? 'picked' : '')
-      : `<div class="m-item ${i < save.slots ? 'empty' : 'locked'}"><span>${i < save.slots ? '空き' : '🔒'}</span></div>`;
+      : `<div class="m-item ${i < save.slots ? 'empty' : 'locked'}"><span>${i < save.slots ? '空き' : mark('lock', '開いていない枠')}</span></div>`;
   render('items', `
     ${dimBg('bg_guild.png')}
-    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">持ち物</div><span class="m-progress">持ち枠 ${save.items.length} / ${save.slots}　賞金 ${save.money.toLocaleString()}</span></div>
+    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">持ち物</div><span class="m-progress">持ち枠 ${save.items.length} / ${save.slots}　${coin()}賞金 ${save.money.toLocaleString()}</span></div>
     ${center(`<div class="window m-card m-items">
       <div class="m-item-grid slots">${Array.from({ length: SLOTS.max }, (_, i) => cell(i)).join('')}</div>
       <div class="m-item-detail">${id
         ? `<h3>${ITEMS[id].name}</h3><div class="m-item-when">${TIMING_LABEL[ITEMS[id].timing]}</div><p>${esc(ITEMS[id].effect)}</p>
-           <div class="m-accept-buttons">${btn('sell', `売る（賞金 +${SELL_PRICE}）`, 'big-button sub')}</div>`
+           <div class="m-accept-buttons">${btn('sell', `売る（${coin()}+${SELL_PRICE}）`, 'big-button sub')}</div>`
         : ''}</div>
     </div>`)}`, {
     back: () => guild(),
@@ -1374,7 +1389,7 @@ function itemsView(sel?: number) {
     sell: () => {
       if (sel === undefined) return;
       persist(sellItems(save, [sel]));
-      itemsView();
+      itemsView(save.items.length ? Math.min(sel, save.items.length - 1) : undefined);
     },
   });
 }
@@ -1428,8 +1443,8 @@ function wantedBoard(toClue = false) {
     </button>`;
   render('wanted', `
     ${dimBg('bg_guild.png')}
-    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">掲示板</div><span class="m-progress">賞金 ${save.money.toLocaleString()}</span></div>
-    <div class="window m-wanted">
+    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">掲示板</div><span class="m-progress">${coin()}賞金 ${save.money.toLocaleString()}</span></div>
+    <div class="window m-wanted"><div class="m-wanted-body">
       ${specials.length ? `<div class="m-license-label">特別依頼 <small>負けても何も失わない</small></div>
       <div class="m-notices">${specials.map(notice).join('')}</div>` : ''}
       <div class="m-license-label">ギルドの手配書 <small>まちがえると手配書ははがされる</small></div>
@@ -1440,7 +1455,7 @@ function wantedBoard(toClue = false) {
       ${own.length
         ? `<div class="m-own">${own.slice(0, OWN_SHOWN).map(row).join('')}</div>${own.length > OWN_SHOWN ? `<p class="m-note">ほか ${own.length - OWN_SHOWN}件（新しくまちがえた順に ${OWN_SHOWN}件まで出す）</p>` : ''}`
         : '<p class="m-note">まちがえた問題が、ここに貼られる</p>'}
-    </div>`, {
+    </div></div>`, {
     back: () => guild(),
     hunt: el => void hunt(el.dataset.id!),
     special: el => specialAccept(specials.find(x => x.key === el.dataset.key)!),
@@ -1667,7 +1682,7 @@ function card(back: () => void = () => guild()) {
         ${rankBadge(save.rank)}
         <dl class="m-dl"><dt>貢献度</dt><dd>${save.points.toLocaleString()}</dd><dt>クエスト</dt><dd>${save.clearedQuests.filter(id => !id.endsWith('-boss')).length} 達成</dd><dt>習得率</dt><dd>${pct(all)}%（${all.mastered.toLocaleString()} / ${all.total.toLocaleString()}問）</dd></dl>
         <div class="m-license-label">倒したルートコーズ</div>
-        <div class="m-bosses">${REGIONS.map(r => `<span class="${save.bosses.includes(r.genre) ? 'got' : ''}" title="${r.label}">${save.bosses.includes(r.genre) ? '👑' : '？'}</span>`).join('')}<span class="final${save.finalDefeated ? ' got' : ''}">${save.finalDefeated ? '👑' : '？'}</span></div>
+        <div class="m-bosses">${REGIONS.map(r => `<span class="${save.bosses.includes(r.genre) ? 'got' : ''}" title="${r.label}">${save.bosses.includes(r.genre) ? mark('crown', '撃破') : '？'}</span>`).join('')}<span class="final${save.finalDefeated ? ' got' : ''}">${save.finalDefeated ? mark('crown', '撃破') : '？'}</span></div>
       </div>
       <div class="m-license-right">
         <div class="m-license-label">ジャンルごとの習得率</div>
@@ -1696,8 +1711,8 @@ function book() {
   };
   render('book', `
     ${dimBg('bg_guild.png')}
-    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">コレクションブック</div><span class="m-progress">${n >= total ? '🏆 コンプリート！ ' : ''}収集率 ${n} / ${total}（${Math.round((n / total) * 100)}%）</span></div>
-    <div class="window m-book">${Array.from({ length: total }, (_, i) => slot(i + 1)).join('')}</div>`, {
+    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">コレクションブック</div><span class="m-progress">${n >= total ? `${mark('trophy')}コンプリート！ ` : ''}収集率 ${n} / ${total}<span class="m-pct">（${Math.round((n / total) * 100)}%）</span></span></div>
+    <div class="window m-book"><div class="m-book-grid">${Array.from({ length: total }, (_, i) => slot(i + 1)).join('')}</div></div>`, {
     back: () => guild(),
     open: el => {
       const no = Number(el.dataset.no);
@@ -1777,9 +1792,9 @@ function offerView(c: Card) {
       ${unknownHead(c)}
       <p class="m-offer-what">${o.what}</p>
       <dl class="m-offer-price">
-        <dt>値段</dt><dd>賞金 <b>${o.price.toLocaleString()}</b></dd>
-        <dt>持っている賞金</dt><dd${o.short ? ' class="short"' : ''}><b>${save.money.toLocaleString()}</b></dd>
-        ${o.short ? '' : `<dt class="after">買ったあと</dt><dd class="after">${(save.money - o.price).toLocaleString()}</dd>`}
+        <dt>値段</dt><dd>${coin()}<b>${o.price.toLocaleString()}</b></dd>
+        <dt>持っている賞金</dt><dd${o.short ? ' class="short"' : ''}>${coin()}<b>${save.money.toLocaleString()}</b></dd>
+        ${o.short ? '' : `<dt class="after">買ったあと</dt><dd class="after">${coin()}${(save.money - o.price).toLocaleString()}</dd>`}
       </dl>
       <div class="m-accept-buttons"><button class="big-button sub" data-pop="back">${crow ? '閉じる' : 'やめる'}</button><button class="big-button" data-pop="buy" data-focus${o.short ? ' disabled' : ''}>買う</button></div>
     </div>
@@ -1981,7 +1996,7 @@ function openCard(first: Card) {
 // 画像を読み込んでから始める
 function preload() {
   const names = [
-    ...BATTLE_IMAGES, ...Object.values(UI_IMAGES), 'goddess_face_smile.png', 'goddess_face_panic.png', 'goddess_stand_smile.webp', 'goddess_stand_panic.webp', 'receptionist_face_smile.png', 'receptionist_stand.webp', 'informant_stand.webp',
+    ...BATTLE_IMAGES, ...Object.values(UI_IMAGES), ...Object.values(UI_ART), ...Object.values(MENU_ICONS), ...Object.values(MARKS), 'goddess_face_smile.png', 'goddess_face_panic.png', 'goddess_stand_smile.webp', 'goddess_stand_panic.webp', 'receptionist_face_smile.png', 'receptionist_stand.webp', 'informant_stand.webp',
     'bg_office_night.png', 'bg_void.png', 'bg_town.png', 'map_world.png',
     'ui_route_done.png', 'ui_route_next.png', 'ui_route_todo.png', 'ui_route_boss.png', 'pop_world_center.webp', 'pop_domain.webp', 'pop_ai.webp',
   ];
@@ -2061,14 +2076,21 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) {
   if (forced !== prefs) setAudioPrefs(forced);
 }
 installAudioUnlock();
+// iPhone の Safari は、touchstart を受ける処理が無いと、押しているあいだの :active が効かない（押した手応えが出ない）
+document.addEventListener('touchstart', () => {}, { passive: true });
+// Esc で左上の戻るボタンを押す。重ねた窓が開いているときは、窓のほうが Esc で閉じる
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || screen.inert || transition.busy || game.classList.contains('in-battle') || screen.querySelector('.m-cardpop')) return;
+  screen.querySelector<HTMLButtonElement>('.m-back')?.click();
+});
 // 音のオン・オフのボタン（タイトルとギルドの名札にある）。どの画面でも同じ動きなので、まとめて受ける
-const soundLabel = () => (audioOn() ? '🔊 音 オン' : '🔇 音 オフ');
+const soundLabel = () => (audioOn() ? `${mark('soundOn')}音 オン` : `${mark('soundOff')}音 オフ`);
 const soundBtn = () => `<button class="m-sound" type="button" aria-label="音のオン・オフ">${soundLabel()}</button>`;
 screen.addEventListener('click', e => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('.m-sound');
   if (!b) return;
   setAudioPrefs(toggleAudio(audioPrefs()));
-  b.textContent = soundLabel();
+  b.innerHTML = soundLabel();
   playSe('select');
 });
 preload().then(() => {

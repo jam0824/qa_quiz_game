@@ -24,6 +24,7 @@ import {
 import type { GenreId, QuizQuestion } from './questions';
 import { ITEMS, type ItemId } from './items';
 import { enemyArt, type Pose } from './enemyArt';
+import { UI_ART } from './uiArt';
 import { syllabusPdf } from './syllabusPdf';
 import { difficulty } from './difficulty';
 import { playSe, type MusicId } from './audio';
@@ -217,7 +218,7 @@ function updateSheet() {
   if (!state || !opts) return;
   if (opts.kind === 'check') {
     sheet.className = 'm-crystal';
-    sheet.innerHTML = '<div class="m-crystal-gem"></div><span>適性検査</span>';
+    sheet.innerHTML = `<img class="m-crystal-gem" src="${asset(UI_ART.crystal)}" alt=""><span>適性検査</span>`;
     return;
   }
   const exam = state.config.exam!;
@@ -929,8 +930,8 @@ function showFeedback() {
   setMessage(`<div class="answer-line">${verdict}${answerLines()}</div>
     <div class="explain">${esc(q.explain)}</div>
     <div class="source">出典：${sourceLink(q.source)}</div>`);
-  if (opts.kind === 'check') showHint(r.correct ? '答えたあとは、解説と出典が出るよ' : 'まちがえても大丈夫。解説で覚えよう');
-  else showHint(null);
+  // 正解のときは解説が目の前に出ているので、吹き出しで言い直さない
+  showHint(opts.kind === 'check' && !r.correct ? 'まちがえても大丈夫。解説で覚えよう' : null);
   const next = document.createElement('button');
   next.className = 'choice next';
   next.id = 'nextBtn';

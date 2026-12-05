@@ -72,7 +72,7 @@ export type BattleConfig = {
 export type Tactic = 'guard' | 'normal' | 'attack';
 // deal は与えるダメージ、take はまちがえたときに受けるダメージ、counter は正解したターンの反撃にかける倍率
 export const TACTICS: Record<Tactic, { name: string; note: string; deal: number; take: number; counter: number }> = {
-  guard: { name: '守る', note: '食らうダメージ半分（反撃も）。こちらの攻撃は3/4', deal: 0.75, take: 0.5, counter: 0.5 },
+  guard: { name: '守る', note: '食らうダメージ半分・攻撃3/4', deal: 0.75, take: 0.5, counter: 0.5 },
   normal: { name: 'ふつう', note: 'いつもどおり', deal: 1, take: 1, counter: 1 },
   attack: { name: '攻める', note: '与える・食らうダメージ2倍', deal: 2, take: 2, counter: 2 },
 };

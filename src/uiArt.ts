@@ -1,0 +1,39 @@
+/** 画面の飾りの絵（public/assets からの場所） */
+export const UI_ART = {
+  /** タイトルのロゴ（字も絵の中に描いてある） */
+  logo: 'title_logo.webp',
+  /** 適性検査の水晶 */
+  crystal: 'crystal.webp',
+  /** 交換所の品：道具のカードの束・持ち枠のポーチ・古い地図 */
+  pack: 'shop_pack.webp',
+  slots: 'shop_slots.webp',
+  oldmap: 'shop_oldmap.webp',
+  /** 賞金の額の前に置く金貨 */
+  coin: 'coin.webp',
+  /** 結果の見出しの下に敷く帯（字は上に重ねる） */
+  ribbonWin: 'ribbon_win.webp',
+  ribbonLose: 'ribbon_lose.webp',
+} as const;
+
+/** ギルドのメニューの絵。ボタンの行き先（data-act）ごと */
+export const MENU_ICONS = {
+  map: 'icon_quest.webp',
+  book: 'icon_book.webp',
+  wanted: 'icon_board.webp',
+  shop: 'icon_shop.webp',
+  items: 'icon_items.webp',
+  card: 'icon_license.webp',
+  roster: 'icon_roster.webp',
+  exam: 'icon_exam.webp',
+} as const;
+
+/** 文の横に置く小さな記号。絵文字は端末ごとに絵が違い、塗りの画風から浮くので絵にする */
+export const MARKS = {
+  lock: 'mark_lock.webp',
+  crown: 'mark_crown.webp',
+  soundOn: 'mark_sound_on.webp',
+  soundOff: 'mark_sound_off.webp',
+  trash: 'mark_trash.webp',
+  bookmark: 'mark_bookmark.webp',
+  trophy: 'mark_trophy.webp',
+} as const;
