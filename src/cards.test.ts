@@ -2,14 +2,15 @@ import { describe, it, expect } from 'vitest';
 import { CARDS, CARD_TOTAL, cardOf, vowCard, ownedCards, newCards, collectionRate, earnCards, cardHint, gotLine, lostLine, keptLine } from './cards';
 import { questionsFor } from './pool';
 import { REGIONS, FINAL_BOSS } from './content';
+import { SHELVES } from './terms';
 import { newSave, applyFinal, bankRun, recordAnswers, type Save } from './progress';
 
 /** その敵たちを倒してギルドへ持ち帰ったことにする */
 const bring = (s: Save, ...ids: string[]) => bankRun(s, { genre: 'basic', stage: ids.length, loot: ids, hp: 100, money: 0, fromStart: false });
 
 describe('カードの一覧', () => {
-  it('コレクションブックの枠は全部で104', () => {
-    expect(CARD_TOTAL).toBe(104);
+  it('コレクションブックの枠は全部で117', () => {
+    expect(CARD_TOTAL).toBe(117);
   });
 
   it('番号は001から順に並び、かぶらない', () => {
@@ -52,12 +53,18 @@ describe('カードの一覧', () => {
     expect(new Set(CARDS.map(c => c.name)).size).toBe(CARDS.length);
   });
 
-  it('No.002〜042 が討伐、No.043〜081 が正解、No.082〜104 が条件つきのカード', () => {
-    expect(CARDS).toHaveLength(104);
+  it('No.002〜047 が討伐、No.048〜086 が正解、No.087〜117 が条件つきのカード', () => {
+    expect(CARDS).toHaveLength(117);
     const kinds = (from: number, to: number) => new Set(CARDS.slice(from - 1, to).map(c => c.kind));
-    expect(kinds(2, 42)).toEqual(new Set(['hunt']));
-    expect(kinds(43, 81)).toEqual(new Set(['answer']));
-    expect(kinds(82, 104)).toEqual(new Set(['cond']));
+    expect(kinds(2, 47)).toEqual(new Set(['hunt']));
+    expect(kinds(48, 86)).toEqual(new Set(['answer']));
+    expect(kinds(87, 117)).toEqual(new Set(['cond']));
+  });
+
+  it('言の葉の書庫の討伐のカードは No.042〜046 で、最後のルートコーズは No.047', () => {
+    expect(['terms-1', 'terms-2', 'terms-3', 'terms-4', 'terms-boss'].map(id => cardOf(id)!.no)).toEqual([42, 43, 44, 45, 46]);
+    expect(cardOf(FINAL_BOSS.id)!.no).toBe(47);
+    expect(cardHint(cardOf('terms-1')!)).toContain('言の葉の書庫');
   });
 
   it('正解のカードは、同じジャンルの実在する問題2〜3問に結びつき、問題はカードどうしでかぶらない', () => {
@@ -156,21 +163,48 @@ describe('正解のカード・条件つきのカード', () => {
     for (const name of ['水晶の鍵', '銀の天秤章', '迷宮の主の角笛']) expect(s.cards, name).not.toContain(no(name));
   });
 
-  it('誓約のカード：誓約を立ててルートコーズを倒した数に応じて、No.101〜104 がもらえる', () => {
+  it('誓約のカード：誓約を立ててルートコーズを倒した数に応じて、No.106〜109 がもらえる', () => {
     const vowBest = (n: number) => earnCards({ ...newSave('a'), tally: { ...newSave('a').tally, vowBest: n } }).cards;
     expect(vowBest(0)).toEqual([]);
-    expect(vowBest(1)).toEqual([101]);
-    expect(vowBest(3)).toEqual([101, 102, 103]);
-    expect(vowBest(4)).toEqual([101, 102, 103, 104]);
-    expect(vowBest(5)).toEqual([101, 102, 103, 104]);
-    expect(cardHint(CARDS[103])).toContain('4つ以上');
+    expect(vowBest(1)).toEqual([106]);
+    expect(vowBest(3)).toEqual([106, 107, 108]);
+    expect(vowBest(4)).toEqual([106, 107, 108, 109]);
+    expect(vowBest(5)).toEqual([106, 107, 108, 109]);
+    expect(cardHint(CARDS[108])).toContain('4つ以上');
   });
 
-  it('立てた誓約の数でルートコーズを倒したときにもらえる誓約のカード（4つ以上は No.104）', () => {
+  it('立てた誓約の数でルートコーズを倒したときにもらえる誓約のカード（4つ以上は No.109）', () => {
     expect(vowCard(0)).toBeUndefined();
-    expect(vowCard(1)!.no).toBe(101);
-    expect(vowCard(3)!.no).toBe(103);
-    expect(vowCard(5)!.no).toBe(104);
+    expect(vowCard(1)!.name).toBe('誓いの小指輪');
+    expect(vowCard(1)!.no).toBe(106);
+    expect(vowCard(3)!.no).toBe(108);
+    expect(vowCard(5)!.no).toBe(109);
+  });
+
+  it('栞のカード（No.110〜117）：言の葉の書庫の棚ごとに、その棚の問題に全部正解するともらえる', () => {
+    const shelves = SHELVES.map(x => x.shelf);
+    const marks = CARDS.slice(109, 117);
+    expect(marks.map(c => c.kind)).toEqual(Array(8).fill('cond'));
+    for (const [i, c] of marks.entries()) {
+      const label = REGIONS.find(r => r.genre === shelves[i])!.label;
+      expect(c.name, c.name).toMatch(/の栞$/);
+      expect(cardHint(c), c.name).toBe(`言の葉の書庫で「${label}」の棚の問題に全部正解する`);
+    }
+    const shelf = SHELVES[2];
+    const ids = shelf.questions.map(q => q.id);
+    const all = recordAnswers(newSave('a'), ids.map(id => ({ id, correct: true })));
+    expect(earnCards(all).cards).toEqual([112]);
+    // 1問でも最後にまちがえていれば、まだもらえない
+    const miss = recordAnswers(all, [{ id: ids[0], correct: false }]);
+    expect(earnCards(miss).cards).toEqual([]);
+  });
+
+  it('八方の王印と満ちる知恵の泉は、地図の8つの分野の地域で数える（言の葉の書庫は入れない）', () => {
+    const no = (name: string) => CARDS.find(c => c.name === name)!.no;
+    const eight = REGIONS.filter(r => r.genre !== 'terms').map(r => r.genre);
+    expect(earnCards({ ...newSave('a'), bosses: eight }).cards).toContain(no('八方の王印'));
+    const terms = questionsFor('terms').map(q => ({ id: q.id, correct: true }));
+    expect(earnCards(recordAnswers(newSave('a'), terms)).cards).not.toContain(no('満ちる知恵の泉'));
   });
 
   it('何も新しく満たしていなければ、記録は変えない', () => {
@@ -188,7 +222,7 @@ describe('正解のカード・条件つきのカード', () => {
 describe('収集率', () => {
   it('持っている枚数と全体の枚数を返す', () => {
     const s = bring(newSave('テスト太郎'), 'basic-1', 'basic-2');
-    expect(collectionRate(s)).toEqual({ owned: 3, total: 104 });
+    expect(collectionRate(s)).toEqual({ owned: 3, total: 117 });
   });
 });
 

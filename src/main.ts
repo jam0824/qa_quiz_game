@@ -4,9 +4,9 @@ import { runBattle, asset, esc, BATTLE_IMAGES, type BattleOptions, type BattleOu
 import { enemyArt, wantedArtId } from './enemyArt';
 import { audioOn, audioPrefs, audioPrefsForQuery, battleMusic, installAudioUnlock, playMusic, playSe, screenMusic, setAudioPrefs, stopMusic, toggleAudio } from './audio';
 import { REGIONS, FINAL_BOSS, battleConfigFor, regionOf, type Quest, type Region } from './content';
-import { ALL_QUESTIONS, askedLast, freshOrder, mastery, pickQuestions, questFirst, questionsFor } from './pool';
+import { ALL_QUESTIONS, askedLast, freshOrder, mastery, pickQuestions, questFirst, questionsFor, shelfMastery } from './pool';
 import { FL_QUESTIONS } from './questions-fl';
-import type { GenreId, QuizQuestion } from './questions';
+import type { GenreId, QuizQuestion, ShelfId } from './questions';
 import {
   RANKS,
   EXAM,
@@ -39,7 +39,7 @@ import {
   type Save,
 } from './progress';
 import { CARDS, CARD_TOTAL, cardHint, vowCard, collectionRate, earnCards, gotLine, keptLine, lostLine, newCards, ownedCards, type Card } from './cards';
-import { regionOpen, regionHint, specialsOpen, specialQuestions, winSpecial, MAP_PRICE, buyMap, dungeonOpen, takeNews, type Special } from './unlock';
+import { regionOpen, regionHint, openShelves, shelfQuestions, specialsOpen, specialQuestions, winSpecial, MAP_PRICE, buyMap, dungeonOpen, takeNews, type Special } from './unlock';
 import {
   DUNGEON_FLOORS, DUNGEON_LORD, HEAL_REWARD, floorConfig, floorMoney, startDelve, winFloor, rewardOptions, takeReward, noteDepth, bankDelve,
   type Delve, type Reward,
@@ -417,7 +417,11 @@ function guildLine(): string {
   if (canTakeExam(save) && next) return `貢献度が届きましたね。${next}ランクの昇格試験を受けられますよ。`;
   if (save.finalDefeated) return 'おかえりなさい、英雄さん。……とはいえ小さなバグの依頼は、まだまだ届いていますよ？';
   if (finalUnlocked(save)) return '世界の中心に、最後のルートコーズが現れました。地図から向かえます。どうか、ご無事で。';
+  const library = '地図のまん中あたりに、言の葉の書庫があります。シラバスの用語を覚えるなら、あそこがおすすめですよ。';
+  // まだ書庫で遊んでいない人には、書庫のことを多めに話す
+  if (!save.stats.terms.answered && save.clearedQuests.length && Math.random() < 0.5) return library;
   return pick([
+    library,
     'おかえりなさい。依頼は「クエストへ」から、地図で地域を選んでくださいね。',
     'ランクが上がると、行ける地域が増えますよ。地図の霧の向こうにも、依頼が待っています。',
     '掲示板もときどき見てくださいね。特別な依頼が貼られることがありますから。',
@@ -436,7 +440,7 @@ function guild(line?: string) {
   persist(told);
   for (const n of news) toasts.push(`<b>${n.text}</b>`);
   const special = specialsOpen(save).find(x => news.some(n => n.id === `special:${x.key}`));
-  line ??= special ? special.line : news.length ? `${news[0].text.replace(/が開いた！$/, 'が開き')}ましたよ。地図で確かめてみてくださいね。` : guildLine();
+  line ??= special ? special.line : news.length ? `${news[0].text.replace(/が開いた！$/, 'が開きました').replace(/が増えた！$/, 'が増えました')}よ。地図で確かめてみてくださいね。` : guildLine();
   const next = nextRank(save.rank);
   const specials = specialsOpen(save).length;
   render('guild', `
@@ -475,11 +479,16 @@ type MapPin = GenreId | 'final' | 'dungeon';
 let mapSelected: MapPin = 'basic';
 /** 地下迷宮の、世界地図の上の位置（%） */
 const DUNGEON_PIN = { x: 36, y: 47 };
-const LEVEL_CLASS: Record<Region['level'], string> = { 入門: 'easy', 中級: 'mid', 上級: 'hard' };
+/** 言の葉の書庫（地図の絵に描いていないので、建物の絵を重ねる） */
+const LIBRARY = regionOf('terms');
+/** 書庫の棚（世界地図の並び） */
+const SHELF_IDS: ShelfId[] = ['basic', 'mgmt', 'design', 'tech', 'auto', 'agile', 'ai', 'domain'];
+const LEVEL_CLASS: Record<Region['level'], string> = { 入門: 'easy', 中級: 'mid', 上級: 'hard', 用語: 'word' };
 const LEVEL_NOTE: Record<Region['level'], string> = {
   入門: '入門（まずはここ）',
   中級: '中級（専門分野）',
   上級: '上級（応用編）',
+  用語: '用語（入門と同じ強さ。いつでも挑める）',
 };
 
 function worldMap(selected: MapPin = mapSelected) {
@@ -494,8 +503,8 @@ function worldMap(selected: MapPin = mapSelected) {
   // 閉じた地域も霧をかけて見せ、開き方の手がかりを出す
   const pin = (g: Region) => regionOpen(save, g.genre)
     ? `<button class="m-pin ${bossState(g)}${g.genre === selected ? ' selected' : ''}" style="left:${g.x}%;top:${g.y}%" data-act="pin" data-genre="${g.genre}">
-        <span class="m-pin-genre"><i class="m-lv lv-${LEVEL_CLASS[g.level]}">${g.level}</i>${g.label}</span>
-        <span class="m-pin-state">${bossState(g) === 'cleared' ? '✔ ボス撃破' : `カード ${done(g)} / 4`}</span>
+        <span class="m-pin-genre"><i class="m-lv lv-${LEVEL_CLASS[g.level]}">${g.level}</i>${g.genre === 'terms' ? g.place : g.label}</span>
+        <span class="m-pin-state">${g.genre === 'terms' ? `棚 ${openShelves(save).length} / ${SHELF_IDS.length}・` : ''}${bossState(g) === 'cleared' ? '✔ ボス撃破' : `カード ${done(g)} / 4`}</span>
       </button>`
     : `<i class="m-fog" style="left:${g.x}%;top:${g.y}%"></i><button class="m-pin fog${g.genre === selected ? ' selected' : ''}" style="left:${g.x}%;top:${g.y}%" data-act="pin" data-genre="${g.genre}">
         <span class="m-pin-genre">🔒 ${g.place}</span><span class="m-pin-state">霧に包まれている</span>
@@ -507,6 +516,12 @@ function worldMap(selected: MapPin = mapSelected) {
       <div class="m-side-place">${r.label}（${r.level}）</div>
       <p class="m-maphint">${regionHint(r.genre)}</p>
       <button class="big-button" disabled>まだ行けない</button>`;
+    if (r?.genre === 'terms') return `
+      <div class="m-side-label">選んでいる場所</div>
+      <h3>${r.place}</h3>
+      <div class="m-side-place">シラバスの用語が集まる書庫</div>
+      <dl class="m-dl"><dt>難しさ</dt><dd>${LEVEL_NOTE[r.level]}</dd><dt>出題</dt><dd>${r.src}</dd><dt>棚</dt><dd>${openShelves(save).length} / ${SHELF_IDS.length}（地域が開くと増える）</dd><dt>カード</dt><dd>クエストの敵 ${done(r)} / 4</dd><dt>ボス</dt><dd>${bossState(r) === 'cleared' ? '撃破' : 'まだ'}</dd></dl>
+      ${btn('go', 'この書庫へ', 'big-button', 'data-focus')}`;
     if (r) return `
       <div class="m-side-label">選んでいる地域</div>
       <h3>${r.label}</h3>
@@ -526,12 +541,13 @@ function worldMap(selected: MapPin = mapSelected) {
       <div class="m-side-label">世界の中心</div>
       <h3>最後のルートコーズ</h3>
       <div class="m-side-place">バグの大元</div>
-      <dl class="m-dl"><dt>出題</dt><dd>全部のジャンル</dd><dt>開く条件</dt><dd>ランクで開く6地域のボスを倒す（${mainBeaten} / 6）</dd></dl>
+      <dl class="m-dl"><dt>出題</dt><dd>8つの分野の全部（書庫の用語は出ない）</dd><dt>開く条件</dt><dd>ランクで開く6地域のボスを倒す（${mainBeaten} / 6）</dd></dl>
       ${finalOpen ? btn('final', '挑む', 'big-button', 'data-focus') : '<button class="big-button" disabled>まだ挑めない</button>'}`;
   };
   render('map', `
     <div class="m-mapscroll"><div class="m-map">
     <img class="m-bg" src="${asset('map_world.png')}" alt="">
+    <img class="m-landmark" src="${asset('landmark_library.webp')}" style="left:${LIBRARY.x}%;top:${LIBRARY.y}%" alt="">
     ${REGIONS.map(pin).join('')}
     ${dOpen ? '' : `<i class="m-fog" style="left:${DUNGEON_PIN.x}%;top:${DUNGEON_PIN.y}%"></i>`}<button class="m-pin dungeon${dOpen ? '' : ' fog'}${selected === 'dungeon' ? ' selected' : ''}" style="left:${DUNGEON_PIN.x}%;top:${DUNGEON_PIN.y}%" data-act="pin" data-genre="dungeon"><span class="m-pin-genre">${dOpen ? '<i class="m-lv lv-hard">全</i>地下迷宮' : '🔒 地下への入口？'}</span><span class="m-pin-state">${dOpen ? (save.tally.dungeonBest ? `最深 地下${save.tally.dungeonBest}階` : 'まだもぐっていない') : '霧に包まれている'}</span></button>
     <button class="m-pin final${finalOpen ? ' open' : ''}${selected === 'final' ? ' selected' : ''}" style="left:50%;top:30%" data-act="pin" data-genre="final"><span class="m-pin-genre">最後のルートコーズ</span><span class="m-pin-state">${save.finalDefeated ? '✔ 撃破' : finalOpen ? '挑める！' : `🔒 6地域のボスを倒すと開く`}</span></button>
@@ -564,8 +580,29 @@ function vowSummary(n: number): string {
   return `${n}つ：賞金 ×${(1 + VOW_BOUNTY * n).toFixed(1)}。ルートコーズを倒すと「${card.name}」${owned ? '（持っている）' : ''}`;
 }
 
+/** 言の葉の書庫で選んでいる棚（空なら開いている棚の全部。選んだものは、次に来たときも残る） */
+let shelfPick: ShelfId[] = [];
+
+/** 書庫の棚を選ぶ欄：開いている棚は押して選び、棚ごとの習得率を出す。閉じた棚は、開き方の手がかりを出す */
+function shelfPanel(chosen: ShelfId[]): string {
+  const open = openShelves(save);
+  const row = (g: ShelfId) => {
+    const m = shelfMastery(save.seen, g);
+    const label = regionOf(g).label;
+    if (!open.includes(g)) return `<button class="m-shelf locked" disabled><b>🔒 ${label}</b><small>${regionOf(g).place}が開くと開く</small></button>`;
+    const on = chosen.includes(g);
+    return `<button class="m-shelf${on ? ' on' : ''}" data-act="shelf" data-shelf="${g}" aria-pressed="${on}"><b>${label}</b><small>${m.mastered}/${m.total}</small><i class="m-shelf-bar"><i style="width:${m.total ? (m.mastered / m.total) * 100 : 0}%"></i></i></button>`;
+  };
+  return `<div class="m-shelves">
+    <div class="m-vows-head">棚を選ぶ<small>${chosen.length ? `選んだ${chosen.length}つの棚から出題` : '開いている棚の全部から出題'}。数字は覚えた用語の問題の数</small></div>
+    <div class="m-shelf-list">${SHELF_IDS.map(row).join('')}</div>
+  </div>`;
+}
+
 function route(r: Region) {
   const beaten = save.bosses.includes(r.genre);
+  const library = r.genre === 'terms';
+  const shelves = library ? SHELF_IDS.filter(g => shelfPick.includes(g) && openShelves(save).includes(g)) : [];
   // 誓約は、その地域のルートコーズを一度倒してから選べる（はじめての人の連戦は今までどおり）
   const vows = beaten ? VOW_IDS.filter(v => vowPick.includes(v)) : [];
   const vowPanel = beaten
@@ -577,9 +614,10 @@ function route(r: Region) {
   const resumeAt = save.resume[r.genre];
   const enemyAt = (stage: number) => (stage < r.quests.length ? r.quests[stage].name : r.boss.name);
   render('quests', `
-    ${dimBg()}
-    <div class="m-topbar">${backBtn('back', '世界地図へ')}<div class="m-heading"><i class="m-lv lv-${LEVEL_CLASS[r.level]}">${r.level}</i>${r.label} ― ${r.place}</div></div>
-    <div class="window m-list m-route${beaten ? ' vowed' : ''}">
+    ${dimBg(r.bg)}
+    <div class="m-topbar">${backBtn('back', '世界地図へ')}<div class="m-heading"><i class="m-lv lv-${LEVEL_CLASS[r.level]}">${r.level}</i>${library ? r.place : `${r.label} ― ${r.place}`}</div></div>
+    <div class="window m-list m-route${beaten ? ' vowed' : ''}${library ? ' library' : ''}">
+      ${library ? shelfPanel(shelves) : ''}
       ${r.quests.map((q, i) => `
         <div class="m-row${isCleared(save, q.id) ? ' done' : ''}">
           <span class="m-row-mark">${isCleared(save, q.id) ? '✔' : i + 1}</span>
@@ -591,7 +629,9 @@ function route(r: Region) {
         <span class="m-row-name">${r.boss.name}${beaten ? '<small>撃破ずみ</small>' : ''}</span>
         <span class="m-stars">${stars(4)}</span>
       </div>
-      <p class="m-note">上から順に戦う。倒すたびに「ギルドへ帰る」か「次へ進む」かを選べる。<br>HPは途中で回復しない（応急手当は別）。まちがい・時間切れで倒れると、拾ったカードと賞金は全部なくなる。正解したターンの反撃で力尽きたときは持ち帰れる。<br>カードは倒した敵から半分の確率で落ちる（2回外れたら次は必ず。ルートコーズは必ず）。✔ は倒した敵</p>
+      ${library
+        ? '<p class="m-note">上から順に戦う。倒すたびに帰るか進むかを選ぶ（きまりはほかの地域と同じ）</p>'
+        : `<p class="m-note">上から順に戦う。倒すたびに「ギルドへ帰る」か「次へ進む」かを選べる。<br>HPは途中で回復しない（応急手当は別）。まちがい・時間切れで倒れると、拾ったカードと賞金は全部なくなる。正解したターンの反撃で力尽きたときは持ち帰れる。<br>カードは倒した敵から半分の確率で落ちる（2回外れたら次は必ず。ルートコーズは必ず）。✔ は倒した敵</p>`}
       ${vowPanel}
       ${handStrip()}
       <div class="m-accept-buttons">${resumeAt
@@ -604,10 +644,15 @@ function route(r: Region) {
       vowPick = vowPick.includes(v) ? vowPick.filter(x => x !== v) : [...vowPick, v];
       route(r);
     },
-    go: () => nextStage(r, startRun(r.genre, 0, vows)),
+    shelf: el => {
+      const g = el.dataset.shelf as ShelfId;
+      shelfPick = shelves.includes(g) ? shelves.filter(x => x !== g) : [...shelves, g];
+      route(r);
+    },
+    go: () => nextStage(r, startRun(r.genre, 0, vows, library ? shelves : undefined)),
     resume: () => {
       // スナップショットは1回きり。続きから出発したら消える
-      const run = resumeRun(save, r.genre, vows);
+      const run = resumeRun(save, r.genre, vows, library ? shelves : undefined);
       persist(clearResume(save, r.genre));
       nextStage(r, run);
     },
@@ -659,14 +704,17 @@ const battleResult = (out: BattleOutcome, genre: GenreId) => ({
   genre, won: out.won, points: out.points, answered: out.state.answeredCount, correct: out.state.correctCount,
 });
 
+/** 連戦の出題：地域のジャンルの問題。言の葉の書庫は、出発のときに選んだ棚（開いている棚だけ）の用語の問題 */
+const stageQuestions = (r: Region, run: Run) => (r.genre === 'terms' ? shelfQuestions(save, run.shelves) : questionsFor(r.genre));
+
 async function questBattle(r: Region, run: Run, first = false) {
   const q = r.quests[run.stage];
   const before = save;
   const out = await fight({
-    kind: 'quest', questions: askedLast(questFirst(questionsFor(r.genre), q.focus, save.seen), run.asked ?? []), inOrder: true,
+    kind: 'quest', questions: askedLast(questFirst(stageQuestions(r, run), q.focus, save.seen), run.asked ?? []), inOrder: true,
     // 最初の依頼は、予告も作戦も反撃もない基本だけの戦い
     config: first ? firstQuestConfig(battleConfigFor('quest', q.stars, r.level)) : { ...battleConfigFor('quest', q.stars, r.level), vows: run.vows },
-    enemy: q.enemy, art: q.id, taunts: q.taunts, bgFilter: r.tint, hints: first, startHp: run.hp, streak: run.streak, asked: run.asked,
+    enemy: q.enemy, art: q.id, taunts: q.taunts, bgFilter: r.tint, bg: r.bg, hints: first, startHp: run.hp, streak: run.streak, asked: run.asked,
   });
   persist(applyBattle(save, battleResult(out, r.genre)));
   if (!out.won && isExhausted(out.state)) {
@@ -932,7 +980,7 @@ function bossIntro(r: Region | null, run?: Run) {
   const boss = r ? r.boss : FINAL_BOSS;
   const short = boss.name.replace(/^ルートコーズの/, '');
   render('boss', `
-    <img class="m-bg boss${final ? ' final' : ''}" src="${asset('bg_field.png')}" alt="">
+    <img class="m-bg boss${final ? ' final' : ''}" src="${asset(r?.bg ?? 'bg_field.png')}" alt="">
     <div class="m-boss-glitch${final ? ' final' : ''}"></div>
     <img class="m-boss${final ? ' final' : ''}" src="${asset(enemyArt(boss.id, 'attack'))}" alt="">
     <div class="m-boss-name${short.length > 9 ? ' long' : ''}"><small>ルートコーズ</small>${short}</div>
@@ -949,8 +997,8 @@ const BOSS_GLOW = 'drop-shadow(0 0 18px rgba(224, 79, 208, .9))';
 async function bossBattle(r: Region, run: Run) {
   const before = save;
   const out = await fight({
-    kind: 'boss', questions: askedLast(questFirst(questionsFor(r.genre), r.boss.focus, save.seen), run.asked ?? []), inOrder: true, config: { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule, vows: run.vows },
-    enemy: r.boss.name, art: r.boss.id, taunts: r.boss.taunts, bgFilter: `${r.tint === 'none' ? '' : r.tint} brightness(.4) saturate(1.2)`, tint: BOSS_GLOW,
+    kind: 'boss', questions: askedLast(questFirst(stageQuestions(r, run), r.boss.focus, save.seen), run.asked ?? []), inOrder: true, config: { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule, vows: run.vows },
+    enemy: r.boss.name, art: r.boss.id, taunts: r.boss.taunts, bgFilter: `${r.tint === 'none' ? '' : r.tint} brightness(.4) saturate(1.2)`, bg: r.bg, tint: BOSS_GLOW,
     startHp: run.hp, streak: run.streak, asked: run.asked,
   });
   persist(applyBattle(save, battleResult(out, r.genre)));
@@ -993,7 +1041,8 @@ async function bossBattle(r: Region, run: Run) {
 
 async function finalBattle() {
   const out = await fight({
-    kind: 'final', questions: fresh(ALL_QUESTIONS), inOrder: true, config: { ...battleConfigFor('final'), rule: FINAL_BOSS.rule },
+    // 言の葉の書庫の用語は、最後のルートコーズには出さない（シラバスの章の問題で戦う）
+    kind: 'final', questions: fresh(ALL_QUESTIONS.filter(q => q.genre !== 'terms')), inOrder: true, config: { ...battleConfigFor('final'), rule: FINAL_BOSS.rule },
     enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, taunts: FINAL_BOSS.taunts, bgFilter: 'hue-rotate(250deg) brightness(.35) saturate(1.5)', tint: 'drop-shadow(0 0 26px rgba(255, 60, 200, 1))',
   });
   const before = save;
@@ -1732,6 +1781,9 @@ function preload() {
 const DEV_JUMP: Record<string, () => void> = {
   guild: () => guild(), map: () => worldMap(), card: () => card(), book, roster, ending, exam: examConfirm,
   quests: () => route(REGIONS[0]), quest: () => nextStage(REGIONS[0], startRun('basic')),
+  // 言の葉の書庫：棚を選ぶ画面・1体目・ボスの登場
+  library: () => route(LIBRARY), libquest: () => nextStage(LIBRARY, startRun('terms', 0, [], [])),
+  libboss: () => bossIntro(LIBRARY, { ...startRun('terms', 0, [], []), stage: 4, hp: 60 }),
   boss: () => bossIntro(REGIONS[0], { ...startRun('basic'), stage: 4, hp: 60 }),
   // HP1で2体目に挑む（正解して反撃を受けると、力尽きて帰還する）
   exhaust: () => nextStage(REGIONS[0], { ...startRun('basic'), stage: 1, hp: 1, loot: ['basic-1'], money: 20 }),

@@ -22,13 +22,15 @@ export type Region = {
   place: string;
   /** 出題のもとにしたシラバス */
   src: string;
-  /** 難しさの目安：入門＝Foundation、中級＝Foundation の専門分野、上級＝Advanced Level */
-  level: '入門' | '中級' | '上級';
+  /** 難しさの目安：入門＝Foundation、中級＝Foundation の専門分野、上級＝Advanced Level、用語＝言の葉の書庫（全シラバスの用語） */
+  level: '入門' | '中級' | '上級' | '用語';
   /** 世界地図の上の位置（%） */
   x: number;
   y: number;
   /** 戦闘の背景の色を地域ごとに変える（CSSのfilter）。敵は1体ずつ絵があるので色を変えない */
   tint: string;
+  /** 戦闘の背景の絵（無ければ草原） */
+  bg?: string;
   quests: Quest[];
   boss: Quest & { line: string; rule: BossRule };
 };
@@ -122,9 +124,20 @@ export const REGIONS: Region[] = [
     ],
     boss: boss('domain', '実機は使っていません', 'armor', 'エミュレーターだけで済ませて生まれたルートコーズ。', '実機……ワタシの世界にも端末はいっぱいあるのにね。', ['実機は使っていません！'], ['mat-2', 'mat-3']),
   },
+  {
+    // 全シラバスの章の頭のキーワードを集めた書庫。棚（分野）は、同じ分野の地域が開くと増える
+    genre: 'terms', level: '用語', label: '用語', place: '言の葉の書庫', src: '全シラバスの章のキーワード', x: 63, y: 54, tint: 'none', bg: 'bg_library.png',
+    quests: [
+      q('terms', 1, 'まぜる「エラーもバグも同じです」', 'エラーもバグも同じです', 1, '誤り・欠陥・故障を、ぜんぶ同じ言葉で呼ぶバグ。', ['エラーもバグも同じです！', '故障？ バグのことです！'], ['term-basic-4', 'term-basic-30', 'term-basic-3']),
+      q('terms', 2, 'ごまかす「略語は雰囲気で読みます」', '略語は雰囲気で読みます', 2, '略語の元の言葉を知らないまま、雰囲気で使うバグ。', ['雰囲気で読みます！', '略語は略語です！'], ['term-agile-15', 'term-agile-17', 'term-agile-16']),
+      q('terms', 3, 'すれちがう「うちでは別の意味です」', 'うちでは別の意味です', 2, '同じ言葉をチームごとに別の意味で使い、話をすれちがわせるバグ。', ['うちでは別の意味です！'], ['term-basic-2', 'term-agile-23', 'term-basic-18']),
+      q('terms', 4, '積もる「用語集はあとで作ります」', '用語集はあとで作ります', 3, '用語集を後回しにして、あいまいな言葉を積もらせるバグ。', ['用語集はあとで作ります！'], ['term-basic-14', 'term-basic-9']),
+    ],
+    boss: boss('terms', '言葉がそろっていない', 'echo', '同じものを人ごとにちがう名前で呼び続けて生まれたルートコーズ。', 'ワタシ、同じものを日によってちがう名前で呼んでた……。', ['言葉がそろっていません！', 'それ、何て呼びます？'], ['term-basic-12', 'term-basic-55', 'term-agile-8']),
+  },
 ];
 
-/** 最後のルートコーズ（全部のジャンルから出題） */
+/** 最後のルートコーズ（言の葉の書庫の用語を除く、全部のジャンルから出題） */
 export const FINAL_BOSS = {
   id: 'final-boss', name: 'ルートコーズの「テストはあとでいっか」', enemy: 'ルートコーズの「テストはあとでいっか」', stars: 4 as const,
   rule: 'enrage' as BossRule,
@@ -139,6 +152,8 @@ export const regionOf = (genre: GenreId) => REGIONS.find(r => r.genre === genre)
 /** まちがえたときに受けるダメージ。入門はやさしく、上級ほど痛い（慣れた人にも「帰るか進むか」を迷わせる） */
 const ATTACK: Record<Region['level'], { quest: number; boss: number }> = {
   入門: { quest: 10, boss: 15 },
+  // 言の葉の書庫ははじめから挑めるので、入門と同じ強さ
+  用語: { quest: 10, boss: 15 },
   中級: { quest: 14, boss: 20 },
   上級: { quest: 18, boss: 25 },
 };

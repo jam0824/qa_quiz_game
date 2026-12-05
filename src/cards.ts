@@ -1,4 +1,5 @@
-// コレクションのカード。全部で104枚：No.001 ギルドカード、No.002〜042 討伐、No.043〜081 正解、No.082〜104 条件つき（No.101〜104 は誓約のカード）
+// コレクションのカード。全部で117枚：No.001 ギルドカード、No.002〜047 討伐（No.042〜046 は言の葉の書庫、No.047 は最後のルートコーズ）、
+// No.048〜086 正解、No.087〜117 条件つき（No.106〜109 は誓約のカード、No.110〜117 は書庫の栞のカード）
 // 討伐のカードは、その敵を初めて倒して持ち帰ったときに手に入る。持っているかどうかは、保存してある「倒した記録」から決める。
 // 正解・条件つきのカードは、満たした時点で記録（save.cards）に入れる。一度もらえば無くならない
 import { REGIONS, FINAL_BOSS } from './content';
@@ -6,8 +7,7 @@ import { RANKS, type Rank, type Save } from './progress';
 import type { GenreId } from './questions';
 import { mastery } from './pool';
 import { ANSWER_CARDS } from './cards-answer';
-
-export const CARD_TOTAL = 104;
+import { SHELVES } from './terms';
 
 export type Card = {
   no: number;
@@ -74,6 +74,11 @@ const HUNT: [string, string, string, string][] = [
   ['domain-3', '割りこみの鐘', '鳴ると手を止めずにはいられない鐘。鳴りやんだあと、手の中のものを落としていないかが試される。', '着信や通知の割りこみのあとも、入力や状態が消えないかを確かめる。'],
   ['domain-4', '掟の石板', '港の入口に立つ古い石板。読まずに船を出した者は、二度と港に戻らなかったという。', '自動車ではISO 26262に沿い、ASILに応じてテスト技法と範囲を決める。'],
   ['domain-boss', '硝子の模型船', '本物そっくりに作られた模型の船。どれほど精巧でも、海に浮かべるまで本当の重さはわからない。', 'エミュレーターは実デバイスの完全な代わりにならない。実デバイスでのテストと組み合わせる。'],
+  ['terms-1', '三つの名の小瓶', '人のあやまち、作り物の傷、外に現れた不具合。三つの名の札が、一つの小瓶に別々に収まっている。', '人がエラー（誤り）を犯すと欠陥が作りこまれ、欠陥のあるコードを動かすと故障が起きることがある。'],
+  ['terms-2', '解き文字の眼鏡', 'かけると、つづめた文字がもとの長い名に戻って見える眼鏡。雰囲気で読んでいた者ほど、驚いて外すという。', '略語は元の言葉と意味まで確かめて使う。雰囲気で読むと、ちがうものを指してしまう。'],
+  ['terms-3', '共通語の指輪', '言葉のちがう者どうしが、はめると同じ言葉で話せる指輪。片方だけがはめても、何も起きない。', 'ISTQBの用語集のような共通の定義をもとに、チームで言葉の意味をそろえる。'],
+  ['terms-4', '綴じ紐の辞書', '頁を綴じ足せる紐の辞書。最初の一頁を書いた者のもとで、少しずつ厚くなっていく。', 'プロジェクトの用語集は早めに作り、新しい言葉が出るたびに足していく。'],
+  ['terms-boss', '言の葉の原典', '書庫の奥に眠る原典。「同じものは同じ名で呼ぶ」という約束が、最初の頁に記されている。', '用語がそろうと、計画やレポートの誤解が減る。話す前に言葉の定義を確かめる。'],
   [FINAL_BOSS.id, 'はじまりの一行', '世界を作った初日、女神が書いた最初の一行。そこにはまだ、「テスト」の三文字が無かった。', 'テストはできるだけ早く始める。早く欠陥を取り除けば、後の故障が減り品質コストも下がる。'],
 ];
 
@@ -84,9 +89,28 @@ const rarityOf = (id: string) => {
 };
 
 const atLeast = (s: Save, r: Rank) => RANKS.indexOf(s.rank) >= RANKS.indexOf(r);
+/** 地図の分野の8地域（八方の王印・満ちる知恵の泉で数える。言の葉の書庫は入れない） */
 const GENRES: GenreId[] = ['basic', 'mgmt', 'design', 'tech', 'auto', 'agile', 'ai', 'domain'];
+const GENRE_LABEL = Object.fromEntries(REGIONS.map(r => [r.genre, r.label])) as Record<GenreId, string>;
 
-/** 条件つきのカード（No.082〜104）：[名前, レア度, 条件, 言い伝え, 教え, 判定, 絵の説明] */
+/** 書庫の棚の問題に、最後に答えたとき全部正解しているか（問題の無い棚ではもらえない） */
+const shelfDone = (s: Save, shelf: GenreId) => {
+  const qs = SHELVES.find(x => x.shelf === shelf)?.questions ?? [];
+  return qs.length > 0 && qs.every(q => s.seen[q.id]?.ok);
+};
+/** 栞のカード：[棚, 名前, 言い伝え, 教え, 絵の説明] */
+const MARKS: [GenreId, string, string, string, string][] = [
+  ['basic', '若草の栞', '書庫の「テストの基礎」の棚に挟まっていた若草色の栞。ここで覚えた言葉は、どの地域でも通じる。', 'テストの基礎の用語は、ほかのどの分野の話にも出てくる共通の土台になる。', 'a bookmark made of a pressed young green grass blade with a small meadow flower charm, lying on an open old book'],
+  ['mgmt', '王城の栞', '王都の書記が使っていた紅の栞。計画も見積りもリスクも、この栞を挟んだ頁から話が始まる。', 'テスト計画・リスク・メトリクスなどの用語をそろえると、関係者と同じ言葉で話せる。', 'a crimson silk bookmark with a tiny golden castle crest tassel, lying on an open old book'],
+  ['design', '賢者の栞', '塔の賢者が、技法の名を一つずつ書きこんだ栞。名を知っている技法だけが、手の中で使える。', 'テスト技法は、名前と「何を見つけるのに向くか」を結びつけて覚える。', 'a violet parchment bookmark covered in tiny sage handwriting with a small star-topped tower charm, lying on an open old book'],
+  ['tech', '鍛冶の栞', '炉の熱でも焦げない鉄の栞。性能・セキュリティ・保守性と、品質の特性の名が刻まれている。', '非機能の品質特性は、名前と、それを確かめるテストの種類をセットで覚える。', 'a thin hammered iron bookmark glowing faintly orange at the edges with a tiny anvil charm, lying on an open old book'],
+  ['auto', '歯車の栞', '歯車の形をした真鍮の栞。挟むと、頁が一枚ずつ正確に送られていく。', 'テスト自動化の用語で、仕組みの部品と役割を言い分けると、設計の話が通じる。', 'a brass bookmark shaped like a slender chain of small interlocking gears, lying on an open old book'],
+  ['agile', '風車の栞', '風車の羽根を削って作った栞。頁をめくる風が、いつも次のイテレーションへ吹いている。', 'ユーザーストーリーや完了の定義などの用語は、チームの共通語になる。', 'a light wooden bookmark carved like a windmill sail with a small woven ribbon, lying on an open old book'],
+  ['ai', '水晶の栞', '水晶を薄く磨いた栞。透かして見ると、学習やモデルの言葉が光って浮かぶ。', 'AIのテストでは、学習データ・モデル・ハルシネーションなどの用語を正しく押さえる。', 'a thin translucent crystal bookmark with faint glowing letters inside it, lying on an open old book'],
+  ['domain', '港の栞', '船乗りが航海日誌に挟んでいた栞。端末・車・ゲームと、寄った港の数だけ言葉が増える。', '分野ごとに独自の用語がある。モバイル・自動車・ゲームの言葉は、その分野の意味で使う。', 'a sea-blue rope-braided bookmark with a tiny ship anchor charm, lying on an open old book'],
+];
+
+/** 条件つきのカード（No.087〜117）：[名前, レア度, 条件, 言い伝え, 教え, 判定, 絵の説明] */
 const COND: [string, number, string, string, string, (s: Save) => boolean, string][] = [
   ['船の切符', 2, '船長の依頼をこなす', '港町へ渡る船の切符。裏には船長の字で「積み荷は、降ろす前に数えろ」とある。', '受け入れテストでは、使う人の立場で、実際の使い方に沿って確かめる。', s => s.keys.includes('ticket'), 'An old paper ship ticket with a wax seal and a small painted sailing ship, slightly worn.'],
   ['水晶の鍵', 2, '森番の依頼をこなす', '水晶の森の門を開く鍵。のぞきこむと、向こうの景色がほんの少しゆがんで見える。', 'AIのテストでは正解を決めにくい。入力と出力の関係（メタモルフィック関係）などで確かめる。', s => s.keys.includes('crystal'), 'An ornate key carved entirely from clear glowing crystal, with prismatic light inside.'],
@@ -107,14 +131,16 @@ const COND: [string, number, string, string, string, (s: Save) => boolean, strin
   ['八方の王印', 4, '8地域すべてのルートコーズを倒す', '八つの地域のルートコーズを鎮めた証の印。押すと、八方向に光が伸びる。', '機能だけでなく、性能・使いやすさ・セキュリティなどの品質特性を広く見て、テストの抜けを防ぐ。', s => GENRES.every(g => s.bosses.includes(g)), 'A heavy golden signet seal with an eight-pointed star engraved on its face.'],
   ['知恵の半月', 4, '全体の習得率を50%にする', '知恵の半分を満たした者の手に現れる、半分だけ光る月の飾り。', 'レビューなどの静的テストは、動かす前に欠陥を見つけられ、直すのも安くすむ。', s => { const m = mastery(s.seen); return m.mastered * 2 >= m.total; }, 'A crescent moon ornament, half of it glowing bright silver and half dark.'],
   ['満ちる知恵の泉', 5, 'どれか1つのジャンルの習得率を100%にする', 'ひとつの道を究めた者だけがたどり着く泉。どれほど汲んでも、水はあふれ続ける。', '欠陥が無くても、使う人のニーズに合わなければ、そのシステムは役に立たない。', s => GENRES.some(g => { const m = mastery(s.seen, g); return m.mastered === m.total; }), 'A small ornate stone fountain overflowing with glowing blue water.'],
-  // 誓約のカード（No.101〜104）：誓約を立てて地域のルートコーズを倒した数で、1枚ずつ増える
+  // 誓約のカード（No.106〜109）：誓約を立てて地域のルートコーズを倒した数で、1枚ずつ増える
   ['誓いの小指輪', 3, '誓約を1つ以上立てて、地域のルートコーズを倒す', 'みずから枷をはめて旅立った者に、ギルドが贈る細い指輪。内側に、立てた誓いが小さく刻まれている。', 'テストは時間・人手・環境の制約の中で行う。制約を先に確かめ、その中で何を優先するかを決める。', s => s.tally.vowBest >= 1, 'A slender silver ring with a tiny glowing oath rune engraved on the inside, resting on a velvet cushion.'],
   ['二筋の誓い紐', 4, '誓約を2つ以上立てて、地域のルートコーズを倒す', '二つの誓いを編みこんだ組紐。片方がほどけかけても、もう片方が持ち主を支えるという。', '情報や文書が足りないときは、経験とリスクを手がかりに、探索的テストで確かめながら進める。', s => s.tally.vowBest >= 2, 'Two braided cords, one crimson and one gold, tied together in an intricate knot that glows softly.'],
   ['三つ星の誓約書', 4, '誓約を3つ以上立てて、地域のルートコーズを倒す', '三つの誓いに署名した者だけが読める誓約書。開くたびに、署名した日の緊張がよみがえる。', 'すべては試せない。残ったリスクを関係者に伝え、受け入れるかどうかを一緒に判断する。', s => s.tally.vowBest >= 3, 'A rolled parchment oath scroll sealed with red wax, three small glowing stars floating above it.'],
   ['四つ誓いの王冠', 5, '誓約を4つ以上立てて、地域のルートコーズを倒す', '四つの誓いを立て、なお帰ってきた者の頭にだけ載る王冠。その重さは誓いの数と同じ。', 'テストの厳しさは状況で変える。リスクが高いところほど、深く厳密にテストする。', s => s.tally.vowBest >= 4, 'A regal crown with four large gemstones of different colors, radiating golden light.'],
+  // 栞のカード（No.110〜117）：言の葉の書庫の棚ごとに、その棚の問題に全部正解するともらえる
+  ...MARKS.map(([shelf, name, lore, lesson, art]): [string, number, string, string, string, (s: Save) => boolean, string] =>
+    [name, 3, `言の葉の書庫で「${GENRE_LABEL[shelf]}」の棚の問題に全部正解する`, lore, lesson, s => shelfDone(s, shelf), art]),
 ];
 
-const GENRE_LABEL = Object.fromEntries(REGIONS.map(r => [r.genre, r.label])) as Record<GenreId, string>;
 const img = (no: number) => `cards/${String(no).padStart(3, '0')}.webp`;
 
 export const CARDS: Card[] = [
@@ -142,12 +168,15 @@ export const CARD_ART: Record<number, string> = Object.fromEntries([
   ...COND.map((c, i) => [HUNT.length + ANSWER_CARDS.length + 2 + i, c[6]]),
 ]);
 
-/** 持っていない枠を押したときに出す、入手の手がかり */
-/** 誓約を n 個立ててルートコーズを倒すと届く、いちばん上の誓約のカード（No.101〜104。4つ以上は No.104） */
+export const CARD_TOTAL = CARDS.length;
+
+/** 誓約を n 個立ててルートコーズを倒すと届く、いちばん上の誓約のカード（No.106〜109。4つ以上は No.109） */
+const VOW_FIRST = CARDS.findIndex(c => c.name === '誓いの小指輪');
 export function vowCard(n: number): Card | undefined {
-  return n >= 1 ? CARDS[100 + Math.min(n, 4) - 1] : undefined;
+  return n >= 1 ? CARDS[VOW_FIRST + Math.min(n, 4) - 1] : undefined;
 }
 
+/** 持っていない枠を押したときに出す、入手の手がかり */
 export function cardHint(c: Card): string {
   if (c.kind === 'hunt') {
     if (c.source === FINAL_BOSS.id) return '世界の中心にいる、最後のルートコーズを倒す';
@@ -217,6 +246,7 @@ const COND_LINES: Record<string, string> = {
   二筋の誓い紐: '誓約を2つも立てて勝ちきるなんて！ 2本の紐が、ほどけずにしっかり結ばれたよ。',
   三つ星の誓約書: '誓約3つでルートコーズを撃破！ この誓約書、ワタシにはとても署名できないよ……。',
   四つ誓いの王冠: '誓約を4つも立てて勝っちゃった……！ 四つの誓いの王冠、あなたのものだよ！',
+  ...Object.fromEntries(MARKS.map(([shelf, name]) => [name, `書庫の「${GENRE_LABEL[shelf]}」の棚、全部正解！ 最後の頁に「${name}」が挟まってたよ！`])),
 };
 
 /** カードを手に入れたときに、女神が理由を話すひとこと */

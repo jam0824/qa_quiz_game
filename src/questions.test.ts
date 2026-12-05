@@ -70,7 +70,8 @@ describe('問題データ', () => {
   });
 
   it('FL以外の問題も、出典にシラバス名・節・ページが入っていて、ページはそのシラバスの範囲内にある', () => {
-    const others = QUESTIONS.filter(q => q.genre !== 'basic');
+    // 書庫の問題は FL も出典にするので、terms.test.ts で別に確かめる
+    const others = QUESTIONS.filter(q => q.genre !== 'basic' && q.genre !== 'terms');
     expect(others.length).toBeGreaterThan(0);
     for (const q of others) {
       const syl = SYLLABUS_LOS.find(s => q.source.startsWith(`${s.name} `));

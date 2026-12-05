@@ -1,5 +1,5 @@
 // ジャンルごとの問題の山（各ファイルの問題をまとめる）
-import type { GenreId, QuizQuestion } from './questions';
+import type { GenreId, QuizQuestion, ShelfId } from './questions';
 import { FL_QUESTIONS } from './questions-fl';
 import { MGMT_QUESTIONS } from './questions-mgmt';
 import { DESIGN_QUESTIONS } from './questions-design';
@@ -8,6 +8,7 @@ import { AUTO_QUESTIONS } from './questions-auto';
 import { AGILE_QUESTIONS } from './questions-agile';
 import { AI_QUESTIONS } from './questions-ai';
 import { DOMAIN_QUESTIONS } from './questions-domain';
+import { TERM_QUESTIONS } from './terms';
 
 export const ALL_QUESTIONS: QuizQuestion[] = [
   ...FL_QUESTIONS,
@@ -18,6 +19,7 @@ export const ALL_QUESTIONS: QuizQuestion[] = [
   ...AGILE_QUESTIONS,
   ...AI_QUESTIONS,
   ...DOMAIN_QUESTIONS,
+  ...TERM_QUESTIONS,
 ];
 
 export const questionsFor = (genre: GenreId) => ALL_QUESTIONS.filter(q => q.genre === genre);
@@ -25,14 +27,19 @@ export const questionsFor = (genre: GenreId) => ALL_QUESTIONS.filter(q => q.genr
 /** 答えた問題の記録：答えた順番（大きいほど最近）と、そのとき正解したか */
 export type Seen = Record<string, { n: number; ok: boolean }>;
 
+const count = (seen: Seen, questions: readonly QuizQuestion[]) => ({ mastered: questions.filter(q => seen[q.id]?.ok).length, total: questions.length });
+
 /**
- * 習得率：問題のうち、最後に答えたとき正解だった問題の数。分母はそのジャンル（指定が無ければ全部）の問題の数。
+ * 習得率：問題のうち、最後に答えたとき正解だった問題の数。分母はそのジャンルの問題の数。
+ * ジャンルを指定しなければ、言の葉の書庫の用語を除いた全部（書庫は用語の覚えなおしの場所なので、別に数える）。
  * まちがえた問題も、あとで正解し直せば数に戻る
  */
 export function mastery(seen: Seen, genre?: GenreId): { mastered: number; total: number } {
-  const questions = genre ? questionsFor(genre) : ALL_QUESTIONS;
-  return { mastered: questions.filter(q => seen[q.id]?.ok).length, total: questions.length };
+  return count(seen, genre ? questionsFor(genre) : ALL_QUESTIONS.filter(q => q.genre !== 'terms'));
 }
+
+/** 言の葉の書庫の棚ごとの習得率 */
+export const shelfMastery = (seen: Seen, shelf: ShelfId) => count(seen, ALL_QUESTIONS.filter(q => q.genre === 'terms' && q.shelf === shelf));
 
 /** 答えた問題どうしの並びをまぜる幅（答えた数）。周回1〜2回ぶんの差なら、古い順が入れかわることがある */
 const SEEN_JITTER = 40;

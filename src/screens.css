@@ -171,6 +171,32 @@
 .m-vow.on b::before { content: '✔ '; }
 .m-vow:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
 @media (max-aspect-ratio: 4/5) { .m-vow-list { grid-template-columns: repeat(3, 1fr); } }
+/* 言の葉の書庫の棚：押して選ぶ（何も選ばなければ、開いている棚の全部から出る）。閉じた棚は開き方の手がかりを出す */
+.m-shelves { margin: 0 .2em .1em; }
+.m-shelf-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35em; margin-top: .3em; }
+.m-shelf {
+  display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: .3em; row-gap: .1em; text-align: left; padding: .2em .4em; cursor: pointer; font: inherit; line-height: 1.3;
+  background: #eef3ea; color: #2f3a2a; border: 2px solid #8fae9a; border-radius: 6px;
+}
+.m-shelf b { font-size: .88em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-shelf small { font-size: .7em; font-weight: 700; color: #4f6355; }
+.m-shelf-bar { grid-column: 1 / -1; display: block; height: .35em; border-radius: 99px; background: rgba(0, 0, 0, .12); overflow: hidden; }
+.m-shelf-bar i { display: block; height: 100%; background: linear-gradient(90deg, #3d9f8f, #2f7f8f); }
+.m-shelf.on { background: linear-gradient(#2f7f8f, #1d5561); color: #f2fff8; border-color: #ffd98a; box-shadow: 0 0 8px rgba(80, 200, 190, .55); }
+.m-shelf.on small { color: #cdf3ea; }
+.m-shelf.locked { cursor: default; opacity: .7; background: #ddd6c6; border-style: dashed; border-color: #a99a7c; }
+.m-shelf.locked small { grid-column: 1 / -1; font-size: .62em; line-height: 1.25; }
+.m-shelf:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
+/* 書庫は棚の欄があるので、敵の一覧を詰めて「出発する」まで1画面に収める */
+.m-route.library { gap: .3em; }
+.m-route.library .m-row { padding-top: .3em; padding-bottom: .3em; }
+/* 縦長の画面（スマホ）では棚を2列にし、閉じた棚の手がかりと棒を省いて「出発する」まで1画面に収める（数字は残す） */
+@media (max-aspect-ratio: 4/5) {
+  .m-shelf-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25em; }
+  .m-shelf b { font-size: .8em; }
+  .m-shelf { padding: .1em .45em; }
+  .m-shelf.locked small, .m-shelf-bar { display: none; }
+}
 .m-menu { display: grid; gap: .6em; }
 .m-menu-btn {
   display: grid; text-align: left; padding: .6em 1.2em; cursor: pointer;
@@ -200,6 +226,8 @@
 }
 
 /* 9 世界地図 */
+/* 地図の絵に描いていない建物（言の葉の書庫）を重ねる。ピンの少し下に足元が来るように置く */
+.m-landmark { position: absolute; width: 12%; transform: translate(-50%, -6%); pointer-events: none; z-index: 1; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .45)); }
 .m-pin {
   position: absolute; transform: translate(-50%, -100%); display: grid; justify-items: center; gap: .1em; cursor: pointer;
   padding: .3em .7em; border-radius: 8px; border: 2px solid #dcb04e;
@@ -449,6 +477,7 @@
 .m-lv.lv-easy { background: #3f9d52; }
 .m-lv.lv-mid { background: #c98a1b; }
 .m-lv.lv-hard { background: #c0473b; }
+.m-lv.lv-word { background: #2f7f8f; }
 
 /* 21 コレクションブック（レア度で枠の色を変える：1銅・2銀・3金・4ボス紫・5最後のルートコーズ） */
 .m-book {

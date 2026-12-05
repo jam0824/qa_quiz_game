@@ -583,6 +583,27 @@ describe('ボスのルール', () => {
     expect(proceed({ ...fb, enemyHp: 60 }).current.intent).toBe('strike');
     expect(proceed({ ...fb, enemyHp: 50 }).current.intent).toBe('heavy');
   });
+
+  it('言葉がそろっていない：まちがえた問題を、1問はさんでもう一度聞いてくる', () => {
+    const qs = [choiceQ('1'), choiceQ('2'), choiceQ('3'), choiceQ('4')];
+    const s = createBattle(qs, { ...config, rule: 'echo' }, fixedRng(0.5), { keepOrder: true });
+    const first = s.current.question.id;
+    const wrong = answerWrongly(s);
+    expect(wrong.lastResult!.echo).toBe(true);
+    const second = proceed(wrong);
+    expect(second.current.question.id).not.toBe(first);
+    expect(proceed(answerCorrectly(second)).current.question.id).toBe(first);
+  });
+
+  it('言葉がそろっていない：正解した問題・ほかのボスのまちがいは、聞き返さない', () => {
+    const qs = [choiceQ('1'), choiceQ('2'), choiceQ('3'), choiceQ('4')];
+    const echo = createBattle(qs, { ...config, rule: 'echo' }, fixedRng(0.5), { keepOrder: true });
+    expect(answerCorrectly(echo).lastResult!.echo).toBeFalsy();
+    const plain = createBattle(qs, { ...config, rule: 'armor' }, fixedRng(0.5), { keepOrder: true });
+    expect(answerWrongly(plain).lastResult!.echo).toBeFalsy();
+    const next = proceed(answerWrongly(plain));
+    expect(proceed(answerCorrectly(next)).current.question.id).toBe('3');
+  });
 });
 
 

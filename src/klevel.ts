@@ -19,6 +19,8 @@ for (const lo of SYLLABUS_LOS.flatMap(s => s.los)) {
   for (const id of lo.questions) LEVELS.set(id, Math.max(LEVELS.get(id) ?? 0, num(lo.k)));
 }
 for (const q of ALL_QUESTIONS) {
+  // 言の葉の書庫の用語：シラバスの章の頭のキーワードは、覚える用語（K1）
+  if (q.genre === 'terms') LEVELS.set(q.id, 1);
   if (q.genre !== 'basic' || LEVELS.has(q.id)) continue;
   const k = flLevel(q.source);
   if (k) LEVELS.set(q.id, k);

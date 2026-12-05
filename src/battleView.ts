@@ -53,6 +53,8 @@ export type BattleOptions = {
   tint?: string;
   /** 背景の色を変える CSS の filter（地域ごと・ボス戦で雰囲気を変える） */
   bgFilter?: string;
+  /** 背景の絵（public/assets の名前）。省略すると草原 */
+  bg?: string;
   /** 昇格試験の見出し（例：Eランク昇格試験） */
   examTitle?: string;
   /** はじめての戦闘で出す、短い案内 */
@@ -791,6 +793,12 @@ async function playOutcome() {
   speech.hidden = false;
   await enemyStrike(r.damageToPlayer, `${quoted(opts.enemy)}の 開き直り！`, r.regen);
   speech.hidden = true;
+  // 聞き返すボス：まちがえた問題が、少しあとにもう一度出る
+  if (r.echo) {
+    const plate = centerOf(enemyPlate);
+    popText(pops, 'この問題、あとでまた聞かれる！', plate.x, plate.y + plate.height * 1.6, 'rule-pop');
+    await wait(500);
+  }
 }
 
 /** 敵が飛びかかってきて、HPが減る（まちがえたときの攻撃と、正解したあとの反撃） */
@@ -1030,7 +1038,7 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   game.classList.remove('defeated');
   game.dataset.battle = o.kind;
   if (!isTest()) await loadArt(o.art ?? 'basic-1');
-  bgImg.src = asset(isTest() ? 'bg_guild.png' : 'bg_field.png');
+  bgImg.src = asset(isTest() ? 'bg_guild.png' : o.bg ?? 'bg_field.png');
   bgImg.style.filter = !isTest() && o.bgFilter && o.bgFilter !== 'none' ? o.bgFilter : '';
   comboEl.hidden = true;
   speech.hidden = true;
@@ -1107,7 +1115,7 @@ window.addEventListener('keydown', e => {
 });
 
 /** 戦闘で使う画像の名前（先に読み込んでおくため） */
-export const BATTLE_IMAGES = [...OX_MARKS, 'bg_field.png', 'bg_guild.png'];
+export const BATTLE_IMAGES = [...OX_MARKS, 'bg_field.png', 'bg_guild.png', 'bg_library.png'];
 
 // 開発中だけ：通しの確認で正解を押せるよう、いまの戦闘の状態を見られるようにする（本番のビルドには入らない）
 if (import.meta.env.DEV) (window as unknown as { __battle: () => BattleState | null }).__battle = () => state;

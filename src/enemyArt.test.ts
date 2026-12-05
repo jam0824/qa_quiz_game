@@ -3,9 +3,9 @@ import { REGIONS, FINAL_BOSS } from './content';
 import { ENEMY_IDS, enemyArt, wantedArtId } from './enemyArt';
 
 describe('敵の絵', () => {
-  it('敵は44種類：地域ごとにクエストの敵4体とボス、最後のルートコーズ、特別依頼2体、迷宮の主', () => {
-    expect(ENEMY_IDS).toHaveLength(44);
-    expect(new Set(ENEMY_IDS).size).toBe(44);
+  it('敵は49種類：地域（言の葉の書庫を含む）ごとにクエストの敵4体とボス、最後のルートコーズ、特別依頼2体、迷宮の主', () => {
+    expect(ENEMY_IDS).toHaveLength(49);
+    expect(new Set(ENEMY_IDS).size).toBe(49);
     for (const r of REGIONS) for (const q of [...r.quests, r.boss]) expect(ENEMY_IDS).toContain(q.id);
     expect(ENEMY_IDS).toEqual(expect.arrayContaining([FINAL_BOSS.id, 'special-ticket', 'special-crystal', 'dungeon-lord']));
   });

@@ -4,23 +4,23 @@ import { REGIONS } from './content';
 import { questionsFor } from './pool';
 import { SYLLABUS_LOS } from './syllabus-los';
 import {
-  regionOpen, regionHint, SPECIALS, specialsOpen, specialQuestions, winSpecial, MAP_PRICE, buyMap, dungeonOpen, takeNews,
+  regionOpen, regionHint, openShelves, shelfQuestions, SPECIALS, specialsOpen, specialQuestions, winSpecial, MAP_PRICE, buyMap, dungeonOpen, takeNews,
 } from './unlock';
 
 const s0 = () => newSave('a');
 const quests = (genre: string) => REGIONS.find(r => r.genre === genre)!.quests.map(q => q.id);
 
 describe('地域の開き方', () => {
-  it('最初に開いているのは、はじまりの草原（基礎）と風車の村（アジャイル）だけ', () => {
-    expect(REGIONS.filter(r => regionOpen(s0(), r.genre)).map(r => r.genre)).toEqual(['basic', 'agile']);
+  it('最初に開いているのは、はじまりの草原（基礎）と風車の村（アジャイル）と言の葉の書庫だけ', () => {
+    expect(REGIONS.filter(r => regionOpen(s0(), r.genre)).map(r => r.genre)).toEqual(['basic', 'agile', 'terms']);
   });
 
   it('Dランクで賢者の塔と王都の城塞、Cランクで火の山と歯車の町が開く', () => {
     const open = (rank: Save['rank']) => REGIONS.filter(r => regionOpen({ ...s0(), rank }, r.genre)).map(r => r.genre).sort();
-    expect(open('E')).toEqual(['agile', 'basic']);
-    expect(open('D')).toEqual(['agile', 'basic', 'design', 'mgmt']);
-    expect(open('C')).toEqual(['agile', 'auto', 'basic', 'design', 'mgmt', 'tech']);
-    expect(open('S')).toEqual(['agile', 'auto', 'basic', 'design', 'mgmt', 'tech']);
+    expect(open('E')).toEqual(['agile', 'basic', 'terms']);
+    expect(open('D')).toEqual(['agile', 'basic', 'design', 'mgmt', 'terms']);
+    expect(open('C')).toEqual(['agile', 'auto', 'basic', 'design', 'mgmt', 'tech', 'terms']);
+    expect(open('S')).toEqual(['agile', 'auto', 'basic', 'design', 'mgmt', 'tech', 'terms']);
   });
 
   it('港町は船の切符、水晶の森は水晶の鍵で開く（ランクでは開かない）', () => {
@@ -38,6 +38,27 @@ describe('地域の開き方', () => {
     for (const r of REGIONS) expect(regionHint(r.genre).length, r.genre).toBeGreaterThan(0);
     expect(regionHint('mgmt')).toContain('D');
     expect(regionHint('domain')).toContain('船');
+  });
+});
+
+describe('言の葉の書庫の棚', () => {
+  it('棚は、同じ分野の地域が開くと開く。はじめは基礎とアジャイルの棚だけ', () => {
+    expect(openShelves(s0())).toEqual(['basic', 'agile']);
+    expect(openShelves({ ...s0(), rank: 'D' })).toEqual(['basic', 'mgmt', 'design', 'agile']);
+    expect(openShelves({ ...s0(), keys: ['crystal'] })).toEqual(['basic', 'agile', 'ai']);
+  });
+
+  it('出題は選んだ棚の用語の問題。閉じた棚を選んでいても、その棚からは出さない', () => {
+    const qs = shelfQuestions(s0(), ['agile', 'tech']);
+    expect(qs.length).toBeGreaterThan(0);
+    expect(new Set(qs.map(q => q.shelf))).toEqual(new Set(['agile']));
+    expect(qs.every(q => q.genre === 'terms')).toBe(true);
+  });
+
+  it('棚を選んでいなければ、開いている棚の全部から出す', () => {
+    const all = questionsFor('terms').filter(q => q.shelf === 'basic' || q.shelf === 'agile');
+    expect(shelfQuestions(s0()).map(q => q.id).sort()).toEqual(all.map(q => q.id).sort());
+    expect(shelfQuestions(s0(), []).map(q => q.id).sort()).toEqual(all.map(q => q.id).sort());
   });
 });
 
@@ -109,9 +130,23 @@ describe('開いたことの知らせ', () => {
   it('新しく開いた地域・出た依頼・地下迷宮を一度だけ知らせる', () => {
     const s = { ...s0(), rank: 'D' as const, clearedQuests: quests('basic'), keys: ['map' as const] };
     const first = takeNews(s);
-    expect(first.news.map(n => n.id).sort()).toEqual(['design', 'dungeon', 'mgmt', 'special:ticket']);
+    expect(first.news.map(n => n.id).sort()).toEqual(['design', 'dungeon', 'mgmt', 'shelf:design', 'shelf:mgmt', 'special:ticket']);
     expect(first.news.every(n => n.text.length > 0)).toBe(true);
     expect(takeNews(first.save).news).toEqual([]);
+  });
+
+  it('地域が開くと、言の葉の書庫に同じ分野の棚が増えたことも知らせる', () => {
+    const { news } = takeNews({ ...s0(), keys: ['crystal'] });
+    expect(news).toContainEqual({ id: 'shelf:ai', text: '言の葉の書庫に「AI」の棚が増えた！' });
+  });
+
+  it('書庫を足す前の記録には、書庫が開いたことだけを知らせ、いま開いている棚は知らせずみにする', () => {
+    const old = { ...s0(), rank: 'D' as const, notified: ['basic', 'agile', 'design', 'mgmt'] };
+    const { save, news } = takeNews(old);
+    expect(news.map(n => n.id)).toEqual(['terms']);
+    expect(news[0].text).toContain('言の葉の書庫');
+    expect(save.notified).toEqual(expect.arrayContaining(['terms', 'shelf:basic', 'shelf:mgmt', 'shelf:design', 'shelf:agile']));
+    expect(takeNews(save).news).toEqual([]);
   });
 
   it('知らせることが無ければ、記録は変えない', () => {

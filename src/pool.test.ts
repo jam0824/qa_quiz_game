@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst, mastery, askedLast } from './pool';
+import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst, mastery, shelfMastery, askedLast } from './pool';
 import { REGIONS, FINAL_BOSS, battleConfigFor } from './content';
 
 describe('ジャンルごとの問題の山', () => {
@@ -116,6 +116,12 @@ describe('戦闘の強さ', () => {
     expect(atk('boss', '上級')).toBeGreaterThan(atk('boss', '中級'));
   });
 
+  it('言の葉の書庫（用語）は、はじめから挑めるので入門と同じ強さ', () => {
+    for (const kind of ['quest', 'boss'] as const) {
+      expect(battleConfigFor(kind, 2, '用語')).toEqual(battleConfigFor(kind, 2, '入門'));
+    }
+  });
+
   it('上級の連戦でも、クエストの敵を相手に5回まちがえても倒れない。ボスの攻撃は3回受けてもまだ倒れない', () => {
     expect(battleConfigFor('quest', 4, '上級').enemyAttack * 5).toBeLessThan(MAX_HP_FOR_TEST);
     expect(battleConfigFor('boss', 4, '上級').enemyAttack * 3).toBeLessThan(MAX_HP_FOR_TEST);
@@ -177,9 +183,17 @@ describe('習得率', () => {
     expect(mastery(seen, 'basic').mastered).toBe(1);
   });
 
-  it('ジャンルを指定しなければ、全部の問題で数える', () => {
-    const seen = { [a.id]: { n: 1, ok: true }, [c.id]: { n: 2, ok: true }, [other.id]: { n: 3, ok: true } };
-    expect(mastery(seen)).toEqual({ mastered: 3, total: ALL_QUESTIONS.length });
+  it('ジャンルを指定しなければ、言の葉の書庫の用語を除いた全部の問題で数える（書庫は別に数える）', () => {
+    const term = questionsFor('terms')[0];
+    const seen = { [a.id]: { n: 1, ok: true }, [c.id]: { n: 2, ok: true }, [other.id]: { n: 3, ok: true }, [term.id]: { n: 4, ok: true } };
+    expect(mastery(seen)).toEqual({ mastered: 3, total: ALL_QUESTIONS.length - questionsFor('terms').length });
+    expect(mastery(seen, 'terms')).toEqual({ mastered: 1, total: questionsFor('terms').length });
+  });
+
+  it('書庫の棚ごとの習得率は、その棚の用語の問題で数える', () => {
+    const shelf = questionsFor('terms').filter(q => q.shelf === 'ai');
+    const seen = { [shelf[0].id]: { n: 1, ok: true }, [a.id]: { n: 2, ok: true } };
+    expect(shelfMastery(seen, 'ai')).toEqual({ mastered: 1, total: shelf.length });
   });
 
   it('今はもう無い問題の記録は数えない', () => {

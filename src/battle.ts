@@ -99,7 +99,7 @@ export function pickIntent(rng: () => number, without: IntentId[] = []): IntentI
 }
 
 // ===== ボスのルール：ボスの名前に合わせた、そのボスだけの決まり。戦う前に女神が教える =====
-export type BossRule = 'revive' | 'hidden' | 'blind' | 'hurry' | 'regen' | 'streak' | 'liar' | 'armor' | 'enrage';
+export type BossRule = 'revive' | 'hidden' | 'blind' | 'hurry' | 'regen' | 'streak' | 'liar' | 'armor' | 'echo' | 'enrage';
 export const BOSS_RULES: Record<BossRule, { tag: string; line: string }> = {
   revive: { tag: '一度だけ起き上がる', line: 'そいつは倒しても1回だけ「直りました！」って起き上がってくるよ！ 本当に直ったか、最後まで確認してね！' },
   hidden: { tag: '予告が見えない', line: 'そいつの次の行動は、そいつの頭の中にしか無いの！ 予告が見えないから、作戦は読みで選んでね！' },
@@ -109,6 +109,7 @@ export const BOSS_RULES: Record<BossRule, { tag: string; line: string }> = {
   streak: { tag: '2問続けて正解でダメージ', line: 'そいつは1問の正解じゃびくともしないよ！ 2問続けて正解して、やっとダメージが通るの！' },
   liar: { tag: '予告がときどきウソ', line: 'そいつの予告は、ときどきウソなの！ AIの言うことと同じで、うのみにしちゃダメだよ！' },
   armor: { tag: 'クリティカルでないと半減', line: 'そいつは硬くて、ふつうに答えてもダメージが半分しか通らないよ！ すばやく正解してクリティカルを出そう！' },
+  echo: { tag: 'まちがえた問題をまた聞く', line: 'そいつは、言葉がそろうまで同じことを聞き返してくるよ！ まちがえた問題は少しあとにもう一度出るから、次こそ正解してね！' },
   enrage: { tag: 'HP半分で毎回大振り', line: 'そいつはHPが半分を切ると本気を出して、毎回大振りしてくるよ！ そこからは守りも考えてね！' },
 };
 // ===== 誓約：慣れた人が出発前に自分で選ぶ危険。1つ足すごとに賞金が増える（貢献度は増えない） =====
@@ -206,6 +207,8 @@ export type AnswerResult = {
   regen?: number;
   /** 予告がウソだった */
   lied?: boolean;
+  /** まちがえた問題を、少しあとにもう一度出す（聞き返すボス） */
+  echo?: boolean;
   /** 正解したターンの反撃でHPが尽きた（まちがえて倒れたのではなく、力尽きた） */
   exhausted?: boolean;
 };
@@ -390,15 +393,20 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
     const damageToPlayer = c.exam ? 0 : Math.round(c.enemyAttack * (timedOut ? 1 : tactic.take) * intent.take * takeRate(c));
     // まちがえると自動で直って回復するボス
     const regen = c.rule === 'regen' && state.enemyHp > 0 ? Math.min(REGEN_HP, c.enemyMaxHp - state.enemyHp) : 0;
+    // 聞き返すボス：まちがえた問題を、1問はさんでもう一度出す（山が空なら、作り直した山に入れる）
+    const echo = c.rule === 'echo';
+    const q = state.current.question;
+    const rest = state.queue.length ? state.queue : shuffle(state.pool.filter(x => x.id !== q.id), state.rng);
     return {
       ...state,
+      ...(echo ? { queue: [...rest.slice(0, 1), q, ...rest.slice(1)] } : {}),
       phase: 'feedback',
       playerHp: Math.max(0, state.playerHp - damageToPlayer),
       enemyHp: state.enemyHp + regen,
       combo: 0,
       streak: 0,
       answeredCount: state.answeredCount + 1,
-      lastResult: { correct: false, timedOut, critical: false, combo: 0, damageToEnemy: 0, damageToPlayer, ...(regen ? { regen } : {}), ...(lied ? { lied } : {}) },
+      lastResult: { correct: false, timedOut, critical: false, combo: 0, damageToEnemy: 0, damageToPlayer, ...(regen ? { regen } : {}), ...(lied ? { lied } : {}), ...(echo ? { echo } : {}) },
     };
   }
   const combo = state.combo + 1;

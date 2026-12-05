@@ -1,5 +1,5 @@
 // プレイヤーの進み具合（ランク・貢献度・達成したクエスト）と、その保存
-import type { GenreId } from './questions';
+import type { GenreId, ShelfId } from './questions';
 import { REGIONS } from './content';
 import type { Seen } from './pool';
 import type { ItemId } from './items';
@@ -22,7 +22,12 @@ export const SLOTS = { start: 5, max: 8 };
 /** 道具のカードを手放したときにもらえる賞金（1枚あたり） */
 export const SELL_PRICE = 10;
 
+/** 地図の分野の8地域（昇格試験に出すジャンル）。言の葉の書庫（terms）は入れない */
 const GENRES: GenreId[] = ['basic', 'mgmt', 'design', 'tech', 'auto', 'agile', 'ai', 'domain'];
+/** 答えた数を数えるジャンル：8地域と言の葉の書庫 */
+const ALL_GENRES: GenreId[] = [...GENRES, 'terms'];
+/** いまのカードの番号の振り方。2：書庫の討伐のカード（No.042〜046）を足し、もとの No.042 以降を5つずらした */
+const CARD_ORDER = 2;
 /** 最初から開いている地域 */
 export const START_REGIONS: GenreId[] = ['basic', 'agile'];
 /** 最後のルートコーズに挑むのに、ボスを倒しておく地域（ランクで開く6地域。港町と水晶の森は寄り道） */
@@ -87,6 +92,8 @@ export type Save = {
   tally: Tally;
   /** もらった正解のカード・条件つきのカードの番号（一度もらえば無くならない） */
   cards: number[];
+  /** cards の番号の振り方（CARD_ORDER）。古い振り方の記録は、読み込むときに読み替える */
+  cardOrder: number;
   /** もう知らせた「開いた」こと（地域・特別依頼・地下迷宮） */
   notified: string[];
   /** 真のエンディングを見た */
@@ -104,7 +111,7 @@ export function newSave(name: string): Save {
     huntMiss: {},
     bosses: [],
     finalDefeated: false,
-    stats: Object.fromEntries(GENRES.map(g => [g, { answered: 0, correct: 0 }])) as Save['stats'],
+    stats: Object.fromEntries(ALL_GENRES.map(g => [g, { answered: 0, correct: 0 }])) as Save['stats'],
     seen: {},
     money: 0,
     items: [],
@@ -114,7 +121,9 @@ export function newSave(name: string): Save {
     keys: [],
     tally: newTally(),
     cards: [],
-    notified: [...START_REGIONS],
+    cardOrder: CARD_ORDER,
+    // 言の葉の書庫と、はじめから開いている地域の棚も、はじめから開いているので知らせない
+    notified: [...START_REGIONS, 'terms', ...START_REGIONS.map(g => `shelf:${g}`)],
     trueEnding: false,
   };
 }
@@ -188,6 +197,8 @@ export type Run = {
   vows?: VowId[];
   /** 連続正解の数（次の戦いへ持ちこし、続くと難しい問題が出る） */
   streak?: number;
+  /** 言の葉の書庫で、出発するときに選んだ棚（空なら開いている棚の全部） */
+  shelves?: ShelfId[];
 };
 
 const regionOf = (genre: GenreId) => {
@@ -200,8 +211,8 @@ export const runStages = (genre: GenreId) => {
   const r = regionOf(genre);
   return [...r.quests.map(q => q.id), r.boss.id];
 };
-export const startRun = (genre: GenreId, stage = 0, vows: VowId[] = []): Run => ({
-  genre, stage, loot: [], hp: MAX_HP, money: 0, fromStart: stage === 0, ...(vows.length ? { vows } : {}),
+export const startRun = (genre: GenreId, stage = 0, vows: VowId[] = [], shelves?: ShelfId[]): Run => ({
+  genre, stage, loot: [], hp: MAX_HP, money: 0, fromStart: stage === 0, ...(vows.length ? { vows } : {}), ...(shelves ? { shelves } : {}),
 });
 /** 次に戦う敵 */
 export const runEnemy = (run: Run): string | undefined => runStages(run.genre)[run.stage];
@@ -248,7 +259,7 @@ export const healRun = (run: Run, amount: number): Run => ({ ...run, hp: Math.mi
 export const snapshotRun = (s: Save, run: Run): Save => ({ ...s, resume: { ...s.resume, [run.genre]: run.stage } });
 
 /** 出発する：スナップショットがあればその続きから、無ければ最初から。HPは満タン */
-export const resumeRun = (s: Save, genre: GenreId, vows: VowId[] = []): Run => startRun(genre, s.resume[genre] ?? 0, vows);
+export const resumeRun = (s: Save, genre: GenreId, vows: VowId[] = [], shelves?: ShelfId[]): Run => startRun(genre, s.resume[genre] ?? 0, vows, shelves);
 
 /** スナップショットを使い終えた（出発した）ので消す */
 export const clearResume = (s: Save, genre: GenreId): Save => {
@@ -311,7 +322,7 @@ export const isCleared = (s: Save, questId: string) => s.clearedQuests.includes(
 
 export const finalUnlocked = (s: Save) => MAIN_REGIONS.every(g => s.bosses.includes(g));
 
-/** 昇格試験の出題に使うジャンル：遊んだことのあるジャンル。まだ無ければテストの基礎 */
+/** 昇格試験の出題に使うジャンル：遊んだことのある地域のジャンル（書庫の用語は出さない）。まだ無ければテストの基礎 */
 export function examGenres(s: Save): GenreId[] {
   const played = GENRES.filter(g => s.stats[g].answered > 0);
   return played.length ? played : ['basic'];
@@ -348,20 +359,25 @@ export function loadSave(store: Store = localStorage): Save | null {
     const played = GENRES.filter(g => d.bosses.includes(g) || d.clearedQuests.some((id: string) => id.startsWith(`${g}-`)));
     const tally = newTally();
     for (const k of Object.keys(tally) as (keyof Tally)[]) tally[k] = num(d.tally?.[k], 0);
+    // 言の葉の書庫は後から足したので、答えた数が無ければ0から
+    const stats = { ...d.stats, terms: d.stats.terms && typeof d.stats.terms.answered === 'number' ? d.stats.terms : { answered: 0, correct: 0 } };
+    // 書庫の討伐のカード（No.042〜046）を足す前の記録は、もとの No.042 以降の番号を5つずらす（No.042 は最後のルートコーズで、記録には入らない）
+    const oldCards: number[] = Array.isArray(d.cards) ? d.cards.filter((x: unknown) => typeof x === 'number') : [];
+    const cards = d.cardOrder === CARD_ORDER ? oldCards : oldCards.map(n => (n >= 42 ? n + 5 : n));
     // 討伐のカードは、前は倒した記録と同じものだった。分ける前の記録では、倒した敵のカードを持っていることにする
     const huntCards = Array.isArray(d.huntCards) ? strings(d.huntCards) : strings(d.clearedQuests);
     const huntMiss = Object.fromEntries(
       Object.entries(d.huntMiss && typeof d.huntMiss === 'object' && !Array.isArray(d.huntMiss) ? d.huntMiss : {}).filter(([, v]) => typeof v === 'number' && v > 0),
     ) as Record<string, number>;
     return {
-      ...d, seen, slots,
+      ...d, seen, slots, stats,
       items: items.slice(0, slots),
       money: num(d.money, 0) + extra * SELL_PRICE,
       guildWanted: Array.isArray(d.guildWanted) ? d.guildWanted.filter((x: unknown) => typeof x === 'string') : [],
       resume: d.resume && typeof d.resume === 'object' && !Array.isArray(d.resume) ? d.resume : {},
       keys: strings(d.keys) as KeyId[],
       tally, huntCards, huntMiss,
-      cards: Array.isArray(d.cards) ? d.cards.filter((x: unknown) => typeof x === 'number') : [],
+      cards, cardOrder: CARD_ORDER,
       notified: Array.isArray(d.notified) ? strings(d.notified) : [...new Set([...START_REGIONS, ...played])],
       trueEnding: d.trueEnding === true,
     } as Save;

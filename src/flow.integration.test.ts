@@ -44,9 +44,10 @@ describe('統合テスト：草原を倒しきってから港町が開くまで'
     s = applyExam(s, true);
     expect(s.rank).toBe('D');
     const told = takeNews(s);
-    expect(told.news.map(n => n.id).sort()).toEqual(['design', 'mgmt']);
+    // 開いた地域と同じ分野の、言の葉の書庫の棚も増える
+    expect(told.news.map(n => n.id).sort()).toEqual(['design', 'mgmt', 'shelf:design', 'shelf:mgmt']);
     expect(takeNews(told.save).news).toEqual([]);
-    expect(REGIONS.filter(r => regionOpen(told.save, r.genre))).toHaveLength(4);
+    expect(REGIONS.filter(r => regionOpen(told.save, r.genre))).toHaveLength(5);
   });
 });
 
@@ -131,8 +132,8 @@ describe('統合テスト：誓約と連続正解が、連戦・戦闘・賞金�
     const plain = r.quests.reduce((n, q) => n + defeatBounty('quest', q.stars), defeatBounty('boss'));
     expect(Math.abs(run.money - plain * 1.4)).toBeLessThanOrEqual(5);
     const s = earnCards(bankRun(newSave('a'), run));
-    expect(s.cards).toEqual(expect.arrayContaining([101, 102]));
-    expect(s.cards).not.toContain(103);
+    expect(s.cards).toEqual(expect.arrayContaining([106, 107]));
+    expect(s.cards).not.toContain(108);
   });
 
   it('連続正解：戦いの終わりの連続正解を連戦に持ちこすと、次の戦いはK3以上の問題から始まる', () => {

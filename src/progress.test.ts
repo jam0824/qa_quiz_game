@@ -67,7 +67,11 @@ describe('記録（条件つきのカードの判定に使う）', () => {
     expect(s.cards).toEqual([]);
     expect(s.trueEnding).toBe(false);
     expect(Object.values(s.tally).every(v => v === 0)).toBe(true);
-    expect(s.notified).toEqual(['basic', 'agile']);
+    expect(s.notified).toEqual(['basic', 'agile', 'terms', 'shelf:basic', 'shelf:agile']);
+  });
+
+  it('言の葉の書庫の答えた数と正解数も、はじめは0', () => {
+    expect(newSave('a').stats.terms).toEqual({ answered: 0, correct: 0 });
   });
 
   it('戦いの結果から、最大コンボ・ノーミスのボス撃破・ぎりぎりの勝ち・手配書の討伐数を数える', () => {
@@ -354,6 +358,12 @@ describe('昇格試験とランク', () => {
     const s = applyBattle(applyBattle(newSave('a'), quest()), quest({ genre: 'ai' }));
     expect(examGenres(s)).toEqual(['basic', 'ai']);
   });
+
+  it('言の葉の書庫で遊んでも、試験には用語の問題を出さない（シラバスの章の問題から出す）', () => {
+    const s = applyBattle(newSave('a'), quest({ genre: 'terms' }));
+    expect(examGenres(s)).toEqual(['basic']);
+    expect(examGenres(applyBattle(s, quest({ genre: 'mgmt' })))).toEqual(['mgmt']);
+  });
 });
 
 describe('最後のルートコーズが開く条件', () => {
@@ -398,6 +408,25 @@ describe('保存と読み込み', () => {
     expect(s.notified).toEqual(['basic', 'agile', 'ai']);
   });
 
+  it('言の葉の書庫を足す前の保存データも読み込め、書庫の答えた数は0から始まる', () => {
+    const store = memory();
+    const { terms: _t, ...stats } = newSave('a').stats;
+    store.setItem('qa-isekai-quest/save', JSON.stringify({ ...newSave('a'), stats }));
+    expect(loadSave(store)?.stats.terms).toEqual({ answered: 0, correct: 0 });
+  });
+
+  it('書庫の討伐のカードを足す前の保存データは、もらったカードの番号を新しい番号に読み替える（No.042以降が5つずれた）', () => {
+    const store = memory();
+    const { cardOrder: _o, ...old } = { ...newSave('a'), cards: [43, 81, 82, 101, 104] };
+    store.setItem('qa-isekai-quest/save', JSON.stringify(old));
+    const s = loadSave(store)!;
+    expect(s.cards).toEqual([48, 86, 87, 106, 109]);
+    expect(s.cardOrder).toBe(2);
+    // 読み替えたあとに保存し直しても、二度はずらさない
+    storeSave(s, store);
+    expect(loadSave(store)!.cards).toEqual([48, 86, 87, 106, 109]);
+  });
+
   it('保存したデータをそのまま読み込める', () => {
     const store = memory();
     const s = applyBattle(newSave('テスト太郎'), quest());
@@ -419,14 +448,16 @@ describe('保存と読み込み', () => {
 });
 
 describe('地域とクエストのデータ', () => {
-  it('8地域があり、ジャンルが重ならない', () => {
-    expect(REGIONS).toHaveLength(8);
-    expect(new Set(REGIONS.map(r => r.genre)).size).toBe(8);
+  it('分野の8地域と言の葉の書庫があり、ジャンルが重ならない', () => {
+    expect(REGIONS).toHaveLength(9);
+    expect(new Set(REGIONS.map(r => r.genre)).size).toBe(9);
+    expect(REGIONS.find(r => r.genre === 'terms')?.place).toBe('言の葉の書庫');
   });
 
-  it('地域には難しさの目安があり、はじめに行くテストの基礎だけが「入門」', () => {
-    for (const r of REGIONS) expect(['入門', '中級', '上級'], r.genre).toContain(r.level);
+  it('地域には難しさの目安があり、はじめに行くテストの基礎だけが「入門」。書庫は「用語」', () => {
+    for (const r of REGIONS) expect(['入門', '中級', '上級', '用語'], r.genre).toContain(r.level);
     expect(REGIONS.filter(r => r.level === '入門').map(r => r.genre)).toEqual(['basic']);
+    expect(REGIONS.filter(r => r.level === '用語').map(r => r.genre)).toEqual(['terms']);
   });
 
   it('クエストとボスには、名前に合った問題（先に出す問題）が1つ以上あり、どれもその地域のジャンルの問題', () => {
@@ -451,6 +482,13 @@ describe('誓約と連続正解（連戦のあいだ持ちこす）', () => {
     expect(startRun('basic', 0, ['quick', 'pain']).vows).toEqual(['quick', 'pain']);
     expect(winStage(startRun('basic', 0, ['dark']), 90).vows).toEqual(['dark']);
     expect(resumeRun({ ...newSave('a'), resume: { basic: 2 } }, 'basic', ['blind'])).toMatchObject({ stage: 2, vows: ['blind'] });
+  });
+
+  it('言の葉の書庫では、出発するときに選んだ棚を連戦のあいだ覚えておく', () => {
+    expect(startRun('terms', 0, [], ['basic', 'ai']).shelves).toEqual(['basic', 'ai']);
+    expect(winStage(startRun('terms', 0, [], ['mgmt']), 90).shelves).toEqual(['mgmt']);
+    expect(resumeRun({ ...newSave('a'), resume: { terms: 3 } }, 'terms', [], ['agile'])).toMatchObject({ stage: 3, shelves: ['agile'] });
+    expect(startRun('basic').shelves).toBeUndefined();
   });
 
   it('戦いが終わったときの連続正解の数を、次の戦いへ持ちこす。渡さなければ前のまま', () => {

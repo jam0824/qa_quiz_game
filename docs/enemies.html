@@ -50,8 +50,8 @@ td.say .line { margin-top: .4em; font-size: .9em; color: #6a2a8a; }
 </style></head>
 <body><header><h1>敵一覧</h1><nav><a href="treasures.html" class="">お宝一覧</a><a href="items.html" class="">アイテム一覧</a><a href="enemies.html" class="here">敵一覧</a><a href="audio.html" class="">音の一覧</a></nav></header>
 <main>
-  <p>コードのデータ（src/content.ts・src/unlock.ts・src/dungeon.ts）から書き出した一覧。全 44 種類で、それぞれ「ふだん・攻撃・やられ」の3枚の絵がある。強さの数字はどれも仮。賞金は倒したときに入る額、ボーナスは勝ったときの貢献度のボーナス</p>
-  <nav class="toc"><a href="#basic">はじまりの草原</a><a href="#mgmt">王都の城塞</a><a href="#design">賢者の塔</a><a href="#tech">火の山の鍛冶場</a><a href="#auto">歯車の町</a><a href="#agile">風車の村</a><a href="#ai">水晶の森</a><a href="#domain">港町</a><a href="#special">特別依頼</a><a href="#final">世界の中心</a><a href="#dungeon">忘れられた地下迷宮</a></nav>
+  <p>コードのデータ（src/content.ts・src/unlock.ts・src/dungeon.ts）から書き出した一覧。全 49 種類で、それぞれ「ふだん・攻撃・やられ」の3枚の絵がある。強さの数字はどれも仮。賞金は倒したときに入る額、ボーナスは勝ったときの貢献度のボーナス</p>
+  <nav class="toc"><a href="#basic">はじまりの草原</a><a href="#mgmt">王都の城塞</a><a href="#design">賢者の塔</a><a href="#tech">火の山の鍛冶場</a><a href="#auto">歯車の町</a><a href="#agile">風車の村</a><a href="#ai">水晶の森</a><a href="#domain">港町</a><a href="#terms">言の葉の書庫</a><a href="#special">特別依頼</a><a href="#final">世界の中心</a><a href="#dungeon">忘れられた地下迷宮</a></nav>
   <h2>戦闘の駆け引き</h2>
   <p>試験・適性検査・手配書の1問勝負のほかは、問題文を読んでから作戦を選び、そのあとで選択肢が出る。敵は問題ごとに次の行動を予告する</p>
   <table><thead><tr><th>作戦</th><th>効き目</th></tr></thead><tbody><tr><td class="name"><b>守る</b></td><td>与えるダメージ ×0.75・受けるダメージ ×0.5</td></tr><tr><td class="name"><b>ふつう</b></td><td>与えるダメージ ×1・受けるダメージ ×1</td></tr><tr><td class="name"><b>攻める</b></td><td>与えるダメージ ×2・受けるダメージ ×2</td></tr></tbody></table><br>
@@ -296,6 +296,36 @@ td.say .line { margin-top: .4em; font-size: .9em; color: #6a2a8a; }
   <td class="stat">HP 90<br>攻撃 20<br>賞金 100<br>ボーナス 100</td>
   <td>エミュレーターだけで済ませて生まれたルートコーズ。<div class="line">ルール：<b>クリティカルでないと半減</b><br>女神：そいつは硬くて、ふつうに答えてもダメージが半分しか通らないよ！ すばやく正解してクリティカルを出そう！</div></td>
   <td class="say"><ul><li>実機は使っていません！</li></ul><div class="line">女神：実機……ワタシの世界にも端末はいっぱいあるのにね。</div></td>
+</tr></tbody></table></section><section id="terms"><h2>言の葉の書庫（用語）</h2><p>はじめから開いている。出題のもと：全シラバスの章のキーワード</p><table><thead><tr><th>絵</th><th>名前</th><th>強さ</th><th>どんな敵</th><th>セリフ</th></tr></thead><tbody><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/terms-1.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/terms-1_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/terms-1_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>まぜる「エラーもバグも同じです」</b><br><span class="stars">★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.042「三つの名の小瓶」</small><br><small>連戦の1体目</small></td>
+  <td class="stat">HP 40<br>攻撃 10<br>賞金 15<br>ボーナス 30</td>
+  <td>誤り・欠陥・故障を、ぜんぶ同じ言葉で呼ぶバグ。</td>
+  <td class="say"><ul><li>エラーもバグも同じです！</li><li>故障？ バグのことです！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/terms-2.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/terms-2_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/terms-2_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>ごまかす「略語は雰囲気で読みます」</b><br><span class="stars">★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.043「解き文字の眼鏡」</small><br><small>連戦の2体目</small></td>
+  <td class="stat">HP 50<br>攻撃 10<br>賞金 30<br>ボーナス 40</td>
+  <td>略語の元の言葉を知らないまま、雰囲気で使うバグ。</td>
+  <td class="say"><ul><li>雰囲気で読みます！</li><li>略語は略語です！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/terms-3.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/terms-3_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/terms-3_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>すれちがう「うちでは別の意味です」</b><br><span class="stars">★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.044「共通語の指輪」</small><br><small>連戦の3体目</small></td>
+  <td class="stat">HP 50<br>攻撃 10<br>賞金 30<br>ボーナス 40</td>
+  <td>同じ言葉をチームごとに別の意味で使い、話をすれちがわせるバグ。</td>
+  <td class="say"><ul><li>うちでは別の意味です！</li></ul></td>
+</tr><tr class="">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/terms-4.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/terms-4_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/terms-4_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>積もる「用語集はあとで作ります」</b><br><span class="stars">★★★</span><br><span class="kind">クエストの敵</span><br><small>落とすお宝：No.045「綴じ紐の辞書」</small><br><small>連戦の4体目</small></td>
+  <td class="stat">HP 60<br>攻撃 10<br>賞金 45<br>ボーナス 50</td>
+  <td>用語集を後回しにして、あいまいな言葉を積もらせるバグ。</td>
+  <td class="say"><ul><li>用語集はあとで作ります！</li></ul></td>
+</tr><tr class="boss">
+  <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/terms-boss.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/terms-boss_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/terms-boss_hurt.webp" alt="" loading="lazy"></td>
+  <td class="name"><b>ルートコーズの「言葉がそろっていない」</b><br><span class="stars">★★★★</span><br><span class="kind">地域のボス</span><br><small>落とすお宝：No.046「言の葉の原典」</small><br><small>連戦の5体目</small></td>
+  <td class="stat">HP 90<br>攻撃 15<br>賞金 100<br>ボーナス 100</td>
+  <td>同じものを人ごとにちがう名前で呼び続けて生まれたルートコーズ。<div class="line">ルール：<b>まちがえた問題をまた聞く</b><br>女神：そいつは、言葉がそろうまで同じことを聞き返してくるよ！ まちがえた問題は少しあとにもう一度出るから、次こそ正解してね！</div></td>
+  <td class="say"><ul><li>言葉がそろっていません！</li><li>それ、何て呼びます？</li></ul><div class="line">女神：ワタシ、同じものを日によってちがう名前で呼んでた……。</div></td>
 </tr></tbody></table></section><section id="special"><h2>特別依頼</h2><p>掲示板に貼られる1戦だけの依頼。勝つと、行き先の地域を開くアイテムがもらえる</p><table><thead><tr><th>絵</th><th>名前</th><th>強さ</th><th>どんな敵</th><th>セリフ</th></tr></thead><tbody><tr class="">
   <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/special-ticket.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/special-ticket_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/special-ticket_hurt.webp" alt="" loading="lazy"></td>
   <td class="name"><b>積み荷にまぎれた「着いてから確かめます」</b><br><span class="kind">特別依頼</span><br><small>港町の船長の依頼／草原か風車の村のクエストを4つとも達成すると貼られる</small></td>
@@ -308,9 +338,9 @@ td.say .line { margin-top: .4em; font-size: .9em; color: #6a2a8a; }
   <td class="stat">HP 40<br>攻撃 10<br>ボーナス 30</td>
   <td>森の入口の水晶が、バグのせいでくもってしまった。晴らしてくれたら、門の鍵を渡そう。</td>
   <td class="say"><ul><li>なんとなく学習させました！</li><li>データは見ていません！</li></ul></td>
-</tr></tbody></table></section><section id="final"><h2>世界の中心</h2><p>ランクで開く6地域のボスを全部倒すと挑める。全部のジャンルから出題</p><table><thead><tr><th>絵</th><th>名前</th><th>強さ</th><th>どんな敵</th><th>セリフ</th></tr></thead><tbody><tr class="boss">
+</tr></tbody></table></section><section id="final"><h2>世界の中心</h2><p>ランクで開く6地域のボスを全部倒すと挑める。8つの分野の全部から出題（書庫の用語は出ない）</p><table><thead><tr><th>絵</th><th>名前</th><th>強さ</th><th>どんな敵</th><th>セリフ</th></tr></thead><tbody><tr class="boss">
   <td class="poses"><div class="cap"><span>ふだん</span><span>攻撃</span><span>やられ</span></div><img class="main" src="../public/assets/enemies/final-boss.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/final-boss_attack.webp" alt="" loading="lazy"><img class="sub" src="../public/assets/enemies/final-boss_hurt.webp" alt="" loading="lazy"></td>
-  <td class="name"><b>ルートコーズの「テストはあとでいっか」</b><br><span class="kind">最後のボス</span><br><small>落とすお宝：No.042「はじまりの一行」</small></td>
+  <td class="name"><b>ルートコーズの「テストはあとでいっか」</b><br><span class="kind">最後のボス</span><br><small>落とすお宝：No.047「はじまりの一行」</small></td>
   <td class="stat">HP 140<br>攻撃 30<br>賞金 200<br>ボーナス 300</td>
   <td>世界を作った初日、女神がつぶやいたひとことから生まれた、すべてのバグの大元。<div class="line">ルール：<b>HP半分で毎回大振り</b><br>女神：そいつはHPが半分を切ると本気を出して、毎回大振りしてくるよ！ そこからは守りも考えてね！</div></td>
   <td class="say"><ul><li>テストはあとでいっか！</li><li>リリースしちゃえ！</li></ul><div class="line">女神：こ、これ……世界を作った初日の、ワタシの「テストはあとでいっか」……！</div></td>

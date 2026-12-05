@@ -23,6 +23,12 @@ describe('問題のKレベル', () => {
     expect(missing).toEqual([]);
   });
 
+  it('言の葉の書庫の用語の問題は、どれもK1（シラバスの章の頭のキーワードは、覚える用語＝K1）', () => {
+    const terms = ALL_QUESTIONS.filter(q => q.genre === 'terms');
+    expect(terms.length).toBeGreaterThan(0);
+    for (const q of terms) expect(kLevel(q.id), q.id).toBe(1);
+  });
+
   it('学習目標の表に無い問題（ハンズオンの目標だけの問題など）は、K2とみなす', () => {
     expect(hasLevel('cai-41')).toBe(false);
     expect(kLevel('cai-41')).toBe(2);
