@@ -90,6 +90,8 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, .4); animation: m-bob 1.2s ease-in-out infinite;
 }
 .m-hint small { font-weight: 800; color: #6b5a44; }
+/* 解説が出ると下の窓が広がる（style.css の .game:has(.answers.feedback)）ので、吹き出しは窓のすぐ上に置く */
+.game:has(.answers.feedback) .m-hint { bottom: calc(66% + .9em); }
 .m-hint::after { content: ""; position: absolute; left: 50%; top: 100%; transform: translateX(-50%); border: .6em solid transparent; border-top-color: #e0a21c; }
 @keyframes m-bob { 50% { transform: translateY(-4px); } }
 
@@ -386,6 +388,9 @@
 .m-boss.final { height: 66%; filter: drop-shadow(0 0 30px rgba(255, 60, 200, 1)); }
 /* HPとボタンは右上に置く（下はボスの名前と会話ウィンドウで埋まる） */
 .m-boss-go { right: 3%; top: 4%; display: grid; grid-template-columns: auto auto; gap: .6em .8em; }
+/* ボスの絵・名前・「戦う」・会話の窓をまとめる箱。横持ちでは箱を消して、それぞれ今までの位置に置く */
+.m-boss-stage, .m-boss-dock { display: contents; }
+.m-boss-stage > .m-boss, .m-boss-stage > .m-boss-name, .m-boss-dock > .m-boss-go, .m-boss-dock > .m-bottom { position: absolute; }
 .m-exam-sheet {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: .2em;
   padding: .7em 2.2em; font-weight: 800; text-align: center;
@@ -445,6 +450,7 @@
   .m-boss { top: 8%; height: 44%; }
   .m-boss.final { height: 46%; }
   .m-hint { right: 4%; left: 4%; bottom: 61%; max-width: none; }
+  .game:has(.answers.feedback) .m-hint { bottom: calc(74% + .9em); }
   .m-goddess-big { height: 40%; }
   /* 縦持ちでは、窓やメニューを上半分に寄せ、下半分に立ち絵を立たせる（腰から下は会話ウィンドウの裏に隠す） */
   .m-center.with-clerk { padding: 0 0 52%; }
@@ -453,8 +459,13 @@
   /* ギルドはメニューが縦に長く、立ち絵がその裏に隠れてしまうので、立ち絵をやめて会話ウィンドウの顔のアイコンで出す */
   .m-clerk-stand.at-guild { display: none; }
   .m-clerk-stand.at-guild ~ .m-bottom .m-goddess { display: block; }
-  .m-boss-go { bottom: calc(3% + 9em + env(safe-area-inset-bottom)); }
-  .m-boss-go { top: auto; }
+  /* 縦持ちでは、上から ボスの絵・名前・ボタン・会話の窓 と並べる。台詞やボタンの数で下が高くなったぶん、絵を縮める */
+  .m-boss-stage { display: flex; flex-direction: column; align-items: center; top: 6%; left: 2%; right: 2%; bottom: calc(2% + env(safe-area-inset-bottom)); }
+  .m-boss-stage > .m-boss, .m-boss-stage > .m-boss-name, .m-boss-stage > .m-boss-name.long, .m-boss-dock > .m-boss-go, .m-boss-dock > .m-bottom { position: relative; left: auto; right: auto; top: auto; bottom: auto; }
+  .m-boss-stage > .m-boss, .m-boss-stage > .m-boss.final { flex: 1 1 0; min-height: 0; height: auto; max-width: 100%; object-fit: contain; transform: none; }
+  .m-boss-stage > .m-boss-name, .m-boss-stage > .m-boss-name.long { flex: none; margin: -.4em 0 .3em; }
+  .m-boss-dock { display: flex; flex-direction: column; align-items: center; gap: .6em; flex: none; align-self: stretch; }
+  .m-boss-dock > .m-bottom { align-self: stretch; }
   .m-center.m-result-wrap { padding: 2% 0 34%; }
   .m-place { font-size: 1.9em; }
   .m-narration p { font-size: 1.05em; }
@@ -466,9 +477,15 @@
 .m-map { position: relative; width: 100%; aspect-ratio: 16 / 9; }
 .m-map .m-bg { position: absolute; }
 [data-screen="map"] { background: #f0dfb4; }
+@media (min-aspect-ratio: 4/5) { .m-map-more { display: none; } }
 @media (max-aspect-ratio: 4/5) {
   .m-mapscroll { width: auto; right: 0; top: 9%; bottom: auto; height: 62%; display: block; overflow-x: auto; overflow-y: hidden; }
   .m-map { height: 100%; width: auto; }
+  /* 地図の左右の端：画面の外にある場所の数。押すとその向きへ流す（main.ts の mapMore） */
+  .m-map-more { top: calc(9% + 31%); transform: translateY(-50%); z-index: 5; padding: .45em .7em; font: inherit; font-size: .9em; font-weight: 900; color: #fff3a8; background: rgba(42, 26, 12, .82); border: 2px solid #dcb04e; cursor: pointer; }
+  .m-map-more.left { left: 0; border-left: 0; border-radius: 0 999px 999px 0; }
+  .m-map-more.right { right: 0; border-right: 0; border-radius: 999px 0 0 999px; }
+  .m-map-more[hidden] { display: none; }
 }
 
 /* ===== ゲームで足した部品 ===== */

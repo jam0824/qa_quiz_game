@@ -558,6 +558,7 @@ function worldMap(selected: MapPin = mapSelected) {
     ${dOpen ? '' : `<i class="m-fog" style="left:${DUNGEON_PIN.x}%;top:${DUNGEON_PIN.y}%"></i>`}<button class="m-pin dungeon${dOpen ? '' : ' fog'}${selected === 'dungeon' ? ' selected' : ''}" style="left:${DUNGEON_PIN.x}%;top:${DUNGEON_PIN.y}%" data-act="pin" data-genre="dungeon"><span class="m-pin-genre">${dOpen ? '<i class="m-lv lv-hard">全</i>地下迷宮' : '🔒 地下への入口？'}</span><span class="m-pin-state">${dOpen ? (save.tally.dungeonBest ? `最深 地下${save.tally.dungeonBest}階` : 'まだもぐっていない') : '霧に包まれている'}</span></button>
     <button class="m-pin final${finalOpen ? ' open' : ''}${selected === 'final' ? ' selected' : ''}" style="left:50%;top:30%" data-act="pin" data-genre="final"><span class="m-pin-genre">最後のルートコーズ</span><span class="m-pin-state">${save.finalDefeated ? '✔ 撃破' : finalOpen ? '挑める！' : `🔒 6地域のボスを倒すと開く`}</span></button>
     </div></div>
+    <button class="m-map-more left" type="button" hidden></button><button class="m-map-more right" type="button" hidden></button>
     <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">世界地図</div><div class="m-progress">ボス撃破 ${save.bosses.length} / ${REGIONS.length}</div></div>
     <div class="window m-side">${side()}</div>`, {
     back: () => guild(),
@@ -570,7 +571,33 @@ function worldMap(selected: MapPin = mapSelected) {
     const scroller = screen.querySelector<HTMLElement>('.m-mapscroll');
     const pin = screen.querySelector<HTMLElement>('.m-pin.selected');
     if (scroller && pin) scroller.scrollLeft = pin.offsetLeft - scroller.clientWidth / 2;
+    if (scroller) mapMore(scroller);
   });
+}
+
+/**
+ * スマホの地図の左右の端に、画面の外にある場所の数を出す（「◀ 2か所」）。押すとその向きへ流す。
+ * 地図が画面に収まっている（PC）か、その向きに場所が無ければ出さない
+ */
+function mapMore(scroller: HTMLElement) {
+  const arrows = { left: screen.querySelector<HTMLButtonElement>('.m-map-more.left')!, right: screen.querySelector<HTMLButtonElement>('.m-map-more.right')! };
+  const update = () => {
+    const view = scroller.getBoundingClientRect();
+    const xs = [...scroller.querySelectorAll<HTMLElement>('.m-pin')].map(p => {
+      const r = p.getBoundingClientRect();
+      return r.left + r.width / 2;
+    });
+    const left = xs.filter(x => x < view.left).length;
+    const right = xs.filter(x => x > view.right).length;
+    arrows.left.hidden = !left;
+    arrows.right.hidden = !right;
+    arrows.left.textContent = `◀ ${left}か所`;
+    arrows.right.textContent = `${right}か所 ▶`;
+  };
+  arrows.left.onclick = () => scroller.scrollBy({ left: -scroller.clientWidth * 0.8, behavior: 'smooth' });
+  arrows.right.onclick = () => scroller.scrollBy({ left: scroller.clientWidth * 0.8, behavior: 'smooth' });
+  scroller.addEventListener('scroll', update, { passive: true });
+  update();
 }
 
 // ===== 10 地域（連戦の道のり） =====
@@ -1016,10 +1043,14 @@ function bossIntro(r: Region | null, run?: Run) {
   render('boss', `
     <img class="m-bg boss${final ? ' final' : ''}" src="${asset(r?.bg ?? 'bg_field.png')}" alt="">
     <div class="m-boss-glitch${final ? ' final' : ''}"></div>
+    <div class="m-boss-stage">
     <img class="m-boss${final ? ' final' : ''}" src="${asset(enemyArt(boss.id, 'attack'))}" alt="">
     <div class="m-boss-name${short.length > 9 ? ' long' : ''}"><small>ルートコーズ</small>${short}</div>
-    <div class="m-boss-go">${run ? `<div class="window m-boss-hp">${hpGauge(run.hp)}</div>` : ''}${btn('back', run ? 'ギルドへ帰る' : 'にげる', 'big-button sub')} ${btn('go', '戦う', 'big-button', 'data-focus')}${run && save.items.includes('snapshot') ? `<div class="m-tools">${btn('snap', `${ITEMS.snapshot.name}を残して帰る`, 'm-tool-btn')}</div>` : ''}</div>
-    ${talk(`${boss.line}<br><b class="m-rule">${BOSS_RULES[boss.rule].line}</b>`, 'panic')}`, {
+    <div class="m-boss-dock">
+      <div class="m-boss-go">${run ? `<div class="window m-boss-hp">${hpGauge(run.hp)}</div>` : ''}${btn('back', run ? 'ギルドへ帰る' : 'にげる', 'big-button sub')} ${btn('go', '戦う', 'big-button', 'data-focus')}${run && save.items.includes('snapshot') ? `<div class="m-tools">${btn('snap', `${ITEMS.snapshot.name}を残して帰る`, 'm-tool-btn')}</div>` : ''}</div>
+      ${talk(`${boss.line}<br><b class="m-rule">${BOSS_RULES[boss.rule].line}</b>`, 'panic')}
+    </div>
+    </div>`, {
     snap: () => run && snapHome(run),
     back: () => (r && run ? goHome(run) : worldMap('final')),
     go: () => (r && run ? bossBattle(r, run) : finalBattle()),
