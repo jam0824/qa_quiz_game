@@ -287,21 +287,6 @@ function decideIntent(config: BattleConfig, enemyHp: number, rng: () => number, 
   return { intent, shownIntent: intent };
 }
 
-/**
- * 並べ替えで残りが1つになったら、その1つを最後に足す。最後の1つは置き場所が決まっていて、
- * 選ぶ手間のぶんだけ時間切れになりやすいため
- */
-export function completeOrder(items: string[], picked: string[]): string[] {
-  const rest = items.filter(item => !picked.includes(item));
-  return rest.length === 1 ? [...picked, rest[0]] : picked;
-}
-
-/** 組み合わせで残りが1組になったら、結んでいない左と右を結ぶ（理由は completeOrder と同じ） */
-export function completeMatch(left: string[], right: string[], links: [string, string][]): [string, string][] {
-  const restLeft = left.filter(l => !links.some(([x]) => x === l));
-  const restRight = right.filter(r => !links.some(([, y]) => y === r));
-  return restLeft.length === 1 && restRight.length === 1 ? [...links, [restLeft[0], restRight[0]]] : links;
-}
 
 /**
  * 時間切れのときに、途中まで入れた答え（解説で「あなたの答え」として見せるため）。

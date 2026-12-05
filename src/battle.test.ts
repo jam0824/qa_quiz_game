@@ -17,8 +17,6 @@ import {
   READ_CPS,
   TACTIC_SECONDS,
   GRACE_RATIO,
-  completeOrder,
-  completeMatch,
   partialResponse,
   thinkSeconds,
   DEFAULT_CONFIG,
@@ -879,36 +877,6 @@ describe('正解が続くと、難しい問題が出る', () => {
   it('難しさを渡さない戦い（試験など）では、並びは変わらない', () => {
     const s = createBattle(qs, { ...config }, fixedRng(), { keepOrder: true, streak: 6 });
     expect(s.current.question.id).toBe('ea');
-  });
-});
-
-describe('残り1つは自動で入れる（並べ替え・組み合わせ）', () => {
-  const items = ['計画', '分析', '設計', '実装'];
-
-  it('並べ替えで残りが1つになったら、最後の1つを足して全部そろえる', () => {
-    expect(completeOrder(items, ['分析', '計画', '実装'])).toEqual(['分析', '計画', '実装', '設計']);
-  });
-
-  it('並べ替えで残りが2つ以上なら、そのまま返す', () => {
-    expect(completeOrder(items, ['分析', '計画'])).toEqual(['分析', '計画']);
-    expect(completeOrder(items, [])).toEqual([]);
-  });
-
-  it('組み合わせで残りが1組になったら、結んでいない左と右を結ぶ', () => {
-    const left = ['A', 'B', 'C'];
-    const right = ['x', 'y', 'z'];
-    expect(completeMatch(left, right, [['B', 'z'], ['A', 'y']])).toEqual([['B', 'z'], ['A', 'y'], ['C', 'x']]);
-  });
-
-  it('組み合わせで残りが2組以上なら、そのまま返す', () => {
-    expect(completeMatch(['A', 'B', 'C'], ['x', 'y', 'z'], [['A', 'x']])).toEqual([['A', 'x']]);
-  });
-
-  it('自動で入れた最後の1つも答えとして判定される（全部正しく入れていれば正解）', () => {
-    const q = matchQ('1');
-    const s0 = start([q]);
-    const pairs = completeMatch(s0.current.matchLeft, s0.current.matchRight, MATCH_PAIRS.slice(0, -1));
-    expect(answerQuestion(s0, { type: 'match', pairs }, 1).lastResult).toMatchObject({ correct: true });
   });
 });
 
