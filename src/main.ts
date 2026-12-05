@@ -748,13 +748,9 @@ async function questBattle(r: Region, run: Run, first = false) {
         : pick(['さすがテストのプロ！ ……え、ワタシのコード？ 見なくていいよ!?', 'やった！ この調子で、ほかのバグもよろしくね〜。', 'いい指摘！ ワタシのバグ、ちょっと減った気がする！']);
   const got = d.drop ? pendingCards(won).find(c => c.source === q.id) : undefined;
   if (got) cardPops.push({ card: got, mode: 'got' });
-  const noCard = !d.drop && !save.huntCards.includes(q.id)
-    ? [(save.huntMiss[q.id] ?? 0) >= DROP_PITY ? 'カードは落ちなかった……<br>次に倒せば、必ず落とす！' : 'カードは落ちなかった……']
-    : [];
-  // 正解でもらうカードなどは、手に入れた時点で自分のもの。「拾ったカード」（倒れると失う）とは別に知らせる
-  const kept = newCards(before, save).filter(c => c.kind !== 'hunt');
-  const keptNote = kept.length ? [`${kept.length === 1 ? `「${kept[0].name}」` : `カード ${kept.length}枚`}は手に入れずみ<br>（倒れてもなくならない）`] : [];
-  const notes = [...noCard, ...keptNote, ...examNotes(before)];
+  // カードが落ちなかったことは書かない（ポップアップが出ないので分かる）。次に倒せば必ず落ちることだけ知らせる
+  const pity = !d.drop && !save.huntCards.includes(q.id) && (save.huntMiss[q.id] ?? 0) >= DROP_PITY ? ['次に倒せば、カードを必ず落とす！'] : [];
+  const notes = [...pity, ...examNotes(before)];
   // 帰るか進むかを選ぶ画面。応急手当を使うと、HPを回復して同じ画面を出し直す。
   // 最初の依頼は1体だけでギルドへ戻る（地域を選ぶ画面とボスまでの道のりは、そのあと「クエストへ」から見せる）
   const choose = (next: Run, healed = false) => {
@@ -1828,7 +1824,7 @@ const DEV_JUMP: Record<string, () => void> = {
 const wonCheck = (next: number) => {
   const r = REGIONS[0];
   result({ won: true, points: 60, answers: [], hunted: [], state: { correctCount: 4, answeredCount: 5, maxCombo: 3, maxStreak: 3, playerHp: 70, config: DEFAULT_CONFIG } } as unknown as Fought, {
-    head: '討伐成功！', notes: ['カードは落ちなかった……'], hp: 70,
+    head: '討伐成功！', notes: [], hp: 70,
     more: [['拾ったカード', `${next - 1}枚`], ['預かりの賞金', '40（+15）']],
     path: routePath(next, runStages(r.genre).length, next >= r.quests.length ? `【ボス】${r.boss.name}` : r.quests[next].name),
     line: next >= r.quests.length ? '次はこの地域のボス、ルートコーズだよ！' : 'やった！ この調子で、ほかのバグもよろしくね〜。',
