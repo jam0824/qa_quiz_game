@@ -1388,7 +1388,7 @@ function wantedBoard() {
     <div class="window m-wanted">
       ${specials.length ? `<div class="m-license-label">特別依頼 <small>勝てば、新しい場所へ行けるアイテムがもらえる。負けても何も失わない</small></div>
       <div class="m-notices">${specials.map(notice).join('')}</div>` : ''}
-      <div class="m-license-label">ギルドの手配書 <small>まだ答えていない難しい問題。1問勝負。まちがえると、はがされる</small></div>
+      <div class="m-license-label">ギルドの手配書 <small>まちがえると手配書ははがされる</small></div>
       <div class="m-posters">${guildIds.map(poster).join('') || '<p class="m-note">いまは貼られていない</p>'}</div>
       <div class="m-license-label">自分の手配書 <small>まちがえた問題 ${own.length}件。正解し直すと討伐</small></div>
       ${own.length
