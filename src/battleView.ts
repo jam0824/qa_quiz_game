@@ -15,6 +15,8 @@ import {
   INTENTS,
   TACTICS,
   TACTIC_IDS,
+  completeOrder,
+  completeMatch,
   type Tactic,
   type BattleConfig,
   type BattleState,
@@ -494,6 +496,8 @@ function pickOrder(item: string) {
   if (!state || busy || state.phase !== 'question' || state.current.question.type !== 'order') return;
   if (orderPicked.includes(item)) return;
   orderPicked.push(item);
+  // 残り1つは自動で最後に置く
+  orderPicked = completeOrder(state.current.orderItems, orderPicked);
   if (orderPicked.length === state.current.question.items.length) {
     submit({ type: 'order', sequence: orderPicked.slice() }, null);
   } else {
@@ -569,6 +573,8 @@ function pickMatch(side: 'left' | 'right', value: string) {
     unlink('right', right);
     matchLinks.set(left, right);
     matchSelected = null;
+    // 結んで残りが1組になったら、その1組も自動で結ぶ（外したときは結ばない。直している途中で答えが出てしまうため）
+    for (const [l, r] of completeMatch(state.current.matchLeft, state.current.matchRight, [...matchLinks])) matchLinks.set(l, r);
   } else {
     unlink(side, value);
     const same = matchSelected?.side === side && matchSelected.value === value;

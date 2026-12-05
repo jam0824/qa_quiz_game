@@ -43,7 +43,7 @@ export type BattleConfig = {
   /** 間違えたとき・時間切れのときに受けるダメージ */
   enemyAttack: number;
   baseDamage: number;
-  /** 制限時間のこの割合以内に正解するとクリティカル */
+  /** ふつうの時間（paceLimit）のこの割合以内に正解するとクリティカル */
   criticalRatio: number;
   criticalMultiplier: number;
   /** 2問目以降の連続正解1回ごとに足すダメージ */
@@ -145,6 +145,11 @@ const HURRY_RATIO = 0.6;
  * いくらでも考えられてしまう。○×なら問題文だけで答えが決まる）。そのぶんを制限時間に足す
  */
 export const TACTIC_SECONDS = 3;
+/**
+ * 本当の制限時間は、ふつうの時間（読む時間＋考える時間）の何倍か。読むのが遅い人・操作に手間取る人も、
+ * 答えが分かっていれば間に合うように延ばす。クリティカルと、せかす・時間の誓約・急ぐボスはふつうの時間で決める
+ */
+export const GRACE_RATIO = 1.5;
 /** 読む速さ（1秒に読む文字数）。制限時間には、問題文と選択肢を読む時間を足す */
 export const READ_CPS = 8;
 /** 考える時間（秒）。並べ替え・組み合わせは、選んで動かす手間があるので項目の数に比例させる */
@@ -183,6 +188,9 @@ export type PresentedQuestion = {
   /** 組み合わせ問題で左・右に並べて見せる順 */
   matchLeft: string[];
   matchRight: string[];
+  /** ふつうの時間（秒）。クリティカルはこの3割以内。せかす・時間の誓約・急ぐボスはここを縮める */
+  paceLimit: number;
+  /** 本当の制限時間（秒）。ふつうの時間の GRACE_RATIO 倍で、過ぎると時間切れ */
   timeLimit: number;
   /** 敵の本当の行動 */
   intent: IntentId;
@@ -267,14 +275,31 @@ function decideIntent(config: BattleConfig, enemyHp: number, rng: () => number):
   return { intent, shownIntent: intent };
 }
 
+/**
+ * 並べ替えで残りが1つになったら、その1つを最後に足す。最後の1つは置き場所が決まっていて、
+ * 選ぶ手間のぶんだけ時間切れになりやすいため
+ */
+export function completeOrder(items: string[], picked: string[]): string[] {
+  const rest = items.filter(item => !picked.includes(item));
+  return rest.length === 1 ? [...picked, rest[0]] : picked;
+}
+
+/** 組み合わせで残りが1組になったら、結んでいない左と右を結ぶ（理由は completeOrder と同じ） */
+export function completeMatch(left: string[], right: string[], links: [string, string][]): [string, string][] {
+  const restLeft = left.filter(l => !links.some(([x]) => x === l));
+  const restRight = right.filter(r => !links.some(([, y]) => y === r));
+  return restLeft.length === 1 && restRight.length === 1 ? [...links, [restLeft[0], restRight[0]]] : links;
+}
+
 function present(question: Question, config: BattleConfig, rng: () => number, enemyHp: number): PresentedQuestion {
   const { intent, shownIntent } = decideIntent(config, enemyHp, rng);
   // 制限時間は読む時間＋考える時間。せかす・急ぐボス・時間の誓約で縮めるのは考える時間だけで、重なっても強いほうだけかける
   const ratio = Math.min(INTENTS[intent].time, config.rule === 'hurry' ? HURRY_RATIO : 1, hasVow(config, 'quick') ? QUICK_RATIO : 1);
   // 問題文を見てから作戦を選ぶ戦いでは、作戦を選ぶぶんも足す（問題文の前に選ぶ戦いは、問題文が出てから時計が動くので足さない）
   const tacticTime = config.intents && !tacticFirst(config) ? TACTIC_SECONDS : 0;
-  const timeLimit = Math.ceil(readSeconds(question) + thinkSeconds(question, config) * ratio) + tacticTime;
-  const base = { question, choiceOrder: [], orderItems: [], matchLeft: [], matchRight: [], intent, shownIntent };
+  const paceLimit = Math.ceil(readSeconds(question) + thinkSeconds(question, config) * ratio) + tacticTime;
+  const timeLimit = Math.ceil(paceLimit * GRACE_RATIO);
+  const base = { question, choiceOrder: [], orderItems: [], matchLeft: [], matchRight: [], intent, shownIntent, paceLimit };
   if (question.type === 'order') {
     const items = shuffle(question.items, rng);
     // たまたま正しい順になったら、1つずらして答えが見えないようにする
@@ -411,7 +436,7 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   }
   const combo = state.combo + 1;
   const bonus = Math.min((combo - 1) * c.comboBonus, c.comboBonusMax);
-  const critical = elapsedSec <= state.current.timeLimit * c.criticalRatio;
+  const critical = elapsedSec <= state.current.paceLimit * c.criticalRatio;
   let damageToEnemy = Math.floor((c.baseDamage + bonus) * (critical ? c.criticalMultiplier : 1) * tactic.deal * intent.deal);
   // 硬いボスは、クリティカルでないと半分しか通らない
   if (c.rule === 'armor' && !critical) damageToEnemy = Math.floor(damageToEnemy / 2);

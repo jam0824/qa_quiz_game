@@ -16,6 +16,9 @@ import {
   VOW_IDS,
   READ_CPS,
   TACTIC_SECONDS,
+  GRACE_RATIO,
+  completeOrder,
+  completeMatch,
   thinkSeconds,
   DEFAULT_CONFIG,
   type IntentId,
@@ -80,7 +83,7 @@ describe('攻撃（正解したとき）', () => {
 
   it('制限時間の3割以内に正解するとクリティカルになりダメージが1.5倍になる', () => {
     const s0 = start([choiceQ('1')]);
-    const s = answerCorrectly(s0, Math.floor(s0.current.timeLimit * 0.3));
+    const s = answerCorrectly(s0, Math.floor(s0.current.paceLimit * 0.3));
     expect(s.lastResult).toMatchObject({ critical: true, damageToEnemy: 15 });
   });
 
@@ -222,9 +225,9 @@ describe('出題', () => {
   });
 
   it('並べ替え問題の制限時間は選択問題より長い', () => {
-    expect(start([orderQ('1')]).current.timeLimit).toBe(plainLimit(orderQ('1')));
-    expect(start([choiceQ('1')]).current.timeLimit).toBe(plainLimit(choiceQ('1')));
-    expect(start([orderQ('1')]).current.timeLimit).toBeGreaterThan(start([choiceQ('1')]).current.timeLimit);
+    expect(start([orderQ('1')]).current.paceLimit).toBe(plainLimit(orderQ('1')));
+    expect(start([choiceQ('1')]).current.paceLimit).toBe(plainLimit(choiceQ('1')));
+    expect(start([orderQ('1')]).current.paceLimit).toBeGreaterThan(start([choiceQ('1')]).current.paceLimit);
   });
 });
 
@@ -266,8 +269,8 @@ describe('組み合わせ問題', () => {
   });
 
   it('組み合わせ問題の制限時間は選択問題より長い', () => {
-    expect(start([matchQ('1')]).current.timeLimit).toBe(plainLimit(matchQ('1')));
-    expect(start([matchQ('1')]).current.timeLimit).toBeGreaterThan(start([choiceQ('1')]).current.timeLimit);
+    expect(start([matchQ('1')]).current.paceLimit).toBe(plainLimit(matchQ('1')));
+    expect(start([matchQ('1')]).current.paceLimit).toBeGreaterThan(start([choiceQ('1')]).current.paceLimit);
   });
 
   it('戦闘の流れ（正解で攻撃・間違いで被弾）は他の形式と同じ', () => {
@@ -411,6 +414,36 @@ describe('作戦（問題ごとに選ぶ）', () => {
 });
 
 describe('制限時間（問題の長さで決まる）', () => {
+  it('本当の制限時間は、ふつうの時間（読む時間＋考える時間）の1.5倍。読むのが遅い人も、答えが分かっていれば間に合う', () => {
+    expect(GRACE_RATIO).toBe(1.5);
+    for (const q of [choiceQ('1'), longQ('1'), orderQ('1'), matchQ('1')]) {
+      const p = start([q]).current;
+      expect(p.paceLimit, q.id).toBe(plainLimit(q));
+      expect(p.timeLimit, q.id).toBe(Math.ceil(plainLimit(q) * 1.5));
+    }
+  });
+
+  it('せかす・時間の誓約は、ふつうの時間を縮め、本当の制限時間もその1.5倍になる', () => {
+    const p = start([longQ('1')], { vows: ['quick'] }).current;
+    expect(p.paceLimit).toBe(shrunk(longQ('1'), 0.7));
+    expect(p.timeLimit).toBe(Math.ceil(shrunk(longQ('1'), 0.7) * 1.5));
+  });
+
+  it('クリティカルは、ふつうの時間の3割以内に正解したときだけ（延ばした時間では測らない）', () => {
+    const s0 = start([choiceQ('1')]);
+    const { paceLimit, timeLimit } = s0.current;
+    expect(answerCorrectly(s0, paceLimit * 0.3).lastResult).toMatchObject({ critical: true });
+    expect(timeLimit * 0.3).toBeGreaterThan(paceLimit * 0.3 + 0.5);
+    expect(answerCorrectly(s0, timeLimit * 0.3).lastResult).toMatchObject({ critical: false });
+  });
+
+  it('ふつうの時間を過ぎても、本当の制限時間までに正解すれば攻撃が通る', () => {
+    const s0 = start([choiceQ('1')]);
+    const s = answerCorrectly(s0, s0.current.paceLimit + 1);
+    expect(s.lastResult).toMatchObject({ correct: true, timedOut: false, critical: false });
+    expect(s.enemyHp).toBeLessThan(config.enemyMaxHp);
+  });
+
   it('読む時間は、問題文と選択肢（並べ替えの項目・組み合わせの左右）の文字数を読む速さで割ったもの', () => {
     expect(readSeconds(longQ('1'))).toBeCloseTo(120 / READ_CPS);
     expect(readSeconds(orderQ('1'))).toBeCloseTo(('問題1' + '一二三').length / READ_CPS);
@@ -418,8 +451,8 @@ describe('制限時間（問題の長さで決まる）', () => {
   });
 
   it('制限時間は、形式ごとの考える時間に読む時間を足したもの。長い問題ほど長い', () => {
-    expect(start([longQ('1')]).current.timeLimit).toBe(Math.ceil(config.timeLimit.choice + 120 / READ_CPS));
-    expect(start([longQ('1')]).current.timeLimit).toBeGreaterThan(start([choiceQ('1')]).current.timeLimit);
+    expect(start([longQ('1')]).current.paceLimit).toBe(Math.ceil(config.timeLimit.choice + 120 / READ_CPS));
+    expect(start([longQ('1')]).current.paceLimit).toBeGreaterThan(start([choiceQ('1')]).current.paceLimit);
   });
 
   it('考える時間は、4択・○×が10秒、並べ替えが項目の数×4秒、組み合わせが組の数×5秒', () => {
@@ -430,22 +463,22 @@ describe('制限時間（問題の長さで決まる）', () => {
 
   it('項目の多い組み合わせほど長く、少ないほど短い', () => {
     const six: Question = { id: 'm6', type: 'match', text: '問題', pairs: [['あ', 'A'], ['い', 'B'], ['う', 'C'], ['え', 'D'], ['お', 'E'], ['か', 'F']], explain: '解説', source: '出典' };
-    expect(start([six]).current.timeLimit).toBe(Math.ceil(readSeconds(six) + 6 * 5));
-    expect(start([six]).current.timeLimit).toBeGreaterThan(start([matchQ('1')]).current.timeLimit);
+    expect(start([six]).current.paceLimit).toBe(Math.ceil(readSeconds(six) + 6 * 5));
+    expect(start([six]).current.paceLimit).toBeGreaterThan(start([matchQ('1')]).current.paceLimit);
   });
 
   it('せかすで縮むのは考える時間だけ。読む時間は削らない（長い4択でも、読む時間＋6秒は残る）', () => {
     const shown = Array.from({ length: 40 }, (_, i) => createBattle([longQ('1')], { ...config, intents: true }, fixedRng(i / 40)).current);
-    expect(shown.find(p => p.intent === 'rush')!.timeLimit).toBe(Math.ceil(120 / READ_CPS + 6) + TACTIC_SECONDS);
+    expect(shown.find(p => p.intent === 'rush')!.paceLimit).toBe(Math.ceil(120 / READ_CPS + 6) + TACTIC_SECONDS);
   });
 
   it('せかす・急ぐボス・時間の誓約が重なっても、かかるのは強いほう（6割）だけ', () => {
     for (let i = 0; i < 20; i++) {
       const p = createBattle([longQ('1')], { ...config, intents: true, rule: 'hurry', vows: ['quick'] }, fixedRng(i / 20)).current;
-      expect(p.timeLimit).toBe(shrunk(longQ('1'), 0.6) + TACTIC_SECONDS);
+      expect(p.paceLimit).toBe(shrunk(longQ('1'), 0.6) + TACTIC_SECONDS);
     }
     const shown = Array.from({ length: 40 }, (_, i) => createBattle([longQ('1')], { ...config, intents: true, vows: ['quick'] }, fixedRng(i / 40)).current);
-    expect(shown.find(p => p.intent === 'rush')!.timeLimit).toBe(shrunk(longQ('1'), 0.6) + TACTIC_SECONDS);
+    expect(shown.find(p => p.intent === 'rush')!.paceLimit).toBe(shrunk(longQ('1'), 0.6) + TACTIC_SECONDS);
   });
 
   describe('作戦を選ぶ時間（時計は問題文が出たときから動く）', () => {
@@ -454,28 +487,28 @@ describe('制限時間（問題の長さで決まる）', () => {
 
     it('作戦を選ぶ戦いでは、作戦を選ぶぶんとして制限時間に3秒足す', () => {
       expect(TACTIC_SECONDS).toBe(3);
-      expect(strikeOf({ intents: true }).timeLimit).toBe(plainLimit(longQ('1')) + 3);
+      expect(strikeOf({ intents: true }).paceLimit).toBe(plainLimit(longQ('1')) + 3);
     });
 
     it('せかすで縮めても、作戦を選ぶ3秒は削らない', () => {
       const shown = Array.from({ length: 40 }, (_, i) => createBattle([longQ('1')], { ...config, intents: true }, fixedRng(i / 40)).current);
-      expect(shown.find(p => p.intent === 'rush')!.timeLimit).toBe(shrunk(longQ('1'), 0.6) + 3);
+      expect(shown.find(p => p.intent === 'rush')!.paceLimit).toBe(shrunk(longQ('1'), 0.6) + 3);
     });
 
     it('問題文の前に作戦を選ぶ戦い（ボスのルール・誓約）では足さない。時計は問題文が出てから動くので', () => {
-      expect(strikeOf({ intents: true, rule: 'blind' }).timeLimit).toBe(plainLimit(longQ('1')));
-      expect(strikeOf({ intents: true, vows: ['blind'] }).timeLimit).toBe(plainLimit(longQ('1')));
+      expect(strikeOf({ intents: true, rule: 'blind' }).paceLimit).toBe(plainLimit(longQ('1')));
+      expect(strikeOf({ intents: true, vows: ['blind'] }).paceLimit).toBe(plainLimit(longQ('1')));
     });
 
     it('作戦を選ばない戦い（予告の無い試験・手配書・はじめてのクエスト）では足さない', () => {
-      expect(start([longQ('1')]).current.timeLimit).toBe(plainLimit(longQ('1')));
+      expect(start([longQ('1')]).current.paceLimit).toBe(plainLimit(longQ('1')));
     });
   });
 
   it('組み合わせ・並べ替えも、せかすで考える時間が6割になる（時間の誓約が効く）', () => {
     const p = createBattle([matchQ('1')], { ...config, intents: true, rule: 'hurry' }, fixedRng()).current;
-    expect(p.timeLimit).toBe(Math.ceil(readSeconds(matchQ('1')) + 3 * 5 * 0.6) + TACTIC_SECONDS);
-    expect(p.timeLimit).toBeLessThan(plainLimit(matchQ('1')) + TACTIC_SECONDS);
+    expect(p.paceLimit).toBe(Math.ceil(readSeconds(matchQ('1')) + 3 * 5 * 0.6) + TACTIC_SECONDS);
+    expect(p.paceLimit).toBeLessThan(plainLimit(matchQ('1')) + TACTIC_SECONDS);
   });
 
   it('時間切れのダメージは、作戦で増えも減りもしない（答えていないので）', () => {
@@ -514,8 +547,8 @@ describe('敵の予告', () => {
   it('せかす：制限時間が6割になる', () => {
     const q = choiceQ('1');
     const shown = Array.from({ length: 40 }, (_, i) => createBattle([q], { ...config, intents: true }, fixedRng(i / 40)).current);
-    expect(shown.find(p => p.intent === 'rush')!.timeLimit).toBe(shrunk(q, 0.6) + TACTIC_SECONDS);
-    expect(shown.find(p => p.intent === 'strike')!.timeLimit).toBe(plainLimit(q) + TACTIC_SECONDS);
+    expect(shown.find(p => p.intent === 'rush')!.paceLimit).toBe(shrunk(q, 0.6) + TACTIC_SECONDS);
+    expect(shown.find(p => p.intent === 'strike')!.paceLimit).toBe(plainLimit(q) + TACTIC_SECONDS);
   });
 });
 
@@ -541,7 +574,7 @@ describe('ボスのルール', () => {
     for (let i = 0; i < 20; i++) {
       const p = createBattle([choiceQ('1')], { ...config, intents: true, rule: 'hurry' }, fixedRng(i / 20)).current;
       expect(p.intent).not.toBe('rush');
-      expect(p.timeLimit).toBe(shrunk(choiceQ('1'), 0.6) + TACTIC_SECONDS);
+      expect(p.paceLimit).toBe(shrunk(choiceQ('1'), 0.6) + TACTIC_SECONDS);
     }
   });
 
@@ -689,7 +722,7 @@ describe('誓約（出発前に自分で危険を足す）', () => {
   it('時間が短い：制限時間が7割になる', () => {
     for (let i = 0; i < 20; i++) {
       const p = createBattle([choiceQ('1')], { ...config, intents: true, vows: ['quick'] }, fixedRng(i / 20)).current;
-      expect(p.timeLimit).toBe(shrunk(choiceQ('1'), p.intent === 'rush' ? 0.6 : 0.7) + TACTIC_SECONDS);
+      expect(p.paceLimit).toBe(shrunk(choiceQ('1'), p.intent === 'rush' ? 0.6 : 0.7) + TACTIC_SECONDS);
     }
   });
 
@@ -808,5 +841,35 @@ describe('正解が続くと、難しい問題（Kレベルの高い問題）が
   it('Kレベルを渡さない戦い（試験など）では、並びは変わらない', () => {
     const s = createBattle(qs, { ...config }, fixedRng(), { keepOrder: true, streak: 6 });
     expect(s.current.question.id).toBe('2a');
+  });
+});
+
+describe('残り1つは自動で入れる（並べ替え・組み合わせ）', () => {
+  const items = ['計画', '分析', '設計', '実装'];
+
+  it('並べ替えで残りが1つになったら、最後の1つを足して全部そろえる', () => {
+    expect(completeOrder(items, ['分析', '計画', '実装'])).toEqual(['分析', '計画', '実装', '設計']);
+  });
+
+  it('並べ替えで残りが2つ以上なら、そのまま返す', () => {
+    expect(completeOrder(items, ['分析', '計画'])).toEqual(['分析', '計画']);
+    expect(completeOrder(items, [])).toEqual([]);
+  });
+
+  it('組み合わせで残りが1組になったら、結んでいない左と右を結ぶ', () => {
+    const left = ['A', 'B', 'C'];
+    const right = ['x', 'y', 'z'];
+    expect(completeMatch(left, right, [['B', 'z'], ['A', 'y']])).toEqual([['B', 'z'], ['A', 'y'], ['C', 'x']]);
+  });
+
+  it('組み合わせで残りが2組以上なら、そのまま返す', () => {
+    expect(completeMatch(['A', 'B', 'C'], ['x', 'y', 'z'], [['A', 'x']])).toEqual([['A', 'x']]);
+  });
+
+  it('自動で入れた最後の1つも答えとして判定される（全部正しく入れていれば正解）', () => {
+    const q = matchQ('1');
+    const s0 = start([q]);
+    const pairs = completeMatch(s0.current.matchLeft, s0.current.matchRight, MATCH_PAIRS.slice(0, -1));
+    expect(answerQuestion(s0, { type: 'match', pairs }, 1).lastResult).toMatchObject({ correct: true });
   });
 });
