@@ -19,6 +19,7 @@ import {
   GRACE_RATIO,
   completeOrder,
   completeMatch,
+  partialResponse,
   thinkSeconds,
   DEFAULT_CONFIG,
   type IntentId,
@@ -908,5 +909,24 @@ describe('残り1つは自動で入れる（並べ替え・組み合わせ）', 
     const s0 = start([q]);
     const pairs = completeMatch(s0.current.matchLeft, s0.current.matchRight, MATCH_PAIRS.slice(0, -1));
     expect(answerQuestion(s0, { type: 'match', pairs }, 1).lastResult).toMatchObject({ correct: true });
+  });
+});
+
+describe('時間切れのときに、途中まで入れた答え', () => {
+  it('並べ替えは、選んだところまでを答えとして残す', () => {
+    expect(partialResponse(orderQ('1'), ['二', '一'], [])).toEqual({ type: 'order', sequence: ['二', '一'] });
+  });
+
+  it('組み合わせは、結んだ組を答えとして残す', () => {
+    expect(partialResponse(matchQ('1'), [], [['あ', 'A'], ['い', 'C']])).toEqual({ type: 'match', pairs: [['あ', 'A'], ['い', 'C']] });
+  });
+
+  it('何も入れていなければ、答えは無い', () => {
+    expect(partialResponse(orderQ('1'), [], [])).toBeNull();
+    expect(partialResponse(matchQ('1'), [], [])).toBeNull();
+  });
+
+  it('4択・○×は押す前に時間が切れるので、答えは無い', () => {
+    expect(partialResponse(choiceQ('1'), ['一'], [['あ', 'A']])).toBeNull();
   });
 });

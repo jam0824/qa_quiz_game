@@ -303,6 +303,17 @@ export function completeMatch(left: string[], right: string[], links: [string, s
   return restLeft.length === 1 && restRight.length === 1 ? [...links, [restLeft[0], restRight[0]]] : links;
 }
 
+/**
+ * 時間切れのときに、途中まで入れた答え（解説で「あなたの答え」として見せるため）。
+ * 何も入れていない・4択と○×（押す前に切れる）なら null。
+ * 組み合わせを途中まで正しく入れていたのに、時間切れの画面に正解しか出ず、合っていたか分からなかったため（16回目のプレイテスト）
+ */
+export function partialResponse(question: Question, picked: string[], links: [string, string][]): Response | null {
+  if (question.type === 'order' && picked.length) return { type: 'order', sequence: picked.slice() };
+  if (question.type === 'match' && links.length) return { type: 'match', pairs: links.map(([l, r]) => [l, r]) };
+  return null;
+}
+
 function present(question: Question, config: BattleConfig, rng: () => number, enemyHp: number): PresentedQuestion {
   const { intent, shownIntent } = decideIntent(config, enemyHp, rng, question);
   // 制限時間は読む時間＋考える時間。せかす・急ぐボス・時間の誓約で縮めるのは考える時間だけで、重なっても強いほうだけかける

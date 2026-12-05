@@ -17,6 +17,7 @@ import {
   TACTIC_IDS,
   completeOrder,
   completeMatch,
+  partialResponse,
   type Tactic,
   type BattleConfig,
   type BattleState,
@@ -130,7 +131,7 @@ let busy = false;
 /** この戦闘で敵がもう倒れたか（とどめの演出を二度流さないため） */
 let enemyDown = false;
 let orderPicked: string[] = [];
-/** 直前の答え（解説で「あなたの答え」を見せるため。時間切れなら null） */
+/** 直前の答え（解説で「あなたの答え」を見せるため。時間切れなら途中まで入れた答え、何も入れていなければ null） */
 let lastResponse: Response | null = null;
 // 組み合わせ問題：結んだ組（左→右）と、いま選んでいる項目
 const matchLinks = new Map<string, string>();
@@ -642,7 +643,7 @@ async function onTimeout() {
 async function timeUp() {
   if (!state || state.phase !== 'question') return;
   stopTimer();
-  lastResponse = null;
+  lastResponse = partialResponse(state.current.question, orderPicked, [...matchLinks]);
   state = timeoutQuestion(state);
   renderHand();
   record();
@@ -889,6 +890,7 @@ function answerLines(): string {
   const q = state.current.question;
   const r = lastResponse;
   const wrong = !state.lastResult.correct && r !== null;
+  const timedOut = !!state.lastResult.timedOut;
   if (q.type === 'choice') {
     const show = (idx: number) =>
       isOxQuestion(q) ? `<img class="inline-mark" src="${asset(OX_MARKS[idx])}" alt="${esc(q.choices[idx])}">` : esc(q.choices[idx]);
@@ -896,7 +898,7 @@ function answerLines(): string {
     return `<span>正解：${show(q.answer)}</span>${yours}`;
   }
   if (q.type === 'order') {
-    const yours = wrong && r.type === 'order' ? `<span class="yours">あなたの答え：${esc(r.sequence.join(' → '))}</span>` : '';
+    const yours = wrong && r.type === 'order' ? `<span class="yours">あなたの答え${timedOut ? '（時間切れまで）' : ''}：${esc(r.sequence.join(' → '))}</span>` : '';
     return `<span>正解：${esc(q.items.join(' → '))}</span>${yours}`;
   }
   // 組み合わせ：正しい組を並べ、まちがえた組にはあなたの結び先を添える
@@ -904,7 +906,7 @@ function answerLines(): string {
   const items = q.pairs.map(([left, right]) => {
     const mine = given.get(left);
     const ng = mine !== right;
-    const note = ng && mine !== undefined ? ` <small>（あなた：${esc(mine)}）</small>` : '';
+    const note = !ng ? '' : mine !== undefined ? ` <small>（あなた：${esc(mine)}）</small>` : timedOut && given.size ? ' <small>（入れる前に時間切れ）</small>' : '';
     return `<li${ng ? ' class="ng"' : ''}>${esc(left)} ― ${esc(right)}${note}</li>`;
   });
   return `<span>正解：</span><ul class="pairs">${items.join('')}</ul>`;
