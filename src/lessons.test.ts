@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { newSave } from './progress';
 import { DEFAULT_CONFIG, TACTICS } from './battle';
 import { battleConfigFor } from './content';
-import { lessonBefore, lessonAfter, learn, LESSONS, firstQuestConfig } from './lessons';
+import { lessonBefore, lessonAfter, learn, LESSONS, firstQuestConfig, routeTalkDue, heardRouteTalk } from './lessons';
 
 const s0 = () => newSave('a');
 
@@ -41,5 +41,24 @@ describe('戦いのルールの講座（はじめて出会ったときに1回だ
     expect(LESSONS.tactics.points.join('')).not.toContain('反撃なし');
     expect(LESSONS.tactics.points.join('')).toContain('反撃も半分');
     expect(LESSONS.tactics.points.join('')).toContain('力尽きて帰還');
+  });
+});
+
+describe('連戦の決まり（はじめて連戦に出るときだけ、女神が話す）', () => {
+  it('まだ連戦に出発したことがなければ話す', () => {
+    expect(routeTalkDue(s0())).toBe(true);
+  });
+
+  it('一度出発したら、もう話さない', () => {
+    expect(routeTalkDue(heardRouteTalk(s0()))).toBe(false);
+  });
+
+  it('話した記録は1つだけつく（何度出発しても増えない）', () => {
+    const s = heardRouteTalk(heardRouteTalk(s0()));
+    expect(s.notified.filter(n => n === 'talk:route')).toHaveLength(1);
+  });
+
+  it('ボスを倒したことがあれば、記録が無くても話さない（前から遊んでいる人には出さない）', () => {
+    expect(routeTalkDue({ ...s0(), bosses: ['basic'] })).toBe(false);
   });
 });

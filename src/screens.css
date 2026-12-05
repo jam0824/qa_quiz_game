@@ -148,9 +148,12 @@
 .m-boss-hp { grid-column: 1 / -1; padding: .3em 1em; }
 .m-boss-hp .m-hp { margin: 0; }
 /* 地域の連戦の道のり */
+/* はじめての連戦では下に女神の台詞が出るので、窓は台詞の上で止める */
+.m-list.m-route.with-talk { top: 11%; max-height: 64%; }
+.m-route.with-talk { gap: .3em; }
+.m-route.with-talk .m-row { padding-top: .35em; padding-bottom: .35em; }
 .m-route .m-row-mark { color: #8a7a62; font-weight: 900; }
 .m-route .m-row.done .m-row-mark { color: var(--good); }
-.m-route .m-note { margin: .3em .2em 0; line-height: 1.6; }
 /* 誓約：出発前に自分で足す危険。押すと選ぶ／外す */
 .m-vows { margin: .45em .2em 0; }
 .m-vows-head { font-weight: 900; color: #7a2a1e; display: flex; align-items: baseline; gap: .6em; flex-wrap: wrap; }
@@ -422,6 +425,7 @@
   .m-side .m-dl { display: none; }
 
   .m-list { top: 11%; width: 94%; }
+  .m-list.m-route.with-talk { max-height: 65%; }
   .m-row { font-size: .95em; padding: .5em .6em; }
   .m-row.boss small { display: block; margin-left: 0; }
   .m-roster-head, .m-roster-row { grid-template-columns: 2em 1fr 4.4em 4em 2.8em; gap: .3em; font-size: .9em; }

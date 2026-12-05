@@ -55,7 +55,7 @@ import {
 } from './items';
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { difficulty } from './difficulty';
-import { BASICS, LESSONS, firstQuestConfig, learn, lessonAfter, lessonBefore, type Lesson, type LessonId } from './lessons';
+import { BASICS, LESSONS, firstQuestConfig, heardRouteTalk, learn, lessonAfter, lessonBefore, routeTalkDue, type Lesson, type LessonId } from './lessons';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
 const UI_IMAGES = {
@@ -606,7 +606,15 @@ function shelfPanel(chosen: ShelfId[]): string {
   </div>`;
 }
 
-function route(r: Region) {
+/** はじめて連戦に出るとき、女神が言う決まり。押すたびに1つずつ進む */
+const ROUTE_LINES = [
+  '倒すたびに帰るか進むかを選べるよ。',
+  '帰ると次はまた1体目から。まちがえて倒れたら、拾ったカードも賞金も全部なくなっちゃうから気を付けて！',
+  'でも正解したターンの反撃で力尽きたときは持ち帰れるよ。',
+];
+
+/** 連戦の画面。talkAt は、はじめての連戦で女神が話している台詞の番号（最後の台詞まで進むと、画面を押せるようになる） */
+function route(r: Region, talkAt = 0) {
   const beaten = save.bosses.includes(r.genre);
   const library = r.genre === 'terms';
   const shelves = library ? SHELF_IDS.filter(g => shelfPick.includes(g) && openShelves(save).includes(g)) : [];
@@ -619,11 +627,15 @@ function route(r: Region) {
       </div>`
     : '';
   const resumeAt = save.resume[r.genre];
+  // 連戦の決まりは、はじめて出発するまで女神が話す（書庫はほかの地域のあとに開くので話さない）
+  const tell = !library && routeTalkDue(save);
+  // 話し終わるまでは、出発のボタンを出さない
+  const talking = tell && talkAt < ROUTE_LINES.length - 1;
   const enemyAt = (stage: number) => (stage < r.quests.length ? r.quests[stage].name : r.boss.name);
   render('quests', `
     ${dimBg(r.bg)}
     <div class="m-topbar">${backBtn('back', '世界地図へ')}<div class="m-heading"><i class="m-lv lv-${LEVEL_CLASS[r.level]}">${r.level}</i>${library ? r.place : `${r.label} ― ${r.place}`}</div></div>
-    <div class="window m-list m-route${beaten ? ' vowed' : ''}${library ? ' library' : ''}">
+    <div class="window m-list m-route${beaten ? ' vowed' : ''}${library ? ' library' : ''}${tell ? ' with-talk' : ''}">
       ${library ? shelfPanel(shelves) : ''}
       ${r.quests.map((q, i) => `
         <div class="m-row${isCleared(save, q.id) ? ' done' : ''}">
@@ -636,15 +648,15 @@ function route(r: Region) {
         <span class="m-row-name">${r.boss.name}${beaten ? '<small>撃破ずみ</small>' : ''}</span>
         <span class="m-stars">${stars(4)}</span>
       </div>
-      ${library
-        ? '<p class="m-note">上から順に戦う。倒すたびに帰るか進むかを選ぶ（きまりはほかの地域と同じ）</p>'
-        : `<p class="m-note">上から順に戦う。倒すたびに「ギルドへ帰る」か「次へ進む」かを選べる。<br>HPは途中で回復しない（応急手当は別）。まちがい・時間切れで倒れると、拾ったカードと賞金は全部なくなる。正解したターンの反撃で力尽きたときは持ち帰れる。<br>カードは倒した敵から半分の確率で落ちる（同じ敵で2回外れたら、その敵は次に必ず落とす。ルートコーズは必ず）。✔ は倒した敵</p>`}
       ${vowPanel}
       ${handStrip()}
-      <div class="m-accept-buttons">${resumeAt
+      ${talking ? '' : `<div class="m-accept-buttons">${resumeAt
         ? btn('go', '最初から', 'big-button sub') + btn('resume', `続きから（${resumeAt + 1}体目：${enemyAt(resumeAt)}）`, 'big-button', 'data-focus')
-        : btn('go', '出発する', 'big-button', 'data-focus')}</div>
-    </div>`, {
+        : btn('go', '出発する', 'big-button', 'data-focus')}</div>`}
+    </div>
+    ${tell ? talk(ROUTE_LINES[talkAt]) : ''}
+    ${talking ? tapNext() : ''}`, {
+    next: () => route(r, talkAt + 1),
     back: () => worldMap(r.genre),
     vow: el => {
       const v = el.dataset.vow as VowId;
@@ -656,11 +668,14 @@ function route(r: Region) {
       shelfPick = shelves.includes(g) ? shelves.filter(x => x !== g) : [...shelves, g];
       route(r);
     },
-    go: () => nextStage(r, startRun(r.genre, 0, vows, library ? shelves : undefined)),
+    go: () => {
+      persist(heardRouteTalk(save));
+      nextStage(r, startRun(r.genre, 0, vows, library ? shelves : undefined));
+    },
     resume: () => {
       // スナップショットは1回きり。続きから出発したら消える
       const run = resumeRun(save, r.genre, vows, library ? shelves : undefined);
-      persist(clearResume(save, r.genre));
+      persist(heardRouteTalk(clearResume(save, r.genre)));
       nextStage(r, run);
     },
   });

@@ -67,3 +67,13 @@ export function lessonBefore(s: Save, c: BattleConfig): LessonId | null {
 export function lessonAfter(s: Save, ramped: number): LessonId | null {
   return ramped > 0 && !learned(s, 'ramp') ? 'ramp' : null;
 }
+
+const ROUTE_TALK = 'talk:route';
+/**
+ * 連戦の画面で、女神が連戦の決まりを話すか：はじめて連戦に出発するまで。
+ * ボスを倒したことがある人（前から遊んでいる人）には話さない
+ */
+export const routeTalkDue = (s: Save) => !s.notified.includes(ROUTE_TALK) && s.bosses.length === 0;
+
+/** 連戦に出発した：決まりはもう話さない */
+export const heardRouteTalk = (s: Save): Save => (s.notified.includes(ROUTE_TALK) ? s : { ...s, notified: [...s.notified, ROUTE_TALK] });
