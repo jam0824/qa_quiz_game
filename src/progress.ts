@@ -39,8 +39,8 @@ export const SELL_PRICE = 10;
 const GENRES: GenreId[] = ['basic', 'mgmt', 'design', 'tech', 'auto', 'agile', 'ai', 'domain'];
 /** 答えた数を数えるジャンル：8地域と言の葉の書庫 */
 const ALL_GENRES: GenreId[] = [...GENRES, 'terms'];
-/** いまのカードの番号の振り方。2：書庫の討伐のカード（No.042〜046）を足し、もとの No.042 以降を5つずらした */
-const CARD_ORDER = 2;
+/** いまのカードの番号の振り方。2：書庫の討伐のカード（No.042〜046）を足し、もとの No.042 以降を5つずらした。3：クロウから買うカード（No.090）を足し、もとの No.090 以降を1つずらした */
+const CARD_ORDER = 3;
 /** 最初から開いている地域 */
 export const START_REGIONS: GenreId[] = ['basic', 'agile'];
 /** 最後のルートコーズに挑むのに、ボスを倒しておく地域（ランクで開く6地域。港町と水晶の森は寄り道） */
@@ -396,9 +396,12 @@ export function loadSave(store: Store = localStorage): Save | null {
     for (const k of Object.keys(tally) as (keyof Tally)[]) tally[k] = num(d.tally?.[k], 0);
     // 言の葉の書庫は後から足したので、答えた数が無ければ0から
     const stats = { ...d.stats, terms: d.stats.terms && typeof d.stats.terms.answered === 'number' ? d.stats.terms : { answered: 0, correct: 0 } };
-    // 書庫の討伐のカード（No.042〜046）を足す前の記録は、もとの No.042 以降の番号を5つずらす（No.042 は最後のルートコーズで、記録には入らない）
+    // カードの番号の振り方が変わる前の記録は、いまの番号に読み替える。
+    // 1→2：書庫の討伐のカード（No.042〜046）を足して、もとの No.042 以降が5つずれた（No.042 は最後のルートコーズで、記録には入らない）
+    // 2→3：クロウから買うカード（No.090）を足して、もとの No.090 以降が1つずれた
     const oldCards: number[] = Array.isArray(d.cards) ? d.cards.filter((x: unknown) => typeof x === 'number') : [];
-    const cards = d.cardOrder === CARD_ORDER ? oldCards : oldCards.map(n => (n >= 42 ? n + 5 : n));
+    const order = typeof d.cardOrder === 'number' ? d.cardOrder : 1;
+    const cards = oldCards.map(n => (order < 2 && n >= 42 ? n + 5 : n)).map(n => (order < 3 && n >= 90 ? n + 1 : n));
     // 討伐のカードは、前は倒した記録と同じものだった。分ける前の記録では、倒した敵のカードを持っていることにする
     const huntCards = Array.isArray(d.huntCards) ? strings(d.huntCards) : strings(d.clearedQuests);
     const huntMiss = Object.fromEntries(

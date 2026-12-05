@@ -53,7 +53,7 @@ import {
   ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, SLOTS, SELL_PRICE, buyPack, buySlot, sellItems, slotPrice, useItem, fallWithInsurance,
   startArrange, autoArrange, moveCard, arrangeDone, finishArrange, fillEmpty, type Arrange, type Spot, type Zone, type ItemId, type ItemTiming,
 } from './items';
-import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine } from './clues';
+import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, CROW_CARD, crowCard, buyCrowCard } from './clues';
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { difficulty } from './difficulty';
 import { BASICS, LESSONS, firstQuestConfig, heardRouteTalk, learn, lessonAfter, lessonBefore, routeTalkDue, type Lesson, type LessonId } from './lessons';
@@ -1707,11 +1707,13 @@ function book() {
 
 /**
  * 持っていない枠を押したとき：入手の手がかりを、ブックの上に小さく出す。
- * 討伐のカードと正解のカードは、情報屋に賞金を払うと、ゲームの中でどうすれば取れるかが分かる
+ * 討伐のカードと正解のカードは、情報屋に賞金を払うと、ゲームの中でどうすれば取れるかが分かる。
+ * クロウが売っているカード（No.090）は、はじめからクロウが売りこみに出てきて、その場で買える
  * @param said 情報屋に聞いた直後：情報屋が下の会話の窓で言うこと。変わった手がかりを光らせる
  */
 function showHint(c: Card, said?: string) {
   screen.querySelector('.m-cardpop')?.remove();
+  if (c.no === crowCard.no) return crowOffer();
   const price = cluePrice(c);
   const bought = save.clues.includes(c.no);
   const posted = cluePosted(save, c);
@@ -1759,6 +1761,42 @@ function showHint(c: Card, said?: string) {
     wantedBoard(true);
   });
   (pop.querySelector<HTMLElement>('[data-pop="buy"]:not(:disabled), [data-pop="board"]') ?? pop.querySelector<HTMLElement>('button[data-pop]'))?.focus({ preventScroll: true });
+}
+
+/** クロウが売っているカードの空き枠を押したとき：クロウが売りこみ、賞金で買える。買うとブックに戻ってカードのポップアップを出す */
+function crowOffer() {
+  const c = crowCard;
+  const pop = document.createElement('div');
+  pop.className = 'm-cardpop with-talk';
+  pop.innerHTML = `
+    <div class="m-cardpop-shade" data-pop="close"></div>
+    <div class="window m-hintview">
+      <div class="m-cardview-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span></div>
+      <h2>？？？</h2>
+      <div class="m-license-label">条件つきのカード</div>
+      <p class="m-lesson">手がかり：${esc(clueText(save, c))}</p>
+      <p class="m-note">いまの賞金 ${save.money.toLocaleString()}</p>
+      <div class="m-accept-buttons"><button class="big-button sub" data-pop="close">閉じる</button><button class="big-button" data-pop="buy"${save.money < CROW_CARD.price ? ' disabled' : ''}>クロウから買う<small>賞金 ${CROW_CARD.price}</small></button></div>
+    </div>
+    <img class="m-clerk-stand m-informant-stand" src="${asset('informant_stand.webp')}" alt="">${informant(`こいつは売り物だ。オレが帳面を書くのに使ってる羽根ペンでな……賞金${CROW_CARD.price}なら譲ってやる。`)}`;
+  screen.append(pop);
+  const close = () => {
+    pop.remove();
+    removeEventListener('keydown', onKey);
+  };
+  const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
+  addEventListener('keydown', onKey);
+  pop.querySelectorAll<HTMLElement>('[data-pop="close"]').forEach(el => el.addEventListener('click', close));
+  pop.querySelector('[data-pop="buy"]')?.addEventListener('click', () => {
+    const s = buyCrowCard(save);
+    if (!s) return;
+    playSe('coin');
+    persist(s);
+    close();
+    cardPops.push({ card: c, mode: 'got' });
+    book();
+  });
+  (pop.querySelector<HTMLElement>('[data-pop="buy"]:not(:disabled)') ?? pop.querySelector<HTMLElement>('button[data-pop]'))?.focus({ preventScroll: true });
 }
 
 // ===== カードのポップアップ =====

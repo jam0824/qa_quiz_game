@@ -122,7 +122,7 @@ describe('統合テスト：言の葉の書庫で棚を選んでルートコー�
     expect(runCleared(run)).toBe(true);
     s = earnCards(bankRun(s, run));
     expect(s.cards).toContain(cardNo('歯車の栞'));
-    const marks = (x: Save) => x.cards.filter(n => n >= 110 && n <= 117);
+    const marks = (x: Save) => x.cards.filter(n => n >= 111 && n <= 118);
     expect(marks(s)).toEqual([cardNo('歯車の栞')]);
     let again = startRun('terms', 0, [], []);
     for (let i = 0; i < 5; i++) ({ save: s, run: again } = defeatEnemy(s, again, { hp: MAX_HP, bounty: 10 }, () => 0));
@@ -148,8 +148,8 @@ describe('統合テスト：誓約と連続正解が、連戦・戦闘・賞金�
     const plain = r.quests.reduce((n, q) => n + defeatBounty('quest', q.stars), defeatBounty('boss'));
     expect(Math.abs(run.money - plain * 1.4)).toBeLessThanOrEqual(5);
     const s = earnCards(bankRun(newSave('a'), run));
-    expect(s.cards).toEqual(expect.arrayContaining([106, 107]));
-    expect(s.cards).not.toContain(108);
+    expect(s.cards).toEqual(expect.arrayContaining([107, 108]));
+    expect(s.cards).not.toContain(109);
   });
 
   it('連続正解：戦いの終わりの連続正解を連戦に持ちこすと、次の戦いは難しい問題から始まる', () => {

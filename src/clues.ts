@@ -2,8 +2,9 @@
 // 討伐のカード：どの地域の何体目の、どの敵が落とすかが分かる
 // 正解のカード：まだ正解していない問題を、掲示板に「手がかりの手配書」として貼る。まちがえると、はがされる（また買える）
 // 条件つきのカードは、手がかりにゲームの中でやることがそのまま書いてあるので売らない
+// ほかに、コレクションのカードを1枚だけ（No.090 渡り鴉の羽根ペン）、クロウが売っている。クリアのころの賞金でぎりぎり買える値段にする
 import type { Save } from './progress';
-import { cardHint, ownedCards, type Card } from './cards';
+import { CARDS, cardHint, ownedCards, type Card } from './cards';
 import { REGIONS } from './content';
 
 /** 値段（仮）：討伐のカードは一律、正解のカードはレア度1つにつき */
@@ -63,4 +64,15 @@ export function clueLine(s: Save, c: Card): string {
 export function settleClues(s: Save, answers: { id: string; correct: boolean }[]): Save {
   const clueWanted = s.clueWanted.filter(id => !answers.some(a => a.id === id));
   return clueWanted.length === s.clueWanted.length ? s : { ...s, clueWanted };
+}
+
+// ===== クロウから買うカード =====
+/** クロウが売っているカードと値段。値段はクリアのころの手持ち（3回目のプレイテストで、地図と持ち枠を買ったあと 765〜1000）から決めた */
+export const CROW_CARD = { name: '渡り鴉の羽根ペン', price: 800 };
+export const crowCard: Card = CARDS.find(c => c.name === CROW_CARD.name)!;
+
+/** クロウからカードを買う。賞金が足りないか、もう持っていれば null */
+export function buyCrowCard(s: Save): Save | null {
+  if (s.money < CROW_CARD.price || ownedCards(s).includes(crowCard.no)) return null;
+  return { ...s, money: s.money - CROW_CARD.price, cards: [...s.cards, crowCard.no] };
 }

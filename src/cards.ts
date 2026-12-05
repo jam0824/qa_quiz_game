@@ -1,5 +1,5 @@
-// コレクションのカード。全部で117枚：No.001 ギルドカード、No.002〜047 討伐（No.042〜046 は言の葉の書庫、No.047 は最後のルートコーズ）、
-// No.048〜086 正解、No.087〜117 条件つき（No.106〜109 は誓約のカード、No.110〜117 は書庫の栞のカード）
+// コレクションのカード。全部で118枚：No.001 ギルドカード、No.002〜047 討伐（No.042〜046 は言の葉の書庫、No.047 は最後のルートコーズ）、
+// No.048〜086 正解、No.087〜118 条件つき（No.090 は情報屋クロウから買うカード、No.107〜110 は誓約のカード、No.111〜118 は書庫の栞のカード）
 // 討伐のカードは、その敵を初めて倒して持ち帰ったときに手に入る。持っているかどうかは、保存してある「倒した記録」から決める。
 // 正解・条件つきのカードは、満たした時点で記録（save.cards）に入れる。一度もらえば無くならない
 import { REGIONS, FINAL_BOSS } from './content';
@@ -104,11 +104,13 @@ const MARKS: [ShelfId, string, string, string, string][] = [
   ['domain', '港の栞', '船乗りが航海日誌に挟んでいた栞。端末・車・ゲームと、寄った港の数だけ言葉が増える。', '分野ごとに独自の用語がある。モバイル・自動車・ゲームの言葉は、その分野の意味で使う。', 'a sea-blue rope-braided bookmark with a tiny ship anchor charm, lying on an open old book'],
 ];
 
-/** 条件つきのカード（No.087〜117）：[名前, レア度, 条件, 言い伝え, 教え, 判定, 絵の説明] */
+/** 条件つきのカード（No.087〜118）：[名前, レア度, 条件, 言い伝え, 教え, 判定, 絵の説明] */
 const COND: [string, number, string, string, string, (s: Save) => boolean, string][] = [
   ['船の切符', 2, '船長の依頼をこなす', '港町へ渡る船の切符。裏には船長の字で「積み荷は、降ろす前に数えろ」とある。', '受け入れテストでは、使う人の立場で、実際の使い方に沿って確かめる。', s => s.keys.includes('ticket'), 'An old paper ship ticket with a wax seal and a small painted sailing ship, slightly worn.'],
   ['水晶の鍵', 2, '森番の依頼をこなす', '水晶の森の門を開く鍵。のぞきこむと、向こうの景色がほんの少しゆがんで見える。', 'AIのテストでは正解を決めにくい。入力と出力の関係（メタモルフィック関係）などで確かめる。', s => s.keys.includes('crystal'), 'An ornate key carved entirely from clear glowing crystal, with prismatic light inside.'],
   ['古い地図', 2, '交換所で古い地図を買う', '地下迷宮の入口が描かれた古い地図。描かれていない通路のほうが、ずっと多い。', '探索的テストでは、テストチャーターで目的と範囲を決めてから歩き回る。', s => s.keys.includes('map'), 'A rolled-out ancient parchment map of an underground labyrinth with a faded compass rose.'],
+  // 情報屋クロウから賞金で買う（clues.ts の buyCrowCard）。条件を満たして届くカードではないので、判定はいつも false
+  ['渡り鴉の羽根ペン', 4, '情報屋クロウから賞金で買う', '情報屋クロウが帳面に書きつける黒い羽根ペン。これで書いた知らせは、誰が読んでも同じ判断ができるという。', 'テストの報告は、読む人が判断に使える形でまとめる。', () => false, "A black raven-feather quill pen with a dark iron nib resting across a small leather-bound informant's ledger."],
   ['澄んだ鏡の盾', 3, 'ノーミスでボスを倒す（地下迷宮の主も数える）', '一度も曇らせずにルートコーズの前に立った者だけが持てる盾。映るものは、いつも少しだけ足りない。', '欠陥が見つからないことは、欠陥が無いことの証明にはならない。', s => s.tally.perfectBoss > 0, 'A round mirror-polished silver shield, perfectly clear and gleaming, with a thin gold rim.'],
   ['ほつれた命綱', 2, 'HP10以下で戦いに勝つ', '切れる寸前で持ちこたえた命綱。結び目は、いちばん危ない所から順に固めてあった。', 'リスクの高いところから先にテストすれば、時間が尽きても大事な確認は済んでいる。', s => s.tally.closeWin > 0, 'A frayed climbing rope with one strand left intact, tied in a sturdy knot, faintly glowing.'],
   ['連なる星の首飾り', 3, '1つの戦いで10問続けて正解する', '十の星が連なる首飾り。十一個めの星は、同じ形では付けられないという。', '同じテストをくり返すだけでは、新しい欠陥は見つからなくなる。テストは見直して変えていく。', s => s.tally.maxCombo >= 10, 'A delicate necklace of ten small glowing star-shaped gems linked in a row.'],
@@ -125,12 +127,12 @@ const COND: [string, number, string, string, string, (s: Save) => boolean, strin
   ['八方の王印', 4, '8地域すべてのルートコーズを倒す', '八つの地域のルートコーズを鎮めた証の印。押すと、八方向に光が伸びる。', '機能だけでなく、性能・使いやすさ・セキュリティなどの品質特性を広く見て、テストの抜けを防ぐ。', s => GENRES.every(g => s.bosses.includes(g)), 'A heavy golden signet seal with an eight-pointed star engraved on its face.'],
   ['知恵の半月', 4, '全体の習得率を50%にする', '知恵の半分を満たした者の手に現れる、半分だけ光る月の飾り。', 'レビューなどの静的テストは、動かす前に欠陥を見つけられ、直すのも安くすむ。', s => { const m = mastery(s.seen); return m.mastered * 2 >= m.total; }, 'A crescent moon ornament, half of it glowing bright silver and half dark.'],
   ['満ちる知恵の泉', 5, 'どれか1つのジャンルの習得率を100%にする', 'ひとつの道を究めた者だけがたどり着く泉。どれほど汲んでも、水はあふれ続ける。', '欠陥が無くても、使う人のニーズに合わなければ、そのシステムは役に立たない。', s => GENRES.some(g => { const m = mastery(s.seen, g); return m.mastered === m.total; }), 'A small ornate stone fountain overflowing with glowing blue water.'],
-  // 誓約のカード（No.106〜109）：誓約を立てて地域のルートコーズを倒した数で、1枚ずつ増える
+  // 誓約のカード（No.107〜110）：誓約を立てて地域のルートコーズを倒した数で、1枚ずつ増える
   ['誓いの小指輪', 3, '誓約を1つ以上立てて、地域のルートコーズを倒す', 'みずから枷をはめて旅立った者に、ギルドが贈る細い指輪。内側に、立てた誓いが小さく刻まれている。', 'テストは時間・人手・環境の制約の中で行う。制約を先に確かめ、その中で何を優先するかを決める。', s => s.tally.vowBest >= 1, 'A slender silver ring with a tiny glowing oath rune engraved on the inside, resting on a velvet cushion.'],
   ['二筋の誓い紐', 4, '誓約を2つ以上立てて、地域のルートコーズを倒す', '二つの誓いを編みこんだ組紐。片方がほどけかけても、もう片方が持ち主を支えるという。', '情報や文書が足りないときは、経験とリスクを手がかりに、探索的テストで確かめながら進める。', s => s.tally.vowBest >= 2, 'Two braided cords, one crimson and one gold, tied together in an intricate knot that glows softly.'],
   ['三つ星の誓約書', 4, '誓約を3つ以上立てて、地域のルートコーズを倒す', '三つの誓いに署名した者だけが読める誓約書。開くたびに、署名した日の緊張がよみがえる。', 'すべては試せない。残ったリスクを関係者に伝え、受け入れるかどうかを一緒に判断する。', s => s.tally.vowBest >= 3, 'A rolled parchment oath scroll sealed with red wax, three small glowing stars floating above it.'],
   ['四つ誓いの王冠', 5, '誓約を4つ以上立てて、地域のルートコーズを倒す', '四つの誓いを立て、なお帰ってきた者の頭にだけ載る王冠。その重さは誓いの数と同じ。', 'テストの厳しさは状況で変える。リスクが高いところほど、深く厳密にテストする。', s => s.tally.vowBest >= 4, 'A regal crown with four large gemstones of different colors, radiating golden light.'],
-  // 栞のカード（No.110〜117）：言の葉の書庫で、その棚を選んで出発しルートコーズを倒すともらえる
+  // 栞のカード（No.111〜118）：言の葉の書庫で、その棚を選んで出発しルートコーズを倒すともらえる
   ...MARKS.map(([shelf, name, lore, lesson, art]): [string, number, string, string, string, (s: Save) => boolean, string] =>
     [name, 3, `言の葉の書庫で「${GENRE_LABEL[shelf]}」の棚を選んで出発し、ルートコーズを倒す`, lore, lesson, s => s.shelfBosses.includes(shelf), art]),
 ];
@@ -164,7 +166,7 @@ export const CARD_ART: Record<number, string> = Object.fromEntries([
 
 export const CARD_TOTAL = CARDS.length;
 
-/** 誓約を n 個立ててルートコーズを倒すと届く、いちばん上の誓約のカード（No.106〜109。4つ以上は No.109） */
+/** 誓約を n 個立ててルートコーズを倒すと届く、いちばん上の誓約のカード（No.107〜110。4つ以上は No.110） */
 const VOW_FIRST = CARDS.findIndex(c => c.name === '誓いの小指輪');
 export function vowCard(n: number): Card | undefined {
   return n >= 1 ? CARDS[VOW_FIRST + Math.min(n, 4) - 1] : undefined;
@@ -220,6 +222,7 @@ const COND_LINES: Record<string, string> = {
   船の切符: '船長さんの依頼、おつかれさま！ お礼に船の切符をもらえたよ。これで港町へ渡れるね！',
   水晶の鍵: '森番さんの依頼をこなしたから、水晶の鍵を預けてくれたよ！ これで森の門が開くね！',
   古い地図: '古い地図、買っちゃったね……！ 地下迷宮の入口が描いてある。ワタシの消し忘れ、見つかっちゃう……。',
+  渡り鴉の羽根ペン: 'クロウさんの羽根ペン、買っちゃったね！ これで書いた報告は、読んだ人が迷わないんだって。',
   澄んだ鏡の盾: 'ノーミスでボスを倒しちゃうなんて！ 鏡みたいに澄んだ戦いぶりだったから、盾が出てきたよ！',
   ほつれた命綱: 'HP10以下から勝ちきるなんて、ヒヤヒヤしたよ〜！ 切れる寸前で持ちこたえた命綱、あなたにぴったり。',
   連なる星の首飾り: '1つの戦いで10問続けて正解！ 星が10個つながって、首飾りになったよ！',

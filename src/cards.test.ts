@@ -9,8 +9,8 @@ import { newSave, applyFinal, bankRun, recordAnswers, type Save } from './progre
 const bring = (s: Save, ...ids: string[]) => bankRun(s, { genre: 'basic', stage: ids.length, loot: ids, hp: 100, money: 0, fromStart: false });
 
 describe('カードの一覧', () => {
-  it('コレクションブックの枠は全部で117', () => {
-    expect(CARD_TOTAL).toBe(117);
+  it('コレクションブックの枠は全部で118', () => {
+    expect(CARD_TOTAL).toBe(118);
   });
 
   it('番号は001から順に並び、かぶらない', () => {
@@ -53,12 +53,12 @@ describe('カードの一覧', () => {
     expect(new Set(CARDS.map(c => c.name)).size).toBe(CARDS.length);
   });
 
-  it('No.002〜047 が討伐、No.048〜086 が正解、No.087〜117 が条件つきのカード', () => {
-    expect(CARDS).toHaveLength(117);
+  it('No.002〜047 が討伐、No.048〜086 が正解、No.087〜118 が条件つきのカード', () => {
+    expect(CARDS).toHaveLength(118);
     const kinds = (from: number, to: number) => new Set(CARDS.slice(from - 1, to).map(c => c.kind));
     expect(kinds(2, 47)).toEqual(new Set(['hunt']));
     expect(kinds(48, 86)).toEqual(new Set(['answer']));
-    expect(kinds(87, 117)).toEqual(new Set(['cond']));
+    expect(kinds(87, 118)).toEqual(new Set(['cond']));
   });
 
   it('言の葉の書庫の討伐のカードは No.042〜046 で、最後のルートコーズは No.047', () => {
@@ -163,34 +163,34 @@ describe('正解のカード・条件つきのカード', () => {
     for (const name of ['水晶の鍵', '銀の天秤章', '迷宮の主の角笛']) expect(s.cards, name).not.toContain(no(name));
   });
 
-  it('誓約のカード：誓約を立ててルートコーズを倒した数に応じて、No.106〜109 がもらえる', () => {
+  it('誓約のカード：誓約を立ててルートコーズを倒した数に応じて、No.107〜110 がもらえる', () => {
     const vowBest = (n: number) => earnCards({ ...newSave('a'), tally: { ...newSave('a').tally, vowBest: n } }).cards;
     expect(vowBest(0)).toEqual([]);
-    expect(vowBest(1)).toEqual([106]);
-    expect(vowBest(3)).toEqual([106, 107, 108]);
-    expect(vowBest(4)).toEqual([106, 107, 108, 109]);
-    expect(vowBest(5)).toEqual([106, 107, 108, 109]);
-    expect(cardHint(CARDS[108])).toContain('4つ以上');
+    expect(vowBest(1)).toEqual([107]);
+    expect(vowBest(3)).toEqual([107, 108, 109]);
+    expect(vowBest(4)).toEqual([107, 108, 109, 110]);
+    expect(vowBest(5)).toEqual([107, 108, 109, 110]);
+    expect(cardHint(CARDS[109])).toContain('4つ以上');
   });
 
-  it('立てた誓約の数でルートコーズを倒したときにもらえる誓約のカード（4つ以上は No.109）', () => {
+  it('立てた誓約の数でルートコーズを倒したときにもらえる誓約のカード（4つ以上は No.110）', () => {
     expect(vowCard(0)).toBeUndefined();
     expect(vowCard(1)!.name).toBe('誓いの小指輪');
-    expect(vowCard(1)!.no).toBe(106);
-    expect(vowCard(3)!.no).toBe(108);
-    expect(vowCard(5)!.no).toBe(109);
+    expect(vowCard(1)!.no).toBe(107);
+    expect(vowCard(3)!.no).toBe(109);
+    expect(vowCard(5)!.no).toBe(110);
   });
 
-  it('栞のカード（No.110〜117）：言の葉の書庫で棚を選んで出発し、ルートコーズを倒すと、その棚の栞がもらえる', () => {
+  it('栞のカード（No.111〜118）：言の葉の書庫で棚を選んで出発し、ルートコーズを倒すと、その棚の栞がもらえる', () => {
     const shelves = SHELVES.map(x => x.shelf);
-    const marks = CARDS.slice(109, 117);
+    const marks = CARDS.slice(110, 118);
     expect(marks.map(c => c.kind)).toEqual(Array(8).fill('cond'));
     for (const [i, c] of marks.entries()) {
       const label = REGIONS.find(r => r.genre === shelves[i])!.label;
       expect(c.name, c.name).toMatch(/の栞$/);
       expect(cardHint(c), c.name).toBe(`言の葉の書庫で「${label}」の棚を選んで出発し、ルートコーズを倒す`);
     }
-    expect(earnCards({ ...newSave('a'), shelfBosses: ['design', 'agile'] }).cards).toEqual([112, 115]);
+    expect(earnCards({ ...newSave('a'), shelfBosses: ['design', 'agile'] }).cards).toEqual([113, 116]);
   });
 
   it('栞は、棚の問題に全部正解しても、ルートコーズを倒さなければもらえない', () => {
@@ -222,7 +222,7 @@ describe('正解のカード・条件つきのカード', () => {
 describe('収集率', () => {
   it('持っている枚数と全体の枚数を返す', () => {
     const s = bring(newSave('テスト太郎'), 'basic-1', 'basic-2');
-    expect(collectionRate(s)).toEqual({ owned: 3, total: 117 });
+    expect(collectionRate(s)).toEqual({ owned: 3, total: 118 });
   });
 });
 

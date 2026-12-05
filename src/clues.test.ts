@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { CLUE_PRICE, cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine } from './clues';
-import { CARDS, cardOf, earnCards } from './cards';
+import { CLUE_PRICE, cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, CROW_CARD, crowCard, buyCrowCard } from './clues';
+import { CARDS, cardOf, earnCards, ownedCards, cardHint, gotLine } from './cards';
 import { newSave, loadSave, type Save } from './progress';
 
 const rich = (over: Partial<Save> = {}): Save => ({ ...newSave('テスト'), money: 1000, ...over });
@@ -82,6 +82,33 @@ describe('手がかりの手配書に答える', () => {
   it('手がかりの手配書に無い問題に答えても、何も変わらない', () => {
     const s = buyClue(rich(), answer)!;
     expect(settleClues(s, [{ id: 'nothing', correct: false }])).toBe(s);
+  });
+});
+
+describe('クロウから買うカード', () => {
+  it('No.090 の「渡り鴉の羽根ペン」は、情報屋クロウが賞金で売っている条件つきのカード', () => {
+    expect(crowCard).toMatchObject({ no: 90, name: '渡り鴉の羽根ペン', kind: 'cond' });
+    expect(cardHint(crowCard)).toContain('クロウ');
+    expect(cluePrice(crowCard)).toBeNull();
+  });
+
+  it('賞金を払うと手に入る', () => {
+    const s = buyCrowCard(rich({ money: CROW_CARD.price }))!;
+    expect(s.money).toBe(0);
+    expect(ownedCards(s)).toContain(crowCard.no);
+  });
+
+  it('賞金が足りないとき・もう持っているときは買えない', () => {
+    expect(buyCrowCard(rich({ money: CROW_CARD.price - 1 }))).toBeNull();
+    expect(buyCrowCard(buyCrowCard(rich())!)).toBeNull();
+  });
+
+  it('買わなければ、ほかの条件を満たしても手に入らない', () => {
+    expect(earnCards({ ...rich(), money: 99999 }).cards).not.toContain(crowCard.no);
+  });
+
+  it('手に入れたときの女神のひとことは、クロウから買ったことにふれる', () => {
+    expect(gotLine(crowCard)).toContain('クロウ');
   });
 });
 
