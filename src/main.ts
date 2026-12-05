@@ -272,7 +272,13 @@ function prologue() {
   render('prologue', `
     <img class="m-bg" src="${asset('bg_office_night.png')}" alt="">
     <div class="m-bottom"><div class="window m-narration"><p>リリース前夜、午前2時。テスト結果は真っ赤のまま。<br>……ちょっとだけ目を閉じよう。</p></div></div>
-    ${tapNext()}`, { next: () => voidTalk() });
+    ${tapNext()}`, {
+    // 眠りに落ちて、画面がゆっくり白くなるのに合わせて鳴らす
+    next: () => {
+      playSe('aura');
+      voidTalk();
+    },
+  });
 }
 
 /** 白い空間で女神が話すこと。謝って、世界のことと、お願いしたい2つ（バグの退治・カード集め）を話す。押すたびに1つずつ進む */

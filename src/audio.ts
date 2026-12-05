@@ -1,4 +1,4 @@
-// 音楽と効果音。素材は OpenGameArt の CC0 と、正解の音だけ効果音ラボ（作者・元のページは下の一覧と docs/audio.html）
+// 音楽と効果音。素材は OpenGameArt の CC0 と、正解・攻撃が当たった・クリティカル・敵を倒した・コレクションブックを開く・白い空間へ行く音は効果音ラボ（作者・元のページは下の一覧と docs/audio.html）
 // 効果音ラボの規約：クレジットは任意。加工した音の配布と、音を自由に鳴らせる効果音集にすることは禁止。
 // なので効果音ラボの音はダウンロードしたまま入れ、音量はここの volume で合わせる（docs/audio.html は手元で聴く用で、公開しない）
 // 効果音は Web Audio で鳴らし（遅れが少ない）、曲は <audio> でくり返す。
@@ -17,6 +17,8 @@ const RUBBERDUCK = 'rubberduck';
 const RPG80 = { author: RUBBERDUCK, license: 'CC0', page: `${OGA}80-cc0-rpg-sfx` } as const;
 const RETRO512 = { author: JUNKALA, license: 'CC0', page: `${OGA}512-sound-effects-8-bit-style` } as const;
 const KENNEY_RPG = { author: KENNEY, license: 'CC0', page: `${OGA}50-rpg-sound-effects` } as const;
+const LAB = { author: '効果音ラボ', license: '効果音ラボの利用規約' } as const;
+const LAB_BATTLE = { ...LAB, page: 'https://soundeffect-lab.info/sound/battle/' } as const;
 const KENNEY_UI = { author: KENNEY, license: 'CC0', page: `${OGA}51-ui-sound-effects-buttons-switches-and-clicks` } as const;
 
 export const MUSIC = {
@@ -34,21 +36,23 @@ export type MusicId = keyof typeof MUSIC;
 export const SOUNDS = {
   select: { file: 'audio/se/select.wav', use: 'ボタンを押す', name: 'click1', ...KENNEY_UI, volume: 0.5 },
   tactic: { file: 'audio/se/tactic.wav', use: '作戦を選ぶ', name: 'drawKnife1', ...KENNEY_RPG, volume: 0.6 },
-  correct: { file: 'audio/se/decision16.mp3', use: '正解', name: '決定ボタンを押す16', author: '効果音ラボ', license: '効果音ラボの利用規約', page: 'https://soundeffect-lab.info/sound/button/', volume: 0.6 },
+  correct: { file: 'audio/se/decision16.mp3', use: '正解', name: '決定ボタンを押す16', ...LAB, page: 'https://soundeffect-lab.info/sound/button/', volume: 0.6 },
   wrong: { file: 'audio/se/wrong.wav', use: 'まちがい', name: 'sfx_sounds_error1', ...RETRO512, volume: 0.45 },
   timeout: { file: 'audio/se/timeout.wav', use: '時間切れ', name: 'sfx_sounds_negative1', ...RETRO512, volume: 0.45 },
   tick: { file: 'audio/se/tick.wav', use: '残り5秒からの秒読み', name: 'sfx_menu_move1', ...RETRO512, volume: 0.3 },
   slash: { file: 'audio/se/slash.wav', use: 'こちらの攻撃（斬撃）', name: 'blade_01', ...RPG80, volume: 0.6 },
-  hit: { file: 'audio/se/hit.wav', use: '攻撃が敵に当たる', name: 'creature_hurt_01', ...RPG80, volume: 0.45 },
-  critical: { file: 'audio/se/critical.wav', use: 'クリティカル', name: 'spell_02', ...RPG80, volume: 0.6 },
+  hit: { file: 'audio/se/剣で斬る1.mp3', use: '攻撃が敵に当たる', name: '剣で斬る1', ...LAB_BATTLE, volume: 0.6 },
+  critical: { file: 'audio/se/大剣で斬る.mp3', use: 'クリティカル', name: '大剣で斬る', ...LAB_BATTLE, volume: 0.6 },
   damage: { file: 'audio/se/damage.wav', use: '敵の攻撃・反撃を食らう', name: 'sfx_damage_hit3', ...RETRO512, volume: 0.5 },
-  defeat: { file: 'audio/se/defeat.wav', use: '敵を倒す', name: 'creature_die_01', ...RPG80, volume: 0.6 },
+  defeat: { file: 'audio/se/聖魔法.mp3', use: '敵を倒す', name: '聖魔法', ...LAB_BATTLE, volume: 0.8 },
   revive: { file: 'audio/se/revive.wav', use: 'ボスが起き上がる', name: 'creature_roar_01', ...RPG80, volume: 0.6 },
   item: { file: 'audio/se/item.wav', use: '道具のカードを使う', name: 'spell_01', ...RPG80, volume: 0.55 },
   card: { file: 'audio/se/card.wav', use: 'カードを手に入れる', name: 'item_gem_01', ...RPG80, volume: 0.6 },
   coin: { file: 'audio/se/coin.wav', use: '賞金を受け取る', name: 'handleCoins', ...KENNEY_RPG, volume: 0.6 },
-  book: { file: 'audio/se/book.wav', use: 'コレクションブックを開く', name: 'bookOpen', ...KENNEY_RPG, volume: 0.6 },
+  // 元の音が小さいので、1 より上げて前の音（bookOpen）と同じくらいの大きさにする
+  book: { file: 'audio/se/カードを扇状に開く.mp3', use: 'コレクションブックを開く', name: 'カードを扇状に開く', ...LAB, page: 'https://soundeffect-lab.info/sound/various/various3.html', volume: 1.4 },
   fanfare: { file: 'audio/se/fanfare.wav', use: '昇格試験の合格・ランクアップ', name: 'sfx_sounds_fanfare1', ...RETRO512, volume: 0.5 },
+  aura: { file: 'audio/se/オーラ2.mp3', use: 'オープニングで白い空間へ行く（画面が白くなる）', name: 'オーラ2', ...LAB, page: 'https://soundeffect-lab.info/sound/battle/battle2.html', volume: 0.6 },
   lose: { file: 'audio/se/lose.wav', use: '倒れる・試験に落ちる', name: 'sfx_sounds_negative2', ...RETRO512, volume: 0.5 },
 } satisfies Record<string, SoundDef>;
 export type SoundId = keyof typeof SOUNDS;

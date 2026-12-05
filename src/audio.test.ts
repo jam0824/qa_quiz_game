@@ -25,6 +25,27 @@ describe('音の一覧', () => {
     expect(SOUNDS.correct.license).toBe('効果音ラボの利用規約');
   });
 
+  it('攻撃が当たった音は効果音ラボの「剣で斬る1」、クリティカルは「大剣で斬る」を、加工しない mp3 のまま使う', () => {
+    expect(SOUNDS.hit.file).toBe('audio/se/剣で斬る1.mp3');
+    expect(SOUNDS.critical.file).toBe('audio/se/大剣で斬る.mp3');
+    for (const s of [SOUNDS.hit, SOUNDS.critical]) expect(s.license).toBe('効果音ラボの利用規約');
+  });
+
+  it('敵を倒した音は効果音ラボの「聖魔法」を、加工しない mp3 のまま使う', () => {
+    expect(SOUNDS.defeat.file).toBe('audio/se/聖魔法.mp3');
+    expect(SOUNDS.defeat.license).toBe('効果音ラボの利用規約');
+  });
+
+  it('コレクションブックを開く音は効果音ラボの「カードを扇状に開く」を、加工しない mp3 のまま使う', () => {
+    expect(SOUNDS.book.file).toBe('audio/se/カードを扇状に開く.mp3');
+    expect(SOUNDS.book.license).toBe('効果音ラボの利用規約');
+  });
+
+  it('オープニングで白い空間へ行くときの音は、効果音ラボの「オーラ2」を加工しない mp3 のまま使う', () => {
+    expect(SOUNDS.aura.file).toBe('audio/se/オーラ2.mp3');
+    expect(SOUNDS.aura.license).toBe('効果音ラボの利用規約');
+  });
+
   it('勝ったときの曲だけは、くり返さない', () => {
     expect(MUSIC.victory.loop).toBe(false);
     for (const [id, m] of Object.entries(MUSIC)) if (id !== 'victory') expect(m.loop, id).toBe(true);
