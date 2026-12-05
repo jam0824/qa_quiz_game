@@ -474,21 +474,21 @@ export const AI_QUESTIONS: QuizQuestion[] = [
     source: `${CAI} 4.5.2 データセット内の誤ってラベル付けされたデータ（p.45）`,
   },
   {
-    id: 'cai-53', genre: 'ai', type: 'choice',
+    id: 'cai-53', genre: 'ai', type: 'choice', calc: true,
     text: 'あるモデルの結果は、真陽性40、偽陽性10、偽陰性20、真陰性30だった。適合率は？',
     choices: ['80%', '約67%', '70%', '40%'], answer: 0,
     explain: '適合率＝TP÷(TP＋FP)＝40÷50で80%。陽性と予測したもののうち、本当に陽性だった割合。約67%は再現率（40÷60）、70%は正解率。',
     source: `${CAI} 5.1 混同行列（p.47）`,
   },
   {
-    id: 'cai-54', genre: 'ai', type: 'choice',
+    id: 'cai-54', genre: 'ai', type: 'choice', calc: true,
     text: 'あるモデルの結果は、真陽性90、偽陰性10、偽陽性30、真陰性70だった。再現率は？',
     choices: ['90%', '75%', '80%', '10%'], answer: 0,
     explain: '再現率＝TP÷(TP＋FN)＝90÷100で90%。実際の陽性をどれだけ見逃さなかったかを表し、感度とも呼ぶ。75%は適合率（90÷120）、80%は正解率。',
     source: `${CAI} 5.1 混同行列（p.47）`,
   },
   {
-    id: 'cai-55', genre: 'ai', type: 'choice',
+    id: 'cai-55', genre: 'ai', type: 'choice', calc: true,
     text: '適合率が0.9、再現率が0.1のモデルのF1スコアは？',
     choices: ['0.18', '0.5', '0.9', '0.1'], answer: 0,
     explain: 'F1スコアは適合率と再現率の調和平均で、2×0.9×0.1÷(0.9＋0.1)＝0.18。単純な平均の0.5と違い、小さい方に強く引っぱられるので、片方だけ高いモデルは高く評価されない。',
@@ -906,7 +906,7 @@ export const AI_QUESTIONS: QuizQuestion[] = [
     source: `${CAI} 9.2 ペアワイズテスト（p.77）`,
   },
   {
-    id: 'cai-105', genre: 'ai', type: 'choice',
+    id: 'cai-105', genre: 'ai', type: 'choice', calc: true,
     text: '自動運転車のテストで、天候3種・路面2種・時間帯2種をパラメータにする。全組み合わせをテストすると何通り？',
     choices: ['12通り', '7通り', '6通り', '3通り'],
     answer: 0,
@@ -938,7 +938,7 @@ export const AI_QUESTIONS: QuizQuestion[] = [
     source: `${CAI} 9.4 A/B テスト（p.79）`,
   },
   {
-    id: 'cai-109', genre: 'ai', type: 'choice',
+    id: 'cai-109', genre: 'ai', type: 'choice', calc: true,
     text: '数の平均を求めるプログラムで、入力{2, 4, 9}・期待結果5のソーステストケースが合格した。各要素を3倍にするMRでフォローアップテストケースを作ると、期待結果は？',
     choices: ['15', '5', '45', '8'],
     answer: 0,

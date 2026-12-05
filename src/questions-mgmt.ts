@@ -740,7 +740,7 @@ export const MGMT_QUESTIONS: QuizQuestion[] = [
     source: `${TM} 3.2.1 品質コスト（p.72）`,
   },
   {
-    id: 'tm-81', genre: 'mgmt', type: 'choice',
+    id: 'tm-81', genre: 'mgmt', type: 'choice', calc: true,
     text: '欠陥1件あたりの平均は、リリース前に見つければ評定と内部失敗のコストで計500ドル、リリース後に見つかれば外部失敗コストで3,000ドル。欠陥予防コストは300ドル。リリース前に見つけたときの、欠陥1件あたりの平均節約額は？',
     choices: ['2,500ドル', '2,200ドル', '3,000ドル', '3,500ドル'],
     answer: 0,
@@ -748,7 +748,7 @@ export const MGMT_QUESTIONS: QuizQuestion[] = [
     source: `${TM} 3.2.2 テストの費用対効果の関係（p.73）`,
   },
   {
-    id: 'tm-82', genre: 'mgmt', type: 'choice',
+    id: 'tm-82', genre: 'mgmt', type: 'choice', calc: true,
     text: 'あるリリースの品質コストは、欠陥予防1,000ドル、評定2,000ドル、内部失敗1,000ドル、外部失敗6,000ドルだった。総品質コストは？',
     choices: ['10,000ドル', '9,000ドル', '6,000ドル', '4,000ドル'],
     answer: 0,
@@ -1492,7 +1492,7 @@ export const MGMT_QUESTIONS: QuizQuestion[] = [
     source: `${ETM} 5.8.4 テストマネジメントの倫理（p.43）`,
   },
   {
-    id: 'etm-90', genre: 'mgmt', type: 'choice',
+    id: 'etm-90', genre: 'mgmt', type: 'choice', calc: true,
     text: 'テストケースは200件。1件を1回実行するのに平均1時間かかり、各ケースは平均2回実行すると見込む。テスト実行にかかる時間は何時間？',
     choices: ['400時間', '200時間', '100時間', '800時間'],
     answer: 0,
@@ -1512,7 +1512,7 @@ export const MGMT_QUESTIONS: QuizQuestion[] = [
     source: `${ETM} 6.2.1 テスト見積り（p.45）`,
   },
   {
-    id: 'etm-92', genre: 'mgmt', type: 'choice',
+    id: 'etm-92', genre: 'mgmt', type: 'choice', calc: true,
     text: '過去の類似プロジェクトでは、1ファンクションポイントあたり5件の欠陥が見つかった。今回の規模は120ファンクションポイント。見込む欠陥数は？',
     choices: ['600件', '24件', '125件', '120件'],
     answer: 0,
@@ -1831,14 +1831,14 @@ export const MGMT_QUESTIONS: QuizQuestion[] = [
     source: `${ETM} 5.7 組織全体にわたるツールの統合（p.41〜42）`,
   },
   {
-    id: 'etm-130', genre: 'mgmt', type: 'choice',
+    id: 'etm-130', genre: 'mgmt', type: 'choice', calc: true,
     text: '2つの方法で見積る。①テスト実行：100件、1件1回1時間、平均2回実行。②全体の工数：開発工数1,000時間、過去の類似案件ではテスト工数が開発工数の30％。それぞれ何時間？',
     choices: ['①200時間 ②300時間', '①100時間 ②300時間', '①400時間 ②300時間', '①200時間 ②700時間'], answer: 0,
     explain: '①は1件の実行時間×回数で、100件×1時間×2回＝200時間。②は類似案件の履歴を使い開発工数から求め、1,000×0.3＝300時間。どの方法でも、テスト文書の作成やテストデータの準備などの時間も含める。',
     source: `${ETM} 6.2.1 テスト見積り（p.45〜46）`,
   },
   {
-    id: 'etm-131', genre: 'mgmt', type: 'choice',
+    id: 'etm-131', genre: 'mgmt', type: 'choice', calc: true,
     text: '過去の類似案件では1ファンクションポイントあたり欠陥5件で、90％はテストで、10％はリリース後に見つかった。テストで見つけた欠陥の80％はリリース前に解決した。今回は200ファンクションポイント。見込みは？',
     choices: ['発見900件・解決720件・リリース後100件', '発見1000件・解決800件・リリース後100件', '発見900件・解決720件・リリース後280件', '発見900件・解決810件・リリース後90件'], answer: 0,
     explain: '過去の比率を今回の規模に当てはめる。総数は200×5＝1,000件、テストで発見は900件、その80％の720件を解決、リリース後に見つかるのは100件。見つけたが未解決の180件は、リリース後に見つかる数とは別。',

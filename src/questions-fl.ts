@@ -307,7 +307,7 @@ export const FL_QUESTIONS: QuizQuestion[] = [
 
   // ===== 第4章 テスト分析と設計 =====
   {
-    id: 'fl-16', genre: 'basic', type: 'choice',
+    id: 'fl-16', genre: 'basic', type: 'choice', calc: true,
     text: '整数の年齢 18〜64 が有効なとき、2値境界値分析で選ぶ値は？',
     choices: ['17, 18, 64, 65', '18, 41, 64', '0, 18, 64, 100', '18, 19, 63, 64'],
     answer: 0,
@@ -315,7 +315,7 @@ export const FL_QUESTIONS: QuizQuestion[] = [
     source: `${FL} 4.2.2 境界値分析（p.40）`,
   },
   {
-    id: 'fl-17', genre: 'basic', type: 'choice',
+    id: 'fl-17', genre: 'basic', type: 'choice', calc: true,
     text: '整数の入力で「1〜10 が有効」、0以下は「小さすぎ」、11以上は「大きすぎ」と表示する。無効なものも含めてパーティションはいくつある？',
     choices: ['3つ', '2つ', '10個', '1つ'],
     answer: 0,
@@ -369,7 +369,7 @@ export const FL_QUESTIONS: QuizQuestion[] = [
     source: `${FL} 4.1 テスト技法の概要（p.39）`,
   },
   {
-    id: 'fl-48', genre: 'basic', type: 'choice',
+    id: 'fl-48', genre: 'basic', type: 'choice', calc: true,
     text: '入力が2つあり、会員種別を「一般・学生・シニア」、支払い方法を「現金・カード」に分けた。イーチチョイスカバレッジを100%にする最少のテストケース数は？',
     choices: ['3', '5', '6', '2'],
     answer: 0,
@@ -377,7 +377,7 @@ export const FL_QUESTIONS: QuizQuestion[] = [
     source: `${FL} 4.2.1 同値分割法（p.40）`,
   },
   {
-    id: 'fl-49', genre: 'basic', type: 'choice',
+    id: 'fl-49', genre: 'basic', type: 'choice', calc: true,
     text: '整数の点数で 0〜100 が有効、101 以上は無効とする。上の境界値 100 について、3値境界値分析で選ぶ値の組は？',
     choices: ['99, 100, 101', '100, 101', '98, 99, 100', '100, 101, 102'],
     answer: 0,
@@ -385,7 +385,7 @@ export const FL_QUESTIONS: QuizQuestion[] = [
     source: `${FL} 4.2.2 境界値分析（p.40）`,
   },
   {
-    id: 'fl-50', genre: 'basic', type: 'choice',
+    id: 'fl-50', genre: 'basic', type: 'choice', calc: true,
     text: '送料の判定に「会員か」「クーポンを使うか」「購入額5000円以上か」「離島あてか」の4条件がある（どれも真か偽）。完全なデシジョンテーブルの列数は？',
     choices: ['16', '8', '4', '32'],
     answer: 0,
@@ -393,7 +393,7 @@ export const FL_QUESTIONS: QuizQuestion[] = [
     source: `${FL} 4.2.3 デシジョンテーブルテスト（p.41）`,
   },
   {
-    id: 'fl-51', genre: 'basic', type: 'choice',
+    id: 'fl-51', genre: 'basic', type: 'choice', calc: true,
     text: '入場料の判定に「12歳以下」「65歳以上」「会員」の3条件がある（どれも真か偽、列の統合はしない）。デシジョンテーブルテストでカバレッジ100%にするのに必要なテストケースは最少いくつ？',
     choices: ['6', '8', '4', '5'],
     answer: 0,
@@ -401,7 +401,7 @@ export const FL_QUESTIONS: QuizQuestion[] = [
     source: `${FL} 4.2.3 デシジョンテーブルテスト（p.41）`,
   },
   {
-    id: 'fl-52', genre: 'basic', type: 'choice',
+    id: 'fl-52', genre: 'basic', type: 'choice', calc: true,
     text: '状態は停止・再生中・一時停止。有効な遷移は 停止→再生中、再生中→一時停止、一時停止→再生中、再生中→停止、一時停止→停止 の5つ。停止→再生中→一時停止→再生中→停止 と進むテスト1件の有効遷移カバレッジは？',
     choices: ['80%', '100%', '60%', '75%'],
     answer: 0,
@@ -409,7 +409,7 @@ export const FL_QUESTIONS: QuizQuestion[] = [
     source: `${FL} 4.2.4 状態遷移テスト（p.42）`,
   },
   {
-    id: 'fl-53', genre: 'basic', type: 'choice',
+    id: 'fl-53', genre: 'basic', type: 'choice', calc: true,
     text: '状態は「待機」「投入済み」、イベントは「硬貨投入」「返却」「購入」。待機では硬貨投入だけ、投入済みでは3つとも受け付け、それ以外は無効な遷移。全遷移カバレッジのカバレッジアイテム数は？',
     choices: ['6', '4', '2', '8'],
     answer: 0,
@@ -417,7 +417,7 @@ export const FL_QUESTIONS: QuizQuestion[] = [
     source: `${FL} 4.2.4 状態遷移テスト（p.41〜42）`,
   },
   {
-    id: 'fl-54', genre: 'basic', type: 'choice',
+    id: 'fl-54', genre: 'basic', type: 'choice', calc: true,
     text: '実行可能なステートメントが40あるコードで、テストケースAは30、Bは20のステートメントを通した。Bが通ったステートメントは、すべてAも通っている。AとBを合わせたステートメントカバレッジは？',
     choices: ['75%', '100%', '50%', '25%'],
     answer: 0,
@@ -530,7 +530,7 @@ export const FL_QUESTIONS: QuizQuestion[] = [
     source: `${FL} 5.1.5 テストケースの優先順位付け（p.51）`,
   },
   {
-    id: 'fl-64', genre: 'basic', type: 'choice',
+    id: 'fl-64', genre: 'basic', type: 'choice', calc: true,
     text: '追加カバレッジの優先順位付けで実行順を決める。全10ステートメントのうち、Aは1〜6、Bは1〜5、Cは7〜10、Dは4〜8を通る。2番目に実行するのは？',
     choices: ['テストC', 'テストD', 'テストB', 'テストA'],
     answer: 0,

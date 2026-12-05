@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { FL_QUESTIONS } from './questions-fl';
 import { ALL_QUESTIONS as QUESTIONS } from './pool';
 import { SYLLABUS_LOS } from './syllabus-los';
+import { createBattle, DEFAULT_CONFIG } from './battle';
 
 describe('問題データ', () => {
   it('問題のIDが重複していない', () => {
@@ -158,5 +159,26 @@ describe('答えが言い回しで透けない', () => {
       return c.right.length >= avg * 1.6 && c.right.length - avg >= 8;
     }).map(c => c.id);
     expect(bad).toEqual([]);
+  });
+});
+
+describe('計算問題の印（統合テスト）', () => {
+  // 14回目のプレイテストで、時間切れ・ぎりぎりになったのは計算の要る問題だった
+  const examples = ['fl-48', 'fl-51', 'fl-53', 'fl-64', 'tta-13', 'cai-55', 'etm-90'];
+
+  it('数えたり計算したりする問題に印が付いている', () => {
+    for (const id of examples) expect(QUESTIONS.find(q => q.id === id), id).toMatchObject({ calc: true });
+  });
+
+  it('式を覚えているかだけを問う問題には付けない（三点見積りの式）', () => {
+    expect(QUESTIONS.find(q => q.id === 'fl-22')).not.toHaveProperty('calc');
+  });
+
+  it('印の付いた実際の問題では、戦闘で「せかす」が出ない', () => {
+    const calc = QUESTIONS.filter(q => q.type === 'choice' && q.calc);
+    expect(calc.length).toBeGreaterThanOrEqual(40);
+    for (const q of calc)
+      for (let i = 0; i < 20; i++)
+        expect(createBattle([q], { ...DEFAULT_CONFIG, intents: true }, () => i / 20).current.intent, q.id).not.toBe('rush');
   });
 });

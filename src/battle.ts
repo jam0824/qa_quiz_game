@@ -8,6 +8,8 @@ export type ChoiceQuestion = {
   answer: number;
   explain: string;
   source: string;
+  /** 数えたり計算したりして答える問題。「せかす」を出さない（読む・考える時間に加えて計算の時間が要るため） */
+  calc?: boolean;
 };
 
 export type OrderQuestion = {
@@ -204,7 +206,10 @@ export type AnswerResult = {
   correct: boolean;
   timedOut: boolean;
   critical: boolean;
+  /** この戦いでの連続正解（ダメージのボーナスに使う。画面には出さない） */
   combo: number;
+  /** 前の戦いから持ちこした分を含めた連続正解（画面に出す数） */
+  streak: number;
   damageToEnemy: number;
   damageToPlayer: number;
   /** 2問続けて正解しないと通らないボスに、ダメージが通らなかった */
@@ -230,6 +235,8 @@ export type BattleState = {
   enemyHp: number;
   combo: number;
   maxCombo: number;
+  /** この戦いで届いた連続正解のいちばん大きい数（前の戦いから持ちこした分を含める） */
+  maxStreak: number;
   correctCount: number;
   answeredCount: number;
   pool: Question[];
@@ -265,11 +272,13 @@ export const isOxQuestion = (question: Question): boolean =>
   question.type === 'choice' && isOxChoices(question.choices);
 
 /** 次の問題の予告を決める。enemyHp は出題するときの敵のHP（HPが半分を切ると本気を出すボスのため） */
-function decideIntent(config: BattleConfig, enemyHp: number, rng: () => number): Pick<PresentedQuestion, 'intent' | 'shownIntent'> {
+function decideIntent(config: BattleConfig, enemyHp: number, rng: () => number, question: Question): Pick<PresentedQuestion, 'intent' | 'shownIntent'> {
   if (!config.intents) return { intent: 'strike', shownIntent: 'strike' };
   const rule = config.rule;
   if (rule === 'enrage' && enemyHp * 2 <= config.enemyMaxHp) return { intent: 'heavy', shownIntent: 'heavy' };
-  const intent = pickIntent(rng, rule === 'hurry' ? ['rush'] : []);
+  // 急ぐボスは、いつも時間が短いので「せかす」を重ねない。計算問題にも出さない
+  const noRush = rule === 'hurry' || (question.type === 'choice' && question.calc);
+  const intent = pickIntent(rng, noRush ? ['rush'] : []);
   if (rule === 'hidden' || hasVow(config, 'dark')) return { intent, shownIntent: 'unknown' };
   if (rule === 'liar' && rng() < LIE_RATIO) return { intent, shownIntent: pickIntent(rng, [intent]) };
   return { intent, shownIntent: intent };
@@ -292,7 +301,7 @@ export function completeMatch(left: string[], right: string[], links: [string, s
 }
 
 function present(question: Question, config: BattleConfig, rng: () => number, enemyHp: number): PresentedQuestion {
-  const { intent, shownIntent } = decideIntent(config, enemyHp, rng);
+  const { intent, shownIntent } = decideIntent(config, enemyHp, rng, question);
   // 制限時間は読む時間＋考える時間。せかす・急ぐボス・時間の誓約で縮めるのは考える時間だけで、重なっても強いほうだけかける
   const ratio = Math.min(INTENTS[intent].time, config.rule === 'hurry' ? HURRY_RATIO : 1, hasVow(config, 'quick') ? QUICK_RATIO : 1);
   // 問題文を見てから作戦を選ぶ戦いでは、作戦を選ぶぶんも足す（問題文の前に選ぶ戦いは、問題文が出てから時計が動くので足さない）
@@ -378,6 +387,7 @@ export function createBattle(
     enemyHp: config.enemyMaxHp,
     combo: 0,
     maxCombo: 0,
+    maxStreak: 0,
     correctCount: 0,
     answeredCount: 0,
     pool: questions,
@@ -431,7 +441,7 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
       combo: 0,
       streak: 0,
       answeredCount: state.answeredCount + 1,
-      lastResult: { correct: false, timedOut, critical: false, combo: 0, damageToEnemy: 0, damageToPlayer, ...(regen ? { regen } : {}), ...(lied ? { lied } : {}), ...(echo ? { echo } : {}) },
+      lastResult: { correct: false, timedOut, critical: false, combo: 0, streak: 0, damageToEnemy: 0, damageToPlayer, ...(regen ? { regen } : {}), ...(lied ? { lied } : {}), ...(echo ? { echo } : {}) },
     };
   }
   const combo = state.combo + 1;
@@ -461,10 +471,11 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
     streak: state.streak + 1,
     combo,
     maxCombo: Math.max(state.maxCombo, combo),
+    maxStreak: Math.max(state.maxStreak, state.streak + 1),
     correctCount: state.correctCount + 1,
     answeredCount: state.answeredCount + 1,
     lastResult: {
-      correct: true, timedOut: false, critical, combo, damageToEnemy, damageToPlayer,
+      correct: true, timedOut: false, critical, combo, streak: state.streak + 1, damageToEnemy, damageToPlayer,
       ...(blocked ? { blocked } : {}), ...(revived ? { revived } : {}), ...(lied ? { lied } : {}), ...(exhausted ? { exhausted } : {}),
     },
   };

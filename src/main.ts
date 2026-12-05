@@ -880,7 +880,7 @@ function result(out: Fought, o: ResultOpts) {
   const stats = [
     ...(o.stats ?? [
       ['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`],
-      ['最大コンボ', String(out.state.maxCombo)],
+      ['最大連続正解', String(out.state.maxStreak)],
       ['獲得した貢献度', `+ ${out.points}`],
       ...(out.won && !out.state.config.exam ? [['残りHP', `${o.hp ?? out.state.playerHp} / ${MAX_HP}`] as [string, string]] : []),
       ...(o.more ?? []),
@@ -1793,14 +1793,14 @@ const DEV_JUMP: Record<string, () => void> = {
   dungeon: () => void floorBattle(startDelve()), delve: () => delveBetween({ floor: 3, hp: 70, money: 50 }, '（確認用）'),
   special: () => specialAccept(specialsOpen(save)[0] ?? SPECIALS_FALLBACK()), trueending: trueEnding, license: () => license(),
   // 札がたくさん出たボス撃破の結果（画面に収まるかの確認用）
-  clear: () => (cardPops.push({ card: CARDS[5], mode: 'got' }, { card: CARDS.find(c => c.kind === 'cond')!, mode: 'got' }), result({ won: true, points: 150, answers: [], hunted: [{ id: 'x', bounty: 5 }], state: { correctCount: 5, answeredCount: 5, maxCombo: 5, playerHp: 100, config: DEFAULT_CONFIG } } as unknown as Fought, {
+  clear: () => (cardPops.push({ card: CARDS[5], mode: 'got' }, { card: CARDS.find(c => c.kind === 'cond')!, mode: 'got' }), result({ won: true, points: 150, answers: [], hunted: [{ id: 'x', bounty: 5 }], state: { correctCount: 5, answeredCount: 5, maxCombo: 5, maxStreak: 5, playerHp: 100, config: DEFAULT_CONFIG } } as unknown as Fought, {
     head: 'ルートコーズ撃破！', bounty: 60,
     notes: ['ほかに 4枚のカードも<br>持ち帰った！', '預かりの賞金 60 も<br>持ち帰った！', 'はじまりの草原の<br>バグが止まった！', 'Eランクの昇格試験を<br>受けられるようになった！'],
     line: 'はじまりの草原、静かになったね……。ほかの地域にも、ワタシの「やらかし」が眠ってるの。',
     buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['map', '世界地図へ', '', () => worldMap()]],
   })),
   // 倒れて、保険で1枚守り、ほかを失ったときのポップアップの確認用
-  lost: () => (cardPops.push({ card: CARDS[24], mode: 'kept' }, { card: CARDS[3], mode: 'lost' }), result({ won: false, points: 20, answers: [], hunted: [], state: { correctCount: 2, answeredCount: 5, maxCombo: 1, playerHp: 0, config: DEFAULT_CONFIG } } as unknown as Fought, {
+  lost: () => (cardPops.push({ card: CARDS[24], mode: 'kept' }, { card: CARDS[3], mode: 'lost' }), result({ won: false, points: 20, answers: [], hunted: [], state: { correctCount: 2, answeredCount: 5, maxCombo: 1, maxStreak: 1, playerHp: 0, config: DEFAULT_CONFIG } } as unknown as Fought, {
     head: '討伐失敗……', notes: ['預かりの賞金 30 を<br>落としてしまった……'], line: 'ドンマイ！', buttons: [['guild', 'ギルドへ戻る', '', () => guild()]],
   })),
 };

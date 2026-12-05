@@ -795,7 +795,7 @@ export const AUTO_QUESTIONS: QuizQuestion[] = [
     source: `${TAS} 4.3.3 テスト自動化データとインターフェース要件の定義（p.36）`,
   },
   {
-    id: 'tas-40', genre: 'auto', type: 'choice',
+    id: 'tas-40', genre: 'auto', type: 'choice', calc: true,
     text: '自動化への投資は計100時間。自動化すると、1回の実行が手動より5時間短くなる。20回実行したときのROI（削減効果÷投資）は？',
     choices: ['1', '100', '0.05', '20'], answer: 0,
     explain: '削減効果は 5時間×20回＝100時間。ROI＝100÷100＝1で、投資した時間をちょうど取り戻した。投資で割り忘れると100、回数を掛け忘れると0.05。20は投資を取り戻すのに要る実行回数で、ROIではない。',
@@ -815,7 +815,7 @@ export const AUTO_QUESTIONS: QuizQuestion[] = [
     source: `${TAS} 5.2.1 テスト自動化メトリクスの分類（p.39〜40）`,
   },
   {
-    id: 'tas-42', genre: 'auto', type: 'choice',
+    id: 'tas-42', genre: 'auto', type: 'choice', calc: true,
     text: 'ある夜の自動テストは、合格180件、不合格20件だった。シラバスの定義で「合格・不合格比率」を求めると？',
     choices: ['9', '0.9', '0.1', '160'], answer: 0,
     explain: 'このメトリクスは、合格したテストの数を不合格のテストの数で割る。180÷20＝9。0.9は全体に占める合格の割合で、別の数字。',

@@ -100,7 +100,7 @@ export const DESIGN_QUESTIONS: QuizQuestion[] = [
     source: `${TA} 5.2.2 レビュー技法の応用（p.48〜49）`,
   },
   {
-    id: 'design-1', genre: 'design', type: 'choice',
+    id: 'design-1', genre: 'design', type: 'choice', calc: true,
     text: '整数 x が「1 ≤ x ≤ 100」なら有効。簡易ドメインカバレッジで選ぶ ON ポイントと OFF ポイントは？',
     choices: ['0, 1, 100, 101', '1, 50, 100', '0, 50, 101', '1, 2, 99, 100'], answer: 0,
     explain: '≤ は閉じた境界線。ONポイントは境界線上の 1 と 100、OFFポイントは外側でいちばん近い 0 と 101。ドメインテストは境界値分析を広げたものなので、1変数ならおなじみの値になる。',
@@ -256,7 +256,7 @@ export const DESIGN_QUESTIONS: QuizQuestion[] = [
     source: `${TA} 2.2 リスクコントロール（p.25）`,
   },
   {
-    id: 'ta-26', genre: 'design', type: 'choice',
+    id: 'ta-26', genre: 'design', type: 'choice', calc: true,
     text: '整数 x が「10 ≤ x かつ x < 20」なら有効。簡易ドメインカバレッジで選ぶ ON ポイントと OFF ポイントは？',
     choices: ['ON: 10, 19 / OFF: 9, 20', 'ON: 10, 20 / OFF: 9, 21', 'ON: 11, 19 / OFF: 10, 20', 'ON: 10, 19 / OFF: 9, 21'],
     answer: 0,
@@ -272,7 +272,7 @@ export const DESIGN_QUESTIONS: QuizQuestion[] = [
     source: `${TA} 3.1.1 ドメインテスト（p.29）`,
   },
   {
-    id: 'ta-28', genre: 'design', type: 'choice',
+    id: 'ta-28', genre: 'design', type: 'choice', calc: true,
     text: 'OS（3値）、ブラウザー（2値）、言語（3値）で、各パラメーターのベースの値を1つずつ決めた。ベースチョイスカバレッジのカバレッジアイテムはいくつ？',
     choices: ['6', '9', '18', '8'],
     answer: 0,
@@ -303,7 +303,7 @@ export const DESIGN_QUESTIONS: QuizQuestion[] = [
     source: `${TA} 3.2.1 CRUDテスト（p.31）`,
   },
   {
-    id: 'ta-32', genre: 'design', type: 'choice',
+    id: 'ta-32', genre: 'design', type: 'choice', calc: true,
     text: '状態A・B・Cと、A→B、B→C、C→A、B→A の4つの遷移を持つモデル。1スイッチカバレッジのカバレッジアイテム（続けて起きる2つの遷移）はいくつ？',
     choices: ['5', '4', '6', '3'],
     answer: 0,
@@ -311,7 +311,7 @@ export const DESIGN_QUESTIONS: QuizQuestion[] = [
     source: `${TA} 3.2.2 状態遷移テスト（p.32）`,
   },
   {
-    id: 'ta-33', genre: 'design', type: 'choice',
+    id: 'ta-33', genre: 'design', type: 'choice', calc: true,
     text: 'ユースケースに、商品を追加する手順をくり返すループがある（10回まで実行できる）。シンプルループカバレッジで試すくり返しの回数は？',
     choices: ['0回・1回・典型的な回数（2回以上）・10回', '0回・1回・典型的な回数（2回以上）・11回', '1回・2回・典型的な回数（5回）・10回', '0回・典型的な回数（2回以上）・10回・11回'],
     answer: 0,
@@ -330,7 +330,7 @@ export const DESIGN_QUESTIONS: QuizQuestion[] = [
     source: `${TA} 3.2.3 シナリオベースドテスト（p.32）`,
   },
   {
-    id: 'ta-35', genre: 'design', type: 'choice',
+    id: 'ta-35', genre: 'design', type: 'choice', calc: true,
     text: '条件C1・C2は2値（Y/N）、C3は3値（低・中・高）。最小化したルールは (Y,-,-)(N,Y,-)(N,N,低)(N,N,中) の4つ。チェックサムから分かることは？',
     choices: ['11で元より少なく、不完全', '12で元と等しく、正しく最小化', '13で元より多く、ルールが重複', '4で元より少なく、不完全'],
     answer: 0,
@@ -463,7 +463,7 @@ export const DESIGN_QUESTIONS: QuizQuestion[] = [
     source: `${TA} 4.4 互換性テスト（p.44）`,
   },
   {
-    id: 'ta-51', genre: 'design', type: 'choice',
+    id: 'ta-51', genre: 'design', type: 'choice', calc: true,
     text: 'リリース前に除去した欠陥が90件、リリース後6か月で見つかった欠陥が10件。この時点で見積もった欠陥除去効率（DRE）は？',
     choices: ['90%', '10%', '11%', '100%'],
     answer: 0,
@@ -814,7 +814,7 @@ export const DESIGN_QUESTIONS: QuizQuestion[] = [
     source: `${MBT} 3.1.1 テストの選択基準（p.28〜29）`,
   },
   {
-    id: 'mbt-29', genre: 'design', type: 'choice',
+    id: 'mbt-29', genre: 'design', type: 'choice', calc: true,
     text: '申込みのワークフロー：「入力」→判断「会員？」→はいなら「ポイント付与」、いいえなら「会員登録」→合流→「確認メール」→終了。アクティビティカバレッジ100%に要る最少のテストケース数は？',
     choices: ['2本', '1本', '3本', '4本'],
     answer: 0,
@@ -863,7 +863,7 @@ export const DESIGN_QUESTIONS: QuizQuestion[] = [
     source: `${MBT} 3.2.1 テスト生成における自動化の度合い（p.31）`,
   },
   {
-    id: 'mbt-35', genre: 'design', type: 'choice',
+    id: 'mbt-35', genre: 'design', type: 'choice', calc: true,
     text: 'ドアの状態遷移モデル：「閉」→開ける→「開」、「開」→閉める→「閉」、「閉」→施錠→「施錠」、「施錠」→解錠→「閉」。「閉」から始めて遷移カバレッジ100%にするのに要る最少のテストケース数は？',
     choices: ['1本', '2本', '3本', '4本'],
     answer: 0,

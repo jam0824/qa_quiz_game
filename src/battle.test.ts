@@ -25,6 +25,7 @@ import {
   type BattleConfig,
   type BattleState,
   type Question,
+  type ChoiceQuestion,
 } from './battle';
 
 const OX = ['○', '×'];
@@ -74,6 +75,16 @@ const answerWrongly = (s: BattleState, elapsed = 5) => {
 };
 
 describe('攻撃（正解したとき）', () => {
+  it('答えの結果に、前の戦いから持ちこした分を含めた連続正解の数が入る（画面に出す数はこれ1つ）', () => {
+    const s0 = createBattle([choiceQ('1'), choiceQ('2')], { ...config }, fixedRng(), { streak: 4 });
+    const s1 = answerCorrectly(s0);
+    expect(s1.lastResult).toMatchObject({ streak: 5, combo: 1 });
+    expect(s1.maxStreak).toBe(5);
+    const s2 = answerWrongly(proceed(s1));
+    expect(s2.lastResult).toMatchObject({ streak: 0 });
+    expect(s2.maxStreak).toBe(5);
+  });
+
   it('正解すると敵に基本ダメージを与えてフィードバック表示に移る', () => {
     const s = answerCorrectly(start([choiceQ('1')]), 15);
     expect(s.phase).toBe('feedback');
@@ -486,6 +497,14 @@ describe('制限時間（問題の長さで決まる）', () => {
     }
     const shown = Array.from({ length: 40 }, (_, i) => createBattle([longQ('1')], { ...config, intents: true, vows: ['quick'] }, fixedRng(i / 40)).current);
     expect(shown.find(p => p.intent === 'rush')!.paceLimit).toBe(shrunk(longQ('1'), 0.6) + TACTIC_SECONDS);
+  });
+
+  it('計算問題には「せかす」を出さない（ほかの問題には出る）', () => {
+    const calcQ: Question = { ...(longQ('1') as ChoiceQuestion), calc: true };
+    const intents = (q: Question) => Array.from({ length: 40 }, (_, i) => createBattle([q], { ...config, intents: true }, fixedRng(i / 40)).current.intent);
+    expect(intents(longQ('1'))).toContain('rush');
+    expect(intents(calcQ)).not.toContain('rush');
+    expect(new Set(intents(calcQ))).toEqual(new Set(['strike', 'heavy', 'guard']));
   });
 
   describe('作戦を選ぶ時間（時計は問題文が出たときから動く）', () => {

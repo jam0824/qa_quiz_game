@@ -79,7 +79,7 @@ export const TECH_QUESTIONS: QuizQuestion[] = [
     source: `${PT} 4.2.6 性能テストスクリプトの基本構造（p.52）`,
   },
   {
-    id: 'pt-3', genre: 'tech', type: 'choice',
+    id: 'pt-3', genre: 'tech', type: 'choice', calc: true,
     text: '100人がそれぞれ1分に1回検索する。1時間あたりの検索数（スループット）は？',
     choices: ['6,000回', '100回', '600回', '60,000回'],
     answer: 0,
@@ -146,7 +146,7 @@ export const TECH_QUESTIONS: QuizQuestion[] = [
     source: `${TTA} 1.1 はじめに（p.12）`,
   },
   {
-    id: 'tta-10', genre: 'tech', type: 'choice',
+    id: 'tta-10', genre: 'tech', type: 'choice', calc: true,
     text: '次のコードでステートメントカバレッジ100%にするには、テストケースは最少いくつ？「x = 0; IF (a > 5) THEN x = x + 1; IF (b > 5) THEN x = x * 2; 出力 x」',
     choices: ['1', '2', '3', '4'], answer: 0,
     explain: 'a と b をどちらも 5 より大きくすれば、1回ですべてのステートメントを通る。ステートメントカバレッジは、実行したステートメントの数を、実行可能なステートメントの総数で割った値。判定の偽の側は問わない。',
@@ -160,21 +160,21 @@ export const TECH_QUESTIONS: QuizQuestion[] = [
     source: `${TTA} 2.2 ステートメントテスト（p.16）`,
   },
   {
-    id: 'tta-12', genre: 'tech', type: 'choice',
+    id: 'tta-12', genre: 'tech', type: 'choice', calc: true,
     text: '次のコードでデシジョンカバレッジ100%にするには、テストケースは最少いくつ？「IF (a > 0 AND b > 0) THEN X ELSE Y; IF (c > 0) THEN Z」',
     choices: ['2', '3', '4', '1'], answer: 0,
     explain: '判定ごとに真と偽の両方を通せばよく、1つのテストケースで2つの判定の結果を同時に通せる。a・b・c をすべて正にするものと、a と c を 0 にするものの2つで足りる。判定の中の条件の組み合わせは問わない。',
     source: `${TTA} 2.3 デシジョンテスト（p.16）`,
   },
   {
-    id: 'tta-13', genre: 'tech', type: 'choice',
+    id: 'tta-13', genre: 'tech', type: 'choice', calc: true,
     text: 'IF 文が2つあるコードでテストを流したら、判定結果のうち3つを通った。デシジョンカバレッジは？',
     choices: ['75%', '100%', '50%', '約67%'], answer: 0,
     explain: 'IF 文1つにつき真と偽の2つの判定結果があるので、全部で4つ。通った3つを4で割って75%。分母を判定の数（2つ）にすると数え違える。',
     source: `${TTA} 2.3 デシジョンテスト（p.16）`,
   },
   {
-    id: 'tta-14', genre: 'tech', type: 'choice',
+    id: 'tta-14', genre: 'tech', type: 'choice', calc: true,
     text: '判定「A AND B AND C」（A〜C は互いに独立した不可分条件）で、MC/DC を達成するのに必要なテストケースは最少いくつ？',
     choices: ['4', '8', '3', '6'], answer: 0,
     explain: '条件ごとに「その条件だけを変えると判定結果が変わる」テストの組が要る。全部真の1つと、1つずつ偽にした3つで足り、N+1＝4。全組み合わせの8は複合条件テストの数。',
@@ -195,7 +195,7 @@ export const TECH_QUESTIONS: QuizQuestion[] = [
     source: `${TTA} 2.4 改良条件判定テスト（MC/DC）（p.17）`,
   },
   {
-    id: 'tta-17', genre: 'tech', type: 'choice',
+    id: 'tta-17', genre: 'tech', type: 'choice', calc: true,
     text: '判定「A AND B」で、(A, B) が (真, 真)・(真, 偽)・(偽, 偽) のテストを実行した。短絡評価は無いものとする。複合条件カバレッジは？',
     choices: ['75%', '100%', '50%', '約67%'], answer: 0,
     explain: '不可分条件が2つなら、組み合わせは2の2乗で4通り。実行したのは3通りなので75%で、(偽, 真) が足りない。判定結果の真と偽は両方通っているので、デシジョンカバレッジなら100%になる。',
@@ -789,7 +789,7 @@ export const TECH_QUESTIONS: QuizQuestion[] = [
     source: `${TTA} 6.2.7 モバイルアプリケーションテストを支援するツール（p.58）`,
   },
   {
-    id: 'tta-89', genre: 'tech', type: 'choice',
+    id: 'tta-89', genre: 'tech', type: 'choice', calc: true,
     text: '次のコードの制御フローグラフで、サイクロマティック複雑度（独立したパスの数）はいくつ？「CASE (cmd) OF 1: 保存; 2: 印刷; 3: 終了; その他: エラー表示 END」',
     choices: ['4', '3', '2', '5'], answer: 0,
     explain: 'CASE の行き先は「その他」を含めて4つ。入口から出口までの道筋は4本で、どれもほかに無い枝を通るので互いに独立している。値が大きいコンポーネントは、分割などのリファクタリングを考える。',
@@ -1117,7 +1117,7 @@ export const TECH_QUESTIONS: QuizQuestion[] = [
     source: `${PT} 4.2.1 代表的な通信プロトコル（p.44）`,
   },
   {
-    id: 'pt-39', genre: 'tech', type: 'choice',
+    id: 'pt-39', genre: 'tech', type: 'choice', calc: true,
     text: 'あるトランザクションの応答時間が2秒で、その前にシンクタイムを5秒入れている。このトランザクションの経過時間は？',
     choices: ['7秒', '2秒', '5秒', '3秒'],
     answer: 0,
@@ -1155,7 +1155,7 @@ export const TECH_QUESTIONS: QuizQuestion[] = [
     source: `${PT} 4.2.3 運用プロファイルの特定（p.47）`,
   },
   {
-    id: 'pt-44', genre: 'tech', type: 'choice',
+    id: 'pt-44', genre: 'tech', type: 'choice', calc: true,
     text: '背景の負荷として100人の仮想ユーザーをテストの最初から最後まで動かす。そこへ別の運用プロファイルの仮想ユーザーを220人までランプアップして2時間保つ。仮想ユーザーの最大数は？',
     choices: ['320人', '220人', '100人', '440人'],
     answer: 0,
@@ -1171,7 +1171,7 @@ export const TECH_QUESTIONS: QuizQuestion[] = [
     source: `${PT} 4.2.4 ロードプロファイルの作成（p.48）`,
   },
   {
-    id: 'pt-46', genre: 'tech', type: 'choice',
+    id: 'pt-46', genre: 'tech', type: 'choice', calc: true,
     text: '仮想ユーザー10人、処理時間1秒、シンクタイム4秒のとき、システムスループットは毎秒何件？',
     choices: ['2件', '2.5件', '10件', '50件'],
     answer: 0,
@@ -1232,7 +1232,7 @@ export const TECH_QUESTIONS: QuizQuestion[] = [
     source: `${PT} 4.2.7 性能テストスクリプトの実装（p.54）`,
   },
   {
-    id: 'pt-54', genre: 'tech', type: 'choice',
+    id: 'pt-54', genre: 'tech', type: 'choice', calc: true,
     text: '運用プロファイルでは、1人が1分に1回検索する。スクリプトでの検索の処理時間は約2秒。1人あたりのペースを合わせるには、シンクタイムを何秒にする？',
     choices: ['58秒', '60秒', '62秒', '2秒'],
     answer: 0,

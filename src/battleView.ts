@@ -760,7 +760,7 @@ async function playOutcome() {
     // 一度だけ起き上がるボスは、いったんHPを0まで減らして見せてから起き上がらせる
     if (r.revived) setBar('enemyFill', 'enemyLag', 0);
     else updateBars();
-    showCombo(r.combo);
+    showCombo(r.streak);
     if (r.revived) {
       await Promise.all([attackLine, verdictDone, wait(big ? 500 : 250)]);
       await reviveBoss();
@@ -870,13 +870,14 @@ async function reviveBoss() {
   setSprite('idle');
 }
 
-function showCombo(combo: number) {
-  if (combo < 2) {
+/** 連続正解の数を出す（前の戦いから持ちこした分も含む。難問の札の「N問連続正解」と同じ数） */
+function showCombo(streak: number) {
+  if (streak < 2) {
     comboEl.hidden = true;
     return;
   }
   comboEl.hidden = false;
-  comboEl.textContent = `${combo} COMBO!`;
+  comboEl.textContent = `${streak} COMBO!`;
   comboEl.animate([{ transform: 'scale(1.6) rotate(-8deg)' }, { transform: 'scale(1) rotate(-4deg)' }], { duration: 300, easing: 'ease-out', fill: 'forwards' });
 }
 
@@ -925,7 +926,7 @@ function showFeedback() {
   const r = state.lastResult;
   const q = state.current.question;
   const verdict = r.correct
-    ? `<span class="verdict good">正解！${r.critical && !isTest() ? ' クリティカル！' : ''}${r.combo >= 2 && !isTest() ? ` ${r.combo}コンボ！` : ''}</span>`
+    ? `<span class="verdict good">正解！${r.critical && !isTest() ? ' クリティカル！' : ''}${r.streak >= 2 && !isTest() ? ` ${r.streak}問連続正解！` : ''}</span>`
     : `<span class="verdict bad">${r.timedOut ? '時間切れ…' : '不正解…'}</span>`;
   setMessage(`<div class="answer-line">${verdict}${answerLines()}</div>
     <div class="explain">${esc(q.explain)}</div>

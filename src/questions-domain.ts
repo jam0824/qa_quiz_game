@@ -1230,7 +1230,7 @@ export const DOMAIN_QUESTIONS: QuizQuestion[] = [
     source: `${AUT} 4.1.2 要件レビューのための品質特性（p.40）`,
   },
   {
-    id: 'aut-67', genre: 'domain', type: 'choice',
+    id: 'aut-67', genre: 'domain', type: 'choice', calc: true,
     text: '判定 E = B1 OR B2 で、MC/DC カバレッジ100%を最も少ないテストケースで達成する組は？（並びは (B1,B2)）',
     choices: ['(偽,偽)(真,偽)(偽,真)', '(真,真)(真,偽)(偽,真)', '(真,真)(偽,偽)', '(真,偽)(偽,真)'],
     answer: 0,
@@ -1238,7 +1238,7 @@ export const DOMAIN_QUESTIONS: QuizQuestion[] = [
     source: `${AUT} 4.2.1 MC/DC テスト（p.41）`,
   },
   {
-    id: 'aut-68', genre: 'domain', type: 'choice',
+    id: 'aut-68', genre: 'domain', type: 'choice', calc: true,
     text: '判定 E = B1 AND B2 で、(B1,B2) が (真,偽) と (偽,真) の2つのテストケースだけを実行した。100%を達成できたものは？',
     choices: ['条件カバレッジ', '判定カバレッジ', 'MC/DC カバレッジ', '複合条件カバレッジ'],
     answer: 0,
@@ -1287,7 +1287,7 @@ export const DOMAIN_QUESTIONS: QuizQuestion[] = [
     source: `${AUT} 4.2.3 フォールトインジェクションテスト（p.42）`,
   },
   {
-    id: 'aut-74', genre: 'domain', type: 'choice',
+    id: 'aut-74', genre: 'domain', type: 'choice', calc: true,
     text: '単独である要件が40件あり、そのうち30件が少なくとも1つのテストケースでカバーされている。要件カバレッジは？',
     choices: ['75%', '30%', '25%', '60%'],
     answer: 0,
@@ -1510,7 +1510,7 @@ export const DOMAIN_QUESTIONS: QuizQuestion[] = [
     source: `${GAME} 2.2.3 ゲームメカニクスのレビューの重要性（p.23〜24）`,
   },
   {
-    id: 'game-24', genre: 'domain', type: 'choice',
+    id: 'game-24', genre: 'domain', type: 'choice', calc: true,
     text: '攻撃力1のキャラクターが敵に10のダメージを与える。ゲームのヒントには「攻撃力1につきダメージ+10」とある。攻撃力を3に上げたとき、同じ敵へのダメージの期待値は？',
     choices: ['30', '20', '40', '13'], answer: 0,
     explain: 'ヒントのとおりなら攻撃力が1上がるごとにダメージが10増えるので、攻撃力3では30になる。画面に出るパラメータは、ヒントや表示の値と実際のダメージを比べて確かめる。文書に計算の式があればそれに従う。',
