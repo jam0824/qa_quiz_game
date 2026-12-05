@@ -42,7 +42,7 @@ import {
   storeSave,
   type Save,
 } from './progress';
-import { CARDS, CARD_TOTAL, cardHint, vowCard, collectionRate, earnCards, gotLine, keptLine, lostLine, newCards, ownedCards, type Card } from './cards';
+import { CARDS, CARD_TOTAL, vowCard, collectionRate, earnCards, gotLine, keptLine, lostLine, newCards, ownedCards, type Card } from './cards';
 import { regionOpen, regionHint, openShelves, shelfQuestions, specialsOpen, specialQuestions, winSpecial, MAP_PRICE, buyMap, dungeonOpen, takeNews, type Special } from './unlock';
 import {
   DUNGEON_FLOORS, DUNGEON_LORD, HEAL_REWARD, floorConfig, floorMoney, startDelve, winFloor, rewardOptions, takeReward, noteDepth, bankDelve,
@@ -53,6 +53,7 @@ import {
   ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, SLOTS, SELL_PRICE, buyPack, buySlot, sellItems, slotPrice, useItem, fallWithInsurance,
   startArrange, autoArrange, moveCard, arrangeDone, finishArrange, fillEmpty, type Arrange, type Spot, type Zone, type ItemId, type ItemTiming,
 } from './items';
+import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine } from './clues';
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { difficulty } from './difficulty';
 import { BASICS, LESSONS, firstQuestConfig, heardRouteTalk, learn, lessonAfter, lessonBefore, routeTalkDue, type Lesson, type LessonId } from './lessons';
@@ -173,7 +174,8 @@ async function fight(o: BattleOptions): Promise<Fought> {
   // 手配書の問題に正解していたら賞金を払う（前にまちがえたかを見るので、答えを記録する前に）
   const paid = payBounties(save, out.answers);
   // 答えた問題を覚えておき、次からはまだ答えていない問題を先に出す。条件つきのカードのために戦いの記録も足す
-  const s = recordAnswers(paid.save, out.answers);
+  // 手がかりの手配書の問題に答えていたら外す（正解なら正解したことに、まちがえたら、はがされる）
+  const s = recordAnswers(settleClues(paid.save, out.answers), out.answers);
   persist(tallyBattle(s, {
     kind: o.kind, won: out.won, hpLeft: out.state.playerHp, maxCombo: out.state.maxCombo,
     perfect: out.state.correctCount === out.state.answeredCount,
@@ -199,6 +201,9 @@ const talk = (text: string, mood: 'smile' | 'panic' = 'smile') => `
 /** 受付：ギルドの仕組み（登録・ランク・依頼・昇格試験） */
 const clerk = (text: string) => `
   <div class="m-bottom"><div class="window m-talk">${face('clerk')}<div class="m-talk-body"><b class="m-clerk">受付 ミーナ</b><p>${text}</p></div></div></div>`;
+/** 情報屋：お金を受け取って、カードの手がかりを教える。立ち絵（informant_stand.webp）と一緒に出すので、会話の窓に顔は入れない */
+const informant = (text: string) => `
+  <div class="m-bottom"><div class="window m-talk"><div class="m-talk-body"><b class="m-informant">情報屋 クロウ</b><p>${esc(text)}</p></div></div></div>`;
 /** 受付の全身の立ち絵。足元は会話ウィンドウの裏に隠す（背景のすぐ後に置き、手前の窓より奥に描く） */
 const clerkStand = (cls = '') => `<img class="m-clerk-stand ${cls}" src="${asset('receptionist_stand.webp')}" alt="">`;
 /** メッセージだけの画面：画面のどこを押しても次へ進む（全体を覆う透明なボタン。右下の ▼ が合図） */
@@ -1375,12 +1380,16 @@ const questionOf = (id: string) => ALL_QUESTIONS.find(q => q.id === id);
 /** ギルドの手配書の危険度：問題の難しさ（「難しい」は★3つ、「ふつう」は★2つ） */
 const danger = (id: string) => (difficulty(id) === 'hard' ? '★★★' : '★★');
 const OWN_SHOWN = 30;
-/** 自分の手配書。ギルドの手配書にもなっている問題は、ギルドのほうにだけ出す */
-const ownPosters = () => ownWanted(save).filter(id => !save.guildWanted.includes(id) && questionOf(id));
+/** 自分の手配書。ギルドの手配書・手がかりの手配書にもなっている問題は、そちらにだけ出す */
+const ownPosters = () => ownWanted(save).filter(id => !save.guildWanted.includes(id) && !save.clueWanted.includes(id) && questionOf(id));
+/** 手がかりの手配書の問題が、どの正解のカードの問題か */
+const clueCardOf = (id: string) => CARDS.find(c => c.kind === 'answer' && c.questions!.includes(id));
 
-function wantedBoard() {
+/** @param toClue 手がかりの手配書のところまで流して見せる（ブックで手がかりを買って来たとき） */
+function wantedBoard(toClue = false) {
   persist(refillGuildWanted(save));
   const guildIds = save.guildWanted.filter(id => questionOf(id));
+  const clueIds = save.clueWanted.filter(id => questionOf(id) && !save.guildWanted.includes(id));
   const own = ownPosters();
   // 西部劇の手配書のつくり：大きな WANTED、真ん中に似顔絵、罪状、いちばん下に大きく賞金、発行元の印。紙ごと押すと討伐に行く
   const poster = (id: string) => {
@@ -1401,7 +1410,8 @@ function wantedBoard() {
     const q = questionOf(id)!;
     const r = regionOf(q.genre);
     const text = q.text.length > 40 ? q.text.slice(0, 40) + '…' : q.text;
-    return `<div class="m-own-row"><i class="m-lv lv-${LEVEL_CLASS[r.level]}">${r.label}</i><span>${esc(text)}</span><b>賞金 ${BOUNTY.own}</b>${btn('hunt', '討伐', 'm-tool-btn', `data-id="${id}"`)}</div>`;
+    const reward = save.clueWanted.includes(id) ? `${NO(clueCardOf(id)!.no)} の手がかり` : `賞金 ${BOUNTY.own}`;
+    return `<div class="m-own-row"><i class="m-lv lv-${LEVEL_CLASS[r.level]}">${r.label}</i><span>${esc(text)}</span><b>${reward}</b>${btn('hunt', '討伐', 'm-tool-btn', `data-id="${id}"`)}</div>`;
   };
   // 特別依頼は、掲示板のいちばん上に「特別」の印つきで貼る
   const specials = specialsOpen(save);
@@ -1420,6 +1430,8 @@ function wantedBoard() {
       <div class="m-notices">${specials.map(notice).join('')}</div>` : ''}
       <div class="m-license-label">ギルドの手配書 <small>まちがえると手配書ははがされる</small></div>
       <div class="m-posters">${guildIds.map(poster).join('') || '<p class="m-note">いまは貼られていない</p>'}</div>
+      ${clueIds.length ? `<div class="m-license-label" id="clueBoard">手がかりの手配書 <small>まちがえると手配書ははがされる</small></div>
+      <div class="m-own">${clueIds.map(row).join('')}</div>` : ''}
       <div class="m-license-label">自分の手配書 <small>まちがえた問題 ${own.length}件。正解し直すと討伐</small></div>
       ${own.length
         ? `<div class="m-own">${own.slice(0, OWN_SHOWN).map(row).join('')}</div>${own.length > OWN_SHOWN ? `<p class="m-note">ほか ${own.length - OWN_SHOWN}件（新しくまちがえた順に ${OWN_SHOWN}件まで出す）</p>` : ''}`
@@ -1428,7 +1440,7 @@ function wantedBoard() {
     back: () => guild(),
     hunt: el => void hunt(el.dataset.id!),
     special: el => specialAccept(specials.find(x => x.key === el.dataset.key)!),
-  });
+  }, () => toClue && screen.querySelector('#clueBoard')?.scrollIntoView({ block: 'start' }));
 }
 
 // ===== 特別依頼（特殊クエスト） =====
@@ -1591,24 +1603,29 @@ async function hunt(id: string) {
   if (!q) return;
   const r = regionOf(q.genre);
   const fromGuild = save.guildWanted.includes(id);
+  const fromClue = !fromGuild && save.clueWanted.includes(id);
   const before = save;
   const out = await fight({
     kind: 'wanted', questions: [q], inOrder: true,
     config: { ...DEFAULT_CONFIG, oneShot: true, enemyMaxHp: 1, enemyAttack: 0, clearBonus: 0 },
-    enemy: fromGuild ? 'ギルド手配のバグ' : '手配中のバグ', art: wantedArtId(id, q.genre), taunts: [], bgFilter: r.tint,
+    enemy: fromGuild ? 'ギルド手配のバグ' : fromClue ? '手がかりのバグ' : '手配中のバグ', art: wantedArtId(id, q.genre), taunts: [], bgFilter: r.tint,
   });
   persist(applyBattle(save, battleResult(out, q.genre)));
   result(out, {
     head: out.won ? '討伐成功！' : '取り逃がした……',
-    stats: [['手配書', fromGuild ? 'ギルド' : '自分'], ['ジャンル', r.label], ['獲得した貢献度', `+ ${out.points}`]],
+    stats: [['手配書', fromGuild ? 'ギルド' : fromClue ? '手がかり' : '自分'], ['ジャンル', r.label], ['獲得した貢献度', `+ ${out.points}`]],
     notes: examNotes(before),
     noHuntNote: true,
     line: out.won
-      ? pick(['手配書のバグ、確保！ 賞金もちゃんと入ったよ。', fromGuild ? 'ギルドの手配書を一発で！ さすがテストのプロ！' : 'さすが！ まちがえた問題を、ちゃんと取り返したね。'])
-      : fromGuild
+      ? fromClue
+        ? 'つかまえた！ カードの手がかりの問題、これで1つ正解だよ。'
+        : pick(['手配書のバグ、確保！ 賞金もちゃんと入ったよ。', fromGuild ? 'ギルドの手配書を一発で！ さすがテストのプロ！' : 'さすが！ まちがえた問題を、ちゃんと取り返したね。'])
+      : fromClue
+        ? '逃げられちゃった……。手がかりの手配書ははがされたよ。解説を読んだら、また情報屋に聞いてみよう。'
+        : fromGuild
         ? '逃げられちゃった……。ギルドの手配書ははがされて、自分の手配書に移ったよ。解説を読んだら、取り返しに行こう！'
         : '逃げられちゃった……。解説を読んだら、また挑もう！ 手配書は貼られたままだよ。',
-    buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['board', '手配書へ戻る', '', wantedBoard]],
+    buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['board', '手配書へ戻る', '', () => wantedBoard()]],
   });
 }
 
@@ -1688,20 +1705,39 @@ function book() {
   });
 }
 
-/** 持っていない枠を押したとき：入手の手がかりを、ブックの上に小さく出す */
-function showHint(c: Card) {
+/**
+ * 持っていない枠を押したとき：入手の手がかりを、ブックの上に小さく出す。
+ * 討伐のカードと正解のカードは、情報屋に賞金を払うと、ゲームの中でどうすれば取れるかが分かる
+ * @param said 情報屋に聞いた直後：情報屋が下の会話の窓で言うこと。変わった手がかりを光らせる
+ */
+function showHint(c: Card, said?: string) {
   screen.querySelector('.m-cardpop')?.remove();
+  const price = cluePrice(c);
+  const bought = save.clues.includes(c.no);
+  const posted = cluePosted(save, c);
+  const progress = c.kind === 'answer' && bought ? clueProgress(save, c) : null;
+  // 情報屋に聞けるとき：何が分かるかと、値段のボタン
+  const canAsk = price !== null && !posted && !(c.kind === 'hunt' && bought);
+  const ask = canAsk
+    ? `<p class="m-note">情報屋に聞くと、${c.kind === 'hunt' ? 'どの敵が落とすかが分かる' : 'まだ正解していない問題を、掲示板に手配書として貼ってもらえる'}（いまの賞金 ${save.money.toLocaleString()}）</p>`
+    : '';
+  const action = canAsk
+    ? `<button class="big-button" data-pop="buy"${save.money < price! ? ' disabled' : ''}>${bought ? 'もう一度聞く' : '情報屋に聞く'}<small>賞金 ${price}</small></button>`
+    : posted ? '<button class="big-button" data-pop="board">掲示板へ</button>' : '';
   const pop = document.createElement('div');
-  pop.className = 'm-cardpop';
+  pop.className = `m-cardpop${said ? ' with-talk' : ''}`;
   pop.innerHTML = `
     <div class="m-cardpop-shade" data-pop="close"></div>
-    <div class="window m-hintview">
+    <div class="window m-hintview${said ? ' told' : ''}">
       <div class="m-cardview-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span></div>
       <h2>？？？</h2>
       <div class="m-license-label">${c.kind === 'hunt' ? '討伐のカード' : c.kind === 'answer' ? '正解のカード' : '条件つきのカード'}</div>
-      <p class="m-lesson">手がかり：${esc(cardHint(c))}</p>
-      <div class="m-accept-buttons"><button class="big-button" data-pop="close">閉じる</button></div>
-    </div>`;
+      <p class="m-lesson">手がかり：${esc(clueText(save, c))}</p>
+      ${progress ? `<p class="m-clue-progress">正解ずみ <b>${progress.ok} / ${progress.total}</b> 問${posted ? '。残りは掲示板の「手がかりの手配書」にある' : ''}</p>` : ''}
+      ${ask}
+      <div class="m-accept-buttons"><button class="big-button${action ? ' sub' : ''}" data-pop="close">閉じる</button>${action}</div>
+    </div>
+    ${said ? `<img class="m-clerk-stand m-informant-stand" src="${asset('informant_stand.webp')}" alt="">${informant(said)}` : ''}`;
   screen.append(pop);
   const close = () => {
     pop.remove();
@@ -1710,7 +1746,19 @@ function showHint(c: Card) {
   const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
   addEventListener('keydown', onKey);
   pop.querySelectorAll<HTMLElement>('[data-pop="close"]').forEach(el => el.addEventListener('click', close));
-  pop.querySelector<HTMLElement>('button[data-pop]')?.focus({ preventScroll: true });
+  pop.querySelector('[data-pop="buy"]')?.addEventListener('click', () => {
+    const s = buyClue(save, c);
+    if (!s) return;
+    playSe('coin');
+    persist(s);
+    close();
+    showHint(c, clueLine(save, c));
+  });
+  pop.querySelector('[data-pop="board"]')?.addEventListener('click', () => {
+    close();
+    wantedBoard(true);
+  });
+  (pop.querySelector<HTMLElement>('[data-pop="buy"]:not(:disabled), [data-pop="board"]') ?? pop.querySelector<HTMLElement>('button[data-pop]'))?.focus({ preventScroll: true });
 }
 
 // ===== カードのポップアップ =====
@@ -1897,7 +1945,7 @@ function openCard(first: Card) {
 // 画像を読み込んでから始める
 function preload() {
   const names = [
-    ...BATTLE_IMAGES, ...Object.values(UI_IMAGES), 'goddess_face_smile.png', 'goddess_face_panic.png', 'receptionist_face_smile.png', 'receptionist_stand.webp',
+    ...BATTLE_IMAGES, ...Object.values(UI_IMAGES), 'goddess_face_smile.png', 'goddess_face_panic.png', 'receptionist_face_smile.png', 'receptionist_stand.webp', 'informant_stand.webp',
     'bg_office_night.png', 'bg_void.png', 'bg_town.png', 'map_world.png',
     'ui_route_done.png', 'ui_route_next.png', 'ui_route_todo.png', 'ui_route_boss.png', 'pop_world_center.webp', 'pop_domain.webp', 'pop_ai.webp',
   ];

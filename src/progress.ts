@@ -97,6 +97,10 @@ export type Save = {
   slots: number;
   /** ギルドが貼っている手配書（まだ答えていない難しい問題のID） */
   guildWanted: string[];
+  /** 情報屋で手がかりを買ったカードの番号 */
+  clues: number[];
+  /** 手がかりの手配書（正解のカードの手がかりを買って貼った、まだ正解していない問題のID） */
+  clueWanted: string[];
   /** スナップショット：地域ごとの、次の出発で始める敵の番号 */
   resume: Partial<Record<GenreId, number>>;
   /** 持っている、場所を開くアイテム */
@@ -132,6 +136,8 @@ export function newSave(name: string): Save {
     items: [],
     slots: SLOTS.start,
     guildWanted: [],
+    clues: [],
+    clueWanted: [],
     resume: {},
     keys: [],
     tally: newTally(),
@@ -403,6 +409,9 @@ export function loadSave(store: Store = localStorage): Save | null {
       items: items.slice(0, slots),
       money: num(d.money, 0) + extra * SELL_PRICE,
       guildWanted: Array.isArray(d.guildWanted) ? d.guildWanted.filter((x: unknown) => typeof x === 'string') : [],
+      // 情報屋の手がかりも後から足した
+      clues: Array.isArray(d.clues) ? d.clues.filter((x: unknown) => typeof x === 'number') : [],
+      clueWanted: strings(d.clueWanted),
       resume: d.resume && typeof d.resume === 'object' && !Array.isArray(d.resume) ? d.resume : {},
       keys: strings(d.keys) as KeyId[],
       tally, huntCards, huntMiss,

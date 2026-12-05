@@ -1,0 +1,96 @@
+import { describe, it, expect } from 'vitest';
+import { CLUE_PRICE, cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine } from './clues';
+import { CARDS, cardOf, earnCards } from './cards';
+import { newSave, loadSave, type Save } from './progress';
+
+const rich = (over: Partial<Save> = {}): Save => ({ ...newSave('テスト'), money: 1000, ...over });
+const hunt3 = cardOf('basic-3')!;
+const answer = CARDS.find(c => c.kind === 'answer' && c.questions!.length >= 2)!;
+const [q1, q2] = answer.questions!;
+
+describe('情報屋：カードの手がかりを買う', () => {
+  it('討伐のカード（ボス以外）と正解のカードは買える。ギルドカード・ボス・条件つきのカードは売っていない', () => {
+    expect(cluePrice(hunt3)).toBe(CLUE_PRICE.hunt);
+    expect(cluePrice(answer)).toBe(CLUE_PRICE.answer * answer.rarity);
+    expect(cluePrice(CARDS[0])).toBeNull();
+    expect(cluePrice(cardOf('basic-boss')!)).toBeNull();
+    expect(cluePrice(CARDS.find(c => c.kind === 'cond')!)).toBeNull();
+  });
+
+  it('討伐のカードの手がかりを買うと、どの地域の何体目の、どの敵が落とすかが分かる', () => {
+    const s = buyClue(rich(), hunt3)!;
+    expect(s.money).toBe(1000 - CLUE_PRICE.hunt);
+    expect(s.clues).toEqual([hunt3.no]);
+    expect(clueText(s, hunt3)).toMatch(/^はじまりの草原の3体目、増える「ついでに直しました」が落とす/);
+  });
+
+  it('買う前の手がかりは、いままでの地域だけの手がかりのまま', () => {
+    expect(clueText(rich(), hunt3)).toContain('はじまりの草原にいるバグが落とす');
+  });
+
+  it('正解のカードの手がかりを買うと、まだ正解していない問題が手がかりの手配書として貼られる', () => {
+    const s = buyClue(rich({ seen: { [q1]: { n: 1, ok: true } } }), answer)!;
+    expect(s.money).toBe(1000 - CLUE_PRICE.answer * answer.rarity);
+    expect(s.clueWanted).toEqual(answer.questions!.filter(id => id !== q1));
+    expect(cluePosted(s, answer)).toBe(true);
+  });
+
+  it('正解のカードの手がかりでは、何問中何問に正解したかが分かる', () => {
+    const s = rich({ seen: { [q1]: { n: 1, ok: true }, [q2]: { n: 2, ok: false } } });
+    expect(clueProgress(s, answer)).toEqual({ ok: 1, total: answer.questions!.length });
+  });
+
+  it('賞金が足りないとき・もう分かっている討伐のカード・手配書が貼ってある正解のカードは買えない', () => {
+    expect(buyClue(rich({ money: CLUE_PRICE.hunt - 1 }), hunt3)).toBeNull();
+    expect(buyClue(buyClue(rich(), hunt3)!, hunt3)).toBeNull();
+    expect(buyClue(buyClue(rich(), answer)!, answer)).toBeNull();
+  });
+
+  it('持っているカードの手がかりは買えない', () => {
+    expect(buyClue(rich({ huntCards: ['basic-3'] }), hunt3)).toBeNull();
+    expect(buyClue(earnCards(rich({ seen: Object.fromEntries(answer.questions!.map((id, i) => [id, { n: i + 1, ok: true }])) })), answer)).toBeNull();
+  });
+});
+
+describe('情報屋の台詞', () => {
+  it('討伐のカードは、落とす敵の場所と名前を言う', () => {
+    expect(clueLine(buyClue(rich(), hunt3)!, hunt3)).toContain('はじまりの草原の3体目');
+    expect(clueLine(buyClue(rich(), hunt3)!, hunt3)).toContain('増える「ついでに直しました」');
+  });
+
+  it('正解のカードは、掲示板に何枚貼ったかを言う', () => {
+    const s = buyClue(rich({ seen: { [q1]: { n: 1, ok: true } } }), answer)!;
+    expect(clueLine(s, answer)).toContain(`${answer.questions!.length - 1}枚`);
+  });
+});
+
+describe('手がかりの手配書に答える', () => {
+  it('正解すると手配書は外れ、正解したことになる', () => {
+    const s = settleClues(buyClue(rich(), answer)!, [{ id: q1, correct: true }]);
+    expect(s.clueWanted).not.toContain(q1);
+    expect(s.clueWanted).toContain(q2);
+  });
+
+  it('まちがえると手配書ははがされ、もう一度買えるようになる', () => {
+    const bought = buyClue(rich(), answer)!;
+    const s = settleClues(bought, answer.questions!.map(id => ({ id, correct: false })));
+    expect(s.clueWanted).toEqual([]);
+    expect(cluePosted(s, answer)).toBe(false);
+    expect(buyClue(s, answer)).not.toBeNull();
+  });
+
+  it('手がかりの手配書に無い問題に答えても、何も変わらない', () => {
+    const s = buyClue(rich(), answer)!;
+    expect(settleClues(s, [{ id: 'nothing', correct: false }])).toBe(s);
+  });
+});
+
+describe('保存', () => {
+  it('手がかりを記録していなかった前の保存データは、買った手がかりなし・手配書なしで読み込む', () => {
+    const { clues: _c, clueWanted: _w, ...old } = rich();
+    const store = { getItem: () => JSON.stringify(old), setItem: () => {} };
+    const s = loadSave(store)!;
+    expect(s.clues).toEqual([]);
+    expect(s.clueWanted).toEqual([]);
+  });
+});

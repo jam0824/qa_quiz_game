@@ -1,0 +1,66 @@
+// 情報屋：まだ持っていないカードの手がかりを、賞金で買う。強くはならないので、賞金が余ったあとの使い道にする
+// 討伐のカード：どの地域の何体目の、どの敵が落とすかが分かる
+// 正解のカード：まだ正解していない問題を、掲示板に「手がかりの手配書」として貼る。まちがえると、はがされる（また買える）
+// 条件つきのカードは、手がかりにゲームの中でやることがそのまま書いてあるので売らない
+import type { Save } from './progress';
+import { cardHint, ownedCards, type Card } from './cards';
+import { REGIONS } from './content';
+
+/** 値段（仮）：討伐のカードは一律、正解のカードはレア度1つにつき */
+export const CLUE_PRICE = { hunt: 40, answer: 50 };
+
+const isBoss = (c: Card) => c.source!.endsWith('-boss') || !REGIONS.some(r => r.quests.some(q => q.id === c.source));
+
+/** 手がかりの値段。売っていないカードは null */
+export function cluePrice(c: Card): number | null {
+  if (c.kind === 'hunt') return isBoss(c) ? null : CLUE_PRICE.hunt;
+  if (c.kind === 'answer') return CLUE_PRICE.answer * c.rarity;
+  return null;
+}
+
+/** 正解のカードの問題のうち、正解ずみの数 */
+export const clueProgress = (s: Save, c: Card) => ({ ok: c.questions!.filter(id => s.seen[id]?.ok).length, total: c.questions!.length });
+
+/** 正解のカードの、手がかりの手配書が掲示板に貼ってあるか */
+export const cluePosted = (s: Save, c: Card) => c.kind === 'answer' && c.questions!.some(id => s.clueWanted.includes(id));
+
+/** 手がかりを買う。売っていない・持っている・もう分かっている（貼ってある）・賞金が足りないときは null */
+export function buyClue(s: Save, c: Card): Save | null {
+  const price = cluePrice(c);
+  if (price === null || s.money < price || ownedCards(s).includes(c.no)) return null;
+  const clues = s.clues.includes(c.no) ? s.clues : [...s.clues, c.no];
+  if (c.kind === 'hunt') return s.clues.includes(c.no) ? null : { ...s, money: s.money - price, clues };
+  if (cluePosted(s, c)) return null;
+  const post = c.questions!.filter(id => !s.seen[id]?.ok);
+  return { ...s, money: s.money - price, clues, clueWanted: [...s.clueWanted, ...post] };
+}
+
+/** 討伐のカードを落とす敵：「はじまりの草原の3体目」と、敵の名前 */
+function dropper(c: Card) {
+  const r = REGIONS.find(x => x.quests.some(q => q.id === c.source))!;
+  const i = r.quests.findIndex(q => q.id === c.source);
+  return { where: `${r.place}の${i + 1}体目`, name: r.quests[i].name };
+}
+
+/** 持っていない枠の手がかり。討伐のカードは、手がかりを買っていれば落とす敵まで出す */
+export function clueText(s: Save, c: Card): string {
+  if (c.kind !== 'hunt' || !s.clues.includes(c.no) || isBoss(c)) return cardHint(c);
+  const d = dropper(c);
+  return `${d.where}、${d.name}が落とす（倒すと半分の確率で落ちる）。拾ってギルドへ持ち帰る`;
+}
+
+/** 手がかりを買ったあとに、情報屋が言うこと（buyClue のあとの記録で呼ぶ） */
+export function clueLine(s: Save, c: Card): string {
+  if (c.kind === 'hunt') {
+    const d = dropper(c);
+    return `そいつを持ってるのは、${d.where}……${d.name}だ。倒しても落とすのは2回に1回ってとこだな。`;
+  }
+  const n = c.questions!.filter(id => s.clueWanted.includes(id)).length;
+  return `その知識に絡む問題を、掲示板に${n}枚貼っておいた。全部正解すりゃ、カードはあんたのもんだ。`;
+}
+
+/** 戦いで答えた問題のうち、手がかりの手配書の問題を外す（正解なら正解したことになり、まちがえたら、はがされる） */
+export function settleClues(s: Save, answers: { id: string; correct: boolean }[]): Save {
+  const clueWanted = s.clueWanted.filter(id => !answers.some(a => a.id === id));
+  return clueWanted.length === s.clueWanted.length ? s : { ...s, clueWanted };
+}
