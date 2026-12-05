@@ -855,6 +855,20 @@ describe('正解が続くと、難しい問題が出る', () => {
     expect(none.current.ramped).toBeFalsy();
   });
 
+  it('前に正解したことのある問題は後回し。まだ解けていない「ふつう」を、解けた「難しい」より先に出す', () => {
+    const solved = (id: string) => id === 'ha';
+    const s = createBattle(qs, { ...config }, fixedRng(), { keepOrder: true, difficultyOf, streak: 3, solved });
+    expect(s.current.question.id).toBe('na');
+    expect(s.current.ramped).toBe(true);
+  });
+
+  it('難問になれる問題が全部解けていたら、解けた問題から「難しい」を先に出す', () => {
+    const solved = (id: string) => id[0] !== 'e';
+    const s = createBattle(qs, { ...config }, fixedRng(), { keepOrder: true, difficultyOf, streak: 3, solved });
+    expect(s.current.question.id).toBe('ha');
+    expect(s.current.ramped).toBe(true);
+  });
+
   it('○×は難問として出さない（4択・並べ替え・組み合わせから選ぶ）', () => {
     const withOx = [choiceQ('ea'), oxQ('hx'), choiceQ('na')];
     const s = createBattle(withOx, { ...config }, fixedRng(), { keepOrder: true, difficultyOf, streak: 6 });

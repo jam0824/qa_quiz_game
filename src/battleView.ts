@@ -75,6 +75,8 @@ export type BattleOptions = {
   streak?: number;
   /** 同じ連戦ですでに出した問題（連続正解で難問を前へ出すとき、これは選ばない） */
   asked?: readonly string[];
+  /** 前に正解したことのある問題か（連続正解の難問は、まだ解けていない問題を先に選ぶ） */
+  solved?: (id: string) => boolean;
   /** 持ち枠の道具のカード（手札）。戦闘中に使えるもの（切り分け・デバッガ・リトライ）を画面に出す */
   hand?: ItemId[];
   /** 道具のカードを1枚使ったとき（記録から減らすため） */
@@ -1039,7 +1041,7 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   vowTag.textContent = vows.length ? `誓約 ${vows.map(v => VOWS[v].short).join('・')}` : '';
   // 敵と戦う戦い（試験・手配書を除く）では、連続正解が続くと難しい問題を先に出す。はじめての戦い（案内つき）では出さない
   const ramp = (o.kind === 'quest' || o.kind === 'boss' || o.kind === 'final') && !o.hints;
-  state = createBattle(o.questions, o.config, Math.random, { keepOrder: o.inOrder, playerHp: o.startHp, streak: o.streak, difficultyOf: ramp ? difficulty : undefined, asked: o.asked });
+  state = createBattle(o.questions, o.config, Math.random, { keepOrder: o.inOrder, playerHp: o.startHp, streak: o.streak, difficultyOf: ramp ? difficulty : undefined, solved: o.solved, asked: o.asked });
   const result = new Promise<BattleOutcome>(resolve => (finish = resolve));
 
   game.classList.remove('defeated');

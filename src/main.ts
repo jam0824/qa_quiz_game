@@ -160,7 +160,7 @@ async function fight(o: BattleOptions): Promise<Fought> {
   await transition.run(fade, () => {
     screen.innerHTML = '';
     game.classList.add('in-battle');
-    battle = runBattle({ ...o, tacticHints: teach === 'tactics', fx: FX, hand, onUseItem: id => persist(useItem(save, id)) });
+    battle = runBattle({ ...o, tacticHints: teach === 'tactics', fx: FX, hand, solved: id => !!save.seen[id]?.ok, onUseItem: id => persist(useItem(save, id)) });
   });
   const out = await battle;
   // 連続正解で難問がはじめて出たら、戦いのあとに女神が難問のことを教える

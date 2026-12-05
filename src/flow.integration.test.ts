@@ -259,7 +259,7 @@ describe('統合テスト：草原を全問正解で周回しても、1問目が
   });
 });
 
-describe('統合テスト：草原を全問正解で2周しても、2周目の難問が1周目と同じ問題ばかりにならない', () => {
+describe('統合テスト：草原を全問正解で2周しても、2周目の難問が1周目と同じ問題にならない', () => {
   const right = (b: ReturnType<typeof createBattle>) => {
     const q = b.current.question;
     return q.type === 'choice' ? { type: 'choice' as const, index: q.answer } : q.type === 'order' ? { type: 'order' as const, sequence: q.items } : { type: 'match' as const, pairs: q.pairs };
@@ -272,7 +272,7 @@ describe('統合テスト：草原を全問正解で2周しても、2周目の�
     for (const [i, enemy] of [...r.quests, r.boss].entries()) {
       const boss = i === r.quests.length;
       const config = boss ? { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule } : battleConfigFor('quest', enemy.stars, r.level);
-      let b = createBattle(askedLast(stageOrder(questFirst(questionsFor(r.genre), enemy.focus, s.seen), run.stage, 5), run.asked ?? []), config, Math.random, { keepOrder: true, playerHp: run.hp, streak: run.streak, difficultyOf: difficulty, asked: run.asked });
+      let b = createBattle(askedLast(stageOrder(questFirst(questionsFor(r.genre), enemy.focus, s.seen), run.stage, 5), run.asked ?? []), config, Math.random, { keepOrder: true, playerHp: run.hp, streak: run.streak, difficultyOf: difficulty, solved: id => !!s.seen[id]?.ok, asked: run.asked });
       const answered: string[] = [];
       while (b.phase === 'question') {
         if (b.current.ramped) hard.push(b.current.question.id);
@@ -284,6 +284,13 @@ describe('統合テスト：草原を全問正解で2周しても、2周目の�
     }
     return { s, hard };
   };
+
+  it('2周目の難問は、まだ解けていない問題から先に出る（1周目に難問で出た問題は、はじめの3問に出ない）', () => {
+    const first = clearRun(newSave('a'));
+    const second = clearRun(first.s);
+    expect(second.hard.length).toBeGreaterThanOrEqual(3);
+    expect(second.hard.slice(0, 3).filter(id => first.hard.includes(id) || first.s.seen[id]?.ok)).toEqual([]);
+  });
 
   it('1周目に難問で出た問題だけで、2周目の難問が埋まらない', () => {
     const first = clearRun(newSave('a'));
