@@ -358,7 +358,15 @@ async function checkTest() {
   license();
 }
 
-function license() {
+/** ギルドカードを渡し、受付がランクの仕組みを話す。押すたびに1つずつ進む */
+function license(i = 0) {
+  const lines = [
+    `お待たせしました。こちらが${nameOf()}さんのギルドカードです！`,
+    '最初はみなさん Fランクから。いちばん上は Sランクです。',
+    '依頼をこなすと、ギルドへの貢献度が貯まります。',
+    '貢献度が貯まると昇格試験を受けられます。合格すればランクが上がりますよ。',
+    'くわしい仕組みは、そのときどきにご案内しますね。',
+  ];
   render('license', `
     ${dimBg('bg_guild.png')}
     ${clerkStand()}
@@ -366,16 +374,9 @@ function license() {
       <div class="m-license-label">GUILD LICENSE</div>
       <div class="m-plate-name">${nameOf()}</div>
       ${rankBadge('F')}
-      <ol class="m-howto">
-        <li>依頼をこなすと<b>貢献度</b>が貯まる</li>
-        <li>貯まると<b>昇格試験</b>を受けられる</li>
-        <li>合格すると<b>ランクが上がる</b>（F → S）</li>
-      </ol>
-      ${btn('next', '受け取る', 'big-button', 'data-focus')}
     </div>`, 'with-clerk')}
-    ${clerk('こちらがギルドカードです。最初はみなさん Fランクから。くわしい仕組みは、そのときどきにご案内しますね。')}`, {
-    next: basics,
-  });
+    ${clerk(lines[i])}
+    ${tapNext()}`, { next: () => (i + 1 < lines.length ? license(i + 1) : basics()) });
 }
 
 /** 講座の窓：見出しと、覚えることの箇条書き */
@@ -1736,7 +1737,7 @@ const DEV_JUMP: Record<string, () => void> = {
   exhaust: () => nextStage(REGIONS[0], { ...startRun('basic'), stage: 1, hp: 1, loot: ['basic-1'], money: 20 }),
   shop: () => shop(), items: () => itemsView(), wanted: wantedBoard,
   dungeon: () => void floorBattle(startDelve()), delve: () => delveBetween({ floor: 3, hp: 70, money: 50 }, '（確認用）'),
-  special: () => specialAccept(specialsOpen(save)[0] ?? SPECIALS_FALLBACK()), trueending: trueEnding,
+  special: () => specialAccept(specialsOpen(save)[0] ?? SPECIALS_FALLBACK()), trueending: trueEnding, license: () => license(),
   // 札がたくさん出たボス撃破の結果（画面に収まるかの確認用）
   clear: () => (cardPops.push({ card: CARDS[5], mode: 'got' }, { card: CARDS.find(c => c.kind === 'cond')!, mode: 'got' }), result({ won: true, points: 150, answers: [], hunted: [{ id: 'x', bounty: 5 }], state: { correctCount: 5, answeredCount: 5, maxCombo: 5, playerHp: 100, config: DEFAULT_CONFIG } } as unknown as Fought, {
     head: 'ルートコーズ撃破！', bounty: 60,
