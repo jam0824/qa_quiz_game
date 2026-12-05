@@ -53,7 +53,7 @@ import {
   startArrange, moveCard, arrangeDone, finishArrange, fillEmpty, type Arrange, type Spot, type Zone, type ItemId, type ItemTiming,
 } from './items';
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
-import { SYLLABUS_LOS } from './syllabus-los';
+import { difficulty } from './difficulty';
 import { BASICS, LESSONS, firstQuestConfig, learn, lessonAfter, lessonBefore, type Lesson, type LessonId } from './lessons';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
@@ -1280,8 +1280,8 @@ function itemsView(sel?: number) {
 
 // ===== 手配書（指名手配バグ） =====
 const questionOf = (id: string) => ALL_QUESTIONS.find(q => q.id === id);
-/** その問題が問う学習目標のKレベル（ギルドの手配書の「難しさ」に出す） */
-const levelOf = (id: string) => SYLLABUS_LOS.flatMap(s => s.los).find(lo => lo.questions.includes(id))?.k;
+/** ギルドの手配書の危険度：問題の難しさ（「難しい」は★3つ、「ふつう」は★2つ） */
+const danger = (id: string) => (difficulty(id) === 'hard' ? '★★★' : '★★');
 const OWN_SHOWN = 30;
 /** 自分の手配書。ギルドの手配書にもなっている問題は、ギルドのほうにだけ出す */
 const ownPosters = () => ownWanted(save).filter(id => !save.guildWanted.includes(id) && questionOf(id));
@@ -1298,7 +1298,7 @@ function wantedBoard() {
       <span class="m-poster-sub">― 指名手配 ―</span>
       <span class="m-poster-pic"><img src="${asset(enemyArt(wantedArtId(id, r.genre)))}" alt="" style="filter:sepia(.85) contrast(1.15) brightness(.85)"></span>
       <span class="m-poster-crime">罪状：<b>${r.label}</b>の難問</span>
-      <span class="m-poster-k">危険度 ${levelOf(id) ?? '？'}</span>
+      <span class="m-poster-k">危険度 ${danger(id)}</span>
       <span class="m-poster-reward"><small>REWARD</small>賞金 <b>${BOUNTY.guild}</b></span>
       <span class="m-poster-foot">冒険者ギルド</span>
       <span class="m-poster-stamp">未討伐</span>
@@ -1351,7 +1351,7 @@ function specialAccept(x: Special) {
         <img class="m-accept-enemy" src="${asset(enemyArt(`special-${x.key}`))}" alt="">
         <div>
           <h2>${x.title}</h2>
-          <dl class="m-dl"><dt>依頼主</dt><dd>${x.giver}</dd><dt>相手</dt><dd>${x.enemy}</dd><dt>出題</dt><dd>${r.label}のやさしい問題（K1・K2）</dd><dt>お礼</dt><dd>${x.item}（${r.place}へ行ける）</dd><dt>負けたら</dt><dd>何も失わない。また受けられる</dd></dl>
+          <dl class="m-dl"><dt>依頼主</dt><dd>${x.giver}</dd><dt>相手</dt><dd>${x.enemy}</dd><dt>出題</dt><dd>${r.label}のやさしい問題</dd><dt>お礼</dt><dd>${x.item}（${r.place}へ行ける）</dd><dt>負けたら</dt><dd>何も失わない。また受けられる</dd></dl>
           <p class="m-note">${x.note}</p>
         </div>
       </div>

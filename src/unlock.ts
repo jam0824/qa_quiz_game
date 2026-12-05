@@ -4,7 +4,7 @@ import type { GenreId, QuizQuestion, ShelfId } from './questions';
 import { RANKS, START_REGIONS, type KeyId, type Rank, type Save } from './progress';
 import { REGIONS } from './content';
 import { questionsFor } from './pool';
-import { SYLLABUS_LOS } from './syllabus-los';
+import { difficulty } from './difficulty';
 import { SHELVES } from './terms';
 
 /** ランクで開く地域と、開くランク */
@@ -94,9 +94,8 @@ export const SPECIALS: Special[] = [
 /** いま掲示板に貼られている特別依頼（きっかけを満たし、まだアイテムを持っていないもの） */
 export const specialsOpen = (s: Save): Special[] => SPECIALS.filter(x => !s.keys.includes(x.key) && x.ready(s));
 
-const EASY = new Set(SYLLABUS_LOS.flatMap(x => x.los).filter(lo => lo.k === 'K1' || lo.k === 'K2').flatMap(lo => lo.questions));
-/** 特別依頼の問題：行き先の地域の、K1・K2の学習目標の問題（次の地域の下見を兼ねる） */
-export const specialQuestions = (genre: GenreId): QuizQuestion[] => questionsFor(genre).filter(q => EASY.has(q.id));
+/** 特別依頼の問題：行き先の地域の「易しい」問題（次の地域の下見を兼ねる） */
+export const specialQuestions = (genre: GenreId): QuizQuestion[] => questionsFor(genre).filter(q => difficulty(q.id) === 'easy');
 
 /** 特別依頼に勝った：アイテムをもらう（行き先の地域が開く）。開いたことは勝った画面で伝えるので、知らせずみにする */
 export function winSpecial(s: Save, key: KeyId): Save {

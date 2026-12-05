@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { BOUNTY, HARD_QUESTIONS, defeatBounty, ownWanted, payBounties, refillGuildWanted } from './wanted';
 import { newSave, recordAnswers, type Save } from './progress';
-import { SYLLABUS_LOS } from './syllabus-los';
+import { difficulty } from './difficulty';
+import { ALL_QUESTIONS } from './pool';
 
 const s0 = (over: Partial<Save> = {}): Save => ({ ...newSave('a'), ...over });
 
@@ -50,10 +51,10 @@ describe('自分の手配書', () => {
 });
 
 describe('ギルドの手配書', () => {
-  it('難しい問題は、学習目標のKレベルが3以上の問題', () => {
-    const k3 = SYLLABUS_LOS.flatMap(s => s.los).filter(lo => /^K[3-6]$/.test(lo.k)).flatMap(lo => lo.questions);
+  it('手配書にする問題は、言の葉の書庫を除く「ふつう」「難しい」問題', () => {
+    const tough = ALL_QUESTIONS.filter(q => q.genre !== 'terms' && difficulty(q.id) !== 'easy').map(q => q.id);
     expect(HARD_QUESTIONS.length).toBeGreaterThan(100);
-    expect(new Set(HARD_QUESTIONS)).toEqual(new Set(k3));
+    expect(new Set(HARD_QUESTIONS)).toEqual(new Set(tough));
   });
 
   it('まだ答えていない難しい問題から、3枚貼られる', () => {

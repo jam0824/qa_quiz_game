@@ -2,7 +2,8 @@
 // 賞金は、敵を倒すと少し入る（毎回の基本の収入）。手配書の問題に正解して討伐しても入る
 // 手配書は2種類：自分がまちがえた問題（賞金は控えめ）と、ギルドが貼る「まだ答えていない難しい問題」（賞金は高い）
 import type { Save } from './progress';
-import { SYLLABUS_LOS } from './syllabus-los';
+import { ALL_QUESTIONS } from './pool';
+import { difficulty } from './difficulty';
 
 export const BOUNTY = {
   /** 自分の手配書：わざとまちがえて稼ぐより、ふつうに敵を倒すほうが稼げる額にする */
@@ -22,10 +23,8 @@ export function defeatBounty(kind: 'quest' | 'boss' | 'final', stars = 1, vows =
   return Math.round(base * (1 + VOW_BOUNTY * vows));
 }
 
-/** 難しい問題：問う学習目標のKレベルが3以上（応用・分析・評価・創造）の問題 */
-export const HARD_QUESTIONS: string[] = [
-  ...new Set(SYLLABUS_LOS.flatMap(s => s.los).filter(lo => /^K[3-6]$/.test(lo.k)).flatMap(lo => lo.questions)),
-];
+/** 手配書にする問題：「ふつう」「難しい」の問題（常識だけでは解けない問題）。言の葉の書庫の用語は除く */
+export const HARD_QUESTIONS: string[] = ALL_QUESTIONS.filter(q => q.genre !== 'terms' && difficulty(q.id) !== 'easy').map(q => q.id);
 
 /** 自分の手配書：最後に答えたときまちがえた問題。新しくまちがえた順 */
 export function ownWanted(s: Save): string[] {

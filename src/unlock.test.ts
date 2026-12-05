@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { newSave, type Save } from './progress';
 import { REGIONS } from './content';
 import { questionsFor } from './pool';
-import { SYLLABUS_LOS } from './syllabus-los';
+import { difficulty } from './difficulty';
 import {
   regionOpen, regionHint, openShelves, shelfQuestions, SPECIALS, specialsOpen, specialQuestions, winSpecial, MAP_PRICE, buyMap, dungeonOpen, takeNews,
 } from './unlock';
@@ -97,15 +97,14 @@ describe('特別依頼（特殊クエスト）', () => {
     expect(takeNews(s).news.map(n => n.id)).not.toContain('domain');
   });
 
-  it('問題は行き先の地域の、K1・K2の学習目標の問題', () => {
-    const easy = new Set(SYLLABUS_LOS.flatMap(x => x.los).filter(lo => lo.k === 'K1' || lo.k === 'K2').flatMap(lo => lo.questions));
+  it('問題は行き先の地域の、「易しい」問題（次の地域の下見を兼ねる）', () => {
     for (const sp of SPECIALS) {
       const qs = specialQuestions(sp.genre);
       expect(qs.length, sp.key).toBeGreaterThanOrEqual(10);
       const genreIds = new Set(questionsFor(sp.genre).map(q => q.id));
       for (const q of qs) {
         expect(genreIds.has(q.id), q.id).toBe(true);
-        expect(easy.has(q.id), q.id).toBe(true);
+        expect(difficulty(q.id), q.id).toBe('easy');
       }
     }
   });
