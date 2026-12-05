@@ -1445,6 +1445,9 @@ function specialAccept(x: Special) {
   });
 }
 
+/** 特別依頼で開いた地域のポップアップ。絵は世界地図からその地域のあたりを切り出したもの */
+const regionPop = (genre: GenreId): NewsPop => ({ news: `${regionOf(genre).place}への道が開いた！`, image: `pop_${genre}.webp` });
+
 async function specialBattle(x: Special) {
   const r = regionOf(x.genre);
   const before = save;
@@ -1455,9 +1458,14 @@ async function specialBattle(x: Special) {
   });
   persist(applyBattle(save, battleResult(out, x.genre)));
   if (out.won) persist(winSpecial(save, x.key));
+  // 開いた地域は大きく知らせる（ギルドで同じ知らせをもう一度出さないよう、知らせずみにする）
+  if (!regionOpen(before, x.genre) && regionOpen(save, x.genre)) {
+    cardPops.push(regionPop(x.genre));
+    if (!save.notified.includes(x.genre)) persist({ ...save, notified: [...save.notified, x.genre] });
+  }
   result(out, {
     head: out.won ? '依頼達成！' : '依頼失敗……',
-    notes: [...(out.won ? [`<b>${x.item}</b>を手に入れた！<br>${r.place}への道が開いた！`] : ['失ったものはない。<br>掲示板から、また受けられる']), ...examNotes(before)],
+    notes: [...(out.won ? [`<b>${x.item}</b>を手に入れた！`] : ['失ったものはない。<br>掲示板から、また受けられる']), ...examNotes(before)],
     line: out.won ? `${x.item}……！ これで${r.place}に行けるね。ワタシのバグ、あっちにもいっぱいいるんだ……。` : 'あとちょっと！ 解説を読んだら、もう一回いってみよう。',
     buttons: out.won
       ? [['guild', 'ギルドへ', 'sub', () => guild()], ['map', `${r.place}を見に行く`, '', () => worldMap(x.genre)]]
@@ -1881,7 +1889,7 @@ function preload() {
   const names = [
     ...BATTLE_IMAGES, ...Object.values(UI_IMAGES), 'goddess_face_smile.png', 'goddess_face_panic.png', 'receptionist_face_smile.png', 'receptionist_stand.webp',
     'bg_office_night.png', 'bg_void.png', 'bg_town.png', 'map_world.png',
-    'ui_route_done.png', 'ui_route_next.png', 'ui_route_todo.png', 'ui_route_boss.png', 'pop_world_center.webp',
+    'ui_route_done.png', 'ui_route_next.png', 'ui_route_todo.png', 'ui_route_boss.png', 'pop_world_center.webp', 'pop_domain.webp', 'pop_ai.webp',
   ];
   return Promise.all(
     names.map(name => new Promise<void>(resolve => {
@@ -1912,6 +1920,11 @@ const DEV_JUMP: Record<string, () => void> = {
     notes: ['Eランクの昇格試験を<br>受けられるようになった！'],
     line: 'はじまりの草原、静かになったね……。ほかの地域にも、ワタシの「やらかし」が眠ってるの。',
     buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['map', '世界地図へ', '', () => worldMap()]],
+  })),
+  // 特別依頼を達成して、港町が開いた結果
+  wonspecial: () => (cardPops.push(regionPop('domain')), result({ won: true, points: 50, answers: [], hunted: [], state: { correctCount: 3, answeredCount: 3, maxCombo: 3, maxStreak: 3, playerHp: 80, config: DEFAULT_CONFIG } } as unknown as Fought, {
+    head: '依頼達成！', notes: ['<b>船の切符</b>を手に入れた！'], line: '船の切符……！ これで港町に行けるね。',
+    buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['map', '港町を見に行く', '', () => worldMap('domain')]],
   })),
   // 連戦で敵を倒した結果（道のりの図と、画面に収まるかの確認用）。wonboss は次がボス
   won: () => wonCheck(2), wonboss: () => wonCheck(4),
