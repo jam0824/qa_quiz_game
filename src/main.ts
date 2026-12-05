@@ -1150,6 +1150,10 @@ function shop(line = pick(SHOP_LINES)) {
         <div class="m-shop-text"><h3>道具のカードの束</h3><p class="m-note">${PACK.size}枚入り。何が出るかは開けるまでわからない</p></div>
         ${btn('pack', `買う<small>賞金 ${PACK.price}</small>`, 'big-button', save.money < PACK.price ? 'disabled' : 'data-focus')}
       </div>
+      <details class="m-shop-peek">
+        <summary>束から出るカード（${ITEM_IDS.length}種）</summary>
+        <div class="m-shop-list">${ITEM_IDS.map(id => `<div class="m-shop-item">${itemCard(id)}<p>${esc(ITEMS[id].effect)}</p></div>`).join('')}</div>
+      </details>
       <div class="m-shop-row">
         <div class="m-slots-mini">${Array.from({ length: SLOTS.max }, (_, i) => `<i class="${i < save.slots ? 'open' : ''}"></i>`).join('')}</div>
         <div class="m-shop-text"><h3>持ち枠を広げる</h3><p class="m-note">いま ${save.slots}枠（最大 ${SLOTS.max}枠）。持ち枠のカードが連戦の手札になる</p></div>
@@ -1160,8 +1164,6 @@ function shop(line = pick(SHOP_LINES)) {
         <div class="m-shop-text"><h3>古い地図</h3><p class="m-note">地下迷宮の入口が描かれているという地図。一度きりの品</p></div>
         ${btn('map', `買う<small>賞金 ${MAP_PRICE}</small>`, 'big-button sub', save.money < MAP_PRICE ? 'disabled' : '')}
       </div>`}
-      <div class="m-license-label">束から出るカード</div>
-      <div class="m-shop-list">${ITEM_IDS.map(id => `<div class="m-shop-item">${itemCard(id)}<p>${esc(ITEMS[id].effect)}</p></div>`).join('')}</div>
     </div>`, 'm-shop-wrap')}
     ${clerk(line)}`, {
     back: () => guild(),
