@@ -229,6 +229,14 @@ export const runStages = (genre: GenreId) => {
   const r = regionOf(genre);
   return [...r.quests.map(q => q.id), r.boss.id];
 };
+/** 道のりの1つの印：倒した・次・まだ先。boss は最後の敵（ルートコーズ・地下の主） */
+export type RouteMark = { state: 'done' | 'next' | 'todo'; boss: boolean };
+/**
+ * 連戦の道のり。next は次に戦う敵の位置（0から）、total は敵の数（ボスを含む）。
+ * 帰るか進むかを選ぶ画面に、ボスまでの残りを出すため（次の相手だけでは、あと何体か分からなかった）
+ */
+export const routeMarks = (next: number, total: number): RouteMark[] =>
+  Array.from({ length: total }, (_, i) => ({ state: i < next ? 'done' : i === next ? 'next' : 'todo', boss: i === total - 1 }));
 export const startRun = (genre: GenreId, stage = 0, vows: VowId[] = [], shelves?: ShelfId[]): Run => ({
   genre, stage, loot: [], hp: MAX_HP, money: 0, fromStart: stage === 0, ...(vows.length ? { vows } : {}), ...(shelves ? { shelves } : {}),
 });

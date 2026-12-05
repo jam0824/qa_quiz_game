@@ -11,6 +11,7 @@ import {
   RANKS,
   EXAM,
   runStages,
+  routeMarks,
   EXAM_MIX,
   EXAM_POINTS,
   newSave,
@@ -766,8 +767,8 @@ async function questBattle(r: Region, run: Run, first = false) {
       hp: next.hp,
       more: [
         ['拾ったカード', `${pending.length}枚`], ['預かりの賞金', `${next.money}（+${bounty}）`],
-        ...(first ? [] : [['次の相手', bossNext ? `【ボス】${r.boss.name}` : r.quests[next.stage].name] as [string, string]]),
       ],
+      ...(first ? {} : { path: routePath(next.stage, runStages(r.genre).length, bossNext ? `【ボス】${r.boss.name}` : r.quests[next.stage].name) }),
       line: healed
         ? `応急手当でHPが ${next.hp} になったよ。さあ、どうする？`
         : bossNext
@@ -793,6 +794,19 @@ async function questBattle(r: Region, run: Run, first = false) {
 
 /** 最初の依頼から帰ったときの受付のひと言：次は地域を選んで、ボスまでの道のりへ */
 const FIRST_HOME_LINE = '初依頼の達成、おつかれさまでした！ 次は「クエストへ」で地域を選ぶと、ボスまでの道のりが見られますよ。持ち帰ったカードは、コレクションブックで見られます。';
+
+/**
+ * 連戦の道のり：倒した敵・次の敵・まだ先の敵・ボスを印で並べ、次の相手の名前を添える。
+ * 帰るか進むかを選ぶとき、次の相手しか出ず、ボスまであと何体か分からなかったため
+ */
+function routePath(next: number, total: number, nextName: string): string {
+  const img = (m: ReturnType<typeof routeMarks>[number]) =>
+    `<img class="m-path-mark ${m.state}${m.boss ? ' boss' : ''}" src="${asset(`ui_route_${m.boss ? 'boss' : m.state}.png`)}" alt="">`;
+  return `<div class="m-path" role="img" aria-label="道のり ${total}体中 ${next + 1}体目">
+    <div class="m-path-marks">${routeMarks(next, total).map(img).join('<i class="m-path-link"></i>')}</div>
+    <div class="m-path-text">次の相手 <b>${nextName}</b></div>
+  </div>`;
+}
 
 /** ボスの前で帰るときの決まり（ふつうに帰ると、次の出発は1体目から） */
 function bossFrontNote(): string {
@@ -866,6 +880,8 @@ type ResultOpts = {
   stats?: [string, string][];
   /** いつもの項目のあとに足す行 */
   more?: [string, string][];
+  /** 表の下に出す、連戦の道のり（routePath で作る） */
+  path?: string;
   /** 残りHP（応急手当で回復したときに差し替える）。省略すると戦い終わったときのHP */
   hp?: number;
   /** 敵を倒して入った賞金（手配書の賞金は out.hunted から足す） */
@@ -908,6 +924,7 @@ function result(out: Fought, o: ResultOpts) {
         <dl class="m-dl big">${stats.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
         ${notes.length ? `<div class="m-extra">${notes.map(n => `<div class="m-rankup">${n}</div>`).join('')}</div>` : ''}
       </div>
+      ${o.path ?? ''}
       ${o.tools?.length ? `<div class="m-tools">${o.tools.map(([act, label]) => btn(act, label, 'm-tool-btn')).join('')}</div>` : ''}
       <div class="m-accept-buttons">${o.buttons.map(([act, label, cls], i) => btn(act, label, `big-button ${cls}`, i === o.buttons.length - 1 ? 'data-focus' : '')).join('')}</div>
     </div>`, 'm-result-wrap')}
@@ -1466,8 +1483,8 @@ function delveBetween(d: Delve, line: string) {
       <div class="m-result"><dl class="m-dl big">
         <dt>HP</dt><dd>${d.hp} / ${MAX_HP}</dd>
         <dt>預かりの賞金</dt><dd>${d.money}</dd>
-        <dt>次の相手</dt><dd>${d.floor >= DUNGEON_FLOORS ? DUNGEON_LORD.name : `地下${d.floor}階のバグ`}</dd>
       </dl></div>
+      ${routePath(d.floor - 1, DUNGEON_FLOORS, d.floor >= DUNGEON_FLOORS ? `【ボス】${DUNGEON_LORD.name}` : `地下${d.floor}階のバグ`)}
       <p class="m-note">倒れると預かりの賞金はなくなる。帰れば受け取れる（次はまた地下1階から）</p>
       ${canAid ? `<div class="m-tools">${btn('aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, 'm-tool-btn')}</div>` : ''}
       <div class="m-accept-buttons">${btn('home', '地上へ帰る', 'big-button sub')}${btn('down', 'さらに降りる', 'big-button', 'data-focus')}</div>
@@ -1801,10 +1818,23 @@ const DEV_JUMP: Record<string, () => void> = {
     line: 'はじまりの草原、静かになったね……。ほかの地域にも、ワタシの「やらかし」が眠ってるの。',
     buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['map', '世界地図へ', '', () => worldMap()]],
   })),
+  // 連戦で敵を倒した結果（道のりの図と、画面に収まるかの確認用）。wonboss は次がボス
+  won: () => wonCheck(2), wonboss: () => wonCheck(4),
   // 倒れて、保険で1枚守り、ほかを失ったときのポップアップの確認用
   lost: () => (cardPops.push({ card: CARDS[24], mode: 'kept' }, { card: CARDS[3], mode: 'lost' }), result({ won: false, points: 20, answers: [], hunted: [], state: { correctCount: 2, answeredCount: 5, maxCombo: 1, maxStreak: 1, playerHp: 0, config: DEFAULT_CONFIG } } as unknown as Fought, {
     head: '討伐失敗……', notes: ['預かりの賞金 30 を<br>落としてしまった……'], line: 'ドンマイ！', buttons: [['guild', 'ギルドへ戻る', '', () => guild()]],
   })),
+};
+const wonCheck = (next: number) => {
+  const r = REGIONS[0];
+  result({ won: true, points: 60, answers: [], hunted: [], state: { correctCount: 4, answeredCount: 5, maxCombo: 3, maxStreak: 3, playerHp: 70, config: DEFAULT_CONFIG } } as unknown as Fought, {
+    head: '討伐成功！', notes: ['カードは落ちなかった……'], hp: 70,
+    more: [['拾ったカード', `${next - 1}枚`], ['預かりの賞金', '40（+15）']],
+    path: routePath(next, runStages(r.genre).length, next >= r.quests.length ? `【ボス】${r.boss.name}` : r.quests[next].name),
+    line: next >= r.quests.length ? '次はこの地域のボス、ルートコーズだよ！' : 'やった！ この調子で、ほかのバグもよろしくね〜。',
+    tools: [['aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, () => {}]],
+    buttons: [['home', 'ギルドへ帰る', 'sub', () => guild()], ['next', '次へ進む', '', () => guild()]],
+  });
 };
 const SPECIALS_FALLBACK = () => specialsOpen({ ...save, keys: [], clearedQuests: REGIONS[0].quests.map(q => q.id) })[0];
 if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) {

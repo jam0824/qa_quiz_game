@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  routeMarks,
   newSave,
   canTakeExam,
   nextRank,
@@ -573,5 +574,22 @@ describe('誓約と連続正解（連戦のあいだ持ちこす）', () => {
     let run = startRun('basic', 0, ['quick']);
     for (let i = 0; i < 4; i++) run = winStage(run, MAX_HP);
     expect(bankRun(newSave('a'), run).tally.vowBest).toBe(0);
+  });
+});
+
+describe('連戦の道のり（結果画面で、ボスまでの残りを見せる）', () => {
+  it('倒した敵・次の敵・まだ先の敵を順に並べ、最後はボス', () => {
+    expect(routeMarks(1, 5)).toEqual([
+      { state: 'done', boss: false },
+      { state: 'next', boss: false },
+      { state: 'todo', boss: false },
+      { state: 'todo', boss: false },
+      { state: 'todo', boss: true },
+    ]);
+  });
+
+  it('次がボスなら、ボスが「次」になる', () => {
+    expect(routeMarks(4, 5).map(m => m.state)).toEqual(['done', 'done', 'done', 'done', 'next']);
+    expect(routeMarks(4, 5)[4].boss).toBe(true);
   });
 });

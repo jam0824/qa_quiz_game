@@ -303,6 +303,24 @@
 .m-result-wrap .m-extra { min-height: 0; max-height: 100%; overflow-y: auto; padding-right: .3em; }
 .m-result .m-dl dd { white-space: nowrap; } /* 右に札が出ても「4 / 6」などが折り返さないように */
 .m-rankup { padding: .6em 1em; font-weight: 900; color: #7a3a12; background: #fff3a8; border: 2px dashed #dcb04e; border-radius: 8px; line-height: 1.7; }
+/* 連戦の道のり：倒した・次・まだ先・ボスの印を横に並べ、次の相手の名前を添える */
+.m-path { display: grid; justify-items: center; gap: .35em; margin: -.2em 0 .7em; }
+/* 幅 0・最小幅 100% にして、印の並びが枠の幅を押し広げず、枠に合わせて縮むようにする（地下は10個並ぶ） */
+.m-path-marks { display: flex; align-items: center; justify-content: center; flex-wrap: nowrap; width: 0; min-width: 100%; }
+.m-path-mark { width: 2.4em; height: 2.4em; flex: 0 1 auto; min-width: 0; object-fit: contain; }
+.m-path-mark.boss { width: 2.9em; height: 2.9em; }
+.m-path-mark.next { width: 3em; height: 3em; animation: m-path-pulse 1.4s ease-in-out infinite; }
+.m-path-mark.boss.next { width: 3.4em; height: 3.4em; }
+.m-path-link { flex: 0 8 1.6em; min-width: .3em; height: 0; border-top: 3px dotted #b08a4a; }
+.m-path-text { font-weight: 700; color: #5a4630; text-align: center; }
+.m-path-text b { color: #3a1c08; font-weight: 900; }
+@keyframes m-path-pulse { 50% { transform: scale(1.1); } }
+@media (prefers-reduced-motion: reduce) { .m-path-mark.next { animation: none; } }
+/* 横長の結果画面は高さが足りないので、道のりの上下の余白を詰める */
+@media (min-aspect-ratio: 4/5) {
+  .m-result-wrap .m-path { gap: .15em; margin: -.4em 0 .4em; }
+  .m-result-wrap .m-result { margin-bottom: .4em; }
+}
 
 /* 14 昇格試験・15 昇格 */
 .m-exam-emblem { font-size: 2.2em; }
