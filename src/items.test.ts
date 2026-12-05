@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ITEMS, ITEM_IDS, PACK, SELL_PRICE, SLOTS, buyPack, buySlot, drawItem, sellItems, slotPrice, useItem, fallWithInsurance, startArrange, moveCard, arrangeDone, finishArrange, fillEmpty } from './items';
+import { ITEMS, ITEM_IDS, PACK, SELL_PRICE, SLOTS, buyPack, buySlot, drawItem, sellItems, slotPrice, useItem, fallWithInsurance, startArrange, moveCard, arrangeDone, finishArrange, fillEmpty, autoArrange } from './items';
 import { newSave, startRun, winStage, MAX_HP, type Save } from './progress';
 import { cardOf } from './cards';
 
@@ -139,6 +139,18 @@ describe('束を開けたあと：持ち枠・置き場・捨てる枠へ入れ�
     const a = fillEmpty(startArrange(opened({ items: ['cut', 'retry', 'cut', 'retry', 'debugger', 'insurance', 'firstaid'] }), 3));
     expect(a.slots).toEqual(['cut', 'retry', 'cut', 'retry', 'debugger']);
     expect(a.tray).toEqual([null, 'insurance', 'firstaid']);
+  });
+
+  it('空き枠に束の全部が入るなら、はじめから空いた枠へ入れて、置き場は出さない', () => {
+    const a = autoArrange(startArrange(opened(), 3));
+    expect(a.slots).toEqual(['cut', 'retry', 'debugger', 'insurance', 'firstaid']);
+    expect(a.tray).toEqual([]);
+    expect(arrangeDone(a)).toBe(true);
+  });
+
+  it('空き枠が束の枚数より少なければ、置き場に並べたまま', () => {
+    const a = startArrange(opened({ items: ['cut', 'retry', 'cut', 'debugger', 'insurance', 'firstaid'] }), 3);
+    expect(autoArrange(a)).toBe(a);
   });
 
   it('今の持ち物は持ち枠に、束の3枚は置き場に並ぶ。空いた枠は空のまま', () => {

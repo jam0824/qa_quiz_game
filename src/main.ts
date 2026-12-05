@@ -51,7 +51,7 @@ import {
 import { createTransition, fadeFor, fxSetting } from './transition';
 import {
   ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, SLOTS, SELL_PRICE, buyPack, buySlot, sellItems, slotPrice, useItem, fallWithInsurance,
-  startArrange, moveCard, arrangeDone, finishArrange, fillEmpty, type Arrange, type Spot, type Zone, type ItemId, type ItemTiming,
+  startArrange, autoArrange, moveCard, arrangeDone, finishArrange, fillEmpty, type Arrange, type Spot, type Zone, type ItemId, type ItemTiming,
 } from './items';
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { difficulty } from './difficulty';
@@ -1217,7 +1217,10 @@ function shop(line = pick(SHOP_LINES)) {
       const r = buyPack(save);
       if (!r) return;
       persist(r.save);
-      packOpen(startArrange(save, r.drawn.length), true);
+      // 空き枠に全部入るなら、はじめから枠へ入れておく（入った枠のカードがめくれて出る）
+      const start = startArrange(save, r.drawn.length);
+      const a = autoArrange(start);
+      packOpen(a, { fresh: a.slots.flatMap((c, i) => (c && !start.slots[i] ? [i] : [])) });
     },
     map: () => {
       const s = buyMap(save);
@@ -1236,25 +1239,35 @@ function shop(line = pick(SHOP_LINES)) {
 
 /**
  * 束を開けたあと：出たカード（置き場）を、持ち枠か捨てる枠へドラッグして入れる。
- * 埋まっている枠へ入れると入れ替わる。置き場が空になったら決められる（捨てたカードは売る）
+ * 埋まっている枠へ入れると入れ替わる。置き場が空になったら決められる（捨てたカードは売る）。
+ * 空き枠に全部入ったときは置き場を出さない。カードを押すと効き目が出る
+ * @param fresh 開けた直後だけ渡す。置き場があれば置き場の全部を、無ければ持ち枠のこの番号の枠のカードを、めくって出す
+ * @param sel 押して効き目を見ているカードの場所
  */
-function packOpen(a: Arrange, first = false) {
+function packOpen(a: Arrange, { fresh, sel }: { fresh?: number[]; sel?: Spot } = {}) {
   const done = arrangeDone(a);
-  const spot = (zone: 'slot' | 'tray', i: number, id: ItemId | null, attrs = '') =>
-    `<div class="m-spot ${zone}" data-drop="${zone}" data-index="${i}" ${attrs}>${id ? itemCard(id, `data-drag="${zone}" data-index="${i}"`) : ''}</div>`;
+  const picked = (zone: Zone, i: number) => (sel?.zone === zone && sel.index === i ? 'picked' : '');
+  const spot = (zone: 'slot' | 'tray', i: number, id: ItemId | null, flip: number | null) =>
+    `<div class="m-spot ${zone}${flip === null ? '' : ' fresh'}" data-drop="${zone}" data-index="${i}" ${flip === null ? '' : `style="--i:${flip}"`}>${
+      id ? itemCard(id, `data-drag="${zone}" data-index="${i}"`, 'div', picked(zone, i)) : ''}</div>`;
+  const selId = sel && (sel.zone === 'trash' ? a.trash[sel.index] : (sel.zone === 'slot' ? a.slots : a.tray)[sel.index]);
   render('pack', `
     ${dimBg('bg_guild.png')}
     ${center(`<div class="window m-card m-arrange">
       <h2>束を開けた！</h2>
-      <p class="m-note">新しいカードを<b>持ち枠</b>か<b>捨てる枠</b>へドラッグして入れてね。埋まっている枠へ入れると入れ替わる</p>
-      <div class="m-arr-label">新しいカード</div>
-      <div class="m-arr-row m-arr-tray${first ? ' fresh' : ''}">${a.tray.map((id, i) => spot('tray', i, id, `style="--i:${i}"`)).join('')}</div>
+      ${selId
+        ? `<p class="m-arr-detail"><b>${ITEMS[selId].name}</b><span class="m-item-when">${TIMING_LABEL[ITEMS[selId].timing]}</span>${esc(ITEMS[selId].effect)}</p>`
+        : `<p class="m-note">${a.tray.length
+          ? '新しいカードを<b>持ち枠</b>か<b>捨てる枠</b>へドラッグして入れてね。埋まっている枠へ入れると入れ替わる。'
+          : 'いらないカードは<b>捨てる枠</b>へドラッグしてね。'}カードを押すと効き目が見られる</p>`}
+      ${a.tray.length ? `<div class="m-arr-label">新しいカード</div>
+      <div class="m-arr-row m-arr-tray">${a.tray.map((id, i) => spot('tray', i, id, fresh ? i : null)).join('')}</div>` : ''}
       <div class="m-arr-label">持ち枠 ${a.slots.filter(Boolean).length} / ${a.slots.length}</div>
-      <div class="m-arr-row m-arr-slots">${a.slots.map((id, i) => spot('slot', i, id)).join('')}${
+      <div class="m-arr-row m-arr-slots">${a.slots.map((id, i) => spot('slot', i, id, a.tray.length || !fresh?.includes(i) ? null : fresh.indexOf(i))).join('')}${
         Array.from({ length: SLOTS.max - a.slots.length }, () => '<div class="m-spot locked">🔒</div>').join('')}</div>
       <div class="m-arr-trash" data-drop="trash" data-index="0">
         <span class="m-arr-trash-label">🗑 捨てる枠<small>1枚につき賞金 +${SELL_PRICE}</small></span>
-        <div class="m-arr-trash-cards">${a.trash.map((id, i) => itemCard(id, `data-drag="trash" data-index="${i}"`)).join('') || '<small>ここへ入れたカードは売る</small>'}</div>
+        <div class="m-arr-trash-cards">${a.trash.map((id, i) => itemCard(id, `data-drag="trash" data-index="${i}"`, 'div', picked('trash', i))).join('') || '<small>ここへ入れたカードは売る</small>'}</div>
       </div>
       <div class="m-accept-buttons">${!done && a.slots.includes(null) ? btn('fill', '空き枠に全部入れる', 'big-button sub') : ''}${btn('ok', done ? `これで決める${a.trash.length ? `（賞金 +${a.trash.length * SELL_PRICE}）` : ''}` : '新しいカードを入れてね', 'big-button', done ? 'data-focus' : 'disabled')}</div>
     </div>`)}`, {
@@ -1265,14 +1278,14 @@ function packOpen(a: Arrange, first = false) {
       persist(s);
       shop(a.trash.length ? `${a.trash.length}枚、引き取りました。賞金 ${a.trash.length * SELL_PRICE} をどうぞ。` : 'いいカードは出ましたか？ 持ち物から、いつでも効き目を見られますよ。');
     },
-  }, () => enableDrag((from, to) => packOpen(moveCard(a, from, to))));
+  }, () => enableDrag((from, to) => packOpen(moveCard(a, from, to)), at => packOpen(a, { sel: at })));
 }
 
 /**
  * 画面の [data-drag] のカードをつかんで、[data-drop] の場所へ落とせるようにする（マウスでも指でも）。
- * 落としたら onDrop(どこから, どこへ) を呼ぶ
+ * 落としたら onDrop(どこから, どこへ) を、動かさずに離したら onTap(押したカードの場所) を呼ぶ
  */
-function enableDrag(onDrop: (from: Spot, to: Spot) => void) {
+function enableDrag(onDrop: (from: Spot, to: Spot) => void, onTap: (at: Spot) => void) {
   const spotOf = (el: HTMLElement, attr: 'drag' | 'drop'): Spot => ({ zone: el.dataset[attr] as Zone, index: Number(el.dataset.index) });
   screen.querySelectorAll<HTMLElement>('[data-drag]').forEach(card =>
     card.addEventListener('pointerdown', down => {
@@ -1280,14 +1293,18 @@ function enableDrag(onDrop: (from: Spot, to: Spot) => void) {
       down.preventDefault();
       const box = card.getBoundingClientRect();
       const dx = down.clientX - box.left, dy = down.clientY - box.top;
-      // つかんだカードの写しを指の下に出して動かす（元のカードは薄くしておく）
-      const ghost = card.cloneNode(true) as HTMLElement;
-      ghost.classList.add('m-ghost');
-      Object.assign(ghost.style, { width: `${box.width}px`, height: `${box.height}px`, fontSize: getComputedStyle(card).fontSize });
-      document.body.append(ghost);
-      card.classList.add('dragging');
+      // 少し動かしてから、つかんだカードの写しを指の下に出して動かす（元のカードは薄くしておく）。動かさずに離せば押しただけ
+      let ghost: HTMLElement | null = null;
       let over: HTMLElement | null = null;
       const move = (e: PointerEvent) => {
+        if (!ghost) {
+          if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 6) return;
+          ghost = card.cloneNode(true) as HTMLElement;
+          ghost.classList.add('m-ghost');
+          Object.assign(ghost.style, { width: `${box.width}px`, height: `${box.height}px`, fontSize: getComputedStyle(card).fontSize });
+          document.body.append(ghost);
+          card.classList.add('dragging');
+        }
         ghost.style.transform = `translate(${e.clientX - dx}px, ${e.clientY - dy}px) rotate(-4deg)`;
         const target = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-drop]') ?? null;
         if (target !== over) {
@@ -1296,16 +1313,19 @@ function enableDrag(onDrop: (from: Spot, to: Spot) => void) {
           over = target;
         }
       };
-      const up = () => {
+      const up = (e: PointerEvent) => {
         removeEventListener('pointermove', move);
         removeEventListener('pointerup', up);
         removeEventListener('pointercancel', up);
+        if (!ghost) {
+          if (e.type === 'pointerup') onTap(spotOf(card, 'drag'));
+          return;
+        }
         ghost.remove();
         card.classList.remove('dragging');
         over?.classList.remove('over');
         if (over) onDrop(spotOf(card, 'drag'), spotOf(over, 'drop'));
       };
-      move(down);
       addEventListener('pointermove', move);
       addEventListener('pointerup', up);
       addEventListener('pointercancel', up);

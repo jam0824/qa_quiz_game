@@ -649,6 +649,9 @@ button.m-item:hover { filter: brightness(1.06); transform: translateY(-2px); }
 .m-arrange { width: min(96%, 46em); padding: .5em 1.4em .8em; }
 .m-arrange h2 { margin: 0; font-size: 1.4em; }
 .m-arrange .m-note { margin: .2em 0 .4em; }
+.m-arr-detail { margin: .2em 0 .4em; font-weight: 700; line-height: 1.5; }
+.m-arr-detail b { margin-right: .4em; font-size: 1.1em; }
+.m-arr-detail .m-item-when { margin-right: .5em; }
 .m-arr-label { margin: .4em 0 .2em; text-align: left; font-weight: 900; color: #1f5a4c; font-size: .9em; }
 .m-arr-row { display: grid; gap: .5em; }
 .m-arr-tray { grid-template-columns: repeat(3, 5em); justify-content: center; }
@@ -667,7 +670,7 @@ button.m-item:hover { filter: brightness(1.06); transform: translateY(-2px); }
 .m-item.dragging { opacity: .25; }
 /* つかんでいるカードの写し（指の下について動く） */
 .m-ghost { position: fixed; left: 0; top: 0; z-index: 50; pointer-events: none; margin: 0; cursor: grabbing; box-shadow: 0 10px 20px rgba(0, 0, 0, .4); }
-.m-arr-tray.fresh .m-item { animation: m-flip .5s cubic-bezier(.2, .9, .3, 1.25) both; animation-delay: calc(var(--i) * .22s); }
+.m-spot.fresh .m-item { animation: m-flip .5s cubic-bezier(.2, .9, .3, 1.25) both; animation-delay: calc(var(--i) * .22s); }
 @keyframes m-flip { from { transform: rotateY(90deg) scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
 .m-arr-trash {
   display: grid; grid-template-columns: auto 1fr; gap: .8em; align-items: center; margin-top: .5em; padding: .3em .7em; min-height: 3.8em;

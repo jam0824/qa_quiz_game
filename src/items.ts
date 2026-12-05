@@ -169,6 +169,13 @@ export function fillEmpty(a: Arrange): Arrange {
   return next;
 }
 
+/** 束を開けた直後：空き枠に置き場の全部が入るなら、はじめから入れて置き場をなくす（ドラッグしなくて済む）。入りきらなければそのまま */
+export function autoArrange(a: Arrange): Arrange {
+  const cards = a.tray.filter(Boolean).length;
+  if (a.slots.filter(c => c === null).length < cards) return a;
+  return { ...fillEmpty(a), tray: [] };
+}
+
 /** 置き場が空になったか（決められるか） */
 export const arrangeDone = (a: Arrange) => a.tray.every(c => c === null);
 
