@@ -52,6 +52,10 @@
 .m-clerk-stand ~ .m-bottom .m-goddess { display: none; }
 .m-clerk-stand ~ .m-bottom .m-talk { padding-left: 27%; }
 .m-goddess-big { left: 50%; top: 6%; height: 52%; transform: translateX(-50%); filter: drop-shadow(0 0 30px rgba(51, 209, 176, .6)); }
+/* 白い空間で女神の表情が変わるとき：前の顔を消しながら、新しい顔を重ねて出す */
+.m-goddess-big.fade-out { animation: m-goddess-fade .45s ease-in both reverse; }
+.m-goddess-big.fade-in { animation: m-goddess-fade .45s ease-out both; }
+@keyframes m-goddess-fade { from { opacity: 0; } to { opacity: 1; } }
 /* 白い空間で、女神が「ごめーーーん！」と慌てて飛び込んでくる。右から駆け込んで行き過ぎ、あたふたと揺れて止まる。台詞の窓はそのあとに出す */
 .m-goddess-big.rush { animation: m-goddess-rush 1s .35s cubic-bezier(.2, .8, .3, 1) both; }
 .m-goddess-big.rush ~ .m-bottom, .m-goddess-big.rush ~ .m-tap-next { animation: m-talk-in .3s 1.1s both; }

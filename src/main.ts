@@ -299,9 +299,13 @@ const VOID_TALK: [text: string, mood: 'smile' | 'panic'][] = [
 
 function voidTalk(i = 0) {
   const [text, mood] = VOID_TALK[i];
+  // 表情が変わるときは、前の顔を消しながら新しい顔を重ねて出す（クロスフェード）
+  const prev = VOID_TALK[i - 1]?.[1];
+  const fade = FX && prev && prev !== mood;
   render('void', `
     <img class="m-bg" src="${asset('bg_void.png')}" alt="">
-    <img class="m-goddess-big${i === 0 ? ' rush' : ''}" src="${asset(`goddess_face_${mood}.png`)}" alt="女神">
+    ${fade ? `<img class="m-goddess-big fade-out" src="${asset(`goddess_face_${prev}.png`)}" alt="">` : ''}
+    <img class="m-goddess-big${i === 0 ? ' rush' : fade ? ' fade-in' : ''}" src="${asset(`goddess_face_${mood}.png`)}" alt="女神">
     ${talk(text, mood)}
     ${tapNext()}`, { next: () => (i + 1 < VOID_TALK.length ? voidTalk(i + 1) : arrive()) });
 }
