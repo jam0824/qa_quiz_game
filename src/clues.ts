@@ -8,7 +8,7 @@ import { CARDS, cardHint, ownedCards, type Card } from './cards';
 import { REGIONS } from './content';
 
 /** 値段（仮）：討伐のカードは一律、正解のカードはレア度1つにつき */
-export const CLUE_PRICE = { hunt: 40, answer: 50 };
+export const CLUE_PRICE = { hunt: 60, answer: 70 };
 
 const isBoss = (c: Card) => c.source!.endsWith('-boss') || !REGIONS.some(r => r.quests.some(q => q.id === c.source));
 
