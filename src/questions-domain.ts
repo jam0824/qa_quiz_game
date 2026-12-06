@@ -42,7 +42,7 @@ export const DOMAIN_QUESTIONS: QuizQuestion[] = [
     text: 'XiLテスト環境を、テスト対象が「実物」に近づいていく順に並べよう。',
     items: ['MiL（モデルを動かす）', 'SiL（コンパイルしたソフトを動かす）', 'HiL（実際のハードウェアで動かす）'],
     explain: '比較の判断基準の1つ「実環境との類似性」は、MiL が低、SiL が低〜中、HiL が高。HiL は実際のハードウェアでソフトが動くので、テストは常に実時間で進む。',
-    source: `${AUT} 3.2.4.1 XiL テスト環境でテストすることの長所と短所（p.35）`,
+    source: `${AUT} 3.2 XiL テスト環境でのテスト（p.35）`,
   },
   {
     id: 'aut-2', genre: 'domain', type: 'choice',
