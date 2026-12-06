@@ -16,7 +16,7 @@ export type Speaker = 'narration' | 'goddess' | 'clerk' | 'town';
 /** 後ろに出す絵：イベント絵（横長と縦長の2枚がある。image は _wide/_tall を除いた名前）か、ふつうの背景 */
 export type Picture = { kind: 'cg' | 'bg'; image: string };
 export type EndingStep =
-  /** 台詞1つ。mood は女神のときだけ。stand：女神を全身の立ち絵で出す（白い空間）。doc：再発防止策の紙を後ろに出したまま */
+  /** 台詞1つ。mood は女神のときだけ。stand：女神を全身の立ち絵で出す（イベント絵ではない場面。イベント絵には女神が描いてある）。doc：再発防止策の紙を後ろに出したまま */
   | { kind: 'say'; who: Speaker; text: string; mood?: Mood; pic: Picture; stand?: boolean; doc?: boolean }
   /** 再発防止策の紙だけを出す（読むための1枚） */
   | { kind: 'doc'; pic: Picture; lines: Prevention[] }
@@ -91,12 +91,12 @@ export function normalEnding(name: string, bosses: readonly GenreId[]): EndingSt
       ['goddess', 'やったーーー！ 倒した！ ほんとに倒しちゃった！', 'joy'],
       ['goddess', '見て見て、世界中のバグの反応がゼロ！ ワタシの世界、ついにバグゼロ！ 完璧！', 'smug'],
       ['goddess', '……まあ、直したのはほとんどキミなんだけど。', 'dodge'],
-    ]),
+    ], { stand: true }),
     // イベント絵：晴れた世界を二人で見渡す。手前の川に、両岸とも道のつながっていない立派な橋がある
     ...scene(HILL, [
       ['narration', '丘の下から、町の人たちの声が聞こえてくる。'],
       ['town', '「橋、ゆれなくなったなあ。……で、これ、どこに渡るんだ？」'],
-      ['town', '「両岸とも道がないんだよなあ。立派な橋なんだけどなあ」'],
+      ['town', '「川に沿ってかかってるんだよなあ。立派な橋なんだけどなあ」'],
       ['goddess', 'えっ……えっ！？ あの橋、バグはゼロだよ！？ 仕様どおり、ちゃんと川にかかってるよ！？', 'panic'],
       ['goddess', '……仕様どおりなのに、だれの役にも立ってない……。', 'worry'],
       ['goddess', 'これ、キミのカードに書いてあった。「欠陥ゼロ」の落とし穴……バグを全部直しても、使う人の役に立つとは限らないって。', 'worry'],
@@ -111,7 +111,7 @@ export function normalEnding(name: string, bosses: readonly GenreId[]): EndingSt
       ['goddess', 'どう？ ちゃんと書けたでしょ。これでもう同じバグは出ない！', 'smug'],
       ['goddess', '……でも、これって全部「起きちゃったあと」の対策なんだよね。', 'worry'],
       ['goddess', '次の世界で、まだ見たことのないバグが出たら……ワタシ、また同じことしちゃうかも。', 'worry'],
-    ], { doc: true }),
+    ], { doc: true, stand: true }),
     ...scene(WORLD_CENTER_HEALED, [
       ['goddess', 'あ、そうだ！ そろそろ元の世界に帰りたいよね？ 帰してあげる！', 'smile'],
       ['goddess', '……えっと。帰す機能は、あるの。あるんだけど。', 'dodge'],
@@ -119,14 +119,14 @@ export function normalEnding(name: string, bosses: readonly GenreId[]): EndingSt
       ['goddess', 'だ、だって！ 使う人がいなかったんだもん！ 半分だけ帰っちゃったらどうしよう！？', 'panic'],
       ['goddess', 'だから、ちゃんと確かめるまで、もうちょっとだけこの世界にいて！', 'point'],
       ['goddess', 'その間に……カードを全部そろえてくれたら、次は「起きる前に」防げる気がするんだ。お願い！', 'explain'],
-    ]),
+    ], { stand: true }),
     // ギルドに戻る。クリアしたあとも依頼が出るわけ（デグレ）を、受付が話す
     ...scene(GUILD, [
       ['clerk', 'おかえりなさい！ 世界中から、バグの報告がぴたりと止まりました！'],
       ['clerk', '……と思ったんですけど、直したはずのところに、またときどき湧くんです。'],
       ['goddess', 'デグレ……！', 'panic'],
       ['clerk', 'ふふ。というわけで、依頼はこれからも出しますね。'],
-    ]),
+    ], { stand: true }),
   ], name);
 }
 

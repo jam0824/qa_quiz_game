@@ -93,9 +93,11 @@ describe('場面ごとの曲', () => {
     expect(screenMusic('boss')).toBe('boss');
   });
 
-  it('エンディングはタイトルの曲。ただしギルドに戻った場面はギルドの曲', () => {
-    expect(screenMusic('ending:ev_end_hill')).toBe('title');
-    expect(screenMusic('ending:credits')).toBe('title');
+  it('エンディングはエンディングの曲（スタッフロールも）。ただしギルドの場面はギルドの曲', () => {
+    expect(screenMusic('ending:ev_end_hill')).toBe('ending');
+    expect(screenMusic('ending:bg_world_center.webp')).toBe('ending');
+    expect(screenMusic('ending:credits')).toBe('ending');
+    expect(screenMusic('ending:fin')).toBe('ending');
     expect(screenMusic('ending:bg_guild.png')).toBe('guild');
   });
 

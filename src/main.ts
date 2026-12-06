@@ -1364,17 +1364,17 @@ function endingWindow(s: Extract<EndingStep, { kind: 'say' }>) {
   if (s.who === 'narration') return `<div class="m-bottom"><div class="window m-narration"><p>${text}</p></div></div>`;
   if (s.who === 'clerk') return clerk(text);
   if (s.who === 'town') return `<div class="m-bottom"><div class="window m-talk"><div class="m-talk-body"><b class="m-town">町の人</b><p>${text}</p></div></div></div>`;
-  // ギルドの場面では受付の立ち絵が出ていて、女神の顔は隠れる決まりなので、女神の台詞だけ顔を残す
-  const t = talk(text, s.mood);
-  return s.pic.image === 'bg_guild.png' ? t.replace('class="m-goddess"', 'class="m-goddess keep"') : t;
+  return talk(text, s.mood);
 }
 
-/** 女神が書いた再発防止策の紙。behind：台詞の窓の後ろに出したまま（少し上に寄せる） */
+/** 女神が書いた再発防止策の紙。behind：台詞の窓の後ろに出したまま（少し上に寄せ、左に立つ女神のぶん右へ寄せる） */
 const preventionDoc = (lines: Prevention[], behind = false) => center(`<div class="window m-card m-ending m-prevention">
   <h2>再発防止策</h2>
   <ol>${lines.map(l => `<li>${l.struck ? `<s>${esc(l.struck)}</s> ` : ''}${esc(l.text)}${l.cause ? `<small>（${esc(l.cause)}）</small>` : ''}</li>`).join('')}</ol>
   <p class="m-sign">― 世界の開発者　女神（反省中）</p>
 </div>`, behind ? 'm-doc-behind' : '');
+/** 横に立たせる女神の立ち絵（紙を出しているときは左、ギルドで受付と並ぶときは右） */
+const goddessSide = (mood: Mood, side: 'left' | 'right') => `<img class="m-goddess-side ${side}" src="${asset(GODDESS_STANDS[mood])}" alt="女神">`;
 
 type EndingRun = { steps: EndingStep[]; done: () => void };
 /** エンディングを見終えて、ギルドに戻ったときの受付のひと言 */
@@ -1403,13 +1403,22 @@ function endingStep(run: EndingRun, i = 0, standMood?: Mood) {
     return;
   }
   const doc = step.doc ? run.steps.slice(0, i).reverse().find(s => s.kind === 'doc') : undefined;
-  endingLine(step, standMood, () => next(step.stand ? step.mood : undefined), doc?.kind === 'doc' ? doc.lines : undefined);
+  // 真ん中の立ち絵を出した台詞のあとだけ、次の台詞で表情を重ねて切り替える
+  const centered = step.stand && !doc && step.pic.image !== 'bg_guild.png';
+  endingLine(step, standMood, () => next(centered ? step.mood : undefined), doc?.kind === 'doc' ? doc.lines : undefined);
 }
 
-/** 台詞1つの画面。白い空間では女神を全身の立ち絵で出す。doc：再発防止策の紙を後ろに出したまま */
+/**
+ * 台詞1つの画面。イベント絵ではない場面では女神を全身の立ち絵で出す：ふだんは真ん中（表情が替わるときは重ねて切り替える）、
+ * 再発防止策の紙を出しているときは左、ギルドでは受付と並んで右。doc：再発防止策の紙を後ろに出したまま
+ */
 function endingLine(s: Extract<EndingStep, { kind: 'say' }>, standMood: Mood | undefined, onNext: () => void, doc?: Prevention[]) {
+  const stand = !s.stand || !s.mood ? ''
+    : doc ? goddessSide(s.mood, 'left')
+    : s.pic.image === 'bg_guild.png' ? goddessSide(s.mood, 'right')
+    : goddessStand(s.mood, standMood, standMood ? '' : 'fade-in');
   render(`ending:${s.pic.image}`, `${endingPic(s.pic)}
-    ${s.stand ? goddessStand(s.mood, standMood, standMood ? '' : 'fade-in') : ''}
+    ${stand}
     ${doc ? preventionDoc(doc, true) : ''}
     ${endingWindow(s)}
     ${tapNext()}`, { next: onNext });

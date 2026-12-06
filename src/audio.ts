@@ -33,6 +33,7 @@ export const MUSIC = {
   exam: { file: 'audio/bgm/exam.mp3', use: '昇格試験・適性検査', name: 'Battle Theme B for RPG', author: 'cynicmusic', license: 'CC0', page: `${OGA}battle-theme-b-for-rpg`, volume: 0.4, loop: true },
   boss: { file: 'audio/bgm/boss.mp3', use: 'ボス（戦う前の画面から）', name: 'Epic Boss Battle [Seamlessly Looping]', author: JUNKALA, license: 'CC0', page: `${OGA}boss-battle-music`, volume: 0.4, loop: true },
   dungeon: { file: 'audio/bgm/dungeon.mp3', use: '地下迷宮', name: 'Dark Shrine Loop', author: 'qubodup', license: 'CC0', page: `${OGA}dark-shrine-loop`, volume: 0.45, loop: true },
+  ending: { file: 'audio/bgm/ending.mp3', use: 'エンディング・スタッフロール', name: 'Medieval: Harvest Season', author: RANDOM_MIND, license: 'CC0', page: `${OGA}medieval-harvest-season`, volume: 0.45, loop: true },
   victory: { file: 'audio/bgm/victory.mp3', use: '勝って結果を見るとき（1回だけ流す）', name: 'Medieval: Victory Theme', author: RANDOM_MIND, license: 'CC0', page: `${OGA}medieval-victory-theme`, volume: 0.45, loop: false },
 } satisfies Record<string, MusicDef>;
 export type MusicId = keyof typeof MUSIC;
@@ -72,7 +73,7 @@ export const cardSound = (rarity: number, mode: 'got' | 'kept'): SoundId => (mod
 
 // ===== 場面ごとの曲 =====
 const SCREEN_MUSIC: Record<string, MusicId> = {
-  title: 'title', prologue: 'title', register: 'title', confirm: 'title', arrive: 'title', ending: 'title', 'true-ending': 'title',
+  title: 'title', prologue: 'title', register: 'title', confirm: 'title', arrive: 'title',
   guild: 'guild', shop: 'guild', items: 'guild', book: 'guild', card: 'guild', roster: 'guild', wanted: 'guild',
   exam: 'guild', license: 'guild', rankup: 'guild', special: 'guild', pack: 'guild', basics: 'guild',
   map: 'map', quests: 'map', accept: 'map', resume: 'map',
@@ -82,8 +83,8 @@ const SCREEN_MUSIC: Record<string, MusicId> = {
 
 /** その画面で流す曲。講座や結果のように、前の曲を続ける画面では undefined */
 export const screenMusic = (screen: string): MusicId | undefined =>
-  // エンディングの場面（ending:絵の名前）はタイトルの曲。ギルドに戻った場面だけギルドの曲
-  screen.startsWith('ending:') ? (screen === 'ending:bg_guild.png' ? 'guild' : 'title') : SCREEN_MUSIC[screen];
+  // エンディングの場面（ending:絵の名前）はエンディングの曲。ギルドの場面だけギルドの曲
+  screen.startsWith('ending:') ? (screen === 'ending:bg_guild.png' ? 'guild' : 'ending') : SCREEN_MUSIC[screen];
 
 /** 戦闘で流す曲。dungeon は地下迷宮の階（主の階はボスの曲） */
 export function battleMusic(kind: BattleKind, dungeon = false): MusicId {

@@ -117,6 +117,14 @@ describe('エンディング「再発防止策」', () => {
     for (const s of last) expect(s.pic.image).toBe('bg_guild.png');
   });
 
+  it('イベント絵ではない場面（世界の中心・再発防止策・ギルド）で女神が話すときは、立ち絵を出す', () => {
+    const bgLines = says(steps).filter(s => s.who === 'goddess' && s.pic.kind === 'bg');
+    expect(bgLines.length).toBeGreaterThan(0);
+    for (const s of bgLines) expect(s.stand, s.text).toBe(true);
+    // イベント絵には女神が描いてあるので、立ち絵は重ねない
+    for (const s of says(steps).filter(x => x.pic.kind === 'cg')) expect(s.stand, s.text).toBeUndefined();
+  });
+
   it('女神の台詞には表情があり、ほかの話し手には無い', () => {
     for (const s of says(steps)) expect(!!s.mood, s.text).toBe(s.who === 'goddess');
   });
@@ -127,6 +135,10 @@ describe('真のエンディング「次の世界の設計書」', () => {
 
   it('イベント絵は4枚、光るブック → 設計書 → 次の世界の一日目 → 元の世界の朝 の順', () => {
     expect(cgsOf(steps)).toEqual(['ev_true_book', 'ev_true_design', 'ev_true_dayone', 'ev_true_morning']);
+  });
+
+  it('イベント絵ではない場面で女神が話すときは、立ち絵を出す（イベント絵には重ねない）', () => {
+    for (const s of says(steps).filter(x => x.who === 'goddess')) expect(!!s.stand, s.text).toBe(s.pic.kind === 'bg');
   });
 
   it('白い空間では、女神を全身の立ち絵で出す', () => {

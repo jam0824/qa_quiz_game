@@ -501,8 +501,14 @@
 .m-cg { inset: 0; }
 .m-cg .m-bg { position: absolute; }
 .m-town { color: #8a5a1c !important; }
-/* ギルドの場面で女神が話すとき：受付の立ち絵が出ていても、女神の顔は会話の窓に出す */
-.m-clerk-stand ~ .m-bottom .m-goddess.keep { display: block; }
+/* 横に立たせる女神（再発防止策の紙を出しているときは左、ギルドでは受付と並んで右）。
+   絵の上と左右に余白がある（白い空間と同じ絵）ので、体が受付と同じ大きさ・同じ位置に来るよう、大きくして上へずらす */
+.m-goddess-side { top: 6.4%; height: 155.6%; pointer-events: none; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .45)); }
+/* 女神は袖が広く、受付のように会話の窓の手前に出すと台詞にかかるので、窓の後ろに立たせる */
+.m-goddess-side.left { left: -4%; transform: translateX(-20%); }
+.m-goddess-side.right { right: -4%; transform: translateX(20%); }
+.m-goddess-side ~ .m-bottom .m-goddess { display: none; }
+.m-goddess-side.left ~ .m-center.m-doc-behind { padding-left: 30%; padding-right: 2%; }
 /* 再発防止策の紙。倒したルートコーズの数で行が増える（最大12行）ので、行の間を詰める */
 .m-prevention { width: min(92%, 38em); padding: .8em 1.5em 1em; }
 .m-prevention h2 { margin: 0 0 .3em; }
@@ -627,6 +633,10 @@
   .m-prevention { padding: .7em 1em .8em; }
   .m-prevention ol { padding-left: 1.3em; }
   .m-doc-behind .m-prevention { font-size: .92em; } /* 縦持ちは紙の下に余白があるので、縮めすぎない */
+  /* 縦持ちでは、横に立たせる女神も受付と同じく下から立たせる（腰から下は会話の窓の裏）。ギルドで並ぶときは、受付の代わりに女神を出す */
+  .m-goddess-side.left, .m-goddess-side.right { left: 50%; right: auto; top: 50%; height: 80%; transform: translateX(-50%); }
+  .m-goddess-side.left ~ .m-center.m-doc-behind { padding: 2% 0 0; }
+  #screen:has(.m-goddess-side.right) .m-clerk-stand { display: none; }
   .m-fin { font-size: 2.4em; }
 }
 
