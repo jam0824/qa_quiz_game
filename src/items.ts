@@ -113,7 +113,7 @@ export function fallWithInsurance(s: Save, run: Run): { save: Save; kept?: Card 
 
 // ===== 束を開けたあと：出たカードを持ち枠か捨てる枠へ入れる =====
 // 持ち枠（いまの持ち物）・置き場（束から出たカード）・捨てる枠の3か所のあいだで、カードをドラッグして動かす。
-// 置き場が空になったら決められる。持ち枠のカードが持ち物になり、捨てる枠のカードは売る
+// いつでも決められる。持ち枠のカードが持ち物になり、捨てる枠と置き場に残ったカードは売る
 
 export type Zone = 'slot' | 'tray' | 'trash';
 export type Spot = { zone: Zone; index: number };
@@ -176,11 +176,13 @@ export function autoArrange(a: Arrange): Arrange {
   return { ...fillEmpty(a), tray: [] };
 }
 
-/** 置き場が空になったか（決められるか） */
-export const arrangeDone = (a: Arrange) => a.tray.every(c => c === null);
+/** 置き場に残っているカード（決めると売る） */
+export const leftInTray = (a: Arrange) => a.tray.filter((c): c is ItemId => c !== null);
 
-/** 並びを決める：持ち枠のカードが（並べた順に）持ち物になり、捨てたカードは1枚につき少しの賞金になる。置き場にカードが残っていれば null */
-export function finishArrange(s: Save, a: Arrange): Save | null {
-  if (!arrangeDone(a)) return null;
-  return { ...s, items: a.slots.filter((c): c is ItemId => c !== null), money: s.money + a.trash.length * SELL_PRICE };
+/** 決めると売るカード：捨てる枠のカードと、置き場に残ったカード */
+export const toSell = (a: Arrange) => [...a.trash, ...leftInTray(a)];
+
+/** 並びを決める：持ち枠のカードが（並べた順に）持ち物になり、捨てる枠と置き場に残ったカードは1枚につき少しの賞金になる */
+export function finishArrange(s: Save, a: Arrange): Save {
+  return { ...s, items: a.slots.filter((c): c is ItemId => c !== null), money: s.money + toSell(a).length * SELL_PRICE };
 }

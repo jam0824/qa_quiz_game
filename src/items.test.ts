@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ITEMS, ITEM_IDS, PACK, SELL_PRICE, SLOTS, buyPack, buySlot, drawItem, sellItems, slotPrice, useItem, fallWithInsurance, startArrange, moveCard, arrangeDone, finishArrange, fillEmpty, autoArrange } from './items';
+import { ITEMS, ITEM_IDS, PACK, SELL_PRICE, SLOTS, buyPack, buySlot, drawItem, sellItems, slotPrice, useItem, fallWithInsurance, startArrange, moveCard, leftInTray, toSell, finishArrange, fillEmpty, autoArrange } from './items';
 import { newSave, startRun, winStage, MAX_HP, type Save } from './progress';
 import { cardOf } from './cards';
 
@@ -136,7 +136,7 @@ describe('束を開けたあと：持ち枠・置き場・捨てる枠へ入れ�
   it('空き枠に全部入れる：置き場のカードを、空いた枠へ左から順に入れる', () => {
     const a = fillEmpty(startArrange(opened(), 3));
     expect(a.slots).toEqual(['cut', 'retry', 'debugger', 'insurance', 'firstaid']);
-    expect(arrangeDone(a)).toBe(true);
+    expect(leftInTray(a)).toEqual([]);
   });
 
   it('空き枠に全部入れる：枠が足りなければ、入らなかったカードは置き場に残る', () => {
@@ -149,7 +149,7 @@ describe('束を開けたあと：持ち枠・置き場・捨てる枠へ入れ�
     const a = autoArrange(startArrange(opened(), 3));
     expect(a.slots).toEqual(['cut', 'retry', 'debugger', 'insurance', 'firstaid']);
     expect(a.tray).toEqual([]);
-    expect(arrangeDone(a)).toBe(true);
+    expect(leftInTray(a)).toEqual([]);
   });
 
   it('空き枠が束の枚数より少なければ、置き場に並べたまま', () => {
@@ -203,10 +203,15 @@ describe('束を開けたあと：持ち枠・置き場・捨てる枠へ入れ�
     expect(moveCard(a, { zone: 'slot', index: 0 }, { zone: 'slot', index: 0 })).toBe(a);
   });
 
-  it('置き場にカードが残っているうちは決められない', () => {
-    const a = startArrange(opened(), 3);
-    expect(arrangeDone(a)).toBe(false);
-    expect(finishArrange(opened(), a)).toBeNull();
+  it('置き場に残したカードも、捨てる枠のカードと同じく売る', () => {
+    let a = startArrange(opened(), 3);
+    a = moveCard(a, { zone: 'tray', index: 0 }, { zone: 'slot', index: 2 }); // デバッガだけ持ち枠へ
+    a = moveCard(a, { zone: 'slot', index: 0 }, { zone: 'trash', index: 0 }); // 切り分けを捨てる
+    expect(leftInTray(a)).toEqual(['insurance', 'firstaid']);
+    expect(toSell(a)).toEqual(['cut', 'insurance', 'firstaid']);
+    const s = finishArrange(opened(), a);
+    expect(s.items).toEqual(['retry', 'debugger']);
+    expect(s.money).toBe(SELL_PRICE * 3);
   });
 
   it('決めると、枠のカードが並べた順に持ち物になり、捨てたカード1枚につき賞金が入る', () => {
@@ -216,8 +221,8 @@ describe('束を開けたあと：持ち枠・置き場・捨てる枠へ入れ�
     a = moveCard(a, { zone: 'tray', index: 0 }, { zone: 'trash', index: 0 });
     a = moveCard(a, { zone: 'tray', index: 1 }, { zone: 'trash', index: 0 });
     a = moveCard(a, { zone: 'tray', index: 2 }, { zone: 'trash', index: 0 });
-    expect(arrangeDone(a)).toBe(true);
-    const s = finishArrange(opened(), a)!;
+    expect(leftInTray(a)).toEqual([]);
+    const s = finishArrange(opened(), a);
     expect(s.items).toEqual(['debugger', 'retry', 'cut', 'retry', 'cut']);
     expect(s.money).toBe(SELL_PRICE * 3);
   });

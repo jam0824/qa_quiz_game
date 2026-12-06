@@ -837,6 +837,10 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-arr-trash-cards > small { color: #8a7a62; font-weight: 700; }
 .m-arr-trash .m-item { width: 4.6em; font-size: .7em; }
 .m-arr-trash .m-item small { display: none; }
+/* 新しいカードを残したまま決めるときの確かめ：残ったカードを並べて見せる */
+.m-sell-left-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: .5em; margin: .2em 0 .6em; }
+.m-sell-left-cards .m-item { width: 5em; font-size: .78em; }
+.m-sell-left-warn { margin: 0 0 .6em; font-weight: 900; color: #b8342d; }
 
 /* 持ち物 */
 .m-items { width: min(94%, 46em); display: grid; grid-template-columns: 1.6fr 1fr; gap: 1.2em; text-align: left; align-items: start; }

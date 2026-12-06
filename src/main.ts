@@ -57,7 +57,7 @@ import { storeJourney, loadJourney, clearJourney, type Journey, type BattleSave 
 import { createTransition, fadeFor, fxSetting } from './transition';
 import {
   ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, SLOTS, SELL_PRICE, buyPack, buySlot, sellItems, slotPrice, useItem, fallWithInsurance,
-  startArrange, autoArrange, moveCard, arrangeDone, finishArrange, fillEmpty, type Arrange, type Spot, type Zone, type ItemId, type ItemTiming,
+  startArrange, autoArrange, moveCard, leftInTray, toSell, finishArrange, fillEmpty, type Arrange, type Spot, type Zone, type ItemId, type ItemTiming,
 } from './items';
 import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, crowCard, buyCrowCard, offerOf } from './clues';
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
@@ -1451,13 +1451,14 @@ function shop(line = pick(SHOP_LINES)) {
 
 /**
  * 束を開けたあと：出たカード（置き場）を、持ち枠か捨てる枠へドラッグして入れる。
- * 埋まっている枠へ入れると入れ替わる。置き場が空になったら決められる（捨てたカードは売る）。
+ * 埋まっている枠へ入れると入れ替わる。いつでも決められ、捨てる枠と置き場に残ったカードは売る（置き場に残っていれば確かめてから）。
  * 空き枠に全部入ったときは置き場を出さない。カードを押すと効き目が出る
  * @param fresh 開けた直後だけ渡す。置き場があれば置き場の全部を、無ければ持ち枠のこの番号の枠のカードを、めくって出す
  * @param sel 押して効き目を見ているカードの場所
  */
 function packOpen(a: Arrange, { fresh, sel }: { fresh?: number[]; sel?: Spot } = {}) {
-  const done = arrangeDone(a);
+  const left = leftInTray(a);
+  const sold = toSell(a).length;
   const picked = (zone: Zone, i: number) => (sel?.zone === zone && sel.index === i ? 'picked' : '');
   const spot = (zone: 'slot' | 'tray', i: number, id: ItemId | null, flip: number | null) =>
     `<div class="m-spot ${zone}${flip === null ? '' : ' fresh'}" data-drop="${zone}" data-index="${i}" ${flip === null ? '' : `style="--i:${flip}"`}>${
@@ -1470,7 +1471,7 @@ function packOpen(a: Arrange, { fresh, sel }: { fresh?: number[]; sel?: Spot } =
       ${selId
         ? `<p class="m-arr-detail"><b>${ITEMS[selId].name}</b><span class="m-item-when">${TIMING_LABEL[ITEMS[selId].timing]}</span>${esc(ITEMS[selId].effect)}</p>`
         : `<p class="m-note">${a.tray.length
-          ? '新しいカードを<b>持ち枠</b>か<b>捨てる枠</b>へドラッグして入れてね。埋まっている枠へ入れると入れ替わる'
+          ? '新しいカードを<b>持ち枠</b>へドラッグして入れてね。埋まっている枠へ入れると入れ替わる。残したカードは売る'
           : 'いらないカードは<b>捨てる枠</b>へドラッグしてね'}</p>`}
       ${a.tray.length ? `<div class="m-arr-label">新しいカード</div>
       <div class="m-arr-row m-arr-tray">${a.tray.map((id, i) => spot('tray', i, id, fresh ? i : null)).join('')}</div>` : ''}
@@ -1481,16 +1482,32 @@ function packOpen(a: Arrange, { fresh, sel }: { fresh?: number[]; sel?: Spot } =
         <span class="m-arr-trash-label"><span>${mark('trash')}捨てる枠</span><small>1枚につき ${coin()}+${gold(SELL_PRICE)}</small></span>
         <div class="m-arr-trash-cards">${a.trash.map((id, i) => itemCard(id, `data-drag="trash" data-index="${i}"`, 'div', picked('trash', i))).join('') || '<small>ここへ入れたカードは売る</small>'}</div>
       </div>
-      <div class="m-accept-buttons">${!done && a.slots.includes(null) ? btn('fill', '空き枠に全部入れる', 'big-button sub') : ''}${btn('ok', done ? `これで決める${a.trash.length ? `（${coin()}+${gold(a.trash.length * SELL_PRICE)}）` : ''}` : '新しいカードを入れてね', 'big-button', done ? 'data-focus' : 'disabled')}</div>
+      <div class="m-accept-buttons">${left.length && a.slots.includes(null) ? btn('fill', '空き枠に全部入れる', 'big-button sub') : ''}${btn('ok', `これで決める${sold ? `（${coin()}+${gold(sold * SELL_PRICE)}）` : ''}`, 'big-button', 'data-focus')}</div>
     </div>`)}`, {
     fill: () => packOpen(fillEmpty(a)),
-    ok: () => {
-      const s = finishArrange(save, a);
-      if (!s) return;
-      persist(s);
-      shop(a.trash.length ? `${a.trash.length}枚、引き取りました。${gold(a.trash.length * SELL_PRICE)} をどうぞ。` : 'いいカードは出ましたか？ 持ち物から、いつでも効き目を見られますよ。');
-    },
+    ok: () => (left.length ? confirmSellLeft(a) : finishPack(a)),
   }, () => enableDrag((from, to) => packOpen(moveCard(a, from, to)), at => packOpen(a, { sel: at })));
+}
+
+/** 並びを決めて交換所へ戻る。売ったカードがあれば、店の人が引き取ってお金を渡す */
+function finishPack(a: Arrange) {
+  const sold = toSell(a).length;
+  persist(finishArrange(save, a));
+  shop(sold ? `${sold}枚、引き取りました。${gold(sold * SELL_PRICE)} をどうぞ。` : 'いいカードは出ましたか？ 持ち物から、いつでも効き目を見られますよ。');
+}
+
+/** 新しいカードを置き場に残したまま決めようとしたとき：残ったカードを見せ、売っていいか確かめる。持ち枠が空いていれば、入れ忘れかもしれないので添える */
+function confirmSellLeft(a: Arrange) {
+  const left = leftInTray(a);
+  const empty = a.slots.filter(c => c === null).length;
+  overlay(`
+    <div class="window m-hintview m-sell-left">
+      <h2>残ったカードを売る？</h2>
+      <p class="m-note">新しいカードのうち、置いたままの${left.length}枚は売るよ。</p>
+      <div class="m-sell-left-cards">${left.map(id => itemCard(id)).join('')}</div>
+      ${empty ? `<p class="m-sell-left-warn">持ち枠が${empty}枠、空いているよ</p>` : ''}
+      <div class="m-accept-buttons"><button class="big-button sub" data-pop="close" data-focus>やめる</button><button class="big-button" data-pop="ok">売って決める（${coin()}+${gold(toSell(a).length * SELL_PRICE)}）</button></div>
+    </div>`, '', { ok: () => finishPack(a) });
 }
 
 /**
