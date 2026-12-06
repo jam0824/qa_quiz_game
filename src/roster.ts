@@ -7,10 +7,14 @@ export type RosterTab = 'points' | 'cards' | 'fame';
 
 // ほかの転生者（いまは決まった顔ぶれ。記録の保存先ができたら差し替える）。
 // 決まった顔ぶれには、カードを全部集めた人を入れない：殿堂入りの一番乗りを、プレイヤーが狙えるようにする。
-// Sランクも置かない（届かない相手がいると離れてしまうため）。一番上の A でも S の昇格試験（11000）の手前にする
+// Sランクも置かない（届かない相手がいると離れてしまうため）。一番上の A でも S の昇格試験（4500）の手前にする。
+// 20人にして、名簿は上位10人だけを出す（はじめのうちは、自分は上位10人の外に出る）。C より上は6人だけで、ほかは D 以下
 export const OTHERS: Member[] = ([
-  ['りん', 'A', 10720, 88], ['デシジョン姫', 'A', 10180, 70], ['太田', 'B', 9350, 52], ['ウサコ', 'B', 8620, 74],
-  ['リグレ職人', 'B', 8140, 45], ['きゅん', 'C', 6900, 38], ['名無しの転生者', 'D', 3200, 20], ['はじめてのQA', 'E', 620, 11], ['見習いテスター', 'F', 60, 3],
+  ['りん', 'A', 4380, 88], ['デシジョン姫', 'A', 3960, 70], ['太田', 'B', 3650, 52], ['ウサコ', 'B', 3410, 74],
+  ['リグレ職人', 'B', 3260, 45], ['きゅん', 'C', 2840, 38],
+  ['境界値マニア', 'D', 2230, 31], ['探索の旅人', 'D', 1940, 34], ['名無しの転生者', 'D', 1620, 20], ['ペアワイズ', 'D', 1380, 24], ['静的解析おじさん', 'D', 1090, 17],
+  ['ぽんず', 'E', 870, 15], ['みかん', 'E', 640, 9], ['はじめてのQA', 'E', 540, 11], ['夜勤のQA', 'E', 360, 7], ['チェックリスト係', 'E', 210, 6],
+  ['ログ読み', 'F', 90, 4], ['見習いテスター', 'F', 60, 3], ['転生したて', 'F', 40, 2], ['ひよこ', 'F', 20, 1],
 ] as const).map(([name, rank, points, cards]) => ({ name, rank, points, cards, me: false }));
 
 /**
@@ -31,4 +35,11 @@ export function rosterRows(tab: RosterTab, others: Member[], me: Member, total: 
   const rest = others.filter(o => o.cards < total).sort((a, b) => b.cards - a.cards || b.points - a.points);
   if (done) return [me, ...rest];
   return [...rest, me].sort((a, b) => b.cards - a.cards || b.points - a.points || meLast(a, b));
+}
+
+/** 名簿に出す行：上位 limit 人と、自分がその外にいるときだけ自分の行（no は本当の順位） */
+export function rosterTop(rows: Member[], limit: number): { top: { no: number; member: Member }[]; me?: { no: number; member: Member } } {
+  const ranked = rows.map((member, i) => ({ no: i + 1, member }));
+  const mine = ranked.find(x => x.member.me);
+  return { top: ranked.slice(0, limit), ...(mine && mine.no > limit ? { me: mine } : {}) };
 }

@@ -69,7 +69,7 @@ import { debugBosses, normalEnding, staffRoll, trueEnding, type EndingStep, type
 import { countAt, splitCount } from './countUp';
 import { gold } from './gold';
 import { DIGITS, DIGIT_COLORS, WORD_ART, digitArt } from './wordArt';
-import { OTHERS, rosterRows, type Member, type RosterTab } from './roster';
+import { OTHERS, rosterRows, rosterTop, type Member, type RosterTab } from './roster';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
 const UI_IMAGES = {
@@ -1991,14 +1991,22 @@ async function hunt(id: string) {
 // ===== 16 ギルド名簿 =====
 // 貢献度・収集率・殿堂入りのタブで切り替える。並べ方は roster.ts
 const ROSTER_TABS: [RosterTab, string][] = [['points', '貢献度'], ['cards', '収集率'], ['fame', '殿堂入り']];
+/** 名簿に出すのは上位10人まで。自分がその外なら、区切りの下に自分の行を本当の順位で足す */
+const ROSTER_LIMIT = 10;
 function roster(tab: RosterTab = 'points') {
   const { owned, total } = collectionRate(save);
   const me: Member = { name: playerName(), rank: save.rank, points: save.points, cards: owned, me: true };
   const rows = rosterRows(tab, OTHERS, me, total);
+  const view = rosterTop(rows, ROSTER_LIMIT);
   const nameCell = (x: Member) => (x.me ? `${nameOf()}（あなた）` : esc(x.name));
-  const table = (valueHead: string, value: (x: Member) => string) => `
+  const table = (valueHead: string, value: (x: Member) => string) => {
+    const row = ({ no, member: x }: { no: number; member: Member }) =>
+      `<div class="m-roster-row${x.me ? ' me' : ''}"><span>${no}</span><span>${nameCell(x)}</span><span>${rankBadge(x.rank, 'sm')}</span><span>${value(x)}</span><span>${x.cards}</span></div>`;
+    return `
       <div class="m-roster-head"><span>#</span><span>名前</span><span>ランク</span><span>${valueHead}</span><span>カード</span></div>
-      ${rows.map((x, i) => `<div class="m-roster-row${x.me ? ' me' : ''}"><span>${i + 1}</span><span>${nameCell(x)}</span><span>${rankBadge(x.rank, 'sm')}</span><span>${value(x)}</span><span>${x.cards}</span></div>`).join('')}`;
+      ${view.top.map(row).join('')}
+      ${view.me ? `<div class="m-roster-gap" aria-hidden="true">⋮</div>${row(view.me)}` : ''}`;
+  };
   // 殿堂入りは、まだ誰もいないときも表の形のまま、空いていることと載る条件を出す
   const fameEmpty = `<div class="m-roster-empty">まだ誰もいない。カードを ${total} 枚すべて集めると載る（いま ${owned} / ${total} 枚）</div>`;
   const body = tab === 'fame' ? table('貢献度', x => x.points.toLocaleString()) + (rows.length ? '' : fameEmpty)

@@ -343,6 +343,9 @@
 .m-roster-row:nth-child(even) { background: rgba(201, 163, 90, .15); }
 .m-roster-row:nth-child(2) > span:first-child, .m-roster-row:nth-child(3) > span:first-child, .m-roster-row:nth-child(4) > span:first-child { color: #b07e25; font-size: 1.2em; }
 .m-roster-row.me { margin-top: .6em; background: #d8f3ec; box-shadow: 0 0 0 2px #33d1b0; border-radius: 4px; }
+/* 上位10人の外にいる自分の行の前に置く区切り（あいだを省いたしるし） */
+.m-roster-gap { text-align: center; line-height: 1; color: #a08a6a; font-weight: 900; }
+.m-roster-gap + .m-roster-row.me { margin-top: .2em; }
 /* 名簿のタブ：貢献度／収集率／殿堂入り */
 /* 名簿を下まで送っても、タブは窓の上に残す（窓は送らず、タブの下の表だけを送る） */
 .m-roster { overflow: hidden; grid-template-rows: auto minmax(0, 1fr); }

@@ -10,10 +10,11 @@ export const RANKS = ['F', 'E', 'D', 'C', 'B', 'A', 'S'] as const;
 export type Rank = (typeof RANKS)[number];
 
 /**
- * そのランクから次の昇格試験を受けるのに要る貢献度。正答率9割の人（負けて挑み直す分も含む）が、本筋の区切りで届く値：
- * E は最初のクエスト、D ははじめの2地域、C は D で開く2地域、B は技術・非機能、A は自動化（6地域）、S は最後のルートコーズを倒したころ
+ * そのランクから次の昇格試験を受けるのに要る貢献度。周回しない人（1地域で約500）が、本筋と少しの寄り道で届く値：
+ * E は2戦目、D ははじめの2地域（＋特別依頼）、C は D で開く2地域（＋港町・水晶の森）、B は技術・非機能、A は自動化（6地域）、
+ * S は最後のルートコーズのあと（18回目のプレイテストの実測から）
  */
-export const EXAM_POINTS: Record<Rank, number | null> = { F: 100, E: 1800, D: 6000, C: 8000, B: 10000, A: 11000, S: null };
+export const EXAM_POINTS: Record<Rank, number | null> = { F: 100, E: 1000, D: 2500, C: 3200, B: 3800, A: 4500, S: null };
 /** 昇格試験の問題数と合格ライン（仮の値） */
 export const EXAM = { questions: 10, pass: 7 };
 /**

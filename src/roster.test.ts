@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { OTHERS, rosterRows, type Member } from './roster';
+import { OTHERS, rosterRows, rosterTop, type Member } from './roster';
 import { CARD_TOTAL } from './cards';
 import { EXAM_POINTS, RANKS, type Rank } from './progress';
 
@@ -59,7 +59,44 @@ describe('ギルド名簿の並べ方', () => {
     });
   });
 
+  describe('上位10人と、ランク外の自分', () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => npc(`N${i + 1}`, 1000 - i, 0));
+    const no = (v: ReturnType<typeof rosterTop>) => [...v.top.map(x => `${x.no}:${x.member.name}`), ...(v.me ? [`${v.me.no}:${v.me.member.name}`] : [])];
+
+    it('10人より少なければ、全員をそのまま出す', () => {
+      expect(no(rosterTop([...many(3), me(0, 0)], 10))).toEqual(['1:N1', '2:N2', '3:N3', '4:あなた']);
+    });
+
+    it('自分が10位以内なら、上位10人だけを出し、別の行は付けない', () => {
+      const v = rosterTop([...many(4), me(0, 0), ...many(20).slice(4)], 10);
+      expect(v.top.map(x => x.no)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+      expect(v.me).toBeUndefined();
+    });
+
+    it('自分が11位以下なら、上位10人のあとに、自分を本当の順位で付ける', () => {
+      const v = rosterTop([...many(124), me(0, 0), ...many(130).slice(124)], 10);
+      expect(v.top).toHaveLength(10);
+      expect(v.me).toMatchObject({ no: 125, member: { name: 'あなた' } });
+    });
+
+    it('自分が載っていないタブ（殿堂入りに入る前）では、自分の行を付けない', () => {
+      expect(rosterTop(many(15), 10).me).toBeUndefined();
+    });
+  });
+
   describe('決まった顔ぶれ', () => {
+    it('自分を入れて21人。上位10人の外に自分が出る人数にする', () => {
+      expect(OTHERS).toHaveLength(20);
+    });
+
+    it('C ランクより上は、もとからいる6人だけ（新しく足した人は D 以下）', () => {
+      expect(OTHERS.filter(o => ['A', 'B', 'C'].includes(o.rank)).map(o => o.name)).toEqual(['りん', 'デシジョン姫', '太田', 'ウサコ', 'リグレ職人', 'きゅん']);
+    });
+
+    it('名前はかぶらない', () => {
+      expect(new Set(OTHERS.map(o => o.name)).size).toBe(OTHERS.length);
+    });
+
     it('カードを全部集めた転生者はいない（殿堂入りの一番乗りはプレイヤーにするため）', () => {
       expect(OTHERS.every(o => o.cards < CARD_TOTAL)).toBe(true);
     });
