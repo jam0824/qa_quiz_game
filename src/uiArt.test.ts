@@ -18,6 +18,10 @@ describe('画面の飾りの絵', () => {
     expect(UI_ART).toMatchObject({ titleGoddess: 'title_goddess.webp' });
   });
 
+  it('世界地図のまわりに敷く、地図と同じ紙のテクスチャがある', () => {
+    expect(UI_ART).toMatchObject({ mapPaper: 'map_paper.webp' });
+  });
+
   it('賞金の金貨・結果の見出しの帯（勝ち・負け）がある', () => {
     expect(UI_ART).toMatchObject({ coin: 'coin.webp', ribbonWin: 'ribbon_win.webp', ribbonLose: 'ribbon_lose.webp' });
   });

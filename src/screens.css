@@ -66,13 +66,14 @@
 .m-clerk-stand ~ .m-bottom .m-talk { padding-left: 27%; }
 /* 女神の立ち絵（白い空間）。膝から下は会話の窓の裏に隠す。立ち絵があるので、会話の窓に小さい顔は出さない。
    絵（1024×1536）は、バンザイで上げた手が入るよう、光の輪の上に絵の1割の余白がある。体（光の輪から太ももまで）が画面の高さの122%になる大きさで出し、上げた手が画面の上で切れないよう上の端に置く */
-.m-goddess-big { left: 50%; top: 0; height: 135.6%; transform: translateX(-50%); filter: drop-shadow(0 0 30px rgba(51, 209, 176, .6)); }
-.m-goddess-big ~ .m-bottom .m-goddess { display: none; }
+.m-goddess-big { left: 50%; top: 0; height: 135.6%; transform: translateX(-50%); filter: drop-shadow(0 0 30px rgba(51, 209, 176, .6)); pointer-events: none; }
+/* 消えていく途中の立ち絵（fade-out）しか無いときは、会話の窓に顔を出す（連戦の決まりの最後の台詞） */
+.m-goddess-big:not(.fade-out) ~ .m-bottom .m-goddess { display: none; }
 /* 白い空間で女神の表情が変わるとき：前の顔を消しながら、新しい顔を重ねて出す */
 .m-goddess-big.fade-out { animation: m-goddess-fade .45s ease-in both reverse; }
 .m-goddess-big.fade-in { animation: m-goddess-fade .45s ease-out both; }
 @keyframes m-goddess-fade { from { opacity: 0; } to { opacity: 1; } }
-/* 白い空間で、女神が「ごめーーーん！」と飛び込んでくる。右から駆け込んで行き過ぎ、あたふたと揺れて止まる。台詞の窓はそのあとに出す
+/* 白い空間で、女神が「ごめーーーん！」と慌てて飛び込んでくる。右から駆け込んで行き過ぎ、あたふたと揺れて止まる。台詞の窓はそのあとに出す
    （横の動きは絵の幅に対する割合。絵の幅は体の幅より広いので、揺れが大きくなりすぎないよう小さめの割合にしてある） */
 .m-goddess-big.rush { animation: m-goddess-rush 1s .35s cubic-bezier(.2, .8, .3, 1) both; }
 .m-goddess-big.rush ~ .m-bottom, .m-goddess-big.rush ~ .m-tap-next { animation: m-talk-in .3s 1.1s both; }
@@ -178,6 +179,10 @@
 .m-list.m-route.with-talk { top: 11%; max-height: 64%; }
 .m-route.with-talk { gap: .3em; }
 .m-route.with-talk .m-row { padding-top: .35em; padding-bottom: .35em; }
+/* 女神が連戦の決まりを話している間は、表を女神の後ろに隠して暗くし、押せないことを見せる。話し終わってボタンが出たら明るくもどす */
+.m-route.behind { filter: brightness(.55) saturate(.8); }
+.m-route.reveal { animation: m-route-reveal .45s ease-out both; }
+@keyframes m-route-reveal { from { filter: brightness(.55) saturate(.8); } }
 .m-route .m-row-mark { color: #8a7a62; font-weight: 900; }
 .m-route .m-row.done .m-row-mark { color: var(--good); }
 /* 誓約：出発前に自分で足す危険。押すと選ぶ／外す */
@@ -534,7 +539,7 @@
   .m-boss.final { height: 46%; }
   .m-hint { right: 4%; left: 4%; bottom: 61%; max-width: none; }
   .game:has(.answers.feedback) .m-hint { bottom: calc(74% + .9em); }
-  .m-goddess-big { top: 0; height: 111.2%; } /* 体が画面の高さと同じになる大きさ */
+  .m-goddess-big { top: 0; height: 111.2%; } /* 体が画面の高さと同じになる大きさ。腕を広げたポーズは左右で切れるが、小さくはしない（docs/decisions.md） */
   /* 縦持ちでは、窓やメニューを上半分に寄せ、下半分に立ち絵を立たせる（腰から下は会話ウィンドウの裏に隠す） */
   .m-center.with-clerk { padding: 0 0 52%; }
   .m-clerk-stand { left: 50%; top: 61%; height: 90%; z-index: auto; transform: translateX(-46%); } /* 窓が縦に長い画面でも顔が隠れない高さ */
@@ -557,13 +562,23 @@
   .m-boss-name { top: 52%; font-size: 1.9em; }
 }
 
-/* 世界地図：PCは左に地図・右に地域の説明。スマホは地図を横に流す */
-.m-mapscroll { left: 0; top: 0; bottom: 0; width: 75%; display: grid; align-items: end; overflow: hidden; background: #f0dfb4; }
+/* 世界地図：PCは左に地図・右に地域の説明。スマホは地図を横に流す。
+   まわりには、地図の絵と同じ色と目の紙を敷き詰める（単色だと地図の四角い境目が見えて、のっぺりするため）。
+   紙は上下左右がつながる絵で、目の大きさが地図の絵とそろうよう、画面の大きさに合わせて敷く */
+.m-mapscroll { left: 0; top: 0; bottom: 0; width: 75%; display: grid; align-items: end; overflow: hidden; }
 .m-map { position: relative; width: 100%; aspect-ratio: 16 / 9; }
-.m-map .m-bg { position: absolute; }
-[data-screen="map"] { background: #f0dfb4; }
+/* 地図の絵の四角い縁をぼかして、まわりの紙になじませる（絵の縁の1%ほどは紙しか描いていないので、島は欠けない） */
+.m-map .m-bg {
+  position: absolute;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 1%, #000 99%, transparent), linear-gradient(to bottom, transparent, #000 1.1%, #000 98.9%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent, #000 1%, #000 99%, transparent), linear-gradient(to bottom, transparent, #000 1.1%, #000 98.9%, transparent);
+  mask-composite: intersect;
+}
+[data-screen="map"] { background-color: #f9d9a0; background-image: var(--img-map-paper); background-size: 40% auto; }
 @media (min-aspect-ratio: 4/5) { .m-map-more { display: none; } }
 @media (max-aspect-ratio: 4/5) {
+  [data-screen="map"] { background-size: auto 60%; }
   .m-mapscroll { width: auto; right: 0; top: 9%; bottom: auto; height: 62%; display: block; overflow-x: auto; overflow-y: hidden; }
   .m-map { height: 100%; width: auto; }
   /* 地図の左右の端：画面の外にある場所の数。押すとその向きへ流す（main.ts の mapMore） */
@@ -1118,11 +1133,21 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-poster { transition: transform .15s, translate .06s; }
 .m-poster:active { translate: 0 2px; }
 
-/* ===== スクロールできる窓のバー =====
-   スマホのバーは動かすまで見えないので、スクロールできると分かるよう、羊皮紙に合う色のバーをいつも出す（Chrome・Edge・Android） */
-:is(.m-wanted-body, .m-book-grid, .m-shop-scroll, .m-result-wrap .m-result, .m-result-wrap .m-extra, .m-license, .m-cardview)::-webkit-scrollbar { width: 8px; }
-:is(.m-wanted-body, .m-book-grid, .m-shop-scroll, .m-result-wrap .m-result, .m-result-wrap .m-extra, .m-license, .m-cardview)::-webkit-scrollbar-track { background: rgba(107, 90, 68, .15); border-radius: 4px; margin: 1em 0; }
-:is(.m-wanted-body, .m-book-grid, .m-shop-scroll, .m-result-wrap .m-result, .m-result-wrap .m-extra, .m-license, .m-cardview)::-webkit-scrollbar-thumb { background: #a8834a; border-radius: 4px; }
+/* ===== スクロールできるところのバー =====
+   スクロールするところは、どれも羊皮紙の窓の中か、世界地図の紙の上。ブラウザの灰色のバーは浮くので、
+   ゲームの中のバーは全部、真鍮色のつまみと、うすい茶色の溝にそろえる。
+   スマホのバーは動かすまで見えないので、スクロールできると分かるよう、いつも出す（Chrome・Edge・Android） */
+.game ::-webkit-scrollbar { width: 8px; height: 8px; }
+.game ::-webkit-scrollbar-track { background: rgba(107, 90, 68, .15); border-radius: 4px; margin: 1em 0; }
+.game ::-webkit-scrollbar-track:horizontal { margin: 0 .6em; }
+.game ::-webkit-scrollbar-thumb { background: #a8834a; border-radius: 4px; }
+.game ::-webkit-scrollbar-thumb:hover { background: #8f6c37; }
+.game ::-webkit-scrollbar-corner { background: transparent; }
+/* Firefox は上の書き方が使えないので、色だけそろえる */
+@supports not selector(::-webkit-scrollbar) {
+  .game { scrollbar-color: #a8834a rgba(107, 90, 68, .15); }
+  .game * { scrollbar-width: thin; }
+}
 
 /* ===== 指で押すもの（タッチの端末）は高さ44px以上にする =====
    Apple HIG の 44pt・WCAG 2.5.5 の目安。スマホの縦持ちでは字に合わせると31〜36pxしかなかった */

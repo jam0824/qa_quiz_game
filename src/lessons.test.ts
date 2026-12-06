@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { newSave } from './progress';
 import { DEFAULT_CONFIG, TACTICS } from './battle';
 import { battleConfigFor } from './content';
-import { lessonBefore, lessonAfter, learn, LESSONS, firstQuestConfig, routeTalkDue, heardRouteTalk } from './lessons';
+import { lessonBefore, lessonAfter, learn, LESSONS, firstQuestConfig, routeTalkDue, heardRouteTalk, ROUTE_LINES, routeStand } from './lessons';
 import { MOODS } from './goddess';
 
 const s0 = () => newSave('a');
@@ -61,6 +61,12 @@ describe('連戦の決まり（はじめて連戦に出るときだけ、女神�
 
   it('ボスを倒したことがあれば、記録が無くても話さない（前から遊んでいる人には出さない）', () => {
     expect(routeTalkDue({ ...s0(), bosses: ['basic'] })).toBe(false);
+  });
+
+  it('話している間は、女神の立ち絵を表の手前に出す（表は押せない）。最後の台詞で出発のボタンが出たら、立ち絵は消して会話の窓の顔にもどす', () => {
+    const last = ROUTE_LINES.length - 1;
+    expect(last).toBeGreaterThan(0);
+    ROUTE_LINES.forEach(([, mood], i) => expect(routeStand(i), `${i + 1}番目の台詞`).toBe(i < last ? mood : undefined));
   });
 });
 

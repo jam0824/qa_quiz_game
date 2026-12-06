@@ -61,7 +61,7 @@ import {
 import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, crowCard, buyCrowCard, offerOf } from './clues';
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { difficulty } from './difficulty';
-import { BASICS, LESSONS, firstQuestConfig, heardRouteTalk, learn, lessonAfter, lessonBefore, routeTalkDue, type Lesson, type LessonId } from './lessons';
+import { BASICS, LESSONS, ROUTE_LINES, firstQuestConfig, heardRouteTalk, learn, lessonAfter, lessonBefore, routeStand, routeTalkDue, type Lesson, type LessonId } from './lessons';
 import { FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, RANK_EMBLEMS, STAT_ICONS, UI_ART, type StatIcon } from './uiArt';
 import { VOID_TALK, type GoddessLine, type Mood } from './goddess';
 import { countAt, splitCount } from './countUp';
@@ -79,6 +79,7 @@ const UI_IMAGES = {
   '--img-label-once': UI_ART.labelOnce,
   '--img-label-safe': UI_ART.labelSafe,
   '--img-plank': UI_ART.plank,
+  '--img-map-paper': UI_ART.mapPaper,
 };
 // 変数の url() は、使う側の CSS ファイル（ビルド後は static/ の中）からの相対で読まれるので、ページを基準にした絶対の URL にして渡す
 for (const [name, file] of Object.entries(UI_IMAGES)) document.documentElement.style.setProperty(name, `url("${new URL(asset(file), document.baseURI).href}")`);
@@ -225,6 +226,16 @@ const face = (who: keyof typeof FACE_ICONS) =>
 /** 女神：話の節目（転生・ボス・エンディング・戦いの感想）。台詞ごとに表情（顔のアイコン）を変える */
 const talk = (text: string, mood: Mood = 'smile') => `
   <div class="m-bottom"><div class="window m-talk">${face(mood)}<div class="m-talk-body"><b>女神</b><p>${text}</p></div></div></div>`;
+/**
+ * 女神の全身の立ち絵（白い空間・はじめての連戦の決まり）。表情（ポーズごと描き分けた絵）が変わるときは、
+ * 前の絵（prev）を消しながら新しい絵を重ねて出す（クロスフェード）。mood が無いときは、前の絵を消すだけ。
+ * enter：はじめて出すときの動き（rush：飛び込んでくる・fade-in：ふわっと出る）
+ */
+const goddessStand = (mood: Mood | undefined, prev?: Mood, enter = '') => {
+  const fade = FX && prev && prev !== mood;
+  return (fade ? `<img class="m-goddess-big fade-out" src="${asset(GODDESS_STANDS[prev])}" alt="">` : '')
+    + (mood ? `<img class="m-goddess-big${enter ? ` ${enter}` : fade ? ' fade-in' : ''}" src="${asset(GODDESS_STANDS[mood])}" alt="女神">` : '');
+};
 /** 受付：ギルドの仕組み（登録・ランク・依頼・昇格試験） */
 const clerk = (text: string) => `
   <div class="m-bottom"><div class="window m-talk">${face('clerk')}<div class="m-talk-body"><b class="m-clerk">受付 ミーナ</b><p>${text}</p></div></div></div>`;
@@ -334,13 +345,9 @@ function prologue() {
 
 function voidTalk(i = 0) {
   const [text, mood] = VOID_TALK[i];
-  // 表情（ポーズごと描き分けた立ち絵）が変わるときは、前の絵を消しながら新しい絵を重ねて出す（クロスフェード）
-  const prev = VOID_TALK[i - 1]?.[1];
-  const fade = FX && prev && prev !== mood;
   render('void', `
     <img class="m-bg" src="${asset('bg_void.png')}" alt="">
-    ${fade ? `<img class="m-goddess-big fade-out" src="${asset(GODDESS_STANDS[prev])}" alt="">` : ''}
-    <img class="m-goddess-big${i === 0 ? ' rush' : fade ? ' fade-in' : ''}" src="${asset(GODDESS_STANDS[mood])}" alt="女神">
+    ${goddessStand(mood, VOID_TALK[i - 1]?.[1], i === 0 ? 'rush' : '')}
     ${talk(text, mood)}
     ${tapNext()}${skipBtn()}`, { next: () => (i + 1 < VOID_TALK.length ? voidTalk(i + 1) : arrive()), skip: arrive });
 }
@@ -682,13 +689,6 @@ function shelfPanel(chosen: ShelfId[]): string {
   </div>`;
 }
 
-/** はじめて連戦に出るとき、女神が言う決まり。押すたびに1つずつ進む */
-const ROUTE_LINES: GoddessLine[] = [
-  ['倒すたびに帰るか進むかを選べるよ。', 'explain'],
-  ['帰ると次はまた1体目から。まちがえて倒れたら、拾ったカードも賞金も全部なくなっちゃうから気を付けて！', 'worry'],
-  ['でも正解したターンの反撃で力尽きたときは持ち帰れるよ。', 'smile'],
-];
-
 /** 連戦の画面。talkAt は、はじめての連戦で女神が話している台詞の番号（最後の台詞まで進むと、画面を押せるようになる） */
 function route(r: Region, talkAt = 0) {
   const beaten = save.bosses.includes(r.genre);
@@ -705,13 +705,15 @@ function route(r: Region, talkAt = 0) {
   const resumeAt = save.resume[r.genre];
   // 連戦の決まりは、はじめて出発するまで女神が話す（書庫はほかの地域のあとに開くので話さない）
   const tell = !library && routeTalkDue(save);
-  // 話し終わるまでは、出発のボタンを出さない
-  const talking = tell && talkAt < ROUTE_LINES.length - 1;
+  // 話している間は、女神の立ち絵を表の手前に出し、表は女神の後ろに隠す（暗くして、押せないことを見せる）。
+  // 話し終わるまでは出発のボタンを出さない。最後の台詞でボタンが出たら、立ち絵を消して会話の窓の顔にもどす
+  const stand = tell ? routeStand(talkAt) : undefined;
+  const talking = stand !== undefined;
   const enemyAt = (stage: number) => (stage < r.quests.length ? r.quests[stage].name : r.boss.name);
   render('quests', `
     ${dimBg(r.bg)}
     <div class="m-topbar">${backBtn('back', '世界地図へ')}<div class="m-heading"><i class="m-lv lv-${LEVEL_CLASS[r.level]}">${r.level}</i>${library ? r.place : `${r.label} ― ${r.place}`}</div></div>
-    <div class="window m-list m-route${beaten ? ' vowed' : ''}${library ? ' library' : ''}${tell ? ' with-talk' : ''}">
+    <div class="window m-list m-route${beaten ? ' vowed' : ''}${library ? ' library' : ''}${tell ? ' with-talk' : ''}${talking ? ' behind' : tell && talkAt && FX ? ' reveal' : ''}">
       ${library ? shelfPanel(shelves) : ''}
       ${r.quests.map((q, i) => `
         <div class="m-row${isCleared(save, q.id) ? ' done' : ''}">
@@ -730,6 +732,7 @@ function route(r: Region, talkAt = 0) {
         ? btn('go', '最初から', 'big-button sub') + btn('resume', `続きから（${resumeAt + 1}体目：${enemyAt(resumeAt)}）`, 'big-button', 'data-focus')
         : btn('go', '出発する', 'big-button', 'data-focus')}</div>`}
     </div>
+    ${tell ? goddessStand(stand, talkAt ? routeStand(talkAt - 1) : undefined, talkAt === 0 && FX ? 'fade-in' : '') : ''}
     ${tell ? talk(...ROUTE_LINES[talkAt]) : ''}
     ${talking ? tapNext() : ''}`, {
     next: () => route(r, talkAt + 1),

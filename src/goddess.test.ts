@@ -19,9 +19,22 @@ describe('白い空間（オープニング）の女神', () => {
     });
   });
 
-  it('口では謝るが悪びれない：最初の「ごめん」はウインクと舌（ごめんね☆）で、ちゃっかり得をした顔も見せる。本心の顔はエンディングまでとっておく', () => {
-    expect(VOID_TALK[0]).toEqual(['ごめーーーん！', 'teehee']);
-    expect(VOID_TALK.some(([, mood]) => mood === 'sly')).toBe(true);
+  /** その言葉を含む台詞の表情 */
+  const moodOf = (part: string) => VOID_TALK.find(([text]) => text.includes(part))?.[1];
+
+  it('ドジな女神：ホントにうっかり巻き込んで、あわあわしながら飛び込んでくる。次の「しょうがないよね」は目をそらしてごまかす', () => {
+    expect(VOID_TALK[0]).toEqual(['ごめーーーん！', 'panic']);
+    expect(VOID_TALK[1][0]).toContain('起きちゃったことはしょうがないよね');
+    expect(VOID_TALK[1][1]).toBe('dodge');
+  });
+
+  it('お調子者：おわびの特典を「うれしいでしょ？」と押しつけ、本音はぽろっと出てごめんね☆、魔物を倒せる話はドヤ顔', () => {
+    expect(VOID_TALK.find(([text]) => text.includes('おわびに'))?.[0]).toMatch(/^巻き込んじゃったおわびに.*うれしいでしょ？$/);
+    expect(moodOf('テストのできる人が欲しかった')).toBe('teehee');
+    expect(moodOf('テストの知識で倒せる')).toBe('smug');
+  });
+
+  it('本心の顔はエンディングまでとっておく', () => {
     expect(VOID_TALK.some(([, mood]) => mood === 'sincere')).toBe(false);
   });
 

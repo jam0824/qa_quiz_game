@@ -23,6 +23,8 @@ export const UI_ART = {
   labelSafe: 'label_safe.webp',
   /** 掲示板の区切りの見出しの木の板（区切りの名前は上に重ねる） */
   plank: 'plank_heading.webp',
+  /** 世界地図のまわりに敷き詰める紙。地図の絵の紙と同じ色と目で、上下左右がつながる */
+  mapPaper: 'map_paper.webp',
 } as const;
 
 /**

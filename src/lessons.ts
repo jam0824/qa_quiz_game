@@ -1,7 +1,7 @@
 // 戦いのルールの講座。基本はギルドの受付が最初の依頼の前に、応用は女神が、はじめて出会ったときに1回だけ話す
 import type { BattleConfig } from './battle';
 import type { Save } from './progress';
-import type { Mood } from './goddess';
+import type { GoddessLine, Mood } from './goddess';
 
 export type LessonId = 'tactics' | 'ramp';
 
@@ -82,3 +82,17 @@ export const routeTalkDue = (s: Save) => !s.notified.includes(ROUTE_TALK) && s.b
 
 /** 連戦に出発した：決まりはもう話さない */
 export const heardRouteTalk = (s: Save): Save => (s.notified.includes(ROUTE_TALK) ? s : { ...s, notified: [...s.notified, ROUTE_TALK] });
+
+/** はじめて連戦に出るとき、女神が言う決まり。押すたびに1つずつ進み、最後の台詞で出発のボタンが出る */
+export const ROUTE_LINES: readonly GoddessLine[] = [
+  ['倒すたびに帰るか進むかを選べるよ。', 'explain'],
+  ['帰ると次はまた1体目から。まちがえて倒れたら、拾ったカードも賞金も全部なくなっちゃうから気を付けて！', 'worry'],
+  ['でも正解したターンの反撃で力尽きたときは持ち帰れるよ。', 'smile'],
+];
+
+/**
+ * 連戦の決まりの talkAt 番目の台詞で、表の手前に出す女神の立ち絵の表情。
+ * 話している間は、表を女神の後ろに隠して、押せないことを見せる（表を押して話を読み飛ばさないように）。
+ * 最後の台詞で出発のボタンが出たら、立ち絵は出さない（会話の窓の顔のアイコンにもどす）
+ */
+export const routeStand = (talkAt: number): Mood | undefined => (talkAt < ROUTE_LINES.length - 1 ? ROUTE_LINES[talkAt][1] : undefined);
