@@ -1,6 +1,6 @@
 // 統合テスト：地域の開き方・特別依頼・地下迷宮・カードが、記録を通してつながっているか
 import { describe, it, expect } from 'vitest';
-import { newSave, bankRun, startRun, winStage, defeatEnemy, runCleared, applyExam, recordAnswers, MAX_HP, type Save, type Run } from './progress';
+import { newSave, bankRun, startRun, winStage, defeatEnemy, runCleared, applyExam, recordAnswers, MAX_HP, EXAM_POINTS, type Save, type Run } from './progress';
 import { questFirst, questionsFor, askedLast, stageOrder } from './pool';
 import { REGIONS, battleConfigFor } from './content';
 import { createBattle, answerQuestion, proceed, isExhausted, snapshotBattle, restoreBattle, type BattleState, type Response } from './battle';
@@ -41,7 +41,7 @@ describe('統合テスト：草原を倒しきってから港町が開くまで'
   });
 
   it('ランクが上がると地域が開き、次にギルドへ来たとき一度だけ知らせる', () => {
-    let s: Save = { ...newSave('a'), rank: 'E', points: 400 };
+    let s: Save = { ...newSave('a'), rank: 'E', points: EXAM_POINTS.E! };
     s = applyExam(s, true);
     expect(s.rank).toBe('D');
     const told = takeNews(s);

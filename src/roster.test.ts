@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { OTHERS, rosterRows, type Member } from './roster';
 import { CARD_TOTAL } from './cards';
+import { EXAM_POINTS, RANKS, type Rank } from './progress';
 
 const TOTAL = 118;
 const npc = (name: string, points: number, cards: number): Member => ({ name, rank: 'C', points, cards, me: false });
@@ -58,7 +59,30 @@ describe('ギルド名簿の並べ方', () => {
     });
   });
 
-  it('決まった顔ぶれに、カードを全部集めた転生者はいない（殿堂入りの一番乗りはプレイヤーにするため）', () => {
-    expect(OTHERS.every(o => o.cards < CARD_TOTAL)).toBe(true);
+  describe('決まった顔ぶれ', () => {
+    it('カードを全部集めた転生者はいない（殿堂入りの一番乗りはプレイヤーにするため）', () => {
+      expect(OTHERS.every(o => o.cards < CARD_TOTAL)).toBe(true);
+    });
+
+    it('Sランクはいない（プレイヤーが届かない相手を置かない）。AとBは2人と3人', () => {
+      const count = (r: Rank) => OTHERS.filter(o => o.rank === r).length;
+      expect([count('S'), count('A'), count('B')]).toEqual([0, 2, 3]);
+    });
+
+    it('貢献度は、そのランクに上がれて、次の昇格試験にはまだ届かない値', () => {
+      for (const o of OTHERS) {
+        const i = RANKS.indexOf(o.rank);
+        const reached = i === 0 ? 0 : EXAM_POINTS[RANKS[i - 1]]!;
+        expect(o.points, o.name).toBeGreaterThanOrEqual(reached);
+        expect(o.points, o.name).toBeLessThan(EXAM_POINTS[o.rank] ?? Infinity);
+      }
+    });
+
+    it('Aの一番上は「りん」、Bに「太田」「ウサコ」、Cに「きゅん」がいる', () => {
+      const a = OTHERS.filter(o => o.rank === 'A').sort((x, y) => y.points - x.points);
+      expect(a[0].name).toBe('りん');
+      expect(OTHERS.filter(o => o.rank === 'B').map(o => o.name)).toEqual(expect.arrayContaining(['太田', 'ウサコ']));
+      expect(OTHERS.filter(o => o.rank === 'C').map(o => o.name)).toContain('きゅん');
+    });
   });
 });

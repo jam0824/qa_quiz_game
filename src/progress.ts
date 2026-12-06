@@ -9,8 +9,11 @@ import type { VowId } from './battle';
 export const RANKS = ['F', 'E', 'D', 'C', 'B', 'A', 'S'] as const;
 export type Rank = (typeof RANKS)[number];
 
-/** そのランクから次の昇格試験を受けるのに要る貢献度（仮の値） */
-export const EXAM_POINTS: Record<Rank, number | null> = { F: 100, E: 400, D: 900, C: 1600, B: 2500, A: 3600, S: null };
+/**
+ * そのランクから次の昇格試験を受けるのに要る貢献度。正答率9割の人（負けて挑み直す分も含む）が、本筋の区切りで届く値：
+ * E は最初のクエスト、D ははじめの2地域、C は D で開く2地域、B は技術・非機能、A は自動化（6地域）、S は最後のルートコーズを倒したころ
+ */
+export const EXAM_POINTS: Record<Rank, number | null> = { F: 100, E: 1800, D: 6000, C: 8000, B: 10000, A: 11000, S: null };
 /** 昇格試験の問題数と合格ライン（仮の値） */
 export const EXAM = { questions: 10, pass: 7 };
 /**
