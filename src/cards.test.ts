@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { CARDS, CARD_TOTAL, cardOf, vowCard, ownedCards, newCards, noteNewCards, collectionRate, earnCards, cardHint, gotLine, lostLine, keptLine } from './cards';
+import { CARDS, CARD_TOTAL, cardOf, vowCard, ownedCards, newCards, noteNewCards, collectionRate, earnCards, cardHint, gotLine, gotMood, lostLine, keptLine } from './cards';
+import { MOODS } from './goddess';
 import { questionsFor } from './pool';
 import { REGIONS, FINAL_BOSS } from './content';
 import { SHELVES } from './terms';
@@ -272,6 +273,13 @@ describe('カードを手に入れた・失ったときの女神のひとこと'
   it('正解のカードは、どのジャンルの問題に正解したかを話す', () => {
     const c = CARDS.find(c => c.kind === 'answer' && c.genre === 'ai')!;
     expect(gotLine(c)).toContain('AI');
+  });
+
+  it('手に入れたときの女神の表情：ふつうは大喜び。自分のやらかしが見つかるカードでは目をそらし、最後のルートコーズのカードでは本心の顔', () => {
+    for (const c of CARDS) expect(MOODS, `${c.no} ${c.name}`).toContain(gotMood(c));
+    expect(gotMood(cardOf(REGIONS[0].quests[0].id)!)).toBe('joy');
+    expect(gotMood(CARDS.find(c => c.name === '古い地図')!)).toBe('dodge');
+    expect(gotMood(cardOf(FINAL_BOSS.id)!)).toBe('sincere');
   });
 
   it('倒れて失ったとき・保険で守ったときのひとことには、カードの名前が入る', () => {

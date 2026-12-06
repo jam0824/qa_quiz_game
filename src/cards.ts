@@ -7,6 +7,7 @@ import { RANKS, type Rank, type Save } from './progress';
 import type { GenreId, ShelfId } from './questions';
 import { mastery } from './pool';
 import { ANSWER_CARDS } from './cards-answer';
+import type { Mood } from './goddess';
 
 export type Card = {
   no: number;
@@ -264,6 +265,24 @@ export function gotLine(c: Card): string {
   if (c.kind === 'answer') return `${GENRE_LABEL[c.genre!]}の、つながった問題に全部正解したね！ 知識がひとつにまとまって、「${c.name}」になったよ！`;
   if (c.kind === 'cond') return COND_LINES[c.name];
   return 'ギルドへようこそ！ これがあなたのギルドカードだよ。';
+}
+
+/** 条件つきのカードを手に入れたときの女神の表情（ここに無いカードは大喜び）。自分のやらかしが見つかったときは、ごまかす */
+const COND_MOODS: Record<string, Mood> = {
+  古い地図: 'dodge',
+  渡り鴉の羽根ペン: 'smile',
+  地底の灯: 'smile',
+  迷宮の主の角笛: 'teehee',
+  知恵の半月: 'smile',
+  三つ星の誓約書: 'dodge',
+};
+
+/** カードを手に入れたときの女神の表情。ふつうは大喜び。最後のルートコーズのカード（女神が最初に書いた一行）だけは本心の顔 */
+export function gotMood(c: Card): Mood {
+  if (c.kind === 'hunt' && c.source === FINAL_BOSS.id) return 'sincere';
+  if (c.kind === 'cond') return COND_MOODS[c.name] ?? 'joy';
+  if (c.kind === 'guild') return 'smile';
+  return 'joy';
 }
 
 /** 連戦で倒れて、拾ったカードを失ったときのひとこと */

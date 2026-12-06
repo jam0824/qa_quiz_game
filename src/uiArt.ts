@@ -1,4 +1,5 @@
 import type { Rank } from './progress';
+import { MOODS, type Mood } from './goddess';
 
 /** 画面の飾りの絵（public/assets からの場所） */
 export const UI_ART = {
@@ -55,15 +56,16 @@ export const STAT_ICONS = {
 } as const;
 export type StatIcon = keyof typeof STAT_ICONS;
 
+const byMood = (path: (m: Mood) => string) => Object.fromEntries(MOODS.map(m => [m, path(m)])) as Record<Mood, string>;
+
+/** 女神の全身の立ち絵。表情ごとにポーズも描き分けてある（白い空間・真のエンディングで大きく出す） */
+export const GODDESS_STANDS = byMood(m => `goddess_stand_${m}.webp`);
+
 /**
- * 会話の窓に出す顔のアイコン（女神の笑顔・あわてた顔と、受付）。
- * 胸から上の絵を窓の大きさに縮めると顔が小さすぎるので、顔のまわりを正方形に切り抜いた
+ * 会話の窓に出す顔のアイコン（女神の表情ごとと、受付）。
+ * 全身の絵を窓の大きさに縮めると顔が小さすぎるので、顔のまわりを正方形に切り抜いた
  */
-export const FACE_ICONS = {
-  smile: 'face_goddess_smile.webp',
-  panic: 'face_goddess_panic.webp',
-  clerk: 'face_clerk.webp',
-} as const;
+export const FACE_ICONS = { ...byMood(m => `face_goddess_${m}.webp`), clerk: 'face_clerk.webp' };
 
 /** 文の横に置く小さな記号。絵文字は端末ごとに絵が違い、塗りの画風から浮くので絵にする */
 export const MARKS = {

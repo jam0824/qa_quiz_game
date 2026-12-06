@@ -46,7 +46,7 @@ import {
   type Rank,
   type Save,
 } from './progress';
-import { CARDS, CARD_TOTAL, vowCard, collectionRate, earnCards, gotLine, keptLine, lostLine, newCards, noteNewCards, ownedCards, type Card } from './cards';
+import { CARDS, CARD_TOTAL, vowCard, collectionRate, earnCards, gotLine, gotMood, keptLine, lostLine, newCards, noteNewCards, ownedCards, type Card } from './cards';
 import { regionOpen, regionHint, openShelves, shelfQuestions, specialsOpen, specialQuestions, winSpecial, MAP_PRICE, buyMap, dungeonOpen, takeNews, type Special } from './unlock';
 import {
   DUNGEON_FLOORS, DUNGEON_LORD, HEAL_REWARD, floorConfig, floorMoney, startDelve, winFloor, rewardOptions, takeReward, noteDepth, bankDelve,
@@ -62,7 +62,8 @@ import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, cl
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { difficulty } from './difficulty';
 import { BASICS, LESSONS, firstQuestConfig, heardRouteTalk, learn, lessonAfter, lessonBefore, routeTalkDue, type Lesson, type LessonId } from './lessons';
-import { FACE_ICONS, MARKS, MENU_ICONS, RANK_EMBLEMS, STAT_ICONS, UI_ART, type StatIcon } from './uiArt';
+import { FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, RANK_EMBLEMS, STAT_ICONS, UI_ART, type StatIcon } from './uiArt';
+import { VOID_TALK, type GoddessLine, type Mood } from './goddess';
 import { countAt, splitCount } from './countUp';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
@@ -221,8 +222,8 @@ const rankBadge = (r: Rank, size = '') => `<span class="m-rank ${size}">${rankEm
 /** 会話の窓の顔のアイコン。受付は、枠の中に敷く色を女神と変える */
 const face = (who: keyof typeof FACE_ICONS) =>
   `<img class="m-goddess${who === 'clerk' ? ' is-clerk' : ''}" src="${asset(FACE_ICONS[who])}" alt="${who === 'clerk' ? '受付' : '女神'}">`;
-/** 女神：話の節目（転生・ボス・エンディング・戦いの感想） */
-const talk = (text: string, mood: 'smile' | 'panic' = 'smile') => `
+/** 女神：話の節目（転生・ボス・エンディング・戦いの感想）。台詞ごとに表情（顔のアイコン）を変える */
+const talk = (text: string, mood: Mood = 'smile') => `
   <div class="m-bottom"><div class="window m-talk">${face(mood)}<div class="m-talk-body"><b>女神</b><p>${text}</p></div></div></div>`;
 /** 受付：ギルドの仕組み（登録・ランク・依頼・昇格試験） */
 const clerk = (text: string) => `
@@ -331,31 +332,15 @@ function prologue() {
   });
 }
 
-/** 白い空間で女神が話すこと。謝って、世界のことと、お願いしたい2つ（バグの退治・カード集め）を話す。押すたびに1つずつ進む */
-const VOID_TALK: [text: string, mood: 'smile' | 'panic'][] = [
-  ['ごめーーーん！', 'panic'],
-  ['ワタシの作った世界のバグがそっちにはみ出して、キミを巻き込んじゃったの……！', 'panic'],
-  ['ここはワタシが作った世界。まるごとシミュレーションなの。すごいでしょ？', 'smile'],
-  ['でもテストしないでリリースしちゃったら……バグが魔物になって、あちこちに湧いちゃったの。', 'panic'],
-  ['キミを巻き込んだのも、そのバグのせい。ホントごめんね！', 'smile'],
-  ['だからおわびの特典！ キミをこの世界に転生させて、テストの知識もそのまま持っていけるようにしたよ。', 'smile'],
-  ['この世界のバグの魔物は、テストの知識で倒せるの。キミの知識がいちばんの武器になるんだよ！', 'smile'],
-  ['キミにお願いしたいのは、2つ！', 'smile'],
-  ['1つめは、キミのテストの知識で世界のバグを退治すること！', 'smile'],
-  ['2つめはカードを集めること。バグを倒したり問題に正しく答えたりすると手に入るの。', 'smile'],
-  ['カードには、バグと退治した知恵が刻まれてるの。全部そろえば、次の世界を作るときに同じまちがいを減らす教科書になるんだ。', 'smile'],
-  ['それじゃあ転生させるね。テストのプロさん、ワタシの世界を頼んだよ！', 'smile'],
-];
-
 function voidTalk(i = 0) {
   const [text, mood] = VOID_TALK[i];
-  // 表情が変わるときは、前の顔を消しながら新しい顔を重ねて出す（クロスフェード）
+  // 表情（ポーズごと描き分けた立ち絵）が変わるときは、前の絵を消しながら新しい絵を重ねて出す（クロスフェード）
   const prev = VOID_TALK[i - 1]?.[1];
   const fade = FX && prev && prev !== mood;
   render('void', `
     <img class="m-bg" src="${asset('bg_void.png')}" alt="">
-    ${fade ? `<img class="m-goddess-big fade-out" src="${asset(`goddess_stand_${prev}.webp`)}" alt="">` : ''}
-    <img class="m-goddess-big${i === 0 ? ' rush' : fade ? ' fade-in' : ''}" src="${asset(`goddess_stand_${mood}.webp`)}" alt="女神">
+    ${fade ? `<img class="m-goddess-big fade-out" src="${asset(GODDESS_STANDS[prev])}" alt="">` : ''}
+    <img class="m-goddess-big${i === 0 ? ' rush' : fade ? ' fade-in' : ''}" src="${asset(GODDESS_STANDS[mood])}" alt="女神">
     ${talk(text, mood)}
     ${tapNext()}${skipBtn()}`, { next: () => (i + 1 < VOID_TALK.length ? voidTalk(i + 1) : arrive()), skip: arrive });
 }
@@ -364,7 +349,7 @@ function arrive() {
   render('arrive', `
     <img class="m-bg" src="${asset('bg_town.png')}" alt="">
     <div class="m-place">始まりの町</div>
-    ${talk('着いた！ まずは冒険者ギルドで登録してね。登録しないと、バグ退治の依頼を受けられないの。')}
+    ${talk('着いた！ まずは冒険者ギルドで登録してね。登録しないと、バグ退治の依頼を受けられないの。', 'explain')}
     ${tapNext()}`, { next: register });
 }
 
@@ -469,7 +454,7 @@ function lesson(id: LessonId): Promise<void> {
   return new Promise(resolve => render('lesson', `
     ${dimBg()}
     ${center(lessonCard(l, 'わかった'))}
-    ${talk(l.line)}`, {
+    ${talk(l.line, l.mood)}`, {
     next: () => {
       persist(learn(save, id));
       resolve();
@@ -698,10 +683,10 @@ function shelfPanel(chosen: ShelfId[]): string {
 }
 
 /** はじめて連戦に出るとき、女神が言う決まり。押すたびに1つずつ進む */
-const ROUTE_LINES = [
-  '倒すたびに帰るか進むかを選べるよ。',
-  '帰ると次はまた1体目から。まちがえて倒れたら、拾ったカードも賞金も全部なくなっちゃうから気を付けて！',
-  'でも正解したターンの反撃で力尽きたときは持ち帰れるよ。',
+const ROUTE_LINES: GoddessLine[] = [
+  ['倒すたびに帰るか進むかを選べるよ。', 'explain'],
+  ['帰ると次はまた1体目から。まちがえて倒れたら、拾ったカードも賞金も全部なくなっちゃうから気を付けて！', 'worry'],
+  ['でも正解したターンの反撃で力尽きたときは持ち帰れるよ。', 'smile'],
 ];
 
 /** 連戦の画面。talkAt は、はじめての連戦で女神が話している台詞の番号（最後の台詞まで進むと、画面を押せるようになる） */
@@ -745,7 +730,7 @@ function route(r: Region, talkAt = 0) {
         ? btn('go', '最初から', 'big-button sub') + btn('resume', `続きから（${resumeAt + 1}体目：${enemyAt(resumeAt)}）`, 'big-button', 'data-focus')
         : btn('go', '出発する', 'big-button', 'data-focus')}</div>`}
     </div>
-    ${tell ? talk(ROUTE_LINES[talkAt]) : ''}
+    ${tell ? talk(...ROUTE_LINES[talkAt]) : ''}
     ${talking ? tapNext() : ''}`, {
     next: () => route(r, talkAt + 1),
     back: () => worldMap(r.genre),
@@ -848,7 +833,7 @@ async function questBattle(r: Region, run: Run, first = false, resume?: BattleSa
     return;
   }
   if (!out.won) {
-    fallen(out, run, before, pick(['ドンマイ！ 解説を読んだら、次はきっと勝てるよ。……バグが強いのはワタシのせいだけど。', 'ちょっと!? テストのプロでしょ!? もう1回！ もう1回だけお願い！']));
+    fallen(out, run, before, pick<GoddessLine>([['ドンマイ！ 解説を読んだら、次はきっと勝てるよ。……バグが強いのはワタシのせいだけど。', 'teehee'], ['ちょっと!? テストのプロでしょ!? もう1回！ もう1回だけお願い！', 'panic']]));
     return;
   }
   // 敵を倒した賞金は、持ち帰るまで預かり（倒れるとなくなる）
@@ -860,13 +845,13 @@ async function questBattle(r: Region, run: Run, first = false, resume?: BattleSa
   // 女神のひと言は、残りのHPと正解の数に合わせる（HPが少ないのに「この調子で」と言わない）
   const hurt = won.hp <= MAX_HP * 0.3;
   const shaky = out.state.correctCount * 2 <= out.state.answeredCount;
-  const line = first
-    ? 'はじめての討伐、おみごと！ まずはギルドへ帰って、報告しよう。'
+  const line: GoddessLine = first
+    ? ['はじめての討伐、おみごと！ まずはギルドへ帰って、報告しよう。', 'joy']
     : hurt
-      ? pick(['倒せた……！ でもHPがだいぶ減ってるよ。帰るのも作戦だからね。', '勝てたけど、HPが心配……。無理はしないでね。'])
+      ? pick<GoddessLine>([['倒せた……！ でもHPがだいぶ減ってるよ。帰るのも作戦だからね。', 'worry'], ['勝てたけど、HPが心配……。無理はしないでね。', 'worry']])
       : shaky
-        ? pick(['なんとか倒せたね！ まちがえた問題は、解説をもう一度見ておこう。', '勝てた！ 次は解説を思い出しながらいこう。'])
-        : pick(['さすがテストのプロ！ ……え、ワタシのコード？ 見なくていいよ!?', 'やった！ この調子で、ほかのバグもよろしくね〜。', 'いい指摘！ ワタシのバグ、ちょっと減った気がする！']);
+        ? pick<GoddessLine>([['なんとか倒せたね！ まちがえた問題は、解説をもう一度見ておこう。', 'explain'], ['勝てた！ 次は解説を思い出しながらいこう。', 'smile']])
+        : pick<GoddessLine>([['さすがテストのプロ！ ……え、ワタシのコード？ 見なくていいよ!?', 'dodge'], ['やった！ この調子で、ほかのバグもよろしくね〜。', 'point'], ['いい指摘！ ワタシのバグ、ちょっと減った気がする！', 'joy']]);
   const got = d.drop ? pendingCards(won).find(c => c.source === q.id) : undefined;
   if (got) cardPops.push({ card: got, mode: 'got' });
   // カードが落ちなかったことは書かない（ポップアップが出ないので分かる）。次に倒せば必ず落ちることだけ知らせる
@@ -887,9 +872,9 @@ async function questBattle(r: Region, run: Run, first = false, resume?: BattleSa
       ],
       ...(first ? {} : { path: routePath(next.stage, runStages(r.genre).length, bossNext ? `【ボス】${r.boss.name}` : r.quests[next.stage].name) }),
       line: healed
-        ? `応急手当でHPが ${next.hp} になったよ。さあ、どうする？`
+        ? [`応急手当でHPが ${next.hp} になったよ。さあ、どうする？`, 'smile']
         : bossNext
-          ? `${next.hp <= MAX_HP / 2 ? `次はこの地域のボス、ルートコーズだよ。HPが残り ${next.hp} しかないから、一度帰って出直すのもアリ。倒れたら、拾ったカードは全部なくなっちゃう。` : '次はこの地域のボス、ルートコーズだよ！'}<br>${bossFrontNote()}`
+          ? [`${next.hp <= MAX_HP / 2 ? `次はこの地域のボス、ルートコーズだよ。HPが残り ${next.hp} しかないから、一度帰って出直すのもアリ。倒れたら、拾ったカードは全部なくなっちゃう。` : '次はこの地域のボス、ルートコーズだよ！'}<br>${bossFrontNote()}`, next.hp <= MAX_HP / 2 ? 'worry' : 'explain']
           : line,
       tools: stopTools(next, first, healed => choose(healed, true)),
       buttons: stopButtons(r, next, first),
@@ -936,13 +921,13 @@ function resumeJourney(j: Journey) {
   const name = bossAt ? `【ボス】${r.boss.name}` : r.quests[j.run.stage].name;
   const show = (run: Run, healed = false) => {
     if (!battle) keepRun(run, first);
-    const line = battle
+    const line: GoddessLine = battle
       ? fightLine(battle)
       : healed
-        ? `応急手当でHPが ${run.hp} になったよ。さあ、どうする？`
+        ? [`応急手当でHPが ${run.hp} になったよ。さあ、どうする？`, 'smile']
         : first
-          ? 'おかえり！ はじめての討伐のあとだったよ。ギルドへ帰って、報告しよう。'
-          : `おかえり！ 連戦の途中だったよ。拾ったものは預かったまま。帰る？ 進む？${bossAt ? `<br>${bossFrontNote()}` : ''}`;
+          ? ['おかえり！ はじめての討伐のあとだったよ。ギルドへ帰って、報告しよう。', 'smile']
+          : [`おかえり！ 連戦の途中だったよ。拾ったものは預かったまま。帰る？ 進む？${bossAt ? `<br>${bossFrontNote()}` : ''}`, 'smile'];
     pauseScreen('resume', {
       bg: r.bg,
       head: `${r.place} ― 連戦の途中`,
@@ -963,7 +948,7 @@ function resumeJourney(j: Journey) {
 function resumeDelve(j: Extract<Journey, { kind: 'dungeon' }>) {
   const d = j.delve;
   if (j.step === 'between') {
-    delveBetween(d, 'おかえり！ 地下迷宮の途中だったよ。預かりの賞金はそのまま。帰る？ 降りる？');
+    delveBetween(d, ['おかえり！ 地下迷宮の途中だったよ。預かりの賞金はそのまま。帰る？ 降りる？', 'smile']);
     return;
   }
   const stats: Stat[] = [['HP', `${j.step === 'battle' ? j.battle.state.playerHp : d.hp} / ${MAX_HP}`, 'heart'], ['預かりの賞金', String(d.money), 'coin']];
@@ -973,7 +958,7 @@ function resumeDelve(j: Extract<Journey, { kind: 'dungeon' }>) {
       head: `地下${d.floor - 1}階 突破！`,
       stats,
       note: rewardOptions(save).includes('item') ? '倒した階のごほうびを1つ選ぶ' : FULL_SLOTS.replace('<br>', ''),
-      line: 'おかえり！ ごほうびを選ぶところだったよ。1つだけ持っていけそう。どれにする？',
+      line: ['おかえり！ ごほうびを選ぶところだったよ。1つだけ持っていけそう。どれにする？', 'smile'],
       buttons: rewardButtons(d),
     });
     return;
@@ -995,12 +980,12 @@ function resumeDelve(j: Extract<Journey, { kind: 'dungeon' }>) {
 const settled = (b: BattleSave) => b.state.phase === 'won' || b.state.phase === 'lost';
 const fightNote = (b: BattleSave, who: string) =>
   settled(b) ? `${who}との戦いは、決着がついたところ。続きから結果を見る` : `${who}との戦いの途中。出ていた問題から続ける`;
-const fightLine = (b: BattleSave) =>
-  settled(b) ? 'おかえり！ 戦いの決着がついたところで止まってたよ。続きを見よう。' : 'おかえり！ 戦いの途中で止まってたよ。さっきの問題から、続きをいこう！';
+const fightLine = (b: BattleSave): GoddessLine =>
+  settled(b) ? ['おかえり！ 戦いの決着がついたところで止まってたよ。続きを見よう。', 'smile'] : ['おかえり！ 戦いの途中で止まってたよ。さっきの問題から、続きをいこう！', 'explain'];
 const fightButton = (b: BattleSave) => (settled(b) ? '続きを見る' : '続きから戦う');
 
 /** 連戦の途中で止まっていたところを見せる画面：見出し・HPと預かり・道のり・決まり・ボタン */
-function pauseScreen(id: string, o: { bg: string; head: string; stats: Stat[]; path?: string; note: string; line: string; tools?: Tool[]; buttons: Choice[] }) {
+function pauseScreen(id: string, o: { bg: string; head: string; stats: Stat[]; path?: string; note: string; line: GoddessLine; tools?: Tool[]; buttons: Choice[] }) {
   const handlers: Handlers = {};
   for (const [act, , , fn] of o.buttons) handlers[act] = fn;
   for (const [act, , fn] of o.tools ?? []) handlers[act] = fn;
@@ -1014,7 +999,7 @@ function pauseScreen(id: string, o: { bg: string; head: string; stats: Stat[]; p
       ${o.tools?.length ? `<div class="m-tools">${o.tools.map(([act, label]) => btn(act, label, 'm-tool-btn')).join('')}</div>` : ''}
       <div class="m-accept-buttons">${o.buttons.map(([act, label, cls], i) => btn(act, label, `big-button ${cls}`, i === o.buttons.length - 1 ? 'data-focus' : '')).join('')}</div>
     </div>`)}
-    ${talk(o.line)}`, handlers);
+    ${talk(...o.line)}`, handlers);
 }
 
 /** 最初の依頼から帰ったときの受付のひと言：次は地域を選んで、ボスまでの道のりへ */
@@ -1062,7 +1047,7 @@ function goHome(run: Run, line?: string) {
 }
 
 /** 倒れた：拾ったカードはなくなり、ギルドへ運ばれる（HPは満タンに戻る） */
-function fallen(out: Fought, run: Run, before: Save, line: string) {
+function fallen(out: Fought, run: Run, before: Save, line: GoddessLine) {
   const pending = pendingCards(run);
   // 保険を持っていれば、拾ったカードのうち1枚だけ守って持ち帰る
   const ins = fallWithInsurance(save, run);
@@ -1092,7 +1077,7 @@ function exhaustedHome(out: Fought, run: Run, before: Save) {
       ...(got || run.money ? [`${[...(got ? [`拾ったカード ${got}枚`] : []), ...(run.money ? [`賞金 ${run.money}`] : [])].join('と')}を<br>持ち帰った`] : []),
       ...examNotes(before),
     ],
-    line: '正解したのに、反撃でHPが尽きちゃった……。でも、まちがえて倒れたんじゃないから、拾ったものは全部持ち帰れるよ。HPと相談して帰るのも作戦だね。',
+    line: ['正解したのに、反撃でHPが尽きちゃった……。でも、まちがえて倒れたんじゃないから、拾ったものは全部持ち帰れるよ。HPと相談して帰るのも作戦だね。', 'worry'],
     buttons: [['guild', 'ギルドへ戻る', '', () => guild('おかえりなさい！ 力尽きて戻ってきたんですね。拾ったものはお預かりしました。HPは満タンにしておきましたよ。')]],
   });
 }
@@ -1135,7 +1120,8 @@ let shownResult: Fought | undefined;
 type ResultOpts = {
   head: string;
   notes: string[];
-  line: string;
+  /** 女神のひと言と、そのときの表情 */
+  line: GoddessLine;
   stats?: Stat[];
   /** いつもの項目のあとに足す行 */
   more?: Stat[];
@@ -1189,7 +1175,7 @@ function result(out: Fought, o: ResultOpts) {
       ${o.tools?.length ? `<div class="m-tools">${o.tools.map(([act, label]) => btn(act, label, 'm-tool-btn')).join('')}</div>` : ''}
       <div class="m-accept-buttons">${o.buttons.map(([act, label, cls], i) => btn(act, label, `big-button ${cls}`, i === o.buttons.length - 1 ? 'data-focus' : '')).join('')}</div>
     </div>`, 'm-result-wrap')}
-    ${talk(o.line, out.won ? 'smile' : 'panic')}`, handlers, countUpStats);
+    ${talk(...o.line)}`, handlers, countUpStats);
 }
 
 // ===== 14 昇格試験・15 昇格 =====
@@ -1233,7 +1219,7 @@ async function examBattle() {
     head: '昇格試験 不合格……',
     stats: [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['合格ライン', `${EXAM.pass}問`], ['失ったもの', 'なし']],
     notes: [],
-    line: `${EXAM.pass - out.state.correctCount === 1 ? 'あと1問だったのに〜！' : 'うーん、惜しい！'} 解説を読んで、また挑もう！`,
+    line: [`${EXAM.pass - out.state.correctCount === 1 ? 'あと1問だったのに〜！' : 'うーん、惜しい！'} 解説を読んで、また挑もう！`, 'worry'],
     buttons: [['retry', 'もう一度受ける', 'sub', examBattle], ['guild', 'ギルドへ戻る', '', () => guild()]],
   });
 }
@@ -1269,7 +1255,7 @@ function bossIntro(r: Region | null, run?: Run) {
     <div class="m-boss-name${short.length > 9 ? ' long' : ''}"><small>ルートコーズ</small>${short}</div>
     <div class="m-boss-dock">
       <div class="m-boss-go">${run ? `<div class="window m-boss-hp">${hpGauge(run.hp)}</div>` : ''}${btn('back', run ? 'ギルドへ帰る' : 'にげる', 'big-button sub')} ${btn('go', '戦う', 'big-button', 'data-focus')}${run && save.items.includes('snapshot') ? `<div class="m-tools">${btn('snap', `${ITEMS.snapshot.name}を残して帰る`, 'm-tool-btn')}</div>` : ''}</div>
-      ${talk(`${boss.line}<br><b class="m-rule">${BOSS_RULES[boss.rule].line}</b>`, 'panic')}
+      ${talk(`${boss.line}<br><b class="m-rule">${BOSS_RULES[boss.rule].line}</b>`, boss.mood)}
     </div>
     </div>`, {
     snap: () => run && snapHome(run),
@@ -1295,7 +1281,7 @@ async function bossBattle(r: Region, run: Run, resume?: BattleSave) {
     return;
   }
   if (!out.won) {
-    fallen(out, run, before, 'ルートコーズは手強いね……。ここまで来られたんだから、次はきっといけるよ！');
+    fallen(out, run, before, ['ルートコーズは手強いね……。ここまで来られたんだから、次はきっといけるよ！', 'worry']);
     return;
   }
   // ルートコーズを倒したら、そこまでのカードと賞金を全部持ち帰る
@@ -1318,8 +1304,8 @@ async function bossBattle(r: Region, run: Run, resume?: BattleSave) {
     // 賞金は、道中の預かりとボスの分を合わせた1つの数で出す
     bounty: done.money,
     line: finalUnlocked(save) && !save.finalDefeated
-      ? 'これで全部の地域……！ あとは世界の中心。ワタシの、いちばん古いやらかしが待ってる。'
-      : `${r.place}、静かになったね……。ほかの地域にも、ワタシの「やらかし」が眠ってるの。`,
+      ? ['これで全部の地域……！ あとは世界の中心。ワタシの、いちばん古いやらかしが待ってる。', 'dodge']
+      : [`${r.place}、静かになったね……。ほかの地域にも、ワタシの「やらかし」が眠ってるの。`, 'teehee'],
     buttons: [
       ['guild', 'ギルドへ', 'sub', () => guild()],
       ['map', '世界地図へ', '', () => worldMap(finalUnlocked(save) && !save.finalDefeated ? 'final' : r.genre)],
@@ -1344,7 +1330,7 @@ async function finalBattle() {
   result(out, {
     head: '討伐失敗……',
     notes: [],
-    line: 'あとちょっとだったのに……！ ワタシも応援してるから！',
+    line: ['あとちょっとだったのに……！ ワタシも応援してるから！', 'worry'],
     buttons: [['guild', 'ギルドへ戻る', '', () => guild(BACK_HURT)]],
   });
 }
@@ -1364,7 +1350,7 @@ function ending() {
       <p class="m-sign">― 世界の開発者　女神（反省中）</p>
       <div class="m-accept-buttons">${btn('next', 'ギルドへ戻る', 'big-button', 'data-focus')}</div>
     </div>`)}
-    ${talk(`ほんとにありがとう、${nameOf()}……！ 次の世界は、最初からキミと一緒に作りたいな。`)}`, {
+    ${talk(`ほんとにありがとう、${nameOf()}……！ 次の世界は、最初からキミと一緒に作りたいな。`, 'sincere')}`, {
     next: () => guild(),
   });
 }
@@ -1374,7 +1360,7 @@ function trueEnding() {
   persist({ ...save, trueEnding: true });
   render('true-ending', `
     <img class="m-bg" src="${asset('bg_void.png')}" alt="">
-    <img class="m-clerk-stand tall-window" src="${asset('goddess_stand_smile.webp')}" alt="女神">
+    <img class="m-clerk-stand tall-window is-goddess" src="${asset(GODDESS_STANDS.sincere)}" alt="女神">
     ${center(`<div class="window m-card m-ending">
       <h2>コレクションブック 完成</h2>
       <p>${CARD_TOTAL}枚のカードには、この世界のバグと、それを退治した知恵が、全部刻まれている。</p>
@@ -1386,7 +1372,7 @@ function trueEnding() {
       <p class="m-sign">― 次の世界の開発チーム　女神・${nameOf()}</p>
       <div class="m-accept-buttons">${btn('next', 'ギルドへ戻る', 'big-button', 'data-focus')}</div>
     </div>`, 'with-clerk')}
-    ${talk(`前に言ったよね、「次の世界は最初からキミと一緒に作りたい」って。……あれ、本気だよ。${nameOf()}、ワタシのチームに入ってくれる？ 最初の日から、テストの担当として！`)}`, {
+    ${talk(`前に言ったよね、「次の世界は最初からキミと一緒に作りたい」って。……あれ、本気だよ。${nameOf()}、ワタシのチームに入ってくれる？ 最初の日から、テストの担当として！`, 'sincere')}`, {
     next: () => guild('ギルドの歴史で、コレクションブックを完成させたのはあなたが初めてです。……え、女神さまのチームに？ ふふ、ギルドもずっと応援していますね。'),
   });
 }
@@ -1704,7 +1690,7 @@ async function specialBattle(x: Special) {
   result(out, {
     head: out.won ? '依頼達成！' : '依頼失敗……',
     notes: [...(out.won ? [] : ['失ったものはない。<br>掲示板から、また受けられる']), ...examNotes(before)],
-    line: out.won ? `${x.item}……！ これで${r.place}に行けるね。ワタシのバグ、あっちにもいっぱいいるんだ……。` : 'あとちょっと！ 解説を読んだら、もう一回いってみよう。',
+    line: out.won ? [`${x.item}……！ これで${r.place}に行けるね。ワタシのバグ、あっちにもいっぱいいるんだ……。`, 'teehee'] : ['あとちょっと！ 解説を読んだら、もう一回いってみよう。', 'explain'],
     buttons: out.won
       ? [['guild', 'ギルドへ', 'sub', () => guild()], ['map', `${r.place}を見に行く`, '', () => worldMap(x.genre)]]
       : [['guild', 'ギルドへ', 'sub', () => guild()], ['retry', 'もう一度受ける', '', () => void specialBattle(x)]],
@@ -1737,7 +1723,7 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
       head: `地下${d.floor}階で力尽きて帰還`,
       notes: [...(d.money ? [`預かりの賞金 ${d.money} を<br>持ち帰った`] : []), ...examNotes(before)],
       stats: [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['獲得した貢献度', `+ ${out.points}`, 'merit'], ['いちばん深く', `地下${save.tally.dungeonBest}階まで突破`]],
-      line: '正解したのに、反撃でHPが尽きちゃった……。まちがえて倒れたんじゃないから、賞金は持ち帰れたよ。',
+      line: ['正解したのに、反撃でHPが尽きちゃった……。まちがえて倒れたんじゃないから、賞金は持ち帰れたよ。', 'worry'],
       buttons: [['guild', 'ギルドへ戻る', '', () => guild(BACK_HURT)]],
     });
     return;
@@ -1748,7 +1734,7 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
       head: `地下${d.floor}階で力尽きた……`,
       notes: [...(d.money ? [`預かりの賞金 ${d.money} を<br>落としてしまった……`] : []), ...examNotes(before)],
       stats: [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['獲得した貢献度', `+ ${out.points}`, 'merit'], ['いちばん深く', `地下${save.tally.dungeonBest}階まで突破`]],
-      line: '迷宮は手強いね……。でも、降りた分だけ道は覚えたはず！',
+      line: ['迷宮は手強いね……。でも、降りた分だけ道は覚えたはず！', 'worry'],
       buttons: [['guild', 'ギルドへ戻る', '', () => guild(BACK_HURT)]],
     });
     return;
@@ -1763,7 +1749,7 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
       head: '地下迷宮 踏破！',
       notes: examNotes(before),
       bounty: total,
-      line: DUNGEON_LORD.line + ' ……ありがとう。ちゃんと片づけるね。',
+      line: [DUNGEON_LORD.line + ' ……ありがとう。ちゃんと片づけるね。', 'teehee'],
       buttons: [['guild', 'ギルドへ', '', () => guild()]],
     });
     return;
@@ -1775,7 +1761,7 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
     notes: [...(rewardOptions(save).includes('item') ? [] : [FULL_SLOTS]), ...examNotes(before)],
     hp: next.hp,
     more: [['預かりの賞金', String(next.money), 'coin']],
-    line: 'ごほうびが落ちてる！ 1つだけ持っていけそう。どれにする？',
+    line: ['ごほうびが落ちてる！ 1つだけ持っていけそう。どれにする？', 'joy'],
     buttons: rewardButtons(next),
   });
 }
@@ -1791,12 +1777,12 @@ function rewardButtons(next: Delve): Choice[] {
   return rewardOptions(save).map(k => [k, label[k], '', () => {
     const got = takeReward(save, next, k);
     persist(got.save);
-    delveBetween(got.delve, got.item ? `${ITEMS[got.item].name}のカードを拾ったよ！` : k === 'heal' ? 'HPが回復したよ！' : '賞金を預かったよ！');
+    delveBetween(got.delve, got.item ? [`${ITEMS[got.item].name}のカードを拾ったよ！`, 'joy'] : [k === 'heal' ? 'HPが回復したよ！' : '賞金を預かったよ！', 'smile']);
   }] as const);
 }
 
 /** 階のあいだ：地上へ帰るか、さらに降りるか。応急手当も使える */
-function delveBetween(d: Delve, line: string) {
+function delveBetween(d: Delve, line: GoddessLine) {
   storeJourney({ kind: 'dungeon', step: 'between', delve: d });
   const canAid = save.items.includes('firstaid') && d.hp < MAX_HP;
   render('delve', `
@@ -1809,10 +1795,10 @@ function delveBetween(d: Delve, line: string) {
       ${canAid ? `<div class="m-tools">${btn('aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, 'm-tool-btn')}</div>` : ''}
       <div class="m-accept-buttons">${btn('home', '地上へ帰る', 'big-button sub')}${btn('down', 'さらに降りる', 'big-button', 'data-focus')}</div>
     </div>`)}
-    ${talk(line)}`, {
+    ${talk(...line)}`, {
     aid: () => {
       persist(useItem(save, 'firstaid'));
-      delveBetween({ ...d, hp: Math.min(MAX_HP, d.hp + FIRST_AID_HP) }, `応急手当でHPが ${Math.min(MAX_HP, d.hp + FIRST_AID_HP)} になったよ。`);
+      delveBetween({ ...d, hp: Math.min(MAX_HP, d.hp + FIRST_AID_HP) }, [`応急手当でHPが ${Math.min(MAX_HP, d.hp + FIRST_AID_HP)} になったよ。`, 'smile']);
     },
     home: () => {
       persist(bankDelve(save, d));
@@ -1844,13 +1830,13 @@ async function hunt(id: string) {
     noHuntNote: true,
     line: out.won
       ? fromClue
-        ? 'つかまえた！ カードの手がかりの問題、これで1つ正解だよ。'
-        : pick(['手配書のバグ、確保！ 賞金もちゃんと入ったよ。', fromGuild ? 'ギルドの手配書を一発で！ さすがテストのプロ！' : 'さすが！ まちがえた問題を、ちゃんと取り返したね。'])
-      : fromClue
+        ? ['つかまえた！ カードの手がかりの問題、これで1つ正解だよ。', 'joy']
+        : pick<GoddessLine>([['手配書のバグ、確保！ 賞金もちゃんと入ったよ。', 'joy'], fromGuild ? ['ギルドの手配書を一発で！ さすがテストのプロ！', 'point'] : ['さすが！ まちがえた問題を、ちゃんと取り返したね。', 'smile']])
+      : [fromClue
         ? '逃げられちゃった……。手がかりの手配書ははがされたよ。解説を読んだら、また情報屋に聞いてみよう。'
         : fromGuild
         ? '逃げられちゃった……。ギルドの手配書ははがされて、自分の手配書に移ったよ。解説を読んだら、取り返しに行こう！'
-        : '逃げられちゃった……。解説を読んだら、また挑もう！ 手配書は貼られたままだよ。',
+        : '逃げられちゃった……。解説を読んだら、また挑もう！ 手配書は貼られたままだよ。', 'worry'],
     buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['board', '手配書へ戻る', '', () => wantedBoard()]],
   });
 }
@@ -2118,7 +2104,7 @@ function cardPop({ card: c, mode }: CardPop, more: boolean): Promise<void> {
       </div>
       <div class="m-gotpop-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span></div>
       <h2>${esc(POP_TITLE[mode](c.name))}</h2>
-      <div class="window m-talk">${face(mode === 'lost' ? 'panic' : 'smile')}<div class="m-talk-body"><b>女神</b><p>${esc(line)}</p></div></div>
+      <div class="window m-talk">${face(mode === 'got' ? gotMood(c) : mode === 'kept' ? 'smile' : 'worry')}<div class="m-talk-body"><b>女神</b><p>${esc(line)}</p></div></div>
       <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>
     </div>`;
   return openPop(pop);
@@ -2215,7 +2201,7 @@ function openCard(first: Card) {
 // 画像を読み込んでから始める
 function preload() {
   const names = [
-    ...BATTLE_IMAGES, ...Object.values(UI_IMAGES), ...Object.values(UI_ART), ...Object.values(MENU_ICONS), ...Object.values(MARKS), ...Object.values(STAT_ICONS), ...Object.values(FACE_ICONS), 'goddess_stand_smile.webp', 'goddess_stand_panic.webp', 'receptionist_stand.webp', 'informant_stand.webp',
+    ...BATTLE_IMAGES, ...Object.values(UI_IMAGES), ...Object.values(UI_ART), ...Object.values(MENU_ICONS), ...Object.values(MARKS), ...Object.values(STAT_ICONS), ...Object.values(FACE_ICONS), GODDESS_STANDS[VOID_TALK[0][1]], 'receptionist_stand.webp', 'informant_stand.webp',
     'bg_office_night.png', 'bg_void.png', 'bg_town.png', 'map_world.png',
     'ui_route_done.png', 'ui_route_next.png', 'ui_route_todo.png', 'ui_route_boss.png', 'pop_world_center.webp', 'pop_domain.webp', 'pop_ai.webp',
   ];
@@ -2248,25 +2234,25 @@ const DEV_JUMP: Record<string, () => void> = {
   // HP1で2体目に挑む（正解して反撃を受けると、力尽きて帰還する）
   exhaust: () => nextStage(REGIONS[0], { ...startRun('basic'), stage: 1, hp: 1, loot: ['basic-1'], money: 20 }),
   shop: () => shop(), items: () => itemsView(), wanted: wantedBoard,
-  dungeon: () => void floorBattle(startDelve()), delve: () => delveBetween({ floor: 3, hp: 70, money: 50 }, '（確認用）'),
+  dungeon: () => void floorBattle(startDelve()), delve: () => delveBetween({ floor: 3, hp: 70, money: 50 }, ['（確認用）', 'smile']),
   special: () => specialAccept(specialsOpen(save)[0] ?? SPECIALS_FALLBACK()), trueending: trueEnding, license: () => license(),
   // 札がたくさん出たボス撃破の結果（画面に収まるかの確認用）
   clear: () => (cardPops.push({ card: CARDS[5], mode: 'got' }, { news: 'はじまりの草原のバグが止まった！', image: 'bg_field.png' }, { news: '世界の中心への道が開いた！', image: 'pop_world_center.webp' }, { card: CARDS.find(c => c.kind === 'cond')!, mode: 'got' }), result({ won: true, points: 150, answers: [], hunted: [{ id: 'x', bounty: 5 }], state: { correctCount: 5, answeredCount: 5, maxCombo: 5, maxStreak: 5, playerHp: 100, config: DEFAULT_CONFIG } } as unknown as Fought, {
     head: 'ルートコーズ撃破！', bounty: 120,
     notes: ['Eランクの昇格試験を<br>受けられるようになった！'],
-    line: 'はじまりの草原、静かになったね……。ほかの地域にも、ワタシの「やらかし」が眠ってるの。',
+    line: ['はじまりの草原、静かになったね……。ほかの地域にも、ワタシの「やらかし」が眠ってるの。', 'teehee'],
     buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['map', '世界地図へ', '', () => worldMap()]],
   })),
   // 特別依頼を達成して、港町が開いた結果
   wonspecial: () => (cardPops.push(regionPop('domain')), result({ won: true, points: 50, answers: [], hunted: [], state: { correctCount: 3, answeredCount: 3, maxCombo: 3, maxStreak: 3, playerHp: 80, config: DEFAULT_CONFIG } } as unknown as Fought, {
-    head: '依頼達成！', notes: ['<b>船の切符</b>を手に入れた！'], line: '船の切符……！ これで港町に行けるね。',
+    head: '依頼達成！', notes: ['<b>船の切符</b>を手に入れた！'], line: ['船の切符……！ これで港町に行けるね。', 'joy'],
     buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['map', '港町を見に行く', '', () => worldMap('domain')]],
   })),
   // 連戦で敵を倒した結果（道のりの図と、画面に収まるかの確認用）。wonboss は次がボス
   won: () => wonCheck(2), wonboss: () => wonCheck(4),
   // 倒れて、保険で1枚守り、ほかを失ったときのポップアップの確認用
   lost: () => (cardPops.push({ card: CARDS[24], mode: 'kept' }, { card: CARDS[3], mode: 'lost' }), result({ won: false, points: 20, answers: [], hunted: [], state: { correctCount: 2, answeredCount: 5, maxCombo: 1, maxStreak: 1, playerHp: 0, config: DEFAULT_CONFIG } } as unknown as Fought, {
-    head: '討伐失敗……', notes: ['預かりの賞金 30 を<br>落としてしまった……'], line: 'ドンマイ！', buttons: [['guild', 'ギルドへ戻る', '', () => guild()]],
+    head: '討伐失敗……', notes: ['預かりの賞金 30 を<br>落としてしまった……'], line: ['ドンマイ！', 'teehee'], buttons: [['guild', 'ギルドへ戻る', '', () => guild()]],
   })),
 };
 const wonCheck = (next: number) => {
@@ -2275,7 +2261,7 @@ const wonCheck = (next: number) => {
     head: '討伐成功！', notes: [], hp: 70,
     more: [['拾ったカード', `${next - 1}枚`, 'cards'], ['預かりの賞金', '40（+15）', 'coin']],
     path: routePath(next, runStages(r.genre).length, next >= r.quests.length ? `【ボス】${r.boss.name}` : r.quests[next].name),
-    line: next >= r.quests.length ? '次はこの地域のボス、ルートコーズだよ！' : 'やった！ この調子で、ほかのバグもよろしくね〜。',
+    line: next >= r.quests.length ? ['次はこの地域のボス、ルートコーズだよ！', 'explain'] : ['やった！ この調子で、ほかのバグもよろしくね〜。', 'point'],
     tools: [['aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, () => {}]],
     buttons: [['home', 'ギルドへ帰る', 'sub', () => guild()], ['next', '次へ進む', '', () => guild()]],
   });
@@ -2321,8 +2307,9 @@ screen.addEventListener('click', e => {
   playSe('select');
 });
 preload().then(() => {
-  // 地域・地下迷宮・世界の中心の戦闘の背景は、始めるのを待たせないように、始めたあとで読んでおく
-  for (const bg of [...REGIONS.map(r => r.bg), DUNGEON_BG, FINAL_BG]) new Image().src = asset(bg);
+  // 地域・地下迷宮・世界の中心の戦闘の背景と、女神の立ち絵（表情ごとに11枚）は、始めるのを待たせないように、始めたあとで読んでおく
+  // （白い空間の最初の立ち絵だけは、飛び込んでくるときに欠けないよう、先に読んである）
+  for (const name of [...Object.values(GODDESS_STANDS), ...REGIONS.map(r => r.bg), DUNGEON_BG, FINAL_BG]) new Image().src = asset(name);
   const jump = DEV_JUMP[location.hash.slice(1)];
   if (jump && loadSave()) jump();
   else title();

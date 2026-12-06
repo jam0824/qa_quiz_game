@@ -3,6 +3,7 @@ import { newSave } from './progress';
 import { DEFAULT_CONFIG, TACTICS } from './battle';
 import { battleConfigFor } from './content';
 import { lessonBefore, lessonAfter, learn, LESSONS, firstQuestConfig, routeTalkDue, heardRouteTalk } from './lessons';
+import { MOODS } from './goddess';
 
 const s0 = () => newSave('a');
 
@@ -60,5 +61,11 @@ describe('連戦の決まり（はじめて連戦に出るときだけ、女神�
 
   it('ボスを倒したことがあれば、記録が無くても話さない（前から遊んでいる人には出さない）', () => {
     expect(routeTalkDue({ ...s0(), bosses: ['basic'] })).toBe(false);
+  });
+});
+
+describe('女神の講座の表情', () => {
+  it('女神が話す講座は、台詞に合わせた表情で話す', () => {
+    for (const l of Object.values(LESSONS)) expect(MOODS, l.title).toContain(l.mood);
   });
 });

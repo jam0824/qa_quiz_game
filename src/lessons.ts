@@ -1,6 +1,7 @@
 // 戦いのルールの講座。基本はギルドの受付が最初の依頼の前に、応用は女神が、はじめて出会ったときに1回だけ話す
 import type { BattleConfig } from './battle';
 import type { Save } from './progress';
+import type { Mood } from './goddess';
 
 export type LessonId = 'tactics' | 'ramp';
 
@@ -9,6 +10,8 @@ export type Lesson = {
   title: string;
   /** 話す人のひと言 */
   line: string;
+  /** 女神が話すときの表情（受付が話す基本には無い） */
+  mood?: Mood;
   /** 覚えること（箇条書き） */
   points: string[];
 };
@@ -29,6 +32,7 @@ export const BASICS: Lesson = {
 export const LESSONS: Record<LessonId, Lesson> = {
   tactics: {
     title: '予告と作戦',
+    mood: 'teehee',
     line: 'ここからはバグも反撃してくるの。……ワタシがそう作っちゃったから。でも安心して、正解したターンの反撃で力尽きたときは、拾ったものを持ち帰れるようにしておいたよ！',
     points: [
       '敵の上の札は、次の行動の<b>予告</b>。大振りは反撃が痛い、せかすは時間が短い',
@@ -38,6 +42,7 @@ export const LESSONS: Record<LessonId, Lesson> = {
   },
   ramp: {
     title: '連続正解と難問',
+    mood: 'explain',
     line: '連続で正解してると、バグも本気の問題を出してくるの。難しいけど、そのぶん力がつくはず！',
     points: [
       '正解が<b>3問</b>続くごとに、<b>難問</b>が1問来る',
