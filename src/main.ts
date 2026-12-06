@@ -43,6 +43,7 @@ import {
   regionCards,
   loadSave,
   storeSave,
+  type Rank,
   type Save,
 } from './progress';
 import { CARDS, CARD_TOTAL, vowCard, collectionRate, earnCards, gotLine, keptLine, lostLine, newCards, noteNewCards, ownedCards, type Card } from './cards';
@@ -61,7 +62,7 @@ import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, cl
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { difficulty } from './difficulty';
 import { BASICS, LESSONS, firstQuestConfig, heardRouteTalk, learn, lessonAfter, lessonBefore, routeTalkDue, type Lesson, type LessonId } from './lessons';
-import { FACE_ICONS, MARKS, MENU_ICONS, STAT_ICONS, UI_ART, type StatIcon } from './uiArt';
+import { FACE_ICONS, MARKS, MENU_ICONS, RANK_EMBLEMS, STAT_ICONS, UI_ART, type StatIcon } from './uiArt';
 import { countAt, splitCount } from './countUp';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
@@ -213,7 +214,10 @@ const fresh = (questions: QuizQuestion[]) => freshOrder(questions, save.seen);
 
 // ===== 部品 =====
 const btn = (act: string, label: string, cls = 'big-button', extra = '') => `<button class="${cls}" data-act="${act}" ${extra}>${label}</button>`;
-const rankBadge = (r: string, size = '') => `<span class="m-rank r-${r} ${size}"><b>${r}</b><span class="m-rank-word">ランク</span></span>`;
+/** ランクの紋章の絵（英字も絵の中に描いてある） */
+const rankEmblem = (r: Rank, cls = '') => `<img class="m-rank-emblem ${cls}" src="${asset(RANK_EMBLEMS[r])}" alt="${r}">`;
+/** ランクの札：紋章の横に「ランク」の字を添える */
+const rankBadge = (r: Rank, size = '') => `<span class="m-rank ${size}">${rankEmblem(r)}<span class="m-rank-word">ランク</span></span>`;
 /** 会話の窓の顔のアイコン。受付は、枠の中に敷く色を女神と変える */
 const face = (who: keyof typeof FACE_ICONS) =>
   `<img class="m-goddess${who === 'clerk' ? ' is-clerk' : ''}" src="${asset(FACE_ICONS[who])}" alt="${who === 'clerk' ? '受付' : '女神'}">`;
@@ -240,7 +244,10 @@ const center = (html: string, cls = '') => `<div class="m-center ${cls}">${html}
 const hpGauge = (hp: number) =>
   `<div class="m-hp${hp <= MAX_HP * 0.3 ? ' low' : ''}"><span>HP</span><div class="bar"><div class="bar-fill" style="width:${(hp / MAX_HP) * 100}%"></div></div><b>${hp} / ${MAX_HP}</b></div>`;
 const pick = <T>(items: T[]) => items[Math.floor(Math.random() * items.length)];
-const nameOf = () => esc(save.name || '名無しの転生者');
+const playerName = () => save.name || '名無しの転生者';
+const nameOf = () => esc(playerName());
+/** 名札・ギルドカードの名前。--n は字数（長い名前を1行に収めるよう、CSS で字を縮めるのに使う） */
+const nameplate = () => `<div class="m-plate-name" style="--n: ${[...playerName()].length}">${nameOf()}</div>`;
 
 function playerPlate(s: Save) {
   const next = nextRank(s.rank);
@@ -253,7 +260,7 @@ function playerPlate(s: Save) {
   return `
   <div class="window m-plate">
     ${soundBtn()}
-    <div class="m-plate-name">${nameOf()}</div>
+    ${nameplate()}
     ${rankBadge(s.rank)}
     <div class="m-points">貢献度 <b>${s.points.toLocaleString()}</b><span class="m-money">${coin()}賞金 <b>${s.money.toLocaleString()}</b></span></div>
     <div class="m-next"><div class="bar"><div class="bar-fill m-next-fill" style="width:${need ? Math.min(s.points / need, 1) * 100 : 100}%"></div></div>
@@ -1195,7 +1202,7 @@ function examConfirm() {
     ${center(`<div class="window m-card m-accept">
       <div class="m-accept-head">昇格試験</div>
       <div class="m-accept-body">
-        <div class="m-emblem r-${next} m-exam-emblem"><b>${next}</b><span>ランク</span></div>
+        ${rankEmblem(next, 'm-exam-emblem')}
         <div>
           <h2>${next}ランク昇格試験</h2>
           <dl class="m-dl"><dt>出題</dt><dd>${genres}</dd><dt>問題数</dt><dd>最大${EXAM.questions}問</dd><dt>合格</dt><dd>${EXAM.pass}問 正解した時点で合格</dd></dl>
@@ -1240,8 +1247,8 @@ function rankUp() {
     ${center(`<div class="m-rankup-big">
       <div class="m-pass">昇格試験 合格！</div>
       <div class="m-rankup-label">ランクアップ</div>
-      <div class="m-emblem r-${save.rank}"><b>${save.rank}</b><span>ランク</span></div>
-      <div class="m-rank-steps">${RANKS.map((r, i) => `<span class="${i < now ? 'past' : i === now ? 'now' : ''}">${r}</span>`).join('<i>›</i>')}</div>
+      ${rankEmblem(save.rank, `m-rankup-emblem r-${save.rank}`)}
+      <div class="m-rank-steps">${RANKS.map((r, i) => `<span class="${i < now ? 'past' : i === now ? 'now' : 'next'}">${rankEmblem(r)}</span>`).join('<i>›</i>')}</div>
       ${btn('next', 'つづける', 'big-button', 'data-focus')}
     </div>`)}`, {
     next: () => guild(save.rank === 'S' ? 'Sランク……！ ギルドの歴史に名前が残りますよ。' : `${save.rank}ランクへの昇格、おめでとうございます！ これからも頼りにしていますね。`),
@@ -1851,7 +1858,7 @@ async function hunt(id: string) {
 // ===== 16 ギルド名簿 =====
 // ほかの転生者（いまは決まった顔ぶれ。記録の保存先ができたら差し替える）
 // [名前, ランク, 貢献度, 集めたカード]。自分を入れて10人を、貢献度の高い順に並べる
-const OTHERS: [string, string, number, number][] = [
+const OTHERS: [string, Rank, number, number][] = [
   ['境界値マニア', 'S', 9820, 91], ['デシジョン姫', 'A', 7540, 78], ['探索の旅人', 'A', 6123, 83], ['リグレ職人', 'B', 3012, 54],
   ['ペアワイズ', 'B', 2580, 47], ['静的解析おじさん', 'C', 1710, 39], ['名無しの転生者', 'D', 950, 22], ['はじめてのQA', 'E', 420, 12], ['見習いテスター', 'F', 60, 3],
 ];
@@ -1877,9 +1884,10 @@ function card(back: () => void = () => guild()) {
     <div class="m-topbar">${backBtn('back', back === bookBack ? 'ブックへ戻る' : 'ギルドへ戻る')}<div class="m-heading">ギルドカード <small class="m-card-no">No.001</small></div></div>
     <div class="window m-license rank-${save.rank}">
       <div class="m-license-left">
-        <div class="m-license-label">GUILD LICENSE</div>
-        <div class="m-plate-name">${nameOf()}</div>
-        ${rankBadge(save.rank)}
+        <div class="m-license-head">
+          <div><div class="m-license-label">GUILD LICENSE</div>${nameplate()}</div>
+          ${rankBadge(save.rank)}
+        </div>
         <dl class="m-dl"><dt>貢献度</dt><dd>${save.points.toLocaleString()}</dd><dt>クエスト</dt><dd>${save.clearedQuests.filter(id => !id.endsWith('-boss')).length} 達成</dd><dt>習得率</dt><dd>${pct(all)}%（${all.mastered.toLocaleString()} / ${all.total.toLocaleString()}問）</dd></dl>
         <div class="m-license-label">倒したルートコーズ</div>
         <div class="m-bosses">${REGIONS.map(r => `<span class="${save.bosses.includes(r.genre) ? 'got' : ''}" title="${r.label}">${save.bosses.includes(r.genre) ? mark('crown', '撃破') : '？'}</span>`).join('')}<span class="final${save.finalDefeated ? ' got' : ''}">${save.finalDefeated ? mark('crown', '撃破') : '？'}</span></div>
@@ -2226,7 +2234,7 @@ function preload() {
 // 開発中の確認用：URL に #guild などを付けると、その画面から始める（記録が無ければタイトル）。
 // ?seed を付けると、途中まで進めた記録を入れてから始める（撮影用。本番のビルドには入らない）
 const DEV_JUMP: Record<string, () => void> = {
-  guild: () => guild(), map: () => worldMap(), card: () => card(), book, roster, ending, exam: examConfirm,
+  guild: () => guild(), map: () => worldMap(), card: () => card(), book, roster, ending, exam: examConfirm, rankup: rankUp,
   // 白い空間の女神（#void は1つめ、#void3 のように番号で途中から）
   ...Object.fromEntries(VOID_TALK.map((_, i) => [i ? `void${i}` : 'void', () => voidTalk(i)])),
   quests: () => route(REGIONS[0]), quest: () => nextStage(REGIONS[0], startRun('basic')),

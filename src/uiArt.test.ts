@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { FACE_ICONS, MARKS, MENU_ICONS, STAT_ICONS, UI_ART } from './uiArt';
+import { FACE_ICONS, MARKS, MENU_ICONS, RANK_EMBLEMS, STAT_ICONS, UI_ART } from './uiArt';
+import { RANKS } from './progress';
 
 describe('画面の飾りの絵', () => {
   it('タイトルのロゴ・適性検査の水晶・交換所の品の絵がある', () => {
@@ -24,6 +25,11 @@ describe('画面の飾りの絵', () => {
     expect(UI_ART).toMatchObject({ plank: 'plank_heading.webp', labelOnce: 'label_once.webp', labelSafe: 'label_safe.webp' });
   });
 
+  it('7つのランクそれぞれに紋章の絵がある（英字も絵の中に描いてある）', () => {
+    expect(Object.keys(RANK_EMBLEMS)).toEqual([...RANKS]);
+    for (const r of RANKS) expect(RANK_EMBLEMS[r]).toBe(`rank_${r}.webp`);
+  });
+
   it('ギルドのメニューは、行き先ごとに違う絵がつく', () => {
     expect(Object.keys(MENU_ICONS).sort()).toEqual(['book', 'card', 'exam', 'map', 'roster', 'shop', 'wanted', 'items'].sort());
     expect(new Set(Object.values(MENU_ICONS)).size).toBe(Object.keys(MENU_ICONS).length);
@@ -46,7 +52,7 @@ describe('画面の飾りの絵', () => {
 
   it('絵のファイルがそろっている', () => {
     const files = new Set(Object.keys(import.meta.glob('../public/assets/*.webp')).map(f => f.replace('../public/assets/', '')));
-    const missing = [...Object.values(UI_ART), ...Object.values(MENU_ICONS), ...Object.values(MARKS), ...Object.values(STAT_ICONS), ...Object.values(FACE_ICONS)].filter(path => !files.has(path));
+    const missing = [...Object.values(UI_ART), ...Object.values(MENU_ICONS), ...Object.values(MARKS), ...Object.values(STAT_ICONS), ...Object.values(FACE_ICONS), ...Object.values(RANK_EMBLEMS)].filter(path => !files.has(path));
     expect(missing).toEqual([]);
   });
 });

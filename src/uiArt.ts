@@ -1,3 +1,5 @@
+import type { Rank } from './progress';
+
 /** 画面の飾りの絵（public/assets からの場所） */
 export const UI_ART = {
   /** タイトルのロゴ（字も絵の中に描いてある） */
@@ -21,6 +23,14 @@ export const UI_ART = {
   /** 掲示板の区切りの見出しの木の板（区切りの名前は上に重ねる） */
   plank: 'plank_heading.webp',
 } as const;
+
+/**
+ * ランクの紋章（英字も絵の中に描いてある）。上のランクほど素材が豪華になる：
+ * 木・鉄・銅・銀・金・白金（翼と青い宝石）・虹色に照る白い水晶（夜空の色の盾と王冠）
+ */
+export const RANK_EMBLEMS: Record<Rank, string> = {
+  F: 'rank_F.webp', E: 'rank_E.webp', D: 'rank_D.webp', C: 'rank_C.webp', B: 'rank_B.webp', A: 'rank_A.webp', S: 'rank_S.webp',
+};
 
 /** ギルドのメニューの絵。ボタンの行き先（data-act）ごと */
 export const MENU_ICONS = {

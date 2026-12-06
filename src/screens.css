@@ -133,7 +133,9 @@
 
 /* 8 ギルド */
 .m-guild { left: 3%; right: 3%; top: 4%; display: grid; grid-template-columns: 1fr 1fr; gap: 1.5em; align-items: start; }
-.m-plate { padding: .7em 1.2em; }
+.m-plate { padding: .7em 1.2em; container-type: inline-size; }
+/* 長い名前は、右上の音のボタンにかからないよう、1行に収まる大きさまで字を縮める（--n は名前の字数、2em はボタンと隙間のぶん） */
+.m-plate > .m-plate-name { font-size: min(1.6em, (100cqi - 2em) / var(--n, 1)); }
 /* 音のオン・オフ：スピーカーの絵だけの丸いボタン（タイトルの隅とギルドの名札の右上） */
 .m-sound {
   display: grid; place-items: center; width: 2.4em; height: 2.4em; padding: 0; cursor: pointer;
@@ -147,18 +149,11 @@
 /* タイトルでは画面の右上（縦持ちでは、ロゴの剣にかからないよう右下） */
 .mock > .m-sound { top: calc(3% + env(safe-area-inset-top)); right: 2%; z-index: 3; }
 .m-plate-name { font-size: 1.6em; font-weight: 900; }
-/* ランクの札：英字を大きく。上のランクほど色が豪華になる */
-.m-rank {
-  white-space: nowrap; display: inline-flex; align-items: baseline; gap: .15em; margin: .2em 0 .3em; padding: .05em .7em .1em; font-weight: 900; color: #fff8e0;
-  background: var(--rank-bg, linear-gradient(#2f7f6c, #1f5a4c)); border-radius: 6px; box-shadow: 0 0 0 2px #dcb04e;
-}
-.m-rank b { font-size: 1.5em; line-height: 1; font-family: Georgia, "Times New Roman", serif; }
-.m-rank.sm { margin: 0; padding: 0 .45em; font-size: .85em; vertical-align: middle; }
-.m-rank.sm b { font-size: 1.3em; }
-.r-F, .r-E { --rank-bg: linear-gradient(#8a6b4a, #5e4630); }
-.r-D, .r-C { --rank-bg: linear-gradient(#2f7f6c, #1f5a4c); }
-.r-B, .r-A { --rank-bg: linear-gradient(#3c5fb8, #263f80); }
-.r-S { --rank-bg: linear-gradient(#c0392b, #7a1f16); }
+/* ランクの札：紋章の絵（英字も絵の中。上のランクほど素材が豪華）の横に「ランク」の字を添える */
+.m-rank { white-space: nowrap; display: inline-flex; align-items: center; gap: .15em; margin: .1em 0 .2em; font-weight: 900; vertical-align: middle; }
+.m-rank-emblem { display: block; height: 2.4em; width: auto; filter: drop-shadow(0 .05em .08em rgba(40, 20, 5, .45)); }
+.m-rank.sm { margin: 0; }
+.m-rank.sm .m-rank-emblem { height: 1.9em; }
 .m-points { font-weight: 800; }
 .m-points b { font-size: 1.3em; }
 .m-next .bar { height: .9em; margin: .35em 0 .2em; }
@@ -319,11 +314,19 @@
 
 .m-roster { gap: .15em; }
 .m-roster-head, .m-roster-row { display: grid; grid-template-columns: 3em 1fr 6em 6em 4em; gap: .6em; padding: .4em .8em; font-weight: 800; }
-.m-roster-head { font-size: .82em; color: #6b5a44; border-bottom: 2px solid #c9a35a; }
+/* 見出しは字だけを小さくする（入れ物ごと小さくすると、em で決めた列の幅も縮み、見出しが下の行の欄とずれる） */
+.m-roster-head { color: #6b5a44; border-bottom: 2px solid #c9a35a; }
+.m-roster-head > span { font-size: .82em; }
 .m-roster-row span:nth-child(n+4), .m-roster-head span:nth-child(n+4) { text-align: right; }
+.m-roster-row > span:nth-child(3), .m-roster-head > span:nth-child(3) { text-align: center; }
 .m-roster-row:nth-child(even) { background: rgba(201, 163, 90, .15); }
 .m-roster-row:nth-child(2) > span:first-child, .m-roster-row:nth-child(3) > span:first-child, .m-roster-row:nth-child(4) > span:first-child { color: #b07e25; font-size: 1.2em; }
 .m-roster-row.me { margin-top: .6em; background: #d8f3ec; box-shadow: 0 0 0 2px #33d1b0; border-radius: 4px; }
+/* 名簿のランクは紋章だけ（見出しに「ランク」とある） */
+.m-roster .m-rank-word { display: none; }
+.m-roster-row { align-items: center; }
+/* カタカナが続く長い名前も、欄の幅で折り返す（折り返せないと名前の欄が広がり、狭い画面で右の欄が切れる） */
+.m-roster-row > span:nth-child(2) { overflow-wrap: anywhere; }
 
 /* 11 クエスト受注 */
 .m-accept { width: min(90%, 40em); padding: 0 0 1.2em; }
@@ -390,29 +393,35 @@
 }
 
 /* 14 昇格試験・15 昇格 */
-.m-exam-emblem { font-size: 2.2em; }
+.m-exam-emblem { justify-self: center; height: 8em; filter: drop-shadow(0 .15em .2em rgba(40, 20, 5, .45)); }
 .m-pass { font-size: 1.1em; font-weight: 900; color: #3a1c08; background: #fff3a8; padding: .15em 1em; border-radius: 999px; box-shadow: 0 0 0 2px #dcb04e; }
 .m-rays { inset: 0; background: repeating-conic-gradient(from 0deg at 50% 45%, rgba(255, 230, 150, .12) 0 6deg, transparent 6deg 18deg); }
 .m-rankup-big { display: grid; justify-items: center; gap: .8em; text-align: center; }
 .m-rankup-label { font-size: 1.4em; font-weight: 900; color: #fff; letter-spacing: .5em; text-shadow: 0 2px 6px rgba(0, 0, 0, .8); }
-.m-emblem {
-  display: grid; justify-items: center; line-height: 1;
-  font-size: 3em; font-weight: 900; color: #fff3a8; padding: .25em 1em .3em;
-  -webkit-text-stroke: 3px #5a2a10; paint-order: stroke fill;
-  background: var(--rank-bg, linear-gradient(#2f7f6c, #1f5a4c));
-  border: .12em solid transparent; border-image: var(--brass) 1;
-}
-.m-emblem b { font-size: 2.4em; font-family: Georgia, "Times New Roman", serif; }
-.m-emblem span { font-size: .5em; letter-spacing: .3em; }
-.m-rank-steps { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .4em; max-width: 46em; color: rgba(255, 255, 255, .55); font-weight: 900; font-size: 1.4em; font-family: Georgia, "Times New Roman", serif; }
+.m-rankup-emblem { height: min(34vh, 15em); filter: drop-shadow(0 0 .6em rgba(255, 236, 160, .55)); animation: m-rankup-emblem .8s .2s cubic-bezier(.2, .9, .3, 1.3) both; }
+.m-rankup-emblem.r-A { filter: drop-shadow(0 0 .8em rgba(127, 184, 240, .8)); }
+.m-rankup-emblem.r-S { filter: drop-shadow(0 0 .6em rgba(224, 79, 208, .85)) drop-shadow(0 0 1.4em rgba(255, 243, 168, .7)); }
+@keyframes m-rankup-emblem { from { opacity: 0; scale: .4; rotate: -8deg; } }
+@media (prefers-reduced-motion: reduce) { .m-rankup-emblem { animation: none; } }
+/* ランクの並び：通ったランクはそのまま、いまのランクは大きく光らせ、この先のランクは色を落とす */
+.m-rank-steps { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .25em; max-width: 46em; color: rgba(255, 255, 255, .7); font-weight: 900; font-size: 1.4em; }
 .m-rank-steps i { font-style: normal; }
-.m-rank-steps .past { color: rgba(255, 255, 255, .85); }
-.m-rank-steps .now { color: #fff3a8; padding: .1em .5em; border: 2px solid #dcb04e; border-radius: 999px; }
+.m-rank-steps .m-rank-emblem { height: 1.6em; }
+.m-rank-steps .now .m-rank-emblem { height: 2.3em; filter: drop-shadow(0 0 .25em #fff3a8) drop-shadow(0 0 .5em rgba(255, 216, 107, .8)); }
+.m-rank-steps .next .m-rank-emblem { filter: grayscale(1) brightness(.6); opacity: .75; }
 
 /* 17 冒険者カード */
 .m-license { left: 50%; top: 14%; max-height: 81%; transform: translateX(-50%); width: min(92%, 50em); padding: 1em 1.4em; display: grid; grid-template-columns: 1fr 1.3fr; gap: 1.6em; }
 .m-license::after { inset: 0; }
 .m-license-label { font-size: .75em; font-weight: 900; letter-spacing: .15em; color: #1f5a4c; margin: .4em 0 .2em; }
+/* ギルドカードでは、ランクの紋章を判のように大きく置き、下に「ランク」と添える（カードを渡す場面は名前の下、カードの画面は名前の右） */
+.m-license-head { display: flex; align-items: center; gap: .6em; }
+.m-license-head > div { flex: 1; min-width: 0; container-type: inline-size; }
+/* 長い名前は判に押されないよう、1行に収まる大きさまで字を縮める（--n は名前の字数） */
+.m-license-head .m-plate-name { font-size: min(1.6em, 100cqi / var(--n, 1)); }
+:is(.m-license-head, .m-issue) .m-rank { flex: none; flex-direction: column; gap: 0; margin: 0; }
+:is(.m-license-head, .m-issue) .m-rank-emblem { height: 4.4em; }
+:is(.m-license-head, .m-issue) .m-rank-word { font-size: max(12px, .72em); letter-spacing: .15em; }
 .m-license-left .m-dl { font-size: .95em; }
 .m-bosses { display: flex; gap: .25em; }
 .m-bosses span {
@@ -503,22 +512,17 @@
   .m-list.m-route.with-talk { max-height: 65%; }
   .m-row { font-size: .95em; padding: .5em .6em; }
   .m-row.boss small { display: block; margin-left: 0; }
-  /* 名簿：ランクは英字の札だけにして、名前の欄を広げる */
+  /* 名簿：ランクの欄を紋章の幅まで詰めて、名前の欄を広げる（見出しの字は行と同じ大きさ） */
   .m-roster-head, .m-roster-row { grid-template-columns: 1.6em 1fr 2.6em 4.2em 2.8em; gap: .35em; padding: .45em .5em; font-size: .95em; align-items: center; }
-  .m-roster .m-rank-word { display: none; }
-  .m-roster-head span { white-space: nowrap; }
-  .m-roster-row > span:nth-child(3), .m-roster-head > span:nth-child(3) { text-align: center; }
-  .m-roster .m-rank.sm { padding: 0 .4em; }
+  .m-roster-head span { white-space: nowrap; font-size: 1em; }
 
   .m-accept-body { grid-template-columns: 1fr; justify-items: center; }
   .m-accept-enemy { width: 9em; }
-  .m-exam-emblem { font-size: 1.4em; }
+  .m-exam-emblem { height: 5.5em; }
   .m-menu { gap: .4em; }
   .m-menu-btn { padding: .4em 1em; }
 
   .m-result { grid-template-columns: 1fr; gap: .6em; }
-
-  .m-emblem { font-size: 2.2em; }
 
   .m-license { top: 11%; width: 94%; grid-template-columns: 1fr; gap: .6em; overflow: auto; }
 
@@ -585,7 +589,6 @@
   .game[data-battle="boss"] .enemy-wrap, .game[data-battle="final"] .enemy-wrap { width: 92%; }
 }
 .m-boss-name.long { font-size: 2.2em; top: 56%; }
-.m-emblem span { white-space: nowrap; }
 @media (max-aspect-ratio: 4/5) {
   .m-boss-name.long { font-size: 1.5em; top: 50%; }
 }
@@ -968,12 +971,13 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 
 /* ギルドカードの縁：ランクで色を変える */
 .m-license[class*="rank-"] { outline: .3em solid var(--rank-c); outline-offset: .35em; }
-.m-license.rank-F { --rank-c: #8d8d8d; }
-.m-license.rank-E { --rank-c: #b0662a; }
-.m-license.rank-D { --rank-c: #3a7bd5; }
-.m-license.rank-C { --rank-c: #2f9a52; }
-.m-license.rank-B { --rank-c: #c3ccd8; filter: drop-shadow(0 0 .4em #e4ecf5); }
-.m-license.rank-A { --rank-c: #e8b828; filter: drop-shadow(0 0 .5em #ffd86b); }
+/* 縁の色は、ランクの紋章の素材（木・鉄・銅・銀・金・白金・虹色に照る水晶）にそろえる */
+.m-license.rank-F { --rank-c: #8a5a2b; }
+.m-license.rank-E { --rank-c: #7d848c; }
+.m-license.rank-D { --rank-c: #b0662a; }
+.m-license.rank-C { --rank-c: #c3ccd8; filter: drop-shadow(0 0 .3em #e4ecf5); }
+.m-license.rank-B { --rank-c: #e8b828; filter: drop-shadow(0 0 .5em #ffd86b); }
+.m-license.rank-A { --rank-c: #e6eef8; filter: drop-shadow(0 0 .4em #7fb8f0) drop-shadow(0 0 .7em #cfe4ff); }
 .m-license.rank-S { --rank-c: #e04fd0; filter: drop-shadow(0 0 .3em #5aa0e0) drop-shadow(0 0 .6em #fff3a8); }
 
 /* 画面の上のお知らせ（カードを手に入れた・道が開いた） */
@@ -1089,7 +1093,6 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
   .m-poster-go { font-size: max(12px, .8em); }
   .m-shop-item p { font-size: max(12px, .82em); }
   .m-sub { font-size: max(12px, .9em); }
-  .m-book .m-rank-word { display: none; }
   /* 束を開けたあと：縦持ちでは枠が4列で広いので、カードの名前を読める大きさにする */
   .m-spot .m-item b { font-size: max(11px, .72em); }
   .m-arr-label, .m-arr-trash-label small, .m-arr-trash-cards > small { font-size: max(12px, .75em); }
