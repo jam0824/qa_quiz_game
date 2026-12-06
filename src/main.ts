@@ -20,6 +20,7 @@ import {
   newSave,
   nextRank,
   canTakeExam,
+  examUnlocked,
   applyBattle,
   applyFinal,
   MAX_HP,
@@ -65,6 +66,7 @@ import { BASICS, LESSONS, ROUTE_LINES, firstQuestConfig, heardRouteTalk, learn, 
 import { FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, RANK_EMBLEMS, STAT_ICONS, UI_ART, type StatIcon } from './uiArt';
 import { VOID_TALK, type GoddessLine, type Mood } from './goddess';
 import { countAt, splitCount } from './countUp';
+import { DIGITS, WORD_ART, digitArt } from './wordArt';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
 const UI_IMAGES = {
@@ -95,7 +97,9 @@ const toasts: string[] = [];
 type CardPop = { card: Card; mode: 'got' | 'lost' | 'kept' };
 /** 地域のバグが止まった・道が開いた などの大きな出来事。カードと同じ並びで、絵と見出しだけを出す */
 type NewsPop = { news: string; image: string };
-const cardPops: (CardPop | NewsPop)[] = [];
+/** 昇格試験を受けられるようになった（とてもめでたいので、次のランクの紋章を大きく出して祝う）。points：届いた貢献度 */
+type ExamPop = { exam: Rank; points: number };
+const cardPops: (CardPop | NewsPop | ExamPop)[] = [];
 /** 記録を書きかえて保存する。正解・条件つきのカードの条件を満たしていたら、ここでもらう */
 const persist = (s: Save) => {
   const e = earnCards(s);
@@ -801,12 +805,10 @@ const keepRun = (run: Run, first = false, battle?: BattleSave) =>
 /** 拾ったけれど、まだ持ち帰っていない新しいカード */
 const pendingCards = (run: Run) => newCards(save, bankRun(save, run));
 
-/** 戦いの前と比べて、昇格試験を受けられるようになったか */
-function examNotes(before: Save): string[] {
-  const next = nextRank(save.rank);
-  return !canTakeExam(before) && canTakeExam(save) && next
-    ? [`貢献度が ${EXAM_POINTS[save.rank]} に届いた！<br>${rankBadge(next, 'sm')} 昇格試験を<br>受けられるようになった`]
-    : [];
+/** 戦いの前と比べて、昇格試験を受けられるようになったら、大きなポップアップで祝う（次に画面を描いたあと、カードのポップアップの後ろに出す） */
+function popExamReady(before: Save) {
+  const exam = examUnlocked(before, save);
+  if (exam) cardPops.push({ exam, points: EXAM_POINTS[save.rank]! });
 }
 
 const battleResult = (out: BattleOutcome, genre: GenreId) => ({
@@ -859,7 +861,8 @@ async function questBattle(r: Region, run: Run, first = false, resume?: BattleSa
   if (got) cardPops.push({ card: got, mode: 'got' });
   // カードが落ちなかったことは書かない（ポップアップが出ないので分かる）。次に倒せば必ず落ちることだけ知らせる
   const pity = !d.drop && !save.huntCards.includes(q.id) && (save.huntMiss[q.id] ?? 0) >= DROP_PITY ? ['次に倒せば、カードを必ず落とす！'] : [];
-  const notes = [...pity, ...examNotes(before)];
+  popExamReady(before);
+  const notes = pity;
   // 帰るか進むかを選ぶ画面。応急手当を使うと、HPを回復して同じ画面を出し直す。
   // 最初の依頼は1体だけでギルドへ戻る（地域を選ぶ画面とボスまでの道のりは、そのあと「クエストへ」から見せる）
   const choose = (next: Run, healed = false) => {
@@ -1058,12 +1061,10 @@ function fallen(out: Fought, run: Run, before: Save, line: GoddessLine) {
   clearJourney();
   if (ins.kept) cardPops.push({ card: ins.kept, mode: 'kept' });
   for (const c of pending) if (c !== ins.kept) cardPops.push({ card: c, mode: 'lost' });
+  popExamReady(before);
   result(out, {
     head: '討伐失敗……',
-    notes: [
-      ...(run.money ? [`預かりの賞金 ${run.money} を<br>落としてしまった……`] : []),
-      ...examNotes(before),
-    ],
+    notes: run.money ? [`預かりの賞金 ${run.money} を<br>落としてしまった……`] : [],
     line,
     buttons: [['guild', 'ギルドへ戻る', '', () => guild(BACK_HURT)]],
   });
@@ -1074,12 +1075,10 @@ function exhaustedHome(out: Fought, run: Run, before: Save) {
   const got = pendingCards(run).length;
   persist(bankRun(save, run));
   clearJourney();
+  popExamReady(before);
   result(out, {
     head: '力尽きて帰還',
-    notes: [
-      ...(got || run.money ? [`${[...(got ? [`拾ったカード ${got}枚`] : []), ...(run.money ? [`賞金 ${run.money}`] : [])].join('と')}を<br>持ち帰った`] : []),
-      ...examNotes(before),
-    ],
+    notes: got || run.money ? [`${[...(got ? [`拾ったカード ${got}枚`] : []), ...(run.money ? [`賞金 ${run.money}`] : [])].join('と')}を<br>持ち帰った`] : [],
     line: ['正解したのに、反撃でHPが尽きちゃった……。でも、まちがえて倒れたんじゃないから、拾ったものは全部持ち帰れるよ。HPと相談して帰るのも作戦だね。', 'worry'],
     buttons: [['guild', 'ギルドへ戻る', '', () => guild('おかえりなさい！ 力尽きて戻ってきたんですね。拾ったものはお預かりしました。HPは満タンにしておきましたよ。')]],
   });
@@ -1300,7 +1299,7 @@ async function bossBattle(r: Region, run: Run, resume?: BattleSave) {
   // 地域のバグが止まったこと・最後の道が開いたことは、結果画面の札ではなくポップアップで大きく出す
   if (!before.bosses.includes(r.genre)) cardPops.push({ news: `${r.place}のバグが止まった！`, image: r.bg });
   if (!finalUnlocked(before) && finalUnlocked(save)) cardPops.push({ news: '世界の中心への道が開いた！', image: 'pop_world_center.webp' });
-  notes.push(...examNotes(before));
+  popExamReady(before);
   result(out, {
     head: 'ルートコーズ撃破！',
     notes,
@@ -1388,16 +1387,16 @@ const TIMING_TAG: Record<ItemTiming, string> = { battle: '戦闘中', between: '
 const itemCard = (id: ItemId, attrs = '', tag: 'div' | 'button' = 'div', cls = '') =>
   `<${tag} class="m-item t-${ITEMS[id].timing} ${cls}" title="${esc(ITEMS[id].effect)}" ${attrs}><img src="${asset(ITEMS[id].image)}" alt=""><b${ITEMS[id].name.length > 5 ? ' class="long"' : ''}>${ITEMS[id].name}</b><small>${TIMING_TAG[ITEMS[id].timing]}</small></${tag}>`;
 
-/** 連戦の前に見せる手札（持ち枠のカード） */
+/** 連戦の前に見せる持ち物（持ち枠のカード）。呼び方はギルドのメニューの「持ち物」にそろえる */
 const handStrip = () => `
-  <div class="m-hand"><span class="m-hand-label">手札 ${save.items.length} / ${save.slots}</span>${save.items.length
+  <div class="m-hand"><span class="m-hand-label">持ち物 ${save.items.length} / ${save.slots}</span>${save.items.length
     ? save.items.map(id => `<img src="${asset(ITEMS[id].image)}" alt="${ITEMS[id].name}" title="${ITEMS[id].name}">`).join('')
-    : '<small>道具のカードは持っていない（ギルドの交換所で買える）</small>'}</div>`;
+    : '<small>道具のカードは持っていない</small>'}</div>`;
 
 const SHOP_LINES = [
   '交換所へようこそ。賞金を道具のカードに換えられますよ。',
   '束の中身は開けるまでわかりません。持ち枠があふれたら、どれかを手放してくださいね。',
-  '持ち枠を広げると、連戦に持っていける手札が増えますよ。少しお高いですけど。',
+  '持ち枠を広げると、連戦に持っていけるカードが増えますよ。少しお高いですけど。',
 ];
 
 function shop(line = pick(SHOP_LINES)) {
@@ -1447,7 +1446,7 @@ function shop(line = pick(SHOP_LINES)) {
       const s = buySlot(save);
       if (!s) return;
       persist(s);
-      shop(`持ち枠が ${save.slots}枠 になりました。手札が1枚増えますね。`);
+      shop(`持ち枠が ${save.slots}枠 になりました。持っていけるカードが1枚増えますね。`);
     },
   });
 }
@@ -1690,9 +1689,10 @@ async function specialBattle(x: Special) {
     cardPops.push(regionPop(x.genre));
     if (!save.notified.includes(x.genre)) persist({ ...save, notified: [...save.notified, x.genre] });
   }
+  popExamReady(before);
   result(out, {
     head: out.won ? '依頼達成！' : '依頼失敗……',
-    notes: [...(out.won ? [] : ['失ったものはない。<br>掲示板から、また受けられる']), ...examNotes(before)],
+    notes: out.won ? [] : ['失ったものはない。<br>掲示板から、また受けられる'],
     line: out.won ? [`${x.item}……！ これで${r.place}に行けるね。ワタシのバグ、あっちにもいっぱいいるんだ……。`, 'teehee'] : ['あとちょっと！ 解説を読んだら、もう一回いってみよう。', 'explain'],
     buttons: out.won
       ? [['guild', 'ギルドへ', 'sub', () => guild()], ['map', `${r.place}を見に行く`, '', () => worldMap(x.genre)]]
@@ -1722,9 +1722,10 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
     // 正解したターンの反撃で力尽きたときは、預かりの賞金を持ち帰る
     persist(bankDelve(save, d));
     clearJourney();
+    popExamReady(before);
     result(out, {
       head: `地下${d.floor}階で力尽きて帰還`,
-      notes: [...(d.money ? [`預かりの賞金 ${d.money} を<br>持ち帰った`] : []), ...examNotes(before)],
+      notes: d.money ? [`預かりの賞金 ${d.money} を<br>持ち帰った`] : [],
       stats: [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['獲得した貢献度', `+ ${out.points}`, 'merit'], ['いちばん深く', `地下${save.tally.dungeonBest}階まで突破`]],
       line: ['正解したのに、反撃でHPが尽きちゃった……。まちがえて倒れたんじゃないから、賞金は持ち帰れたよ。', 'worry'],
       buttons: [['guild', 'ギルドへ戻る', '', () => guild(BACK_HURT)]],
@@ -1733,9 +1734,10 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
   }
   if (!out.won) {
     clearJourney();
+    popExamReady(before);
     result(out, {
       head: `地下${d.floor}階で力尽きた……`,
-      notes: [...(d.money ? [`預かりの賞金 ${d.money} を<br>落としてしまった……`] : []), ...examNotes(before)],
+      notes: d.money ? [`預かりの賞金 ${d.money} を<br>落としてしまった……`] : [],
       stats: [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['獲得した貢献度', `+ ${out.points}`, 'merit'], ['いちばん深く', `地下${save.tally.dungeonBest}階まで突破`]],
       line: ['迷宮は手強いね……。でも、降りた分だけ道は覚えたはず！', 'worry'],
       buttons: [['guild', 'ギルドへ戻る', '', () => guild(BACK_HURT)]],
@@ -1748,9 +1750,10 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
     const total = next.money + floorMoney(DUNGEON_FLOORS);
     persist(bankDelve(save, { ...next, money: total }));
     clearJourney();
+    popExamReady(before);
     result(out, {
       head: '地下迷宮 踏破！',
-      notes: examNotes(before),
+      notes: [],
       bounty: total,
       line: [DUNGEON_LORD.line + ' ……ありがとう。ちゃんと片づけるね。', 'teehee'],
       buttons: [['guild', 'ギルドへ', '', () => guild()]],
@@ -1759,9 +1762,10 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
   }
   // ごほうびを1つ選ぶ
   storeJourney({ kind: 'dungeon', step: 'reward', delve: next });
+  popExamReady(before);
   result(out, {
     head: `地下${d.floor}階 突破！`,
-    notes: [...(rewardOptions(save).includes('item') ? [] : [FULL_SLOTS]), ...examNotes(before)],
+    notes: rewardOptions(save).includes('item') ? [] : [FULL_SLOTS],
     hp: next.hp,
     more: [['預かりの賞金', String(next.money), 'coin']],
     line: ['ごほうびが落ちてる！ 1つだけ持っていけそう。どれにする？', 'joy'],
@@ -1826,10 +1830,11 @@ async function hunt(id: string) {
     enemy: fromGuild ? 'ギルド手配のバグ' : fromClue ? '手がかりのバグ' : '手配中のバグ', art: wantedArtId(id, q.genre), taunts: [], bg: r.bg,
   });
   persist(applyBattle(save, battleResult(out, q.genre)));
+  popExamReady(before);
   result(out, {
     head: out.won ? '討伐成功！' : '取り逃がした……',
     stats: [['手配書', fromGuild ? 'ギルド' : fromClue ? '手がかり' : '自分'], ['ジャンル', r.label], ['獲得した貢献度', `+ ${out.points}`, 'merit']],
-    notes: examNotes(before),
+    notes: [],
     noHuntNote: true,
     line: out.won
       ? fromClue
@@ -2036,7 +2041,8 @@ async function showCardPops() {
   try {
     while (cardPops.length) {
       const p = cardPops.shift()!;
-      await ('news' in p ? newsPop(p, cardPops.length > 0) : cardPop(p, cardPops.length > 0));
+      const more = cardPops.length > 0;
+      await ('news' in p ? newsPop(p, more) : 'exam' in p ? examPop(p, more) : cardPop(p, more));
     }
   } finally {
     screen.inert = false;
@@ -2085,6 +2091,27 @@ function newsPop({ news, image }: NewsPop, more: boolean): Promise<void> {
         ${popSparkles()}
       </div>
       <h2>${esc(news)}</h2>
+      <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>
+    </div>`;
+  return openPop(pop);
+}
+
+/** 昇格試験を受けられるようになったポップアップ。次のランクの紋章を光の中から大きく打ち出し、ファンファーレで祝う */
+function examPop({ exam, points }: ExamPop, more: boolean): Promise<void> {
+  const pop = document.createElement('div');
+  pop.className = `m-gotpop exam${FX ? '' : ' still'}`;
+  playSe('fanfare');
+  pop.innerHTML = `
+    <div class="m-gotpop-shade"></div>
+    <div class="m-gotpop-body" role="dialog" aria-label="${exam}ランクの昇格試験を受けられるようになった！">
+      <div class="m-gotpop-card">
+        <div class="m-gotpop-rays"></div>
+        <div class="m-gotpop-pic">${rankEmblem(exam)}</div>
+        ${popSparkles()}
+      </div>
+      <div class="m-gotpop-no">貢献度が ${points} に届いた！</div>
+      <h2>${exam}ランクの昇格試験を<br>受けられるようになった！</h2>
+      <div class="window m-talk">${face('joy')}<div class="m-talk-body"><b>女神</b><p>やったね！ ギルドの受付で受けられるよ。合格したら${exam}ランクだよ！</p></div></div>
       <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>
     </div>`;
   return openPop(pop);
@@ -2240,9 +2267,9 @@ const DEV_JUMP: Record<string, () => void> = {
   dungeon: () => void floorBattle(startDelve()), delve: () => delveBetween({ floor: 3, hp: 70, money: 50 }, ['（確認用）', 'smile']),
   special: () => specialAccept(specialsOpen(save)[0] ?? SPECIALS_FALLBACK()), trueending: trueEnding, license: () => license(),
   // 札がたくさん出たボス撃破の結果（画面に収まるかの確認用）
-  clear: () => (cardPops.push({ card: CARDS[5], mode: 'got' }, { news: 'はじまりの草原のバグが止まった！', image: 'bg_field.png' }, { news: '世界の中心への道が開いた！', image: 'pop_world_center.webp' }, { card: CARDS.find(c => c.kind === 'cond')!, mode: 'got' }), result({ won: true, points: 150, answers: [], hunted: [{ id: 'x', bounty: 5 }], state: { correctCount: 5, answeredCount: 5, maxCombo: 5, maxStreak: 5, playerHp: 100, config: DEFAULT_CONFIG } } as unknown as Fought, {
+  clear: () => (cardPops.push({ card: CARDS[5], mode: 'got' }, { news: 'はじまりの草原のバグが止まった！', image: 'bg_field.png' }, { news: '世界の中心への道が開いた！', image: 'pop_world_center.webp' }, { card: CARDS.find(c => c.kind === 'cond')!, mode: 'got' }, { exam: 'E', points: 100 }), result({ won: true, points: 150, answers: [], hunted: [{ id: 'x', bounty: 5 }], state: { correctCount: 5, answeredCount: 5, maxCombo: 5, maxStreak: 5, playerHp: 100, config: DEFAULT_CONFIG } } as unknown as Fought, {
     head: 'ルートコーズ撃破！', bounty: 120,
-    notes: ['Eランクの昇格試験を<br>受けられるようになった！'],
+    notes: [],
     line: ['はじまりの草原、静かになったね……。ほかの地域にも、ワタシの「やらかし」が眠ってるの。', 'teehee'],
     buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['map', '世界地図へ', '', () => worldMap()]],
   })),
@@ -2312,7 +2339,9 @@ screen.addEventListener('click', e => {
 preload().then(() => {
   // 地域・地下迷宮・世界の中心の戦闘の背景と、女神の立ち絵（表情ごとに11枚）は、始めるのを待たせないように、始めたあとで読んでおく
   // （白い空間の最初の立ち絵だけは、飛び込んでくるときに欠けないよう、先に読んである）
-  for (const name of [...Object.values(GODDESS_STANDS), ...REGIONS.map(r => r.bg), DUNGEON_BG, FINAL_BG]) new Image().src = asset(name);
+  // 戦闘の書き文字の絵（正解！・ダメージの数字など）も、最初の戦闘までに読んでおく
+  const wordArts = [...Object.values(WORD_ART), ...(['white', 'red', 'green'] as const).flatMap(c => [...DIGITS].map(ch => digitArt(ch, c)))];
+  for (const name of [...Object.values(GODDESS_STANDS), ...REGIONS.map(r => r.bg), DUNGEON_BG, FINAL_BG, ...wordArts]) new Image().src = asset(name);
   const jump = DEV_JUMP[location.hash.slice(1)];
   if (jump && loadSave()) jump();
   else title();

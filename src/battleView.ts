@@ -34,7 +34,8 @@ import { formOf, type Form } from './forms';
 import { breakUnits, breaksMidWord, canSegment } from './wordBreak';
 import type { BattleSave } from './journey';
 import { playSe, type MusicId } from './audio';
-import { ParticleLayer, impact, popText, reducedMotion, screenFlash, shake, shockwave, slamText, slash, speedLines, typewriter, wait } from './effects';
+import { ParticleLayer, impact, popText, reducedMotion, screenFlash, setText, shake, shockwave, slamText, slash, speedLines, typewriter, useTextArt, wait } from './effects';
+import { artPieces, type DigitColor } from './wordArt';
 
 // ===== 素材 =====
 export const asset = (name: string) => `${import.meta.env.BASE_URL}assets/${name}`;
@@ -138,6 +139,19 @@ const vowTag = $('vowTag');
 const particles = new ParticleLayer($<HTMLCanvasElement>('fx'));
 const ENEMY_COLORS = ['#f0743a', '#ffb36b', '#f6e2b3', '#e04fd0', '#3fe0e0'];
 const GOLD_COLORS = ['#fff3a8', '#ffd24d', '#ffffff', '#7cf09a'];
+/** ルートコーズのバグった画素のかけらの色（倒したときに飛び散らせる） */
+const GLITCH_COLORS = ['#ff4fd8', '#ff8ae6', '#ffd24d', '#ffffff', '#9b5de5'];
+
+/**
+ * 戦闘で大きく出す文字（正解！・CRITICAL!!・ダメージの数字など）は、Codex CLI で描いた書き文字の絵にする（wordArt.ts）。
+ * 数字の色は、食らったダメージが赤・回復が緑・ほかは白
+ */
+useTextArt((text, className) => {
+  const color: DigitColor = className.includes('player-damage') ? 'red' : className.includes('heal-pop') ? 'green' : 'white';
+  const pieces = artPieces(text, color);
+  if (!pieces.some(p => 'src' in p)) return null;
+  return pieces.map(p => ('src' in p ? `<img class="${p.digit ? 'num' : 'word'}" src="${asset(p.src)}" alt="" draggable="false">` : `<span>${esc(p.text)}</span>`)).join('');
+});
 
 const pick = <T>(items: T[]) => items[Math.floor(Math.random() * items.length)];
 export const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -322,7 +336,7 @@ async function showQuestion() {
     // 連続正解が続いたので、難しい問題が来た
     rampedCount++;
     const plate = centerOf(enemyPlate);
-    popText(pops, `${state!.streak}問連続正解！ 難問`, plate.x, plate.y + plate.height * 1.6, 'rule-pop');
+    popText(pops, `${state!.streak}問連続正解！ 難問！`, plate.x, plate.y + plate.height * 1.6, 'rule-pop');
   }
   if (usesTactics()) {
     // 問題文を読んでから作戦を選び、そのあとで選択肢が出る（問題文の前に選ぶボスや誓約もある）
@@ -942,7 +956,9 @@ async function playOutcome() {
       screenFlash(game, 'rgba(255, 214, 77, .6)', 320);
       if (big && !reducedMotion()) field.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.06)', offset: 0.3 }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' });
       shake(game, 20, 480);
-      popText(pops, 'CRITICAL!!', e.x, e.y - e.height * 0.34, 'label-critical');
+      // CRITICAL!! は、正解！と同じように叩きつけて、火花を散らす
+      const label = slamText(pops, 'CRITICAL!!', e.x, e.y - e.height * 0.34, 'slam-critical', big ? 300 : 160);
+      void label.landed.then(() => big && particles.burst(e.x, e.y - e.height * 0.34, ['#ffb347', '#ff6b3d', '#fff3a8', '#ffffff'], 26, 9));
     }
     popText(pops, String(r.damageToEnemy), e.x + e.width * 0.14, e.y - e.height * 0.1, `damage big${r.critical ? ' critical' : ''}`);
     if (r.blocked) popText(pops, '効いてない！ 2問続けて正解しよう', e.x, e.y + e.height * 0.12, 'rule-pop');
@@ -1066,7 +1082,7 @@ function showCombo(streak: number) {
     return;
   }
   comboEl.hidden = false;
-  comboEl.textContent = `${streak} COMBO!`;
+  setText(comboEl, `${streak} COMBO!`, 'combo');
   comboEl.animate([{ transform: 'scale(1.6) rotate(-8deg)' }, { transform: 'scale(1) rotate(-4deg)' }], { duration: 300, easing: 'ease-out', fill: 'forwards' });
 }
 
@@ -1186,12 +1202,34 @@ async function knockOut() {
   particles.dissolve(enemyImg, { x: e.x - size / 2, y: e.y - size / 2, width: size, height: size });
   enemyImg.classList.add('hidden-enemy');
   const sayLine = say(`${quoted(opts.enemy)}を たおした！`);
+  // 討伐成功！・ルートコーズ撃破！：後光の前に書き文字を打ち出し、着地で光をはじけさせる（ルートコーズはバグった画素も飛び散る）
+  const boss = !(opts.kind === 'quest' || opts.kind === 'wanted');
   const banner = document.createElement('div');
-  banner.className = 'banner';
-  banner.textContent = opts.kind === 'quest' || opts.kind === 'wanted' ? '討伐成功！' : 'ルートコーズ撃破！';
+  banner.className = `banner${boss ? ' boss' : ''}`;
+  setText(banner, boss ? 'ルートコーズ撃破！' : '討伐成功！', 'banner');
+  banner.insertAdjacentHTML('afterbegin', '<i class="banner-rays" aria-hidden="true"></i>');
   game.appendChild(banner);
-  banner.animate([{ transform: 'scale(2.4)', opacity: 0 }, { transform: 'scale(1)', opacity: 1, offset: 0.3 }, { transform: 'scale(1)', opacity: 1 }], { duration: 1500, easing: 'ease-out' });
-  await Promise.all([sayLine, wait(1700)]);
+  banner.animate(
+    [
+      { transform: 'scale(2.6) rotate(-6deg)', opacity: 0 },
+      { transform: 'scale(.94) rotate(0)', opacity: 1, offset: 0.22 },
+      { transform: 'scale(1.05)', opacity: 1, offset: 0.3 },
+      { transform: 'scale(1)', opacity: 1, offset: 0.36 },
+      { transform: 'scale(1)', opacity: 1, offset: 0.85 },
+      { transform: 'scale(1.1)', opacity: 0 },
+    ],
+    { duration: 1900, easing: 'ease-out' },
+  );
+  void wait(420).then(() => {
+    if (!banner.isConnected || opts?.fx === false) return;
+    const b = banner.getBoundingClientRect();
+    const cx = b.x + b.width / 2;
+    const cy = b.y + b.height / 2;
+    screenFlash(game, boss ? 'rgba(255, 190, 245, .6)' : 'rgba(255, 245, 200, .6)', 280);
+    shake(game, boss ? 12 : 7, 300);
+    particles.burst(cx, cy, boss ? GLITCH_COLORS : GOLD_COLORS, boss ? 70 : 50, 11);
+  });
+  await Promise.all([sayLine, wait(1900)]);
   banner.remove();
 }
 

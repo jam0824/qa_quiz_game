@@ -3,6 +3,7 @@ import {
   routeMarks,
   newSave,
   canTakeExam,
+  examUnlocked,
   nextRank,
   applyBattle,
   applyExam,
@@ -389,6 +390,16 @@ describe('昇格試験とランク', () => {
   it('Cランクから上の昇格試験は、半分以上が「ふつう」か「難しい」問題。どの試験も問題数を超えない', () => {
     for (const r of ['C', 'B', 'A', 'S'] as const) expect(EXAM_MIX[r].hard + EXAM_MIX[r].normal, r).toBeGreaterThanOrEqual(EXAM.questions / 2);
     for (const r of ['E', 'D', 'C', 'B', 'A', 'S'] as const) expect(EXAM_MIX[r].hard + EXAM_MIX[r].normal, r).toBeLessThanOrEqual(EXAM.questions);
+  });
+
+  it('貢献度がめやすに届いて、昇格試験を受けられるようになった瞬間だけ、次のランクを返す（大きなポップアップで知らせる）', () => {
+    const s = newSave('a');
+    const before = { ...s, points: EXAM_POINTS.F! - 10 };
+    expect(examUnlocked(before, { ...s, points: EXAM_POINTS.F! })).toBe('E');
+    // まだ届いていない・前から受けられた・Sランク（試験がない）は知らせない
+    expect(examUnlocked(before, { ...s, points: EXAM_POINTS.F! - 1 })).toBeNull();
+    expect(examUnlocked({ ...s, points: EXAM_POINTS.F! }, { ...s, points: EXAM_POINTS.F! + 50 })).toBeNull();
+    expect(examUnlocked({ ...s, rank: 'S', points: 0 }, { ...s, rank: 'S', points: 999999 })).toBeNull();
   });
 
   it('Sランクには昇格試験がない', () => {

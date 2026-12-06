@@ -160,6 +160,12 @@ export function canTakeExam(s: Save): boolean {
   return need !== null && s.points >= need;
 }
 
+/** 前（before）と比べて、昇格試験を受けられるようになったら、その試験のランク。そうでなければ null */
+export function examUnlocked(before: Save, after: Save): Rank | null {
+  const next = nextRank(after.rank);
+  return next && !canTakeExam(before) && canTakeExam(after) ? next : null;
+}
+
 /** 1回の戦いの結果（クエストの敵・地域のボス） */
 export type BattleResult = {
   genre: GenreId;

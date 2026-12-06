@@ -22,10 +22,27 @@ export function screenFlash(container: HTMLElement, color: string, duration = 35
 }
 
 /** ダメージ数字などを跳ねさせて出す */
+/** 文字の代わりに出す絵（戦闘の書き文字）。登録されていれば、popText・slamText・setText は文字を絵にする（絵が無ければ null で、文字のまま） */
+let textArt: ((text: string, className: string) => string | null) | null = null;
+export const useTextArt = (fn: (text: string, className: string) => string | null) => {
+  textArt = fn;
+};
+/** 文字を入れる。絵があれば絵を並べ（.art）、読み上げには文字を渡す */
+export function setText(el: HTMLElement, text: string, className = '') {
+  const html = textArt?.(text, className);
+  if (!html) {
+    el.textContent = text;
+    return;
+  }
+  el.innerHTML = html;
+  el.classList.add('art');
+  el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', text);
+}
 export function popText(container: HTMLElement, text: string, x: number, y: number, className: string) {
   const el = document.createElement('div');
   el.className = `pop-text ${className}`;
-  el.textContent = text;
+  setText(el, text, className);
   el.style.left = `${x}px`;
   el.style.top = `${y}px`;
   container.appendChild(el);
@@ -58,7 +75,7 @@ function fx(container: HTMLElement, className: string, x: number, y: number, siz
 export function slamText(container: HTMLElement, text: string, x: number, y: number, className: string, hold = 420) {
   const el = document.createElement('div');
   el.className = `slam-text ${className}`;
-  el.textContent = text;
+  setText(el, text, className);
   el.style.left = `${x}px`;
   el.style.top = `${y}px`;
   container.appendChild(el);

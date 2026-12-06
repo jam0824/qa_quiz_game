@@ -385,7 +385,8 @@ button { font: inherit; color: inherit; }
 .pop-text.player-damage { font-size: 2.2em; color: #ff6b6b; }
 .pop-text.damage.big { font-size: 4.2em; -webkit-text-stroke: 5px #2b2236; text-shadow: 0 .05em 0 #2b2236, 0 0 .25em rgba(255, 120, 60, .9); }
 .pop-text.damage.big.critical { font-size: 5.4em; color: #ffe14d; text-shadow: 0 .05em 0 #2b2236, 0 0 .3em rgba(255, 60, 30, 1), 0 0 .6em rgba(255, 200, 60, .8); }
-.pop-text.label-critical { font-size: 2.2em; color: #ffb347; -webkit-text-stroke: 4px #5a1606; text-shadow: 0 0 .4em rgba(255, 80, 30, .9); }
+/* CRITICAL!! も、正解！と同じように叩きつける（絵が無いときの文字の色） */
+.slam-text.slam-critical { font-size: 3.6em; color: #ffb347; -webkit-text-stroke: 4px #5a1606; text-shadow: 0 0 .4em rgba(255, 80, 30, .9); }
 /* 叩きつける「正解！」 */
 .slam-text {
   position: absolute; z-index: 16; pointer-events: none; white-space: nowrap; font-weight: 900; font-size: 5em; letter-spacing: .04em;
@@ -462,6 +463,36 @@ button { font: inherit; color: inherit; }
   font-size: 3.2em; font-weight: 900; color: #fff3a8; letter-spacing: .08em;
   -webkit-text-stroke: 3px #7a3a12; paint-order: stroke fill;
 }
+
+/* ===== 戦闘の文字の絵（Codex CLI で描いた書き文字。wordArt.ts） =====
+   絵の高さは、その文字の大きさ（font-size）に合わせる。横に長い文字は、画面の幅を超えないよう縮める */
+.art { display: flex; align-items: center; justify-content: center; gap: .04em; -webkit-text-stroke: 0; text-shadow: none; }
+.art img { display: block; width: auto; height: auto; max-height: 1.3em; max-width: 92vw; pointer-events: none; user-select: none; }
+.art img.num { max-height: 1.05em; margin: 0 -.06em; }
+.slam-text.art img { max-height: 1.4em; }
+/* クリティカルのダメージの数字は、白い数字を金色に焼いて、赤い光をまとわせる */
+.pop-text.damage.critical.art img.num { filter: sepia(1) saturate(3.2) hue-rotate(2deg) brightness(1.12) drop-shadow(0 0 .1em rgba(255, 80, 30, .95)); }
+/* ざんねん！・時間切れ！は、しょんぼりと揺れて沈む */
+.pop-text.verdict-bad.art img { transform-origin: 50% 100%; animation: word-droop 1s ease-in-out both; }
+@keyframes word-droop {
+  30% { transform: rotate(-6deg) translateY(.04em); }
+  55% { transform: rotate(4deg); }
+  80% { transform: rotate(-2deg) translateY(.08em); }
+  100% { transform: translateY(.1em); }
+}
+/* 討伐成功！・ルートコーズ撃破！：書き文字の後ろで後光が回る（ルートコーズはピンクと金） */
+.banner.art { display: flex; }
+.banner.art img { max-height: 1.8em; }
+.banner-rays {
+  position: absolute; left: 50%; top: 50%; z-index: -1; width: 6em; height: 6em; border-radius: 50%; pointer-events: none;
+  transform: translate(-50%, -50%);
+  background: repeating-conic-gradient(from 0deg, rgba(255, 205, 90, .95) 0 6deg, rgba(255, 245, 200, .35) 6deg 9deg, transparent 9deg 18deg);
+  -webkit-mask: radial-gradient(circle, #000 12%, transparent 66%); mask: radial-gradient(circle, #000 12%, transparent 66%);
+  animation: banner-rays-spin 6s linear infinite;
+}
+.banner.boss .banner-rays { background: repeating-conic-gradient(from 0deg, rgba(255, 130, 230, .85) 0 6deg, rgba(255, 238, 160, .55) 6deg 11deg, transparent 11deg 18deg); }
+@keyframes banner-rays-spin { to { transform: translate(-50%, -50%) rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pop-text.verdict-bad.art img, .banner-rays { animation: none; } }
 
 /* ===== 縦長の画面（スマホ） ===== */
 /* ===== 縦持ちのスマホ（こちらを主に作る） ===== */
