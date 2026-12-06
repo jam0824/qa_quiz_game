@@ -234,5 +234,5 @@ Thank you for playing!
 ## 決めたこと
 - スタッフロールの「制作」は「企画・問題・プログラム　まつ」。絵は Codex CLI（OpenAI）と Gemini（Google）、音楽・効果音は素材の作者を src/audio.ts の一覧から出す
 - 真のエンディングの後はタイトルへ戻る
-- 曲は RandomMind の「Medieval: Harvest Season」（CC0）。ギルドの場面だけギルドの曲
+- 曲は Joth の「Next to You」（CC0）。ギルドの場面だけギルドの曲
 - イベント絵ではない場面で女神が話すときは、全身の立ち絵を出す
