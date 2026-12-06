@@ -1188,7 +1188,9 @@ function end(won: boolean) {
 async function knockOut() {
   if (!state || !opts || enemyDown) return;
   enemyDown = true;
-  playSe('defeat');
+  // ルートコーズを倒したときは、倒した音（聖魔法。4秒あって重なる）の代わりに、撃破のファンファーレを鳴らす
+  const boss = opts.kind === 'boss' || opts.kind === 'final';
+  playSe(boss ? 'bossDown' : 'defeat');
   timerBox.hidden = true;
   enemyPlate.hidden = true;
   intentEl.hidden = true;
@@ -1202,7 +1204,6 @@ async function knockOut() {
   enemyImg.classList.add('hidden-enemy');
   const sayLine = say(`${quoted(opts.enemy)}を たおした！`);
   // 討伐成功！・ルートコーズ撃破！：後光の前に書き文字を打ち出し、着地で光をはじけさせる（ルートコーズはバグった画素も飛び散る）
-  const boss = !(opts.kind === 'quest' || opts.kind === 'wanted');
   const banner = document.createElement('div');
   banner.className = `banner${boss ? ' boss' : ''}`;
   setText(banner, boss ? 'ルートコーズ撃破！' : '討伐成功！', 'banner');

@@ -219,6 +219,7 @@ td.src a { font-size: .85em; }
 const audio = page('音の一覧', 'audio', '', `${AUDIO_STYLE}
   <p>ゲームで鳴らす曲と効果音（src/audio.ts から書き出した一覧）。▶ でその場で聴ける。素材は OpenGameArt の <b>CC0</b>（作者が権利を放棄していて、クレジット無しでも商用でも使える）。それでも作者と元のページはここに残しておく。ファイルは public/assets/audio に、音量をそろえて入れてある（曲は mp3、効果音は wav）</p>
   <p>正解の音だけは<b>効果音ラボ</b>の素材（<a href="https://soundeffect-lab.info/agreement/" target="_blank" rel="noopener">利用規約</a>：クレジットは任意、加工した音の配布と効果音集にすることは禁止）。なので加工せずダウンロードしたままの mp3 を入れている。このページは手元で聴き比べるためのもので、外には出さない</p>
+  <p>ランクアップ・昇格試験を受けられる・ルートコーズ撃破・レアカードの音は、このゲームのために書いた曲。楽譜は scripts/jingles.py で、オーケストラの音色 <b>FluidR3_GM</b>（MIT）で鳴らして書き出した。ファンファーレのあいだは曲を小さくする</p>
   <p>ゲームでは、最初に画面を押したときから鳴り始める（ブラウザの決まりで、押す前は鳴らせない）。タイトルとギルドの名札の「🔊 音」で、まとめてオン・オフできる</p>
   <h2>曲（${Object.keys(MUSIC).length}曲）</h2>
   <p id="offline" class="warn" hidden>この開き方だと音のファイルを読めなくて、▶ が押せない。ゲームの開発サーバー（npm run dev）を動かして、<a href="http://localhost:5173/docs/audio.html">http://localhost:5173/docs/audio.html</a> で開いてね</p>

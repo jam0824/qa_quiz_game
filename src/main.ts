@@ -4,7 +4,7 @@ import '@fontsource/m-plus-rounded-1c/800.css';
 import { BOSS_RULES, DEFAULT_CONFIG, VOWS, VOW_IDS, isExhausted, type VowId } from './battle';
 import { runBattle, asset, esc, BATTLE_IMAGES, type BattleOptions, type BattleOutcome } from './battleView';
 import { enemyArt, wantedArtId } from './enemyArt';
-import { audioOn, audioPrefs, audioPrefsForQuery, battleMusic, installAudioUnlock, playMusic, playSe, screenMusic, setAudioPrefs, stopMusic, toggleAudio } from './audio';
+import { audioOn, audioPrefs, audioPrefsForQuery, battleMusic, cardSound, installAudioUnlock, playMusic, playSe, screenMusic, setAudioPrefs, stopMusic, toggleAudio } from './audio';
 import { REGIONS, FINAL_BOSS, DUNGEON_BG, FINAL_BG, battleConfigFor, regionOf, type Quest, type Region } from './content';
 import { ALL_QUESTIONS, askedLast, freshOrder, mastery, pickQuestions, questionsFor, shelfMastery } from './pool';
 import { openToPlayer, runQuestions, unseenForms } from './forms';
@@ -1228,7 +1228,7 @@ async function examBattle() {
 
 function rankUp() {
   const now = RANKS.indexOf(save.rank);
-  playSe('fanfare');
+  playSe('rankup');
   render('rankup', `
     ${dimBg('bg_guild.png')}
     <div class="m-rays"></div>
@@ -2100,7 +2100,7 @@ function newsPop({ news, image }: NewsPop, more: boolean): Promise<void> {
 function examPop({ exam, points }: ExamPop, more: boolean): Promise<void> {
   const pop = document.createElement('div');
   pop.className = `m-gotpop exam${FX ? '' : ' still'}`;
-  playSe('fanfare');
+  playSe('examReady');
   pop.innerHTML = `
     <div class="m-gotpop-shade"></div>
     <div class="m-gotpop-body" role="dialog" aria-label="${exam}ランクの昇格試験を受けられるようになった！">
@@ -2121,7 +2121,7 @@ function examPop({ exam, points }: ExamPop, more: boolean): Promise<void> {
 function cardPop({ card: c, mode }: CardPop, more: boolean): Promise<void> {
   const pop = document.createElement('div');
   pop.className = `m-gotpop ${mode} r${c.rarity}${FX ? '' : ' still'}`;
-  if (mode !== 'lost') playSe('card');
+  if (mode !== 'lost') playSe(cardSound(c.rarity, mode));
   const line = mode === 'got' ? gotLine(c) : mode === 'kept' ? keptLine(c) : lostLine(c);
   const sparkles = mode === 'lost' ? '' : popSparkles();
   pop.innerHTML = `

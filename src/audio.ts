@@ -1,13 +1,15 @@
 // 音楽と効果音。素材は OpenGameArt の CC0 と、正解・攻撃が当たった・クリティカル・敵を倒した・コレクションブックを開く・白い空間へ行く音は効果音ラボ（作者・元のページは下の一覧と docs/audio.html）
+// ランクアップ・昇格試験を受けられる・ルートコーズ撃破・レアカードの音は、このゲームのために書いた曲。オーケストラの音色 FluidR3_GM（MIT）で鳴らして書き出した
 // 効果音ラボの規約：クレジットは任意。加工した音の配布と、音を自由に鳴らせる効果音集にすることは禁止。
 // なので効果音ラボの音はダウンロードしたまま入れ、音量はここの volume で合わせる（docs/audio.html は手元で聴く用で、公開しない）
 // 効果音は Web Audio で鳴らし（遅れが少ない）、曲は <audio> でくり返す。
 // ブラウザは、人が画面を押すまで音を出させないので、最初の操作で鳴らし始める（unlockAudio）
 import type { BattleKind } from './battleView';
 
-type Credit = { name: string; author: string; license: 'CC0' | '効果音ラボの利用規約'; page: string };
+type Credit = { name: string; author: string; license: 'CC0' | '効果音ラボの利用規約' | 'オリジナル（音色は FluidR3_GM・MIT）'; page: string };
 type MusicDef = Credit & { file: string; use: string; volume: number; loop: boolean };
-type SoundDef = Credit & { file: string; use: string; volume: number };
+/** duck：鳴っているあいだ曲を小さくする（ファンファーレ。曲と調がぶつからないように） */
+type SoundDef = Credit & { file: string; use: string; volume: number; duck?: boolean };
 
 const OGA = 'https://opengameart.org/content/';
 const RANDOM_MIND = 'RandomMind';
@@ -20,6 +22,8 @@ const KENNEY_RPG = { author: KENNEY, license: 'CC0', page: `${OGA}50-rpg-sound-e
 const LAB = { author: '効果音ラボ', license: '効果音ラボの利用規約' } as const;
 const LAB_BATTLE = { ...LAB, page: 'https://soundeffect-lab.info/sound/battle/' } as const;
 const KENNEY_UI = { author: KENNEY, license: 'CC0', page: `${OGA}51-ui-sound-effects-buttons-switches-and-clicks` } as const;
+/** このゲームのために書いた曲。元のページは、書き出しに使った音色（FluidR3_GM）の配布元 */
+const ORIGINAL = { author: 'このゲームのオリジナル', license: 'オリジナル（音色は FluidR3_GM・MIT）', page: 'https://packages.debian.org/sid/fluid-soundfont-gm' } as const;
 
 export const MUSIC = {
   title: { file: 'audio/bgm/title.mp3', use: 'タイトル・名前の登録', name: 'Happy Adventure (Loop)', author: 'TinyWorlds', license: 'CC0', page: `${OGA}happy-adventure-loop`, volume: 0.45, loop: true },
@@ -51,11 +55,20 @@ export const SOUNDS = {
   coin: { file: 'audio/se/coin.wav', use: '賞金を受け取る', name: 'handleCoins', ...KENNEY_RPG, volume: 0.6 },
   // 元の音が小さいので、1 より上げて前の音（bookOpen）と同じくらいの大きさにする
   book: { file: 'audio/se/カードを扇状に開く.mp3', use: 'コレクションブックを開く', name: 'カードを扇状に開く', ...LAB, page: 'https://soundeffect-lab.info/sound/various/various3.html', volume: 1.4 },
-  fanfare: { file: 'audio/se/fanfare.wav', use: '昇格試験の合格・ランクアップ', name: 'sfx_sounds_fanfare1', ...RETRO512, volume: 0.5 },
+  rankup: { file: 'audio/se/rankup.mp3', use: '昇格試験の合格・ランクアップ', name: 'ランクアップのファンファーレ', ...ORIGINAL, volume: 0.55, duck: true },
+  examReady: { file: 'audio/se/exam_ready.mp3', use: '昇格試験を受けられるようになった', name: '昇格試験のファンファーレ', ...ORIGINAL, volume: 0.45, duck: true },
+  bossDown: { file: 'audio/se/boss_down.mp3', use: 'ルートコーズを倒す', name: 'ルートコーズ撃破のファンファーレ', ...ORIGINAL, volume: 0.5, duck: true },
+  rareCard: { file: 'audio/se/rare_card.mp3', use: '★4・★5のカードを手に入れる', name: 'レアカードのきらめき', ...ORIGINAL, volume: 0.4 },
   aura: { file: 'audio/se/オーラ2.mp3', use: 'オープニングで白い空間へ行く（画面が白くなる）', name: 'オーラ2', ...LAB, page: 'https://soundeffect-lab.info/sound/battle/battle2.html', volume: 0.6 },
   lose: { file: 'audio/se/lose.wav', use: '倒れる・試験に落ちる', name: 'sfx_sounds_negative2', ...RETRO512, volume: 0.5 },
 } satisfies Record<string, SoundDef>;
 export type SoundId = keyof typeof SOUNDS;
+
+/** ファンファーレを鳴らしているあいだ（duckUntil まで）は、曲を元の15%の音量にする */
+export const musicLevel = (base: number, now: number, duckUntil: number) => (now < duckUntil ? base * 0.15 : base);
+
+/** カードを手に入れた・守れたときの音。★4・★5を手に入れたときだけ、レアカードのきらめき */
+export const cardSound = (rarity: number, mode: 'got' | 'kept'): SoundId => (mode === 'got' && rarity >= 4 ? 'rareCard' : 'card');
 
 // ===== 場面ごとの曲 =====
 const SCREEN_MUSIC: Record<string, MusicId> = {
@@ -113,6 +126,8 @@ const buffers = new Map<SoundId, Promise<AudioBuffer | null>>();
 /** 流したい曲（音を出せるようになる前に呼ばれたら、出せるようになったときに流す） */
 let wanted: MusicId | null = null;
 let playing: { id: MusicId; el: HTMLAudioElement } | null = null;
+/** ファンファーレが鳴り終わる時刻（performance.now）。それまでは曲を小さくしておく */
+let duckUntil = 0;
 
 export const audioPrefs = () => prefsNow();
 export const audioOn = () => prefsNow().bgm || prefsNow().se;
@@ -186,7 +201,18 @@ export function playSe(id: SoundId) {
     src.buffer = buf;
     src.connect(gain).connect(c.destination);
     src.start();
+    if ('duck' in SOUNDS[id] && SOUNDS[id].duck) duckMusic(buf.duration * 1000);
   });
+}
+
+/** ファンファーレのあいだ曲を小さくし、鳴り終わったら元の大きさへゆっくり戻す */
+function duckMusic(ms: number) {
+  duckUntil = Math.max(duckUntil, performance.now() + ms);
+  if (playing) fade(playing.el, musicLevel(MUSIC[playing.id].volume, performance.now(), duckUntil), 150);
+  setTimeout(() => {
+    if (performance.now() < duckUntil || !playing) return;
+    fade(playing.el, MUSIC[playing.id].volume, 800);
+  }, ms + 30);
 }
 
 /** 曲を流す。同じ曲が流れていればそのまま。undefined なら今の曲を続ける */
@@ -232,5 +258,6 @@ function startWanted() {
   el.loop = m.loop;
   el.volume = 0;
   playing = { id: wanted, el };
-  void el.play().then(() => fade(el, m.volume, FADE_MS)).catch(() => undefined);
+  // ファンファーレの最中に曲が替わったら、小さいまま始める（鳴り終わったら duckMusic が元に戻す）
+  void el.play().then(() => fade(el, musicLevel(m.volume, performance.now(), duckUntil), FADE_MS)).catch(() => undefined);
 }

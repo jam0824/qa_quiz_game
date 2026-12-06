@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MUSIC, SOUNDS, screenMusic, battleMusic, parseAudioPrefs, toggleAudio, audioPrefsForQuery, type MusicId } from './audio';
+import { MUSIC, SOUNDS, screenMusic, battleMusic, parseAudioPrefs, toggleAudio, audioPrefsForQuery, musicLevel, cardSound, type MusicId } from './audio';
 
 // public/assets/audio にあるファイル（読み込みはせず、名前だけ見る）
 const present = new Set(Object.keys(import.meta.glob('../public/assets/audio/**/*.{mp3,wav}')).map(k => k.replace('../public/assets/', '')));
@@ -15,7 +15,9 @@ describe('音の一覧', () => {
     for (const a of [...Object.values(MUSIC), ...Object.values(SOUNDS)]) {
       expect(a.author, a.file).not.toBe('');
       if (a.license === 'CC0') expect(a.page, a.file).toMatch(/^https:\/\/opengameart\.org\/content\//);
-      else expect(a.page, a.file).toMatch(/^https:\/\/soundeffect-lab\.info\//);
+      else if (a.license === '効果音ラボの利用規約') expect(a.page, a.file).toMatch(/^https:\/\/soundeffect-lab\.info\//);
+      // このゲームのために書いた曲は、書き出しに使った音色（FluidR3_GM）の出どころを書く
+      else expect(a.page, a.file).toMatch(/^https:\/\/packages\.debian\.org\/.*fluid-soundfont-gm/);
     }
   });
 
@@ -44,6 +46,31 @@ describe('音の一覧', () => {
   it('オープニングで白い空間へ行くときの音は、効果音ラボの「オーラ2」を加工しない mp3 のまま使う', () => {
     expect(SOUNDS.aura.file).toBe('audio/se/オーラ2.mp3');
     expect(SOUNDS.aura.license).toBe('効果音ラボの利用規約');
+  });
+
+  it('ランクアップ・昇格試験を受けられる・ルートコーズ撃破・レアカードの音は、このゲームのために書いた曲（オーケストラの音色 FluidR3_GM で書き出した mp3）', () => {
+    for (const id of ['rankup', 'examReady', 'bossDown', 'rareCard'] as const) {
+      expect(SOUNDS[id].license, id).toBe('オリジナル（音色は FluidR3_GM・MIT）');
+      expect(SOUNDS[id].file, id).toMatch(/^audio\/se\/.+\.mp3$/);
+    }
+  });
+
+  it('ファンファーレ（ランクアップ・昇格試験を受けられる・ルートコーズ撃破）のあいだは曲を小さくする。ほかの効果音では小さくしない', () => {
+    const ducking = Object.entries(SOUNDS).filter(([, s]) => 'duck' in s && s.duck).map(([id]) => id).sort();
+    expect(ducking).toEqual(['bossDown', 'examReady', 'rankup']);
+  });
+
+  it('曲を小さくしているあいだは元の15%の音量、終わったら元の音量（ファンファーレと曲の調がぶつからないように）', () => {
+    expect(musicLevel(0.6, 1000, 2000)).toBeCloseTo(0.09);
+    expect(musicLevel(0.6, 2000, 2000)).toBe(0.6);
+    expect(musicLevel(0.6, 3000, 0)).toBe(0.6);
+  });
+
+  it('★4・★5のカードを手に入れたときは、レアカードのきらめきを鳴らす（★3まで・失わずにすんだときは、いつものカードの音）', () => {
+    expect(cardSound(5, 'got')).toBe('rareCard');
+    expect(cardSound(4, 'got')).toBe('rareCard');
+    expect(cardSound(3, 'got')).toBe('card');
+    expect(cardSound(5, 'kept')).toBe('card');
   });
 
   it('勝ったときの曲だけは、くり返さない', () => {
