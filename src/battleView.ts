@@ -241,8 +241,24 @@ const XLONG_TEXT = 95;
 async function say(text: string, msPerChar = 28, tag = '') {
   const size = text.length > XLONG_TEXT ? ' class="xlong"' : text.length > LONG_TEXT ? ' class="long"' : '';
   setMessage(`${tag ? `<span class="q-tag">${tag}</span>` : ''}<p id="messageText"${size}></p>`);
+  // 打ち終わったときの長さで場所を取っておく（打っている途中で戦場が縮むと、画面が揺れる）
+  $('messageText').textContent = text;
+  makeRoomForText();
   await typewriter($('messageText'), text, msPerChar);
 }
+
+/**
+ * 問題文や解説が窓に入りきらないときは、足りない高さだけ戦場を縮めて窓に回す（モンスターの絵より文を読むほうが大事）。
+ * 折り返しは画面の大きさで変わるので、文字数では決めず、出してから測る。縮める限度は style.css の --battle-min
+ */
+function makeRoomForText() {
+  game.style.setProperty('--room', '0px');
+  const lack = messageEl.scrollHeight - messageEl.clientHeight;
+  if (lack > 1) game.style.setProperty('--room', `${lack + 2}px`);
+}
+addEventListener('resize', () => {
+  if (opts) makeRoomForText();
+});
 
 /** ゲーム画面の中での、要素の中心の座標 */
 function centerOf(el: HTMLElement) {
@@ -492,6 +508,12 @@ function playItem(index: number) {
 }
 
 function renderAnswers() {
+  drawAnswers();
+  // 組み合わせ問題などは答えの欄が広く、問題文の窓が細くなって行が増えるので、出したあとで測り直す
+  makeRoomForText();
+}
+
+function drawAnswers() {
   if (!state) return;
   const p = state.current;
   const q = p.question;
@@ -1156,6 +1178,7 @@ function showFeedback() {
   answersEl.innerHTML = '';
   answersEl.classList.add('feedback');
   answersEl.appendChild(next);
+  makeRoomForText();
   next.focus({ preventScroll: true });
 }
 
@@ -1258,6 +1281,7 @@ async function defeat() {
 /** 戦闘を始める。決着がつくと結果を返す（画面は戦闘のまま残る） */
 export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   opts = o;
+  game.style.setProperty('--room', '0px');
   answers = [];
   rampedCount = 0;
   formsToTeach = o.formHints ?? [];

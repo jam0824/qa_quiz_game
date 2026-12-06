@@ -31,7 +31,11 @@ button { font: inherit; color: inherit; }
   width: min(100vw, calc(100dvh * 16 / 9));
   height: min(100dvh, calc(100vw * 9 / 16));
   display: grid;
-  grid-template-rows: 56% 44%;
+  /* 上の段（戦場）の取り分。答え方や解説で変える。
+     問題文や解説が窓に入りきらないときは、足りない高さ（--room、battleView.ts が測る）だけ戦場を縮めて窓に回す。
+     ただし敵が見えなくならないよう、--battle-min より小さくはしない */
+  --battle: 56%; --battle-min: 28%; --room: 0px;
+  grid-template-rows: max(min(var(--battle), var(--battle-min)), calc(var(--battle) - var(--room))) minmax(0, 1fr);
   overflow: hidden;
   background: var(--night);
   font-size: clamp(12px, 1.55vw, 20px);
@@ -265,6 +269,9 @@ button { font: inherit; color: inherit; }
 
 /* 作戦：問題文を読んでから、選択肢の前に選ぶ。
    答えの欄に並べると問題の選択肢に見えるので、戦場の左に出し、答えの欄は空けておく */
+/* 作戦を選ぶあいだは、問題文が長くても戦場は縮めない（作戦の札が敵の予告の札に重なる）。
+   縦持ちでは、そのとき空いている答えの欄のほうを問題文に回す */
+.game:has(#tacticBox:not([hidden])) { --battle-min: var(--battle); }
 .tactic-box {
   /* 左上の時計（作戦を選ぶあいだも動く）の右に置き、上は敵のHPバー（左端から減る）にかからない高さから */
   position: absolute; left: calc(2.5% + 5.3em); top: 12%; z-index: 6; width: 31%; max-height: 86%;
@@ -309,7 +316,7 @@ button { font: inherit; color: inherit; }
 .panel-row:has(.answers.match:not(.feedback)) { grid-template-columns: .7fr 1.3fr; }
 
 /* 解説を出している間は、戦場を縮めて解説の窓を広げる（解説と出典をスクロールせずに読めるように。15回目のプレイテスト） */
-.game:has(.answers.feedback) { grid-template-rows: 34% 66%; }
+.game:has(.answers.feedback) { --battle: 34%; }
 /* 解説を出すときは、メッセージの窓を答えの欄まで広げ、下に「次へ」だけを置く */
 .panel-row:has(.answers.feedback) { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
 .answers.window.feedback { display: block; padding: 0; background: none; border: none; box-shadow: none; }
@@ -334,12 +341,12 @@ button { font: inherit; color: inherit; }
 /* 選んだ選択肢は、番号の盾を青緑にして ✓ を出す（光と色だけでは見分けにくい。17回目のプレイテスト） */
 .choice.picked .key { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 44'%3E%3Cpath d='M3 3H37V27L20 41L3 27Z' fill='%231f9e86' stroke='%23f6dc8c' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E"); color: #fff; }
 /* 選択肢は5つあるので、戦場を少し縮めて答えの欄を広くとる（問題文と同じ幅・高さだと、横長の画面で1つが3行に折り返して詰まった。17回目のプレイテスト） */
-.game:has(.answers.multi:not(.feedback)) { grid-template-rows: 46% 54%; }
+.game:has(.answers.multi:not(.feedback)) { --battle: 46%; }
 .panel-row:has(.answers.multi:not(.feedback)) { grid-template-columns: .85fr 1.15fr; }
 /* 並べ替えと組み合わせも項目が多いので、同じく戦場を縮める（モンスターの絵より答えの欄を見せる） */
-.game:has(.answers.order:not(.feedback)) { grid-template-rows: 46% 54%; }
+.game:has(.answers.order:not(.feedback)) { --battle: 46%; }
 /* 組み合わせは6組・左の文が2行になる問題もあるので、もう一段縮める */
-.game:has(.answers.match:not(.feedback)) { grid-template-rows: 40% 60%; }
+.game:has(.answers.match:not(.feedback)) { --battle: 40%; }
 .choice.decide { justify-content: center; color: #fff8e0; text-shadow: 0 1px 0 rgba(0, 0, 0, .4); background: linear-gradient(#2f7f6c, #1f5a4c); }
 .choice.decide:disabled:not(.correct):not(.wrong) { opacity: .6; color: #e6dcc6; background: linear-gradient(#6b6a5e, #4d4c43); }
 .q-tag.multi { background: #1f5a4c; }
@@ -501,7 +508,7 @@ button { font: inherit; color: inherit; }
 /* ===== 縦長の画面（スマホ） ===== */
 /* ===== 縦持ちのスマホ（こちらを主に作る） ===== */
 @media (max-aspect-ratio: 4/5) {
-  .game { width: 100vw; height: 100dvh; grid-template-rows: 40% 60%; font-size: clamp(13px, 3.6vw, 18px); }
+  .game { width: 100vw; height: 100dvh; --battle: 40%; --battle-min: 20%; font-size: clamp(13px, 3.6vw, 18px); }
   /* 敵を大きく見せる */
   .enemy-wrap { width: 88%; bottom: 2%; }
   /* ノッチや状態表示に重ならないよう、上の表示は安全な範囲に置く */
@@ -526,7 +533,8 @@ button { font: inherit; color: inherit; }
   /* 答えのボタンは親指の届く下側に、押しやすい大きさで並べる */
   .hud { padding: .5em .7em calc(.7em + env(safe-area-inset-bottom)); --corner-size: 3em; }
   .panel-row { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: .55em; }
-  .message .window-body { max-height: 9.5em; }
+  /* 問題文の窓は高さを決めておき、入りきらない分（--room）だけ伸ばす。そのぶん戦場が縮むので、答えの欄の広さは変わらない */
+  .message .window-body { max-height: calc(9.5em + var(--room)); }
   .panel-row:has(.answers.feedback) .message .window-body { max-height: none; }
   .answers.window { grid-template-columns: 1fr; gap: .5em; }
   .choice { font-size: 1.05em; padding: .35em .7em; }
@@ -535,14 +543,14 @@ button { font: inherit; color: inherit; }
   .ox-mark { height: 84%; }
   .answers.window.match { grid-template-columns: 1fr; }
   /* 組み合わせは項目が多いので、戦場を縮めて答えの欄を広げる（モンスターの絵より答えを読むほうが大事。6組の問題で字が縮みすぎないように26%まで） */
-  .game:has(.answers.match:not(.feedback)) { grid-template-rows: 26% 74%; }
+  .game:has(.answers.match:not(.feedback)) { --battle: 26%; }
   /* 並べ替えも項目が多いので、戦場を縮めて答えの欄を広げる */
-  .game:has(.answers.order:not(.feedback)) { grid-template-rows: 30% 70%; }
+  .game:has(.answers.order:not(.feedback)) { --battle: 30%; }
   /* 「2つ選べ」は選択肢5つと「決める」が並ぶので、同じく答えの欄を広げる */
-  .game:has(.answers.multi:not(.feedback)) { grid-template-rows: 26% 74%; }
+  .game:has(.answers.multi:not(.feedback)) { --battle: 26%; }
   /* 縦持ちでは1列に並べ、「決める」は1行の高さにして、残りを選択肢に回す */
   .answers.window.multi { grid-template-rows: repeat(5, minmax(0, 1fr)) auto; }
-  .game:has(.answers.feedback) { grid-template-rows: 26% 74%; }
+  .game:has(.answers.feedback) { --battle: 26%; }
   .match { column-gap: 1.1em; grid-template-columns: minmax(var(--col-min-0, 0px), var(--col-fr-0, .85fr)) minmax(var(--col-min-1, 0px), var(--col-fr-1, 1.4fr)); }
   .match-item { font-size: .8em; padding: .15em .4em; }
   .panel-row:has(.answers.match:not(.feedback)), .panel-row:has(.answers.multi:not(.feedback)) { grid-template-columns: 1fr; }

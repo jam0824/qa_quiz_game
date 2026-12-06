@@ -105,7 +105,9 @@ describe('問題データ', () => {
   it('問題文・選択肢・組み合わせの右側・解説が、画面に収まる長さになっている', () => {
     for (const q of QUESTIONS) {
       expect(q.text.length, q.id).toBeLessThanOrEqual(120);
-      expect(q.explain.length, q.id).toBeLessThanOrEqual(120);
+      // 解説は140字まで。字数に収めるために主語や「〜の」を削ると、指す先が変わってしまうため、問題文より長くとる。
+      // 140字は、細いスマホ（317×625）で正解とあなたの答えが長い選択肢でも、スクロールせずに収まる長さ（2026-12-06）
+      expect(q.explain.length, q.id).toBeLessThanOrEqual(140);
       if (q.type === 'choice' || q.type === 'multi') for (const c of q.choices) expect(c.length, `${q.id} ${c}`).toBeLessThanOrEqual(30);
       if (q.type === 'match') for (const [, r] of q.pairs) expect(r.length, `${q.id} ${r}`).toBeLessThanOrEqual(25);
     }
