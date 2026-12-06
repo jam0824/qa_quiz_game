@@ -18,6 +18,8 @@ export const UI_ART = {
   /** 掲示板の見出しの横の札。赤は「挑戦は一度きり」、青緑は「負けても何も失わない」（字は上に重ねる） */
   labelOnce: 'label_once.webp',
   labelSafe: 'label_safe.webp',
+  /** 掲示板の区切りの見出しの木の板（区切りの名前は上に重ねる） */
+  plank: 'plank_heading.webp',
 } as const;
 
 /** ギルドのメニューの絵。ボタンの行き先（data-act）ごと */

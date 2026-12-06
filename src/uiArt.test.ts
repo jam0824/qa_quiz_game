@@ -20,8 +20,8 @@ describe('画面の飾りの絵', () => {
     expect(UI_ART).toMatchObject({ coin: 'coin.webp', ribbonWin: 'ribbon_win.webp', ribbonLose: 'ribbon_lose.webp' });
   });
 
-  it('掲示板の見出しの横に置く札（「挑戦は一度きり」「負けても何も失わない」）がある', () => {
-    expect(UI_ART).toMatchObject({ labelOnce: 'label_once.webp', labelSafe: 'label_safe.webp' });
+  it('掲示板の区切りの見出しの木の板と、横に置く札（「挑戦は一度きり」「負けても何も失わない」）がある', () => {
+    expect(UI_ART).toMatchObject({ plank: 'plank_heading.webp', labelOnce: 'label_once.webp', labelSafe: 'label_safe.webp' });
   });
 
   it('ギルドのメニューは、行き先ごとに違う絵がつく', () => {
