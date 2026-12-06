@@ -33,6 +33,13 @@ describe('どの色で切り替えるか', () => {
     expect(fadeFor('battle', 'ending')).toBe('white');
   });
 
+  it('エンディングの中では、絵が替わるときに白でフェードし、同じ絵のまま台詞が進むときはフェードしない', () => {
+    expect(fadeFor('battle', 'ending:bg_world_center.webp')).toBe('white');
+    expect(fadeFor('ending:bg_world_center.webp', 'ending:ev_end_hill')).toBe('white');
+    expect(fadeFor('ending:ev_end_hill', 'ending:ev_end_hill')).toBe('none');
+    expect(fadeFor('ending:ev_true_design', 'ending:credits')).toBe('white');
+  });
+
   it('オフィスで眠りに落ちて白い空間へ行くときだけは、ゆっくり白くフェードする', () => {
     expect(fadeFor('prologue', 'void')).toBe('slow-white');
   });

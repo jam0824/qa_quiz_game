@@ -93,6 +93,12 @@ describe('場面ごとの曲', () => {
     expect(screenMusic('boss')).toBe('boss');
   });
 
+  it('エンディングはタイトルの曲。ただしギルドに戻った場面はギルドの曲', () => {
+    expect(screenMusic('ending:ev_end_hill')).toBe('title');
+    expect(screenMusic('ending:credits')).toBe('title');
+    expect(screenMusic('ending:bg_guild.png')).toBe('guild');
+  });
+
   it('講座や結果のように、前の曲を続ける画面では何も返さない', () => {
     expect(screenMusic('lesson')).toBeUndefined();
     expect(screenMusic('result')).toBeUndefined();

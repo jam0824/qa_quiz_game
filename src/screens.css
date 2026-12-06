@@ -59,8 +59,6 @@
 .m-clerk-stand { left: -4%; top: 22%; height: 140%; z-index: 1; pointer-events: none; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .45)); }
 .m-center.with-clerk { padding-left: 30%; padding-right: 2%; }
 .m-clerk-stand.at-guild { top: 31%; }
-/* 真のエンディングの女神：絵の上と左右に余白がある（白い空間と同じ絵）ので、体が受付と同じ大きさ・同じ位置に来るよう、大きくして上と左へずらす */
-.m-clerk-stand.is-goddess { top: 6.4%; height: 155.6%; transform: translateX(-20%); }
 /* 立ち絵を出している画面では、会話ウィンドウの小さい顔は出さず（二重になるため）、台詞は立ち絵の右から始める */
 .m-clerk-stand ~ .m-bottom .m-goddess { display: none; }
 .m-clerk-stand ~ .m-bottom .m-talk { padding-left: 27%; }
@@ -494,11 +492,60 @@
 .m-exam-sheet small { color: #6b5a44; letter-spacing: .2em; }
 .m-exam-sheet b { font-size: 2em; color: #7a3a12; }
 
-/* 19 エンディング */
+/* 19・22 エンディング */
 .m-ending { text-align: left; }
 .m-ending h2 { text-align: center; }
 .m-ending ol { margin: 0; padding-left: 1.6em; font-weight: 800; font-size: 1.1em; line-height: 2; }
 .m-sign { text-align: right; font-weight: 800; color: #6b5a44; margin: .8em 0 0; }
+/* イベント絵（横長と縦長の2枚から、画面の形で選ぶ） */
+.m-cg { inset: 0; }
+.m-cg .m-bg { position: absolute; }
+.m-town { color: #8a5a1c !important; }
+/* ギルドの場面で女神が話すとき：受付の立ち絵が出ていても、女神の顔は会話の窓に出す */
+.m-clerk-stand ~ .m-bottom .m-goddess.keep { display: block; }
+/* 再発防止策の紙。倒したルートコーズの数で行が増える（最大12行）ので、行の間を詰める */
+.m-prevention { width: min(92%, 38em); padding: .8em 1.5em 1em; }
+.m-prevention h2 { margin: 0 0 .3em; }
+.m-prevention ol { font-size: 1em; line-height: 1.5; }
+.m-prevention li { margin: .15em 0; }
+/* 原因の注は、途中で折り返さず、入らなければまるごと次の行へ送る */
+.m-prevention small { display: inline-block; margin-left: .3em; font-size: .78em; color: #6b5a44; white-space: nowrap; }
+.m-prevention s { color: #a0453a; text-decoration-thickness: 2px; }
+.m-prevention .m-sign { margin-top: .4em; }
+/* 台詞の窓の後ろに出したままの紙：窓にかからないよう上に寄せて縮める */
+.m-center.m-doc-behind { place-items: start center; padding: 2% 0 0; }
+.m-doc-behind .m-prevention { font-size: .82em; }
+/* 選択肢は絵の上のほうに出す（真ん中だと、絵の二人の顔にかかる） */
+.m-center.m-choice-wrap { place-items: start center; padding: 14% 0 0; }
+.m-ending-choices { display: grid; gap: .9em; }
+.m-fin {
+  inset: 0; display: grid; place-items: center; margin: 0; pointer-events: none;
+  font-family: var(--font-display); font-weight: 800; font-size: 3.4em; letter-spacing: .3em; color: #fff8e0;
+  text-shadow: 0 0 .4em rgba(255, 214, 120, .8), 0 3px 0 rgba(0, 0, 0, .35); animation: m-goddess-fade 1.2s ease-out both;
+}
+/* スタッフロール：真ん中を名前が流れ、左右に集めたカードがゆっくり昇る */
+.m-roll { left: 22%; right: 22%; top: 0; bottom: 0; overflow: hidden; text-align: center;
+  -webkit-mask-image: linear-gradient(transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(transparent, #000 8%, #000 92%, transparent); }
+.m-roll-body { font-weight: 800; color: #3f2c63; text-shadow: 0 0 .5em #fff, 0 0 .2em #fff; will-change: transform; }
+.m-roll-logo { display: block; width: min(80%, 22em); margin: 0 auto 1em; }
+.m-roll-body h3 { margin: 2.6em 0 .6em; font-size: 1em; color: #7b4bd1; letter-spacing: .12em; }
+.m-roll-body p { margin: .35em 0; font-size: 1.15em; }
+.m-roll-side { top: 0; bottom: 0; width: 14%; overflow: hidden;
+  -webkit-mask-image: linear-gradient(transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(transparent, #000 12%, #000 88%, transparent); }
+.m-roll-side.left { left: 4%; }
+.m-roll-side.right { right: 4%; }
+.m-roll-cards > div { display: grid; gap: 1.4em; animation: m-roll-cards 220s linear infinite; }
+.m-roll-side.right .m-roll-cards > div { animation-duration: 260s; animation-delay: -40s; }
+.m-roll-cards img { display: block; width: 100%; border: 2px solid #dcb04e; border-radius: .5em; box-shadow: 0 4px 12px rgba(80, 50, 120, .35); }
+@keyframes m-roll-cards { from { transform: translateY(0); } to { transform: translateY(-50%); } }
+.m-roll-last { inset: 0; display: grid; place-content: center; gap: .4em; text-align: center; font-weight: 800; color: #3f2c63; text-shadow: 0 0 .5em #fff; animation: m-goddess-fade 1s ease-out both; }
+.m-roll-last h3 { margin: 0; color: #7b4bd1; letter-spacing: .12em; }
+.m-roll-name { margin: 0; font-family: var(--font-display); font-size: 2.8em; }
+.m-roll-thanks { margin: 1.4em 0 0; font-size: 1.2em; }
+.m-roll[hidden], .m-roll-last[hidden] { display: none; }
+/* ?debug で開いたときだけ、タイトルの左上に出す確かめ用のボタン */
+.mock > .m-debug { top: calc(3% + env(safe-area-inset-top)); left: 2%; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: .4em; padding: .35em .6em; background: rgba(27, 22, 40, .8); border: 2px dashed #dcb04e; color: #fff3a8; font-size: .85em; }
+.m-debug-btn { padding: .3em .8em; font: inherit; font-weight: 800; color: #1b1628; background: #fff3a8; border: 0; border-radius: 999px; cursor: pointer; }
 
 /* ===== 縦持ちのスマホ ===== */
 @media (max-aspect-ratio: 4/5) {
@@ -558,9 +605,9 @@
   .m-center.with-clerk { padding: 0 0 52%; }
   .m-clerk-stand { left: 50%; top: 61%; height: 90%; z-index: auto; transform: translateX(-46%); } /* 窓が縦に長い画面でも顔が隠れない高さ */
   .m-clerk-stand ~ .m-bottom .m-talk { padding-left: .8em; }
-  /* ギルドのメニューや真のエンディングの窓は縦に長く、立ち絵がその裏に隠れてしまうので、立ち絵をやめて会話ウィンドウの顔のアイコンで出す */
-  .m-clerk-stand.at-guild, .m-clerk-stand.tall-window { display: none; }
-  .m-clerk-stand.at-guild ~ .m-bottom .m-goddess, .m-clerk-stand.tall-window ~ .m-bottom .m-goddess { display: block; }
+  /* ギルドのメニューの窓は縦に長く、立ち絵がその裏に隠れてしまうので、立ち絵をやめて会話ウィンドウの顔のアイコンで出す */
+  .m-clerk-stand.at-guild { display: none; }
+  .m-clerk-stand.at-guild ~ .m-bottom .m-goddess { display: block; }
   /* 縦持ちでは、上から ボスの絵・名前・ボタン・会話の窓 と並べる。台詞やボタンの数で下が高くなったぶん、絵を縮める */
   .m-boss-stage { display: flex; flex-direction: column; align-items: center; top: 6%; left: 2%; right: 2%; bottom: calc(2% + env(safe-area-inset-bottom)); }
   .m-boss-stage > .m-boss, .m-boss-stage > .m-boss-name, .m-boss-stage > .m-boss-name.long, .m-boss-dock > .m-boss-go, .m-boss-dock > .m-bottom { position: relative; left: auto; right: auto; top: auto; bottom: auto; }
@@ -574,6 +621,13 @@
   .m-place { font-size: 1.9em; }
   .m-narration p { font-size: 1.05em; }
   .m-boss-name { top: 52%; font-size: 1.9em; }
+  /* スタッフロールは、縦持ちでは名前の列だけにする（カードを並べると名前が細くなる） */
+  .m-roll { left: 4%; right: 4%; }
+  .m-roll-side { display: none; }
+  .m-prevention { padding: .7em 1em .8em; }
+  .m-prevention ol { padding-left: 1.3em; }
+  .m-doc-behind .m-prevention { font-size: .92em; } /* 縦持ちは紙の下に余白があるので、縮めすぎない */
+  .m-fin { font-size: 2.4em; }
 }
 
 /* 世界地図：PCは左に地図・右に地域の説明。スマホは地図を横に流す。

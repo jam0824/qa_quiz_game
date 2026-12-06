@@ -11,7 +11,8 @@ const WHITE_SCREENS = new Set(['void', 'rankup', 'ending']);
 export function fadeFor(prev: string | undefined, next: string): Fade {
   if (prev === next) return 'none';
   if (prev === 'prologue' && next === 'void') return 'slow-white';
-  return WHITE_SCREENS.has(next) ? 'white' : 'black';
+  // エンディングの場面（ending:絵の名前）は、絵が替わるたびに白で切り替える
+  return WHITE_SCREENS.has(next) || next.startsWith('ending:') ? 'white' : 'black';
 }
 
 const KEY = 'qa-isekai-quest/fx';

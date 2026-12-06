@@ -65,6 +65,7 @@ import { difficulty } from './difficulty';
 import { BASICS, LESSONS, ROUTE_LINES, firstQuestConfig, heardRouteTalk, learn, lessonAfter, lessonBefore, routeStand, routeTalkDue, type Lesson, type LessonId } from './lessons';
 import { FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, RANK_EMBLEMS, STAT_ICONS, UI_ART, type StatIcon } from './uiArt';
 import { VOID_TALK, type GoddessLine, type Mood } from './goddess';
+import { debugBosses, normalEnding, staffRoll, trueEnding, type EndingStep, type Picture, type Prevention } from './ending';
 import { countAt, splitCount } from './countUp';
 import { gold } from './gold';
 import { DIGITS, DIGIT_COLORS, WORD_ART, digitArt } from './wordArt';
@@ -303,7 +304,11 @@ function title() {
         ${hasSave ? btn('cont', 'つづきから', 'big-button', 'data-focus') + btn('new', 'はじめから', 'big-button sub') : btn('new', 'はじめから', 'big-button', 'data-focus')}
       </div>
     </div>
-    ${soundBtn()}`, {
+    ${soundBtn()}
+    ${DEBUG ? `<div class="m-debug"><b>デバッグ</b>${btn('dbgEnding', 'エンディング', 'm-debug-btn')}${btn('dbgTrue', '真のエンディング', 'm-debug-btn')}</div>` : ''}`, {
+    // 確かめるために見る（記録は変えず、終わったらタイトルへ戻る）
+    dbgEnding: () => showEnding(true),
+    dbgTrue: () => showTrueEnding(true),
     // 連戦の途中で読み込み直したり閉じたりしていたら、ギルドではなく、その連戦の続きへ
     cont: () => {
       const j = loadJourney();
@@ -499,7 +504,7 @@ const menuBtn = (act: keyof typeof MENU_ICONS, label: string, info = '', cls = '
 
 function guild(line?: string) {
   // 全部そろったら、真のエンディングへ（一度だけ）
-  if (!save.trueEnding && collectionRate(save).owned >= CARD_TOTAL) return trueEnding();
+  if (!save.trueEnding && collectionRate(save).owned >= CARD_TOTAL) return showTrueEnding();
   // ギルドの手配書は、討伐されて減った分をギルドに来るたびに貼り直す
   persist(refillGuildWanted(save));
   // 新しく開いた地域・特別依頼・地下迷宮を知らせる（受付のひと言と、画面の上のお知らせ）
@@ -1326,7 +1331,12 @@ async function finalBattle() {
   if (out.won) {
     for (const c of newCards(before, save).filter(c => c.kind === 'hunt')) cardPops.push({ card: c, mode: 'got' });
     earn(defeatBounty('final'));
-    ending();
+    // 手に入れたカード（最後のルートコーズのカードなど）は、話の途中で出さず、見終えてギルドに戻ったときに出す
+    const pops = cardPops.splice(0);
+    showEnding(false, () => {
+      cardPops.push(...pops);
+      guild(AFTER_ENDING_LINE);
+    });
     return;
   }
   result(out, {
@@ -1337,46 +1347,150 @@ async function finalBattle() {
   });
 }
 
-// ===== 19 エンディング =====
-function ending() {
-  render('ending', `
-    ${dimBg()}
-    ${center(`<div class="window m-card m-ending">
-      <h2>再発防止策</h2>
-      <ol>
-        <li>リリースの前に、ちゃんとテストする</li>
-        <li>レビューを「あとで見る」にしない</li>
-        <li>「仕様です」で片づけず、根本原因を探す</li>
-        <li>テストの専門家を、最初からチームに入れる</li>
-      </ol>
-      <p class="m-sign">― 世界の開発者　女神（反省中）</p>
-      <div class="m-accept-buttons">${btn('next', 'ギルドへ戻る', 'big-button', 'data-focus')}</div>
-    </div>`)}
-    ${talk(`ほんとにありがとう、${nameOf()}……！ 次の世界は、最初からキミと一緒に作りたいな。`, 'sincere')}`, {
-    next: () => guild(),
+// ===== 19・22 エンディング（src/ending.ts の台本を、押すたびに1つずつ進める） =====
+/** 確かめるために ?debug で開くと、タイトルにエンディングを見るボタンを出す（記録は変えない） */
+const DEBUG = new URLSearchParams(location.search).has('debug');
+/** 縦持ちのスマホ。イベント絵を縦長の絵に替える（CSS の縦持ちの決まりと同じ境目） */
+const PORTRAIT = '(max-aspect-ratio: 4/5)';
+const cgFile = (image: string, tall = matchMedia(PORTRAIT).matches) => `${image}_${tall ? 'tall' : 'wide'}.webp`;
+/** エンディングの後ろの絵。イベント絵は横長と縦長の2枚あり、画面の形で選ぶ */
+const endingPic = (p: Picture) => p.kind === 'cg'
+  ? `<picture class="m-cg"><source media="${PORTRAIT}" srcset="${asset(cgFile(p.image, true))}"><img class="m-bg" src="${asset(cgFile(p.image, false))}" alt=""></picture>`
+  : p.image === 'bg_guild.png' ? `${dimBg(p.image)}${clerkStand()}` : `<img class="m-bg" src="${asset(p.image)}" alt="">`;
+
+/** 台詞の窓：地の文・女神（表情の顔）・受付・町の人 */
+function endingWindow(s: Extract<EndingStep, { kind: 'say' }>) {
+  const text = esc(s.text);
+  if (s.who === 'narration') return `<div class="m-bottom"><div class="window m-narration"><p>${text}</p></div></div>`;
+  if (s.who === 'clerk') return clerk(text);
+  if (s.who === 'town') return `<div class="m-bottom"><div class="window m-talk"><div class="m-talk-body"><b class="m-town">町の人</b><p>${text}</p></div></div></div>`;
+  // ギルドの場面では受付の立ち絵が出ていて、女神の顔は隠れる決まりなので、女神の台詞だけ顔を残す
+  const t = talk(text, s.mood);
+  return s.pic.image === 'bg_guild.png' ? t.replace('class="m-goddess"', 'class="m-goddess keep"') : t;
+}
+
+/** 女神が書いた再発防止策の紙。behind：台詞の窓の後ろに出したまま（少し上に寄せる） */
+const preventionDoc = (lines: Prevention[], behind = false) => center(`<div class="window m-card m-ending m-prevention">
+  <h2>再発防止策</h2>
+  <ol>${lines.map(l => `<li>${l.struck ? `<s>${esc(l.struck)}</s> ` : ''}${esc(l.text)}${l.cause ? `<small>（${esc(l.cause)}）</small>` : ''}</li>`).join('')}</ol>
+  <p class="m-sign">― 世界の開発者　女神（反省中）</p>
+</div>`, behind ? 'm-doc-behind' : '');
+
+type EndingRun = { steps: EndingStep[]; done: () => void };
+/** エンディングを見終えて、ギルドに戻ったときの受付のひと言 */
+const AFTER_ENDING_LINE = 'これからも依頼は届きます。デグレ退治も、よろしくお願いしますね。';
+
+/** 台本の i 番目を出す。standMood：前の画面で出していた女神の立ち絵の表情（表情が替わるとき重ねて切り替える） */
+function endingStep(run: EndingRun, i = 0, standMood?: Mood) {
+  const step = run.steps[i];
+  const next = (mood?: Mood) => endingStep(run, i + 1, mood);
+  if (!step) return run.done();
+  if (step.kind === 'credits') return staffRollView(() => next());
+  if (step.kind === 'fin') return endingFin(lastPic(run.steps, i), run.done);
+  if (step.kind === 'doc') {
+    render(`ending:${step.pic.image}`, `${endingPic(step.pic)}${preventionDoc(step.lines)}${tapNext()}`, { next: () => next() });
+    return;
+  }
+  if (step.kind === 'choice') {
+    // 選ぶあいだは、直前の女神のお願いを会話の窓に出しておく
+    const asked = run.steps.slice(0, i).reverse().find(s => s.kind === 'say');
+    render(`ending:${step.pic.image}`, `${endingPic(step.pic)}
+      ${center(`<div class="m-ending-choices">${step.options.map((o, k) => btn(`c${k}`, esc(o.label), 'big-button', k ? '' : 'data-focus')).join('')}</div>`, 'm-choice-wrap')}
+      ${asked?.kind === 'say' ? endingWindow(asked) : ''}`,
+    Object.fromEntries(step.options.map((o, k) => [`c${k}`, () => endingLine(
+      { kind: 'say', who: 'goddess', text: o.reply[0], mood: o.reply[1], pic: step.pic }, undefined, () => next(),
+    )])));
+    return;
+  }
+  const doc = step.doc ? run.steps.slice(0, i).reverse().find(s => s.kind === 'doc') : undefined;
+  endingLine(step, standMood, () => next(step.stand ? step.mood : undefined), doc?.kind === 'doc' ? doc.lines : undefined);
+}
+
+/** 台詞1つの画面。白い空間では女神を全身の立ち絵で出す。doc：再発防止策の紙を後ろに出したまま */
+function endingLine(s: Extract<EndingStep, { kind: 'say' }>, standMood: Mood | undefined, onNext: () => void, doc?: Prevention[]) {
+  render(`ending:${s.pic.image}`, `${endingPic(s.pic)}
+    ${s.stand ? goddessStand(s.mood, standMood, standMood ? '' : 'fade-in') : ''}
+    ${doc ? preventionDoc(doc, true) : ''}
+    ${endingWindow(s)}
+    ${tapNext()}`, { next: onNext });
+}
+
+/** i 番目より前で、最後に出していた絵 */
+function lastPic(steps: EndingStep[], i: number): Picture {
+  const s = steps.slice(0, i).reverse().find(x => 'pic' in x);
+  return s && 'pic' in s ? s.pic : { kind: 'bg', image: 'bg_void.png' };
+}
+
+/** 「おわり」：最後の絵の上に出す。押すと終わる */
+function endingFin(pic: Picture, done: () => void) {
+  render('ending:fin', `${endingPic(pic)}<div class="m-shade"></div><div class="m-fin">おわり</div>${tapNext()}`, { next: done });
+}
+
+/** スタッフロールが流れる速さ（1秒に何文字ぶんの高さか） */
+const ROLL_EM_PER_SEC = 2.6;
+/**
+ * スタッフロール：白い空間で、名前を下から上へ流す。左右には集めたカードがゆっくり昇っていく（縦持ちでは出さない）。
+ * 流れ終わるか、画面のどこかを押すと、最後の「テスト」の欄（プレイヤーの名前）を大きく出して止める。もう一度押すと先へ
+ */
+function staffRollView(done: () => void) {
+  const roll = staffRoll(playerName());
+  const [test, thanks] = roll.slice(-2);
+  const images = CARDS.flatMap(c => (c.image ? [c.image] : []));
+  const column = (list: string[]) => `<div class="m-roll-cards"><div>${[...list, ...list].map(src => `<img src="${asset(src)}" alt="">`).join('')}</div></div>`;
+  let anim: Animation | undefined;
+  let last = false;
+  const showLast = () => {
+    anim?.cancel();
+    last = true;
+    screen.querySelector<HTMLElement>('.m-roll')!.hidden = true;
+    screen.querySelector<HTMLElement>('.m-roll-last')!.hidden = false;
+  };
+  render('ending:credits', `
+    <img class="m-bg" src="${asset('bg_void.png')}" alt="">
+    <div class="m-roll-side left">${column(images.filter((_, k) => k % 2 === 0))}</div>
+    <div class="m-roll-side right">${column(images.filter((_, k) => k % 2 === 1))}</div>
+    <div class="m-roll"><div class="m-roll-body">
+      <img class="m-roll-logo" src="${asset(UI_ART.logo)}" alt="クイズ異世界テスト無双">
+      ${roll.slice(0, -2).map(sec => `<section>${sec.head ? `<h3>― ${esc(sec.head)} ―</h3>` : ''}${sec.lines.map(l => `<p>${esc(l)}</p>`).join('')}</section>`).join('')}
+    </div></div>
+    <div class="m-roll-last" hidden><h3>― ${esc(test.head ?? '')} ―</h3><p class="m-roll-name">${esc(test.lines[0])}</p><p class="m-roll-thanks">${esc(thanks.lines[0])}</p><span class="m-next-mark" aria-hidden="true">▼</span></div>
+    <button class="m-tap-next" data-act="skip" data-focus aria-label="スタッフロールを飛ばす"></button>`, {
+    skip: () => (last ? done() : showLast()),
+  }, () => {
+    const box = screen.querySelector<HTMLElement>('.m-roll')!;
+    const body = box.querySelector<HTMLElement>('.m-roll-body')!;
+    const em = parseFloat(getComputedStyle(body).fontSize);
+    const distance = box.clientHeight + body.scrollHeight;
+    anim = body.animate([{ transform: `translateY(${box.clientHeight}px)` }, { transform: `translateY(${-body.scrollHeight}px)` }], {
+      duration: (distance / (em * ROLL_EM_PER_SEC)) * 1000, easing: 'linear', fill: 'forwards',
+    });
+    anim.onfinish = showLast;
   });
 }
 
-// ===== 22 真のエンディング（100枚そろえる） =====
-function trueEnding() {
-  persist({ ...save, trueEnding: true });
-  render('true-ending', `
-    <img class="m-bg" src="${asset('bg_void.png')}" alt="">
-    <img class="m-clerk-stand tall-window is-goddess" src="${asset(GODDESS_STANDS.sincere)}" alt="女神">
-    ${center(`<div class="window m-card m-ending">
-      <h2>コレクションブック 完成</h2>
-      <p>${CARD_TOTAL}枚のカードには、この世界のバグと、それを退治した知恵が、全部刻まれている。</p>
-      <ol>
-        <li>カードの「教え」を、次の世界の設計書の最初に写す</li>
-        <li>次の世界は、一行めを書く前に、テストの計画から始める</li>
-        <li>その計画は、${nameOf()}と一緒に立てる</li>
-      </ol>
-      <p class="m-sign">― 次の世界の開発チーム　女神・${nameOf()}</p>
-      <div class="m-accept-buttons">${btn('next', 'ギルドへ戻る', 'big-button', 'data-focus')}</div>
-    </div>`, 'with-clerk')}
-    ${talk(`前に言ったよね、「次の世界は最初からキミと一緒に作りたい」って。……あれ、本気だよ。${nameOf()}、ワタシのチームに入ってくれる？ 最初の日から、テストの担当として！`, 'sincere')}`, {
-    next: () => guild('ギルドの歴史で、コレクションブックを完成させたのはあなたが初めてです。……え、女神さまのチームに？ ふふ、ギルドもずっと応援していますね。'),
-  });
+/** 台本に出てくるイベント絵を、いまの画面の形のぶんだけ先に読んでおく */
+const preloadCgs = (steps: EndingStep[]) => {
+  for (const s of steps) if ('pic' in s && s.pic.kind === 'cg') new Image().src = asset(cgFile(s.pic.image));
+};
+
+/**
+ * エンディング「再発防止策」（最後のルートコーズを倒したあと）。終わるとギルドへ。
+ * watch：確かめるために見る（再発防止策は挑むのに要る6地域を倒したことにし、終わったらタイトルへ。記録は変えない）
+ */
+function showEnding(watch = false, done = () => guild(AFTER_ENDING_LINE)) {
+  const steps = normalEnding(playerName(), watch ? debugBosses(save.bosses) : save.bosses);
+  preloadCgs(steps);
+  endingStep({ steps, done: watch ? title : done });
+}
+
+/** 真のエンディング「次の世界の設計書」（カードを全部そろえて、次にギルドへ戻ったとき）。見終えたら記録に残し、タイトルへ */
+function showTrueEnding(watch = false) {
+  const steps = trueEnding(playerName());
+  preloadCgs(steps);
+  endingStep({ steps, done: () => {
+    if (!watch) persist({ ...save, trueEnding: true });
+    title();
+  } });
 }
 
 // ===== 道具のカード（交換所・持ち物） =====
@@ -2265,7 +2379,7 @@ function preload() {
 // 開発中の確認用：URL に #guild などを付けると、その画面から始める（記録が無ければタイトル）。
 // ?seed を付けると、途中まで進めた記録を入れてから始める（撮影用。本番のビルドには入らない）
 const DEV_JUMP: Record<string, () => void> = {
-  guild: () => guild(), map: () => worldMap(), card: () => card(), book, roster, ending, exam: examConfirm, rankup: rankUp,
+  guild: () => guild(), map: () => worldMap(), card: () => card(), book, roster, ending: () => showEnding(true), exam: examConfirm, rankup: rankUp,
   // 白い空間の女神（#void は1つめ、#void3 のように番号で途中から）
   ...Object.fromEntries(VOID_TALK.map((_, i) => [i ? `void${i}` : 'void', () => voidTalk(i)])),
   quests: () => route(REGIONS[0]), quest: () => nextStage(REGIONS[0], startRun('basic')),
@@ -2280,7 +2394,7 @@ const DEV_JUMP: Record<string, () => void> = {
   exhaust: () => nextStage(REGIONS[0], { ...startRun('basic'), stage: 1, hp: 1, loot: ['basic-1'], money: 20 }),
   shop: () => shop(), items: () => itemsView(), wanted: wantedBoard,
   dungeon: () => void floorBattle(startDelve()), delve: () => delveBetween({ floor: 3, hp: 70, money: 50 }, ['（確認用）', 'smile']),
-  special: () => specialAccept(specialsOpen(save)[0] ?? SPECIALS_FALLBACK()), trueending: trueEnding, license: () => license(),
+  special: () => specialAccept(specialsOpen(save)[0] ?? SPECIALS_FALLBACK()), trueending: () => showTrueEnding(true), license: () => license(),
   // 札がたくさん出たボス撃破の結果（画面に収まるかの確認用）
   clear: () => (cardPops.push({ card: CARDS[5], mode: 'got' }, { news: 'はじまりの草原のバグが止まった！', image: 'bg_field.png' }, { news: '世界の中心への道が開いた！', image: 'pop_world_center.webp' }, { card: CARDS.find(c => c.kind === 'cond')!, mode: 'got' }, { exam: 'E', points: 100 }), result({ won: true, points: 150, answers: [], hunted: [{ id: 'x', bounty: 5 }], state: { correctCount: 5, answeredCount: 5, maxCombo: 5, maxStreak: 5, playerHp: 100, config: DEFAULT_CONFIG } } as unknown as Fought, {
     head: 'ルートコーズ撃破！', bounty: 120,

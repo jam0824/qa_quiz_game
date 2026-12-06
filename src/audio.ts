@@ -81,7 +81,9 @@ const SCREEN_MUSIC: Record<string, MusicId> = {
 };
 
 /** その画面で流す曲。講座や結果のように、前の曲を続ける画面では undefined */
-export const screenMusic = (screen: string): MusicId | undefined => SCREEN_MUSIC[screen];
+export const screenMusic = (screen: string): MusicId | undefined =>
+  // エンディングの場面（ending:絵の名前）はタイトルの曲。ギルドに戻った場面だけギルドの曲
+  screen.startsWith('ending:') ? (screen === 'ending:bg_guild.png' ? 'guild' : 'title') : SCREEN_MUSIC[screen];
 
 /** 戦闘で流す曲。dungeon は地下迷宮の階（主の階はボスの曲） */
 export function battleMusic(kind: BattleKind, dungeon = false): MusicId {
