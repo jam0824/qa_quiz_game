@@ -45,7 +45,7 @@ describe('ジャンルごとの問題の山', () => {
 
   it('「難しい」問題が足りなければ、足りない分を「ふつう」の問題で埋める', () => {
     const hard = count(questionsFor('basic'), 'hard');
-    const picked = pickQuestions(['basic'], 10, Math.random, {}, { hard: hard + 3, normal: 0 });
+    const picked = pickQuestions(['basic'], hard + 3, Math.random, {}, { hard: hard + 3, normal: 0 });
     expect(count(picked, 'hard')).toBe(hard);
     expect(count(picked, 'normal')).toBeGreaterThanOrEqual(3);
   });
@@ -268,5 +268,14 @@ describe('習得率', () => {
 
   it('今はもう無い問題の記録は数えない', () => {
     expect(mastery({ 'no-such-question': { n: 1, ok: true } }).mastered).toBe(0);
+  });
+});
+
+describe('昇格試験の出題と答え方の解禁', () => {
+  it('出してよい問題だけから選ぶ（allow を渡したとき）', () => {
+    const allow = (q: { id: string }) => !q.id.startsWith('fl-');
+    const picked = pickQuestions(['basic', 'agile'], 20, () => 0.4, {}, { hard: 2, normal: 3 }, allow);
+    expect(picked).toHaveLength(20);
+    expect(picked.filter(q => q.id.startsWith('fl-'))).toEqual([]);
   });
 });

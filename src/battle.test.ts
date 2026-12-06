@@ -19,6 +19,9 @@ import {
   GRACE_RATIO,
   partialResponse,
   thinkSeconds,
+  multiHits,
+  snapshotBattle,
+  restoreBattle,
   DEFAULT_CONFIG,
   type IntentId,
   type BattleConfig,
@@ -65,12 +68,14 @@ const answerCorrectly = (s: BattleState, elapsed = 15) => {
   const q = s.current.question;
   if (q.type === 'order') return answerQuestion(s, { type: 'order', sequence: q.items }, elapsed);
   if (q.type === 'match') return answerQuestion(s, { type: 'match', pairs: q.pairs }, elapsed);
+  if (q.type === 'multi') return answerQuestion(s, { type: 'multi', indices: q.answers }, elapsed);
   return answerQuestion(s, { type: 'choice', index: q.answer }, elapsed);
 };
 const answerWrongly = (s: BattleState, elapsed = 5) => {
   const q = s.current.question;
   if (q.type === 'order') return answerQuestion(s, { type: 'order', sequence: [...q.items].reverse() }, elapsed);
   if (q.type === 'match') return answerQuestion(s, { type: 'match', pairs: q.pairs.map(([l], i) => [l, q.pairs[(i + 1) % q.pairs.length][1]]) }, elapsed);
+  if (q.type === 'multi') return answerQuestion(s, { type: 'multi', indices: [q.answers[0], [0, 1, 2, 3, 4].find(i => !q.answers.includes(i))!] }, elapsed);
   return answerQuestion(s, { type: 'choice', index: (q.answer + 1) % q.choices.length }, elapsed);
 };
 
@@ -896,5 +901,157 @@ describe('時間切れのときに、途中まで入れた答え', () => {
 
   it('4択・○×は押す前に時間が切れるので、答えは無い', () => {
     expect(partialResponse(choiceQ('1'), ['一'], [['あ', 'A']])).toBeNull();
+  });
+});
+
+describe('「2つ選べ」', () => {
+  const multiQ = (id: string): Question => ({
+    id, type: 'multi', text: `正しいものを2つ選ぼう${id}`, choices: ['A', 'B', 'C', 'D', 'E'], answers: [1, 3], explain: '解説', source: '出典',
+  });
+
+  it('2つとも合っていれば正解。選んだ順は問わない', () => {
+    const s = start([multiQ('1')]);
+    expect(answerQuestion(s, { type: 'multi', indices: [3, 1] }, 5).lastResult?.correct).toBe(true);
+  });
+
+  it('1つだけ合っていても不正解で、まちがえたときと同じダメージを受け、連続正解も0に戻る', () => {
+    const s = createBattle([multiQ('1')], { ...config }, fixedRng(), { streak: 2 });
+    const r = answerQuestion(s, { type: 'multi', indices: [1, 2] }, 5).lastResult!;
+    expect(r.correct).toBe(false);
+    expect(r.damageToPlayer).toBe(config.enemyAttack);
+    expect(r.streak).toBe(0);
+  });
+
+  it('同じ選択肢を2回数えても正解にならない', () => {
+    const s = start([multiQ('1')]);
+    expect(answerQuestion(s, { type: 'multi', indices: [1, 1] }, 5).lastResult?.correct).toBe(false);
+    expect(answerQuestion(s, { type: 'multi', indices: [1, 3, 0] }, 5).lastResult?.correct).toBe(false);
+  });
+
+  it('いくつ合っていたかを数える（解説で「1つは合ってた」と見せるため）', () => {
+    const q = multiQ('1');
+    expect(multiHits(q, [1, 2])).toBe(1);
+    expect(multiHits(q, [0, 2])).toBe(0);
+    expect(multiHits(q, [3, 1])).toBe(2);
+  });
+
+  it('考える時間は15秒（4択の10秒より長い）', () => {
+    expect(thinkSeconds(multiQ('1'), config)).toBe(15);
+    expect(thinkSeconds(choiceQ('2'), config)).toBe(10);
+  });
+
+  it('読む時間には、5つの選択肢も入る', () => {
+    const q = multiQ('1');
+    expect(readSeconds(q)).toBeCloseTo((q.text.length + 5) / READ_CPS);
+  });
+
+  it('選択肢の並びは5つとも混ぜて出す', () => {
+    const p = createBattle([multiQ('1')], config, () => 0.3).current;
+    expect([...p.choiceOrder].sort()).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it('切り分けは、まちがいを2つ消して3つから2つ選ぶ形にする（正解は消さない）', () => {
+    for (let i = 0; i < 10; i++) {
+      const gone = cutChoices(start([multiQ('1')]).current, () => i / 10);
+      expect(gone).toHaveLength(2);
+      expect(gone.some(g => g === 1 || g === 3)).toBe(false);
+    }
+  });
+
+  it('時間切れのときは、選びかけの答えを解説に出す（何も選んでいなければ出さない）', () => {
+    expect(partialResponse(multiQ('1'), [], [], [2])).toEqual({ type: 'multi', indices: [2] });
+    expect(partialResponse(multiQ('1'), [], [], [])).toBeNull();
+  });
+
+  it('連続正解の難問に選ばれる（○×とちがって除かない）', () => {
+    const s = createBattle([choiceQ('1'), multiQ('m')], config, fixedRng(), { keepOrder: true, streak: 3, difficultyOf: id => (id === 'm' ? 'hard' : 'easy') });
+    expect(s.current.question.id).toBe('m');
+    expect(s.current.ramped).toBe(true);
+  });
+});
+
+describe('1問目を決めて出す戦い（草原の1周目の3体目・4体目）', () => {
+  it('連続正解で難問の番でも、1問目は差し替えない', () => {
+    const s = createBattle([matchQ('lead'), choiceQ('h')], config, fixedRng(), { keepOrder: true, streak: 3, difficultyOf: id => (id === 'h' ? 'hard' : 'easy'), fixedFirst: true });
+    expect(s.current.question.id).toBe('lead');
+    expect(s.current.ramped).toBeUndefined();
+  });
+});
+
+describe('読み込み直しても続きから戦えるよう、戦いの状態を保存する', () => {
+  const qs = [choiceQ('1'), orderQ('2'), matchQ('3'), choiceQ('4', 2)];
+  const bank = new Map(qs.map(q => [q.id, q]));
+  const find = (id: string) => bank.get(id);
+  /** 保存して文字にし、読み込み直して戻す（localStorage を通したのと同じ） */
+  const reload = (s: BattleState, opts: Parameters<typeof restoreBattle>[2] = {}) =>
+    restoreBattle(JSON.parse(JSON.stringify(snapshotBattle(s))), find, opts);
+  const begin = () => createBattle(qs, { ...config, intents: true }, Math.random, { keepOrder: true, playerHp: 80, streak: 2 });
+
+  it('問題が出ている途中で戻すと、同じ問題・同じ選択肢の並び・同じ予告・同じHPで続く（読み込み直しで問題を引き直せない）', () => {
+    const s = proceed(answerCorrectly(begin()));
+    const back = reload(s)!;
+    expect(back.phase).toBe('question');
+    expect(back.current).toEqual(s.current);
+    expect([back.playerHp, back.enemyHp, back.combo, back.streak, back.answeredCount, back.correctCount]).toEqual([s.playerHp, s.enemyHp, s.combo, s.streak, s.answeredCount, s.correctCount]);
+    expect(back.queue.map(q => q.id)).toEqual(s.queue.map(q => q.id));
+    expect(back.pool.map(q => q.id)).toEqual(s.pool.map(q => q.id));
+  });
+
+  it('戻した戦いは、そのまま答えて続けられ、同じ答えなら同じ結果になる', () => {
+    const s = proceed(answerCorrectly(begin()));
+    const back = reload(s, { rng: fixedRng() })!;
+    expect(answerCorrectly(back, 3).enemyHp).toBe(answerCorrectly(s, 3).enemyHp);
+    expect(answerWrongly(back).playerHp).toBe(answerWrongly(s).playerHp);
+  });
+
+  it('作戦を選んだあとに戻すと、作戦は選び直しになる（問題は同じ）', () => {
+    const s = chooseTactic(begin(), 'attack');
+    const back = reload(s)!;
+    expect(back.tactic).toBe('normal');
+    expect(back.current.question.id).toBe(s.current.question.id);
+  });
+
+  it('解説を出している途中で戻すと、答えた結果（ダメージ・正誤）が残っている', () => {
+    const s = answerWrongly(begin());
+    const back = reload(s)!;
+    expect(back.phase).toBe('feedback');
+    expect(back.lastResult).toEqual(s.lastResult);
+    expect(back.playerHp).toBe(s.playerHp);
+  });
+
+  it('まちがえて倒れたあとに戻しても、負けたまま（読み込み直しで負けを消せない）', () => {
+    let s = createBattle(qs, { ...config, enemyAttack: 100 }, fixedRng(), { keepOrder: true });
+    s = proceed(answerWrongly(s));
+    expect(s.phase).toBe('lost');
+    expect(reload(s)!.phase).toBe('lost');
+  });
+
+  it('連続正解の難問の選び方は、戻すときに渡し直したものを使う（関数と乱数は保存しない）', () => {
+    const difficultyOf = (): Difficulty => 'hard';
+    const solved = () => false;
+    const back = reload(begin(), { difficultyOf, solved })!;
+    expect(back.difficultyOf).toBe(difficultyOf);
+    expect(back.solved).toBe(solved);
+    expect(typeof back.rng).toBe('function');
+    expect(JSON.stringify(snapshotBattle(begin()))).not.toContain('function');
+  });
+
+  it('保存した問題が無くなっていたら（問題を直して消したあと）、山からは除いて続ける', () => {
+    const s = begin();
+    const gone = s.queue[0].id;
+    const back = restoreBattle(JSON.parse(JSON.stringify(snapshotBattle(s))), id => (id === gone ? undefined : find(id)))!;
+    expect(back.queue.map(q => q.id)).not.toContain(gone);
+    expect(back.pool.map(q => q.id)).not.toContain(gone);
+  });
+
+  it('いま出ている問題が無くなっていたら、戻せない（null）', () => {
+    const s = begin();
+    const cur = s.current.question.id;
+    expect(restoreBattle(JSON.parse(JSON.stringify(snapshotBattle(s))), id => (id === cur ? undefined : find(id)))).toBeNull();
+  });
+
+  it('壊れた保存データは戻せない（null）', () => {
+    expect(restoreBattle({} as never, find)).toBeNull();
+    expect(restoreBattle(null as never, find)).toBeNull();
   });
 });

@@ -1,0 +1,60 @@
+import { describe, it, expect } from 'vitest';
+import { storeJourney, loadJourney, clearJourney, type Journey } from './journey';
+import { startRun, winStage } from './progress';
+import { startDelve } from './dungeon';
+import { createBattle, snapshotBattle, DEFAULT_CONFIG, type Question } from './battle';
+
+/** localStorage の代わり（読み込み直しても残る入れ物） */
+const memoryStore = () => {
+  const m = new Map<string, string>();
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), raw: m };
+};
+
+const q: Question = { id: 'basic-x', type: 'choice', text: '問題', choices: ['A', 'B'], answer: 0, explain: '', source: '' };
+const battle = () => ({ state: snapshotBattle(createBattle([q], DEFAULT_CONFIG, () => 0.5)), answers: [{ id: 'basic-y', genre: 'basic' as const, correct: true }], ramped: 1, lastResponse: null });
+
+describe('連戦の途中の記録', () => {
+  it('地域の連戦（敵と敵のあいだ）を保存して読み込むと、同じ連戦が戻る', () => {
+    const store = memoryStore();
+    const run = winStage(startRun('basic', 0, ['quick']), 70, 15, ['basic-1'], 3);
+    storeJourney({ kind: 'region', run }, store);
+    expect(loadJourney(store)).toEqual({ kind: 'region', run });
+  });
+
+  it('戦いの途中も保存できる（戦いの状態・答えた問題・最初の依頼か）', () => {
+    const store = memoryStore();
+    const j: Journey = { kind: 'region', run: startRun('basic'), first: true, battle: battle() };
+    storeJourney(j, store);
+    expect(loadJourney(store)).toEqual(j);
+  });
+
+  it('地下迷宮の途中も保存できる（戦い・ごほうび選び・階のあいだ）', () => {
+    const store = memoryStore();
+    for (const j of [
+      { kind: 'dungeon', step: 'battle', delve: startDelve(), enemy: 'basic-2', battle: battle() },
+      { kind: 'dungeon', step: 'reward', delve: { floor: 3, hp: 60, money: 30 } },
+      { kind: 'dungeon', step: 'between', delve: { floor: 3, hp: 60, money: 30, asked: ['a'] } },
+    ] as Journey[]) {
+      storeJourney(j, store);
+      expect(loadJourney(store)).toEqual(j);
+    }
+  });
+
+  it('消すと、もう読み込めない', () => {
+    const store = memoryStore();
+    storeJourney({ kind: 'region', run: startRun('basic') }, store);
+    clearJourney(store);
+    expect(loadJourney(store)).toBeNull();
+  });
+
+  it('無い・壊れた・形の合わない記録は読み込まない', () => {
+    const store = memoryStore();
+    expect(loadJourney(store)).toBeNull();
+    for (const bad of ['{', 'null', '{"kind":"region"}', '{"kind":"region","run":{"genre":"nowhere","stage":0,"loot":[],"hp":100,"money":0}}',
+      '{"kind":"dungeon","step":"battle","delve":{"floor":1,"hp":100,"money":0}}', '{"kind":"dungeon","step":"fly","delve":{"floor":1,"hp":100,"money":0}}',
+      '{"kind":"region","run":{"genre":"basic","stage":0,"loot":[],"hp":100,"money":0},"battle":{"state":null,"answers":[]}}']) {
+      store.raw.set('qa-isekai-quest/journey', bad);
+      expect(loadJourney(store), bad).toBeNull();
+    }
+  });
+});

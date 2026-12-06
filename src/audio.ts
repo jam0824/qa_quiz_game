@@ -62,7 +62,7 @@ const SCREEN_MUSIC: Record<string, MusicId> = {
   title: 'title', prologue: 'title', register: 'title', confirm: 'title', arrive: 'title', ending: 'title', 'true-ending': 'title',
   guild: 'guild', shop: 'guild', items: 'guild', book: 'guild', card: 'guild', roster: 'guild', wanted: 'guild',
   exam: 'guild', license: 'guild', rankup: 'guild', special: 'guild', pack: 'guild', basics: 'guild',
-  map: 'map', quests: 'map', accept: 'map',
+  map: 'map', quests: 'map', accept: 'map', resume: 'map',
   boss: 'boss',
   delve: 'dungeon', void: 'dungeon',
 };

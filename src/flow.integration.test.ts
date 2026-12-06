@@ -3,7 +3,8 @@ import { describe, it, expect } from 'vitest';
 import { newSave, bankRun, startRun, winStage, defeatEnemy, runCleared, applyExam, recordAnswers, MAX_HP, type Save, type Run } from './progress';
 import { questFirst, questionsFor, askedLast, stageOrder } from './pool';
 import { REGIONS, battleConfigFor } from './content';
-import { createBattle, answerQuestion, proceed, isExhausted } from './battle';
+import { createBattle, answerQuestion, proceed, isExhausted, snapshotBattle, restoreBattle, type BattleState, type Response } from './battle';
+import { storeJourney, loadJourney, clearJourney, type Journey } from './journey';
 import { defeatBounty } from './wanted';
 import { difficulty } from './difficulty';
 import { firstQuestConfig, lessonBefore, lessonAfter, learn } from './lessons';
@@ -104,7 +105,7 @@ describe('統合テスト：連続正解で前へ出す難問も、同じ連戦�
       for (let i = 0; i < 6; i++) {
         const q = b.current.question;
         used.push(q.id);
-        const right = q.type === 'choice' ? { type: 'choice' as const, index: q.answer } : q.type === 'order' ? { type: 'order' as const, sequence: q.items } : { type: 'match' as const, pairs: q.pairs };
+        const right = q.type === 'choice' ? { type: 'choice' as const, index: q.answer } : q.type === 'order' ? { type: 'order' as const, sequence: q.items } : q.type === 'multi' ? { type: 'multi' as const, indices: q.answers } : { type: 'match' as const, pairs: q.pairs };
         b = proceed(answerQuestion(b, right, 5));
       }
       expect(used.filter(id => asked.includes(id)), enemy.name).toEqual([]);
@@ -158,7 +159,7 @@ describe('統合テスト：誓約と連続正解が、連戦・戦闘・賞金�
     let battle = createBattle(order, battleConfigFor('quest', 1), () => 0.5, { keepOrder: true, difficultyOf: difficulty });
     for (let i = 0; i < 3; i++) {
       const q = battle.current.question;
-      const answer = q.type === 'choice' ? { type: 'choice' as const, index: q.answer } : q.type === 'order' ? { type: 'order' as const, sequence: q.items } : { type: 'match' as const, pairs: q.pairs };
+      const answer = q.type === 'choice' ? { type: 'choice' as const, index: q.answer } : q.type === 'order' ? { type: 'order' as const, sequence: q.items } : q.type === 'multi' ? { type: 'multi' as const, indices: q.answers } : { type: 'match' as const, pairs: q.pairs };
       battle = { ...answerQuestion(battle, answer, 15), enemyHp: 999 };
       battle = proceed(battle);
     }
@@ -173,7 +174,7 @@ describe('統合テスト：誓約と連続正解が、連戦・戦闘・賞金�
 describe('統合テスト：最初の依頼は基本だけ、2戦目の前に予告と作戦の講座、正解のターンの反撃で尽きたら拾ったものを持ち帰る', () => {
   const right = (b: ReturnType<typeof createBattle>) => {
     const q = b.current.question;
-    return q.type === 'choice' ? { type: 'choice' as const, index: q.answer } : q.type === 'order' ? { type: 'order' as const, sequence: q.items } : { type: 'match' as const, pairs: q.pairs };
+    return q.type === 'choice' ? { type: 'choice' as const, index: q.answer } : q.type === 'order' ? { type: 'order' as const, sequence: q.items } : q.type === 'multi' ? { type: 'multi' as const, indices: q.answers } : { type: 'match' as const, pairs: q.pairs };
   };
 
   it('草原の連戦を全問正解で進むと、講座は2戦目の前に1回だけ出る。反撃でHPが尽きたら力尽きて、それまでのカードと賞金を持ち帰る', () => {
@@ -229,7 +230,7 @@ describe('統合テスト：最初の依頼は基本だけ、2戦目の前に予
 describe('統合テスト：草原を全問正解で周回しても、1問目が毎回同じにならない', () => {
   const right = (b: ReturnType<typeof createBattle>) => {
     const q = b.current.question;
-    return q.type === 'choice' ? { type: 'choice' as const, index: q.answer } : q.type === 'order' ? { type: 'order' as const, sequence: q.items } : { type: 'match' as const, pairs: q.pairs };
+    return q.type === 'choice' ? { type: 'choice' as const, index: q.answer } : q.type === 'order' ? { type: 'order' as const, sequence: q.items } : q.type === 'multi' ? { type: 'multi' as const, indices: q.answers } : { type: 'match' as const, pairs: q.pairs };
   };
   /** 最初の依頼を全問正解で戦い、出た問題の順を返す（3問続けて正解すると、4問目に難問が出る） */
   const firstQuest = (s: Save) => {
@@ -262,7 +263,7 @@ describe('統合テスト：草原を全問正解で周回しても、1問目が
 describe('統合テスト：草原を全問正解で2周しても、2周目の難問が1周目と同じ問題にならない', () => {
   const right = (b: ReturnType<typeof createBattle>) => {
     const q = b.current.question;
-    return q.type === 'choice' ? { type: 'choice' as const, index: q.answer } : q.type === 'order' ? { type: 'order' as const, sequence: q.items } : { type: 'match' as const, pairs: q.pairs };
+    return q.type === 'choice' ? { type: 'choice' as const, index: q.answer } : q.type === 'order' ? { type: 'order' as const, sequence: q.items } : q.type === 'multi' ? { type: 'multi' as const, indices: q.answers } : { type: 'match' as const, pairs: q.pairs };
   };
   /** main.ts と同じ組み立てで草原をルートコーズまで全問正解で進み、答えた記録と、難問として出た問題を返す */
   const clearRun = (s: Save) => {
@@ -317,7 +318,7 @@ describe('統合テスト：上級の連戦は、ルートコーズに近づく�
       while (b.phase === 'question') {
         answered.push(b.current.question.id);
         const q = b.current.question;
-        b = proceed(answerQuestion(b, q.type === 'choice' ? { type: 'choice', index: q.answer } : q.type === 'order' ? { type: 'order', sequence: q.items } : { type: 'match', pairs: q.pairs }, 15));
+        b = proceed(answerQuestion(b, q.type === 'choice' ? { type: 'choice', index: q.answer } : q.type === 'order' ? { type: 'order', sequence: q.items } : q.type === 'multi' ? { type: 'multi', indices: q.answers } : { type: 'match', pairs: q.pairs }, 15));
       }
       easyShare.push(answered.filter(id => difficulty(id) === 'easy').length / answered.length);
       if (boss) bossIds = answered;
@@ -368,5 +369,109 @@ describe('統合テスト：敵のカードは50%で落ち、倒した記録と�
     // 倒れた：連戦は持ち帰らない
     expect(s.clearedQuests).toEqual([basic.quests[0].id]);
     expect(ownedCards(s)).toEqual([1]);
+  });
+});
+
+describe('統合テスト：連戦の途中で読み込み直しても、続きから再開できる', () => {
+  /** localStorage の代わり（読み込み直しても残る入れ物） */
+  const memoryStore = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+  };
+  const r = REGIONS[0];
+  const bank = new Map(questionsFor(r.genre).map(q => [q.id, q]));
+  const right = (b: BattleState): Response => {
+    const q = b.current.question;
+    return q.type === 'choice' ? { type: 'choice', index: q.answer } : q.type === 'order' ? { type: 'order', sequence: q.items } : q.type === 'multi' ? { type: 'multi', indices: q.answers } : { type: 'match', pairs: q.pairs };
+  };
+  const wrong = (b: BattleState): Response => {
+    const q = b.current.question;
+    return q.type === 'choice' ? { type: 'choice', index: (q.answer + 1) % q.choices.length } : q.type === 'order' ? { type: 'order', sequence: [...q.items].reverse() } : q.type === 'multi' ? { type: 'multi', indices: [0, 1, 2, 3, 4].filter(i => !q.answers.includes(i)).slice(0, 2) } : { type: 'match', pairs: [] };
+  };
+  const quest = (run: { stage: number; hp: number; streak?: number }, enemyAttack?: number) =>
+    createBattle(questionsFor(r.genre), { ...battleConfigFor('quest', r.quests[run.stage].stars, r.level), ...(enemyAttack ? { enemyAttack } : {}) }, Math.random, { keepOrder: true, playerHp: run.hp, streak: run.streak });
+  /** main.ts と同じ：戦いの状態が変わるたびに、連戦と戦いの途中を残す */
+  const checkpoint = (store: ReturnType<typeof memoryStore>, run: Journey & { kind: 'region' }, b: BattleState, answers: { id: string; genre: 'basic'; correct: boolean }[]) =>
+    storeJourney({ ...run, battle: { state: snapshotBattle(b), answers, ramped: 0, lastResponse: null } }, store);
+
+  it('1体倒す → 2体目の途中まで答える → 読み込み直す → 同じ問題・同じHPから続けて倒す → 帰ると、1体目と2体目の分のカードと賞金・答えた問題が全部残る', () => {
+    const store = memoryStore();
+    let s = newSave('a');
+    // 1体目を倒し、帰るか進むかを選ぶところで保存する
+    let b = quest(startRun('basic'));
+    while (b.phase === 'question') b = proceed(answerQuestion(b, right(b), 15));
+    const d = defeatEnemy(s, startRun('basic'), { hp: b.playerHp, bounty: 15, streak: b.streak }, () => 0);
+    s = d.save;
+    storeJourney({ kind: 'region', run: d.run }, store);
+
+    // 読み込み直す：連戦の途中が戻る
+    const j1 = loadJourney(store)!;
+    expect(j1.kind === 'region' && j1.run).toEqual(d.run);
+    const run = (j1 as Journey & { kind: 'region' }).run;
+
+    // 2体目：1問まちがえ、1問正解し、次の問題が出たところで読み込み直す
+    b = quest(run);
+    const answers: { id: string; genre: 'basic'; correct: boolean }[] = [];
+    checkpoint(store, { kind: 'region', run }, b, answers);
+    for (const res of [wrong, right]) {
+      const id = b.current.question.id;
+      b = answerQuestion(b, res(b), 15);
+      answers.push({ id, genre: 'basic', correct: b.lastResult!.correct });
+      checkpoint(store, { kind: 'region', run }, b, [...answers]);
+      b = proceed(b);
+      checkpoint(store, { kind: 'region', run }, b, [...answers]);
+    }
+    const j2 = loadJourney(store) as Journey & { kind: 'region' };
+    const back = restoreBattle(j2.battle!.state, id => bank.get(id))!;
+    // 読み込み直しても、出ていた問題もHPも敵のHPも変わらない
+    expect(back.current.question.id).toBe(b.current.question.id);
+    expect(back.current.choiceOrder).toEqual(b.current.choiceOrder);
+    expect([back.playerHp, back.enemyHp]).toEqual([b.playerHp, b.enemyHp]);
+    expect(back.playerHp).toBeLessThan(run.hp);
+
+    // 続きから倒しきる
+    let c = back;
+    const after = [...j2.battle!.answers];
+    while (c.phase === 'question') {
+      after.push({ id: c.current.question.id, genre: 'basic', correct: true });
+      c = proceed(answerQuestion(c, right(c), 15));
+    }
+    expect(c.phase).toBe('won');
+    const d2 = defeatEnemy(s, j2.run, { hp: c.playerHp, bounty: 15 }, () => 0);
+    s = recordAnswers(bankRun(d2.save, d2.run), after);
+    clearJourney(store);
+
+    expect(s.huntCards).toEqual([r.quests[0].id, r.quests[1].id]);
+    expect(s.money).toBe(30);
+    // 読み込み直す前に答えた問題も、記録に入る
+    expect(Object.keys(s.seen)).toEqual(expect.arrayContaining(answers.map(a => a.id)));
+    expect(s.seen[answers[0].id].ok).toBe(false);
+    expect(loadJourney(store)).toBeNull();
+  });
+
+  it('まちがえて倒れた直後に読み込み直しても、負けは消えない（拾ったカードを守るために読み込み直すことはできない）', () => {
+    const store = memoryStore();
+    const run = { ...startRun('basic'), stage: 1, loot: [r.quests[0].id], money: 15, hp: 10 };
+    let b = quest(run, 40);
+    b = proceed(answerQuestion(b, wrong(b), 5));
+    expect(b.phase).toBe('lost');
+    checkpoint(store, { kind: 'region', run }, b, []);
+    const j = loadJourney(store) as Journey & { kind: 'region' };
+    expect(restoreBattle(j.battle!.state, id => bank.get(id))!.phase).toBe('lost');
+  });
+
+  it('地下迷宮：階を倒す → ごほうびを選ぶ前に読み込み直す → 選ぶ → 階のあいだで読み込み直す → 預かりの賞金とHPが残っている', () => {
+    const store = memoryStore();
+    let s: Save = newSave('a');
+    const won = winFloor(startDelve(), 80, ['x']);
+    storeJourney({ kind: 'dungeon', step: 'reward', delve: won }, store);
+    const j1 = loadJourney(store)!;
+    expect(j1).toEqual({ kind: 'dungeon', step: 'reward', delve: won });
+    const got = takeReward(s, (j1 as { delve: typeof won }).delve, 'money');
+    s = got.save;
+    storeJourney({ kind: 'dungeon', step: 'between', delve: got.delve }, store);
+    const j2 = loadJourney(store) as { delve: typeof won };
+    expect(j2.delve).toEqual({ floor: 2, hp: 80, money: 10, asked: ['x'] });
+    expect(bankDelve(s, j2.delve).money).toBe(10);
   });
 });

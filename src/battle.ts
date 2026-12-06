@@ -33,12 +33,26 @@ export type MatchQuestion = {
   source: string;
 };
 
-export type Question = ChoiceQuestion | OrderQuestion | MatchQuestion;
+/** 「2つ選べ」：5つの選択肢から、正しいものを2つ選ぶ。2つとも合っていれば正解 */
+export type MultiQuestion = {
+  id: string;
+  type: 'multi';
+  text: string;
+  /** 5つの選択肢 */
+  choices: string[];
+  /** 正解の2つの添字（choices の添字） */
+  answers: [number, number];
+  explain: string;
+  source: string;
+};
+
+export type Question = ChoiceQuestion | OrderQuestion | MatchQuestion | MultiQuestion;
 
 export type Response =
   | { type: 'choice'; index: number }
   | { type: 'order'; sequence: string[] }
-  | { type: 'match'; pairs: [string, string][] };
+  | { type: 'match'; pairs: [string, string][] }
+  | { type: 'multi'; indices: number[] };
 
 export type BattleConfig = {
   playerMaxHp: number;
@@ -52,8 +66,8 @@ export type BattleConfig = {
   /** 2問目以降の連続正解1回ごとに足すダメージ */
   comboBonus: number;
   comboBonusMax: number;
-  /** 考える時間（秒）。4択・○×は1問、並べ替えは項目1つ、組み合わせは1組あたり。制限時間は、これに問題文と選択肢を読む時間を足したもの */
-  timeLimit: { choice: number; order: number; match: number };
+  /** 考える時間（秒）。4択・○×・「2つ選べ」は1問、並べ替えは項目1つ、組み合わせは1組あたり。制限時間は、これに問題文と選択肢を読む時間を足したもの */
+  timeLimit: { choice: number; order: number; match: number; multi: number };
   pointsPerCorrect: number;
   clearBonus: number;
   /** 昇格試験：決まった問題数に答えたら、合格ライン以上の正解で合格。HPは減らず、貢献度ももらえない */
@@ -159,12 +173,13 @@ export const READ_CPS = 8;
 export function thinkSeconds(q: Question, c: BattleConfig): number {
   if (q.type === 'order') return q.items.length * c.timeLimit.order;
   if (q.type === 'match') return q.pairs.length * c.timeLimit.match;
+  if (q.type === 'multi') return c.timeLimit.multi;
   return c.timeLimit.choice;
 }
 
 /** 問題文と選択肢（並べ替えの項目・組み合わせの左右）を読むのにかかる秒数 */
 export function readSeconds(q: Question): number {
-  const shown = q.type === 'choice' ? q.choices : q.type === 'order' ? q.items : q.pairs.flat();
+  const shown = q.type === 'choice' || q.type === 'multi' ? q.choices : q.type === 'order' ? q.items : q.pairs.flat();
   return (q.text.length + shown.join('').length) / READ_CPS;
 }
 
@@ -177,7 +192,7 @@ export const DEFAULT_CONFIG: BattleConfig = {
   criticalMultiplier: 1.5,
   comboBonus: 2,
   comboBonusMax: 8,
-  timeLimit: { choice: 10, order: 4, match: 5 },
+  timeLimit: { choice: 10, order: 4, match: 5, multi: 15 },
   pointsPerCorrect: 10,
   clearBonus: 30,
 };
@@ -290,12 +305,13 @@ function decideIntent(config: BattleConfig, enemyHp: number, rng: () => number, 
 
 /**
  * 時間切れのときに、途中まで入れた答え（解説で「あなたの答え」として見せるため）。
- * 何も入れていない・4択と○×（押す前に切れる）なら null。
+ * 何も入れていない・4択と○×（押す前に切れる）なら null。multi は「2つ選べ」で選びかけた選択肢の添字。
  * 組み合わせを途中まで正しく入れていたのに、時間切れの画面に正解しか出ず、合っていたか分からなかったため（16回目のプレイテスト）
  */
-export function partialResponse(question: Question, picked: string[], links: [string, string][]): Response | null {
+export function partialResponse(question: Question, picked: string[], links: [string, string][], multi: number[] = []): Response | null {
   if (question.type === 'order' && picked.length) return { type: 'order', sequence: picked.slice() };
   if (question.type === 'match' && links.length) return { type: 'match', pairs: links.map(([l, r]) => [l, r]) };
+  if (question.type === 'multi' && multi.length) return { type: 'multi', indices: multi.slice() };
   return null;
 }
 
@@ -376,17 +392,19 @@ function drawNext(pool: Question[], queue: Question[], lastId: string | null, rn
  * streak：前の戦いから持ちこす連続正解の数。difficultyOf：問題の難しさ（渡すと、連続正解に合わせて難しい問題を先に出す）
  * solved：前に正解したことのある問題か（難問は、まだ解けていない問題を先に選ぶ）
  * asked：同じ連戦ですでに出した問題（難問として前へ出さない）
+ * fixedFirst：1問目は渡した順の先頭をそのまま出し、難問に差し替えない（草原の1周目で、新しい答え方を1問目に出すため）
  */
 export function createBattle(
   questions: Question[],
   config: BattleConfig = DEFAULT_CONFIG,
   rng: () => number = Math.random,
-  { keepOrder = false, playerHp, streak = 0, difficultyOf, solved, asked }: { keepOrder?: boolean; playerHp?: number; streak?: number; difficultyOf?: (id: string) => Difficulty; solved?: (id: string) => boolean; asked?: readonly string[] } = {},
+  { keepOrder = false, playerHp, streak = 0, difficultyOf, solved, asked, fixedFirst = false }: { keepOrder?: boolean; playerHp?: number; streak?: number; difficultyOf?: (id: string) => Difficulty; solved?: (id: string) => boolean; asked?: readonly string[]; fixedFirst?: boolean } = {},
 ): BattleState {
   if (questions.length === 0) throw new Error('問題が1問もありません');
   // 誓約「敵が硬い」は、敵の最大HPそのものを増やす（回復・起き上がりの上限も同じ値を使うため）
   if (hasVow(config, 'tough')) config = { ...config, enemyMaxHp: Math.round(config.enemyMaxHp * TOUGH_RATIO) };
-  const { question, queue, ramped } = keepOrder ? drawNext(questions, questions, null, rng, streak, { difficultyOf, solved, asked }) : drawNext(questions, [], null, rng, streak, { difficultyOf, solved, asked });
+  const pick = fixedFirst ? {} : { difficultyOf, solved, asked };
+  const { question, queue, ramped } = keepOrder ? drawNext(questions, questions, null, rng, streak, pick) : drawNext(questions, [], null, rng, streak, pick);
   return {
     config,
     phase: 'question',
@@ -411,8 +429,16 @@ export function createBattle(
   };
 }
 
+/** 「2つ選べ」で、選んだもののうち正解だった数（同じ選択肢は1つと数える） */
+export const multiHits = (question: Question, indices: number[]): number =>
+  question.type === 'multi' ? new Set(indices).size - new Set(indices.filter(i => !question.answers.includes(i))).size : 0;
+
 export function isCorrect(question: Question, response: Response): boolean {
   if (question.type === 'choice' && response.type === 'choice') return response.index === question.answer;
+  // 「2つ選べ」：ちょうど2つ選び、2つとも正解。1つだけ合っていても不正解
+  if (question.type === 'multi' && response.type === 'multi') {
+    return response.indices.length === 2 && new Set(response.indices).size === 2 && multiHits(question, response.indices) === 2;
+  }
   if (question.type === 'order' && response.type === 'order') {
     return response.sequence.length === question.items.length && response.sequence.every((item, i) => item === question.items[i]);
   }
@@ -496,11 +522,12 @@ export function chooseTactic(state: BattleState, tactic: Tactic): BattleState {
 }
 
 /**
- * 道具「切り分け」：まちがいの選択肢を消す。4択なら2つ、3択なら1つ（2つ残す）。
+ * 道具「切り分け」：まちがいの選択肢を消す。4択なら2つ、3択なら1つ（2つ残す）。「2つ選べ」は2つ消して、3つから2つ選ぶ形にする。
  * ○×・並べ替え・組み合わせには使えない（空を返す）。返すのは消す選択肢の添字（元の choices の添字）
  */
 export function cutChoices(p: PresentedQuestion, rng: () => number = Math.random): number[] {
   const q = p.question;
+  if (q.type === 'multi') return shuffle(q.choices.map((_, i) => i).filter(i => !q.answers.includes(i)), rng).slice(0, 2);
   if (q.type !== 'choice' || q.choices.length < 3) return [];
   const wrong = shuffle(q.choices.map((_, i) => i).filter(i => i !== q.answer), rng);
   return wrong.slice(0, Math.min(2, q.choices.length - 2));
@@ -550,5 +577,47 @@ export function calcRewards(state: BattleState) {
   return {
     correctCount: state.correctCount,
     points: state.correctCount * c.pointsPerCorrect + (state.phase === 'won' ? c.clearBonus : 0),
+  };
+}
+
+// ===== 途中の保存 =====
+/**
+ * 読み込み直しても続きから戦えるように保存する、戦いの状態。問題はIDで持ち（地下迷宮は全部の問題が山になるので、中身まで持つと重い）、
+ * 関数と乱数は持たない（戻すときに渡し直す）
+ */
+export type BattleSnap = Omit<BattleState, 'pool' | 'queue' | 'current' | 'difficultyOf' | 'solved' | 'rng'> & {
+  pool: string[];
+  queue: string[];
+  current: Omit<PresentedQuestion, 'question'> & { question: string };
+};
+
+export function snapshotBattle(state: BattleState): BattleSnap {
+  const { pool, queue, current, difficultyOf: _d, solved: _s, rng: _r, ...rest } = state;
+  return { ...rest, pool: pool.map(q => q.id), queue: queue.map(q => q.id), current: { ...current, question: current.question.id } };
+}
+
+/**
+ * 保存した戦いの状態を戻す。いま出ている問題も選択肢の並びも予告も保存したときのままなので、読み込み直しても問題を引き直せない。
+ * 作戦は選び直しにする。山の問題が無くなっていたら（問題を直して消したあと）除き、いま出ている問題が無ければ戻せない（null）
+ */
+export function restoreBattle(
+  snap: BattleSnap,
+  find: (id: string) => Question | undefined,
+  { rng = Math.random, difficultyOf, solved }: { rng?: () => number; difficultyOf?: (id: string) => Difficulty; solved?: (id: string) => boolean } = {},
+): BattleState | null {
+  if (!snap || !Array.isArray(snap.pool) || !Array.isArray(snap.queue) || typeof snap.current?.question !== 'string' || !snap.config) return null;
+  const look = (ids: string[]) => ids.map(find).filter((q): q is Question => !!q);
+  const question = find(snap.current.question);
+  const pool = look(snap.pool);
+  if (!question || !pool.length) return null;
+  return {
+    ...snap,
+    pool,
+    queue: look(snap.queue),
+    current: { ...snap.current, question },
+    ...(snap.phase === 'question' ? { tactic: 'normal' as const } : {}),
+    difficultyOf,
+    solved,
+    rng,
   };
 }

@@ -9,6 +9,7 @@ import { AGILE_QUESTIONS } from './questions-agile';
 import { AI_QUESTIONS } from './questions-ai';
 import { DOMAIN_QUESTIONS } from './questions-domain';
 import { TERM_QUESTIONS } from './terms';
+import { MULTI_QUESTIONS } from './multi';
 import { difficulty, type Difficulty } from './difficulty';
 
 export const ALL_QUESTIONS: QuizQuestion[] = [
@@ -21,6 +22,7 @@ export const ALL_QUESTIONS: QuizQuestion[] = [
   ...AI_QUESTIONS,
   ...DOMAIN_QUESTIONS,
   ...TERM_QUESTIONS,
+  ...MULTI_QUESTIONS,
 ];
 
 export const questionsFor = (genre: GenreId) => ALL_QUESTIONS.filter(q => q.genre === genre);
@@ -112,10 +114,11 @@ export type DifficultyMix = { hard: number; normal: number };
 
 /**
  * いくつかのジャンルから、重ならないように count 問を選ぶ（昇格試験で使う）。まだ答えていない問題を先に選ぶ。
- * mix を渡すと、先に「難しい」「ふつう」の問題をその数だけ選ぶ。「難しい」が足りなければ、足りない分も「ふつう」から選ぶ
+ * mix を渡すと、先に「難しい」「ふつう」の問題をその数だけ選ぶ。「難しい」が足りなければ、足りない分も「ふつう」から選ぶ。
+ * allow を渡すと、それが true の問題だけから選ぶ（まだ出せない答え方の問題を除くため）
  */
-export function pickQuestions(genres: GenreId[], count: number, rng: () => number = Math.random, seen: Seen = {}, mix: DifficultyMix = { hard: 0, normal: 0 }): QuizQuestion[] {
-  const order = freshOrder(ALL_QUESTIONS.filter(q => genres.includes(q.genre)), seen, rng);
+export function pickQuestions(genres: GenreId[], count: number, rng: () => number = Math.random, seen: Seen = {}, mix: DifficultyMix = { hard: 0, normal: 0 }, allow: (q: QuizQuestion) => boolean = () => true): QuizQuestion[] {
+  const order = freshOrder(ALL_QUESTIONS.filter(q => genres.includes(q.genre) && allow(q)), seen, rng);
   const of = (d: Difficulty) => order.filter(q => difficulty(q.id) === d);
   const hard = of('hard').slice(0, Math.min(mix.hard, count));
   const normal = of('normal').slice(0, Math.min(mix.normal + mix.hard - hard.length, count - hard.length));

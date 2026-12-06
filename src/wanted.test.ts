@@ -3,6 +3,7 @@ import { BOUNTY, HARD_QUESTIONS, defeatBounty, ownWanted, payBounties, refillGui
 import { newSave, recordAnswers, type Save } from './progress';
 import { difficulty } from './difficulty';
 import { ALL_QUESTIONS } from './pool';
+import { openToPlayer } from './forms';
 
 const s0 = (over: Partial<Save> = {}): Save => ({ ...newSave('a'), ...over });
 
@@ -64,9 +65,11 @@ describe('ギルドの手配書', () => {
   });
 
   it('答えたことのある問題は貼らない', () => {
-    const answered = HARD_QUESTIONS.slice(0, HARD_QUESTIONS.length - 2);
+    // まだ出せない答え方の問題は、答えていなくても貼らないので、出せる問題だけで数える
+    const open = HARD_QUESTIONS.filter(id => openToPlayer(s0(), ALL_QUESTIONS.find(q => q.id === id)!));
+    const answered = open.slice(0, open.length - 2);
     const s = recordAnswers(s0(), answered.map(id => ({ id, correct: true })));
-    expect(refillGuildWanted(s, () => 0).guildWanted.sort()).toEqual(HARD_QUESTIONS.slice(-2).sort());
+    expect(refillGuildWanted(s, () => 0).guildWanted.sort()).toEqual(open.slice(-2).sort());
   });
 
   it('ギルドの手配書の問題に正解すると、高い賞金が入り、新しい手配書が貼られる', () => {
@@ -91,5 +94,16 @@ describe('ギルドの手配書', () => {
 
   it('ギルドの手配書は、1問で連戦の★1の敵2体分より多くは稼げない', () => {
     expect(BOUNTY.guild).toBeLessThanOrEqual(defeatBounty('quest', 1) * 2);
+  });
+});
+
+describe('ギルドの手配書と答え方の解禁', () => {
+  it('まだ出せない地域の「2つ選べ」と、草原の1周目の草原の計算の問題は貼らない', () => {
+    const s = newSave('a');
+    for (let i = 0; i < 40; i++) {
+      for (const id of refillGuildWanted(s, () => i / 40).guildWanted) {
+        expect(openToPlayer(s, ALL_QUESTIONS.find(q => q.id === id)!), id).toBe(true);
+      }
+    }
   });
 });

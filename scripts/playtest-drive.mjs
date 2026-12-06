@@ -10,6 +10,7 @@
 //   wait MS          待つ
 //   shot PATH [W H]  スクリーンショットを保存（PNG）
 //   eval JS          JavaScript を評価して結果を出す
+//   viewport W H     画面の大きさを決める（以後のコマンドでも使う。viewport off で戻す）
 //
 // 制限時間は「プレイ時間」で進める。エージェントが考えている実時間は数えず（コマンドの外ではページの時計を止める）、
 // 戦闘で答えを押すたびに、人がその問題を読んで答えるのにかかる時間だけ、ページの時計を進めてから押す：
@@ -59,6 +60,7 @@ const CLOCK = `(() => {
 
 const PACE_KEY = '__pt_pace';
 const PACE_DEFAULT = { cps: 9, base: 1.5 };
+const VIEWPORT_KEY = '__pt_viewport';
 
 /**
  * いま制限時間つきで答えている最中なら、この1回の押下にかかる人の時間（ミリ秒）を返し、時計を進める。
@@ -77,7 +79,7 @@ const ANSWER_TIME = (extraSec, item = false) => `(() => {
   let ms = ${extraSec} * 1000;
   if (${item}) ms += 600;
   else if (!pt.read) {
-    const shown = q.type === 'choice' ? q.choices.join('') : q.type === 'order' ? q.items.join('') : q.pairs.flat().join('');
+    const shown = q.type === 'choice' || q.type === 'multi' ? q.choices.join('') : q.type === 'order' ? q.items.join('') : q.pairs.flat().join('');
     pt.read = true;
     ms += (pace.base + (q.text.length * (pt.halfRead ? 0.5 : 1) + shown.length) / pace.cps) * 1000;
   } else ms += 600;
@@ -162,7 +164,8 @@ const SEE = `(() => {
     img.after(s);
   });
   const btns = [...document.querySelectorAll('button, [data-act]')].filter(b => vis(b) && !b.disabled && !b.closest('[inert]'));
-  const list = btns.map((b, i) => { b.dataset.pt = i + 1; return '[' + (i + 1) + '] ' + b.innerText.replace(/\\s+/g, ' ').trim(); });
+  // 「2つ選べ」で選んでいる選択肢は光って見えるので、文字でも分かるようにする
+  const list = btns.map((b, i) => { b.dataset.pt = i + 1; return '[' + (i + 1) + '] ' + (b.getAttribute('aria-pressed') === 'true' ? '（選んでいる）' : '') + b.innerText.replace(/\\s+/g, ' ').trim(); });
   const dis = [...document.querySelectorAll('button:disabled')].filter(vis).map(b => '(押せない) ' + b.innerText.replace(/\\s+/g, ' ').trim());
   const inputs = [...document.querySelectorAll('input')].filter(vis).map(i => '(入力欄) ' + (i.placeholder || i.name) + ' = ' + i.value);
   // ドラッグで動かすカード（d番号）と、置ける場所（t番号）
@@ -186,9 +189,21 @@ async function press(key) {
 }
 
 try {
+  // viewport で決めた大きさ（スマホの縦持ちなど）は、つなぐたびにかけ直す（つなぎを切ると戻るため）
+  const vp = await evaluate(`(() => { try { return localStorage.getItem('${VIEWPORT_KEY}'); } catch { return null; } })()`); // about:blank では読めない
+  if (vp && cmd !== 'viewport') {
+    const [w, h] = JSON.parse(vp);
+    await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: false });
+    await sleep(300);
+  }
   await evaluate(CLOCK);
   await evaluate('window.__ptc.thaw()');
-  if (cmd === 'see') console.log(await evaluate(SEE));
+  if (cmd === 'viewport') {
+    // viewport W H：画面の大きさを決める（headless のウィンドウは幅500px より狭くできないため）。viewport off で戻す
+    if (args[0] === 'off') await evaluate(`localStorage.removeItem('${VIEWPORT_KEY}')`);
+    else if (args.length) await evaluate(`localStorage.setItem('${VIEWPORT_KEY}', '[${+args[0]},${+args[1]}]')`);
+    console.log('画面の大きさ：', await evaluate(`localStorage.getItem('${VIEWPORT_KEY}') || '（決めていない）'`));
+  } else if (cmd === 'see') console.log(await evaluate(SEE));
   else if (cmd === 'click') {
     const { think, rest } = splitThink(args);
     const log = [];

@@ -1,0 +1,61 @@
+// 連戦の途中の記録：ページを読み込み直したり、ブラウザを閉じたりしても、連戦（地域・地下迷宮）の続きから再開するため。
+// 預かりの賞金・拾ったカード・HP・戦いの途中（いま出ている問題まで）を残す。ギルドへ戻る（帰る・倒れる・倒しきる）と消す。
+// 記録（Save）とは別に置く：連戦が終われば要らなくなるもので、記録の形を変えずに済むため
+import type { Run } from './progress';
+import type { Delve } from './dungeon';
+import type { BattleSnap, Response } from './battle';
+import type { GenreId } from './questions';
+import { REGIONS } from './content';
+
+/** 戦いの途中：戦いの状態と、画面の側で持っている記録（答えた問題・難問の数・直前の答え） */
+export type BattleSave = {
+  state: BattleSnap;
+  /** この戦いで答えた問題（戦いが終わったときに、まとめて記録へ足す） */
+  answers: { id: string; genre: GenreId; correct: boolean }[];
+  /** 連続正解で前へ出した難問の数 */
+  ramped: number;
+  /** 直前の答え（解説の「あなたの答え」に使う） */
+  lastResponse: Response | null;
+};
+
+export type Journey =
+  /** 地域の連戦。battle が無ければ、敵と敵のあいだ（帰るか進むかを選ぶところ）。first は最初の依頼 */
+  | { kind: 'region'; run: Run; first?: boolean; battle?: BattleSave }
+  /** 地下迷宮：ごほうびを選ぶところ（delve は倒した次の階へ進んだあと）・階のあいだ */
+  | { kind: 'dungeon'; step: 'reward' | 'between'; delve: Delve }
+  /** 地下迷宮の戦いの途中。enemy は絵と名前に使ったクエストの敵のID（読み込み直しで敵が替わらないように） */
+  | { kind: 'dungeon'; step: 'battle'; delve: Delve; enemy: string; battle: BattleSave };
+
+const KEY = 'qa-isekai-quest/journey';
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+export function storeJourney(j: Journey, store: Pick<Storage, 'setItem'> = localStorage) {
+  store.setItem(KEY, JSON.stringify(j));
+}
+
+export function clearJourney(store: Pick<Storage, 'removeItem'> = localStorage) {
+  store.removeItem(KEY);
+}
+
+const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const okRun = (r: unknown) =>
+  isObj(r) && REGIONS.some(x => x.genre === r.genre) && num(r.stage) && Array.isArray(r.loot) && num(r.hp) && num(r.money);
+const okDelve = (d: unknown) => isObj(d) && num(d.floor) && num(d.hp) && num(d.money);
+const okBattle = (b: unknown) => isObj(b) && isObj(b.state) && Array.isArray(b.answers) && num(b.ramped);
+
+/** 連戦の途中の記録を読む。無い・壊れている・形が合わないときは null（その連戦は再開できない） */
+export function loadJourney(store: Pick<Store, 'getItem'> = localStorage): Journey | null {
+  try {
+    const raw = store.getItem(KEY);
+    if (!raw) return null;
+    const j = JSON.parse(raw);
+    if (!isObj(j)) return null;
+    if (j.kind === 'region') return okRun(j.run) && (j.battle === undefined || okBattle(j.battle)) ? (j as Journey) : null;
+    if (j.kind !== 'dungeon' || !okDelve(j.delve)) return null;
+    if (j.step === 'reward' || j.step === 'between') return j as Journey;
+    return j.step === 'battle' && typeof j.enemy === 'string' && okBattle(j.battle) ? (j as Journey) : null;
+  } catch {
+    return null;
+  }
+}

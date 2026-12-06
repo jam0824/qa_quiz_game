@@ -16,6 +16,9 @@ import {
   TACTICS,
   TACTIC_IDS,
   partialResponse,
+  multiHits,
+  snapshotBattle,
+  restoreBattle,
   type Tactic,
   type BattleConfig,
   type BattleState,
@@ -27,6 +30,9 @@ import { enemyArt, type Pose } from './enemyArt';
 import { UI_ART } from './uiArt';
 import { syllabusPdf } from './syllabusPdf';
 import { difficulty } from './difficulty';
+import { formOf, type Form } from './forms';
+import { breakUnits, breaksMidWord, canSegment } from './wordBreak';
+import type { BattleSave } from './journey';
 import { playSe, type MusicId } from './audio';
 import { ParticleLayer, impact, popText, reducedMotion, screenFlash, shake, shockwave, slamText, slash, speedLines, typewriter, wait } from './effects';
 
@@ -38,6 +44,14 @@ const ATTACK_NAMES = ['鋭い指摘', 'バグ報告', '再現手順の提示', '
 const OX_MARKS = ['ui_maru.png', 'ui_batsu.png'];
 /** はじめての戦闘で出す、答え方の案内 */
 const ATTACK_HINT = '正解すると攻撃！<br><small>まちがえる・時間切れで、敵の攻撃を食らう</small>';
+/** 初めての答え方の案内（その形の問題に初めて答えるとき） */
+const FORM_HINTS: Partial<Record<Form, string>> = {
+  match: '左と右を1つずつ押して、線で結ぶ<br><small>全部結ぶと答えになる。結んだ項目を押すと外れる</small>',
+  order: '正しい順に、1つずつ押していく<br><small>押した順に並ぶ。まちがえたら「1つ戻す」</small>',
+  multi: '正しいものを2つ選んで「決める」<br><small>1つだけ合っていても不正解。押し直すと外れる</small>',
+};
+/** 「2つ選べ」で選ぶ数 */
+const MULTI_PICKS = 2;
 
 /** 戦闘の種類：クエスト・地域のボス・最後のボス・手配書の討伐（1問勝負）・昇格試験・適性検査（チュートリアルの1問） */
 export type BattleKind = 'quest' | 'boss' | 'final' | 'wanted' | 'exam' | 'check';
@@ -77,10 +91,18 @@ export type BattleOptions = {
   asked?: readonly string[];
   /** 前に正解したことのある問題か（連続正解の難問は、まだ解けていない問題を先に選ぶ） */
   solved?: (id: string) => boolean;
+  /** 1問目は渡した順の先頭をそのまま出し、難問に差し替えない（草原の1周目で、新しい答え方を1問目に出すとき） */
+  fixedFirst?: boolean;
+  /** まだ1問も答えていない答え方。その形の問題が初めて出たときに案内を出す */
+  formHints?: Form[];
   /** 持ち枠の道具のカード（手札）。戦闘中に使えるもの（切り分け・デバッガ・リトライ）を画面に出す */
   hand?: ItemId[];
   /** 道具のカードを1枚使ったとき（記録から減らすため） */
   onUseItem?: (id: ItemId) => void;
+  /** 読み込み直す前に保存した戦いの途中。渡すと、その続き（出ていた問題・HP・答えた問題）から始める */
+  resume?: BattleSave;
+  /** 戦いの状態が変わるたび（始め・答えた・次の問題が出た）に呼ぶ。連戦の途中として保存し、読み込み直しても続きから戦えるようにする */
+  onCheckpoint?: (b: BattleSave) => void;
 };
 
 export type BattleOutcome = {
@@ -130,6 +152,14 @@ let busy = false;
 /** この戦闘で敵がもう倒れたか（とどめの演出を二度流さないため） */
 let enemyDown = false;
 let orderPicked: string[] = [];
+/** 「2つ選べ」で選んでいる選択肢（元の choices の添字） */
+let multiPicked: number[] = [];
+/** 切り分けで消した選択肢（「2つ選べ」で選び直したときに、また出さないため） */
+let cutGone: number[] = [];
+/** この戦闘で、まだ案内を出していない初めての答え方 */
+let formsToTeach: Form[] = [];
+/** 初めての答え方の案内を出しているか（最初に選択肢を押したら消す） */
+let formHintUp = false;
 /** 直前の答え（解説で「あなたの答え」を見せるため。時間切れなら途中まで入れた答え、何も入れていなければ null） */
 let lastResponse: Response | null = null;
 // 組み合わせ問題：結んだ組（左→右）と、いま選んでいる項目
@@ -208,8 +238,9 @@ function centerOf(el: HTMLElement) {
   return { x: r.left - g.left + r.width / 2, y: r.top - g.top + r.height / 2, width: r.width, height: r.height, left: r.left - g.left, top: r.top - g.top };
 }
 
-function showHint(html: string | null) {
-  hintEl.hidden = !html || !(opts?.hints || opts?.tacticHints);
+function showHint(html: string | null, force = false) {
+  formHintUp = false;
+  hintEl.hidden = !html || !(force || opts?.hints || opts?.tacticHints);
   if (html) hintEl.innerHTML = html;
 }
 
@@ -273,6 +304,8 @@ async function showQuestion() {
   if (!state) return;
   const p = state.current;
   orderPicked = [];
+  multiPicked = [];
+  cutGone = [];
   matchLinks.clear();
   matchSelected = null;
   answersEl.innerHTML = '';
@@ -314,13 +347,35 @@ async function showQuestion() {
     }
     if (blind) await say(p.question.text, 18);
     renderAnswers();
+    teachForm();
     if (blind) startTimer(p.timeLimit);
   } else {
     await say(p.question.text, 18);
     renderAnswers();
+    teachForm();
     startTimer(p.timeLimit);
   }
   renderHand();
+}
+
+/** いまの問題が初めての答え方なら、答え方の案内を出す（この戦闘で1回だけ） */
+function teachForm() {
+  if (!state) return;
+  const form = formOf(state.current.question);
+  const hint = FORM_HINTS[form];
+  if (!hint || !formsToTeach.includes(form)) return;
+  formsToTeach = formsToTeach.filter(f => f !== form);
+  showHint(hint, true);
+  formHintUp = true;
+}
+
+/**
+ * 初めての答え方の案内は、選択肢を1つ押したら消す（操作が分かったあとも、問題文の札や HP の上に残っていたため。17回目のプレイテスト）
+ */
+function dropFormHint() {
+  if (!formHintUp) return;
+  formHintUp = false;
+  showHint(null);
 }
 
 /**
@@ -401,7 +456,12 @@ function playItem(index: number) {
   if (id === 'cut') {
     cutUsed = true;
     const gone = cutChoices(state.current);
-    answersEl.querySelectorAll<HTMLButtonElement>('[data-index]').forEach(b => {
+    cutGone = gone;
+    // 「2つ選べ」は、消した選択肢を選んでいたら外して、出し直す
+    if (state.current.question.type === 'multi') {
+      multiPicked = multiPicked.filter(i => !gone.includes(i));
+      renderAnswers();
+    } else answersEl.querySelectorAll<HTMLButtonElement>('[data-index]').forEach(b => {
       if (gone.includes(Number(b.dataset.index))) {
         b.disabled = true;
         b.classList.add('cut');
@@ -427,8 +487,13 @@ function renderAnswers() {
   answersEl.classList.toggle('order', q.type === 'order');
   answersEl.classList.toggle('ox', ox);
   answersEl.classList.toggle('match', q.type === 'match');
+  answersEl.classList.toggle('multi', q.type === 'multi');
   if (q.type === 'match') {
     renderMatch();
+    return;
+  }
+  if (q.type === 'multi') {
+    renderMulti();
     return;
   }
   if (q.type === 'choice') {
@@ -456,6 +521,45 @@ function renderAnswers() {
 }
 
 /**
+ * 「2つ選べ」：選択肢を押すと選び、もう一度押すと外す。2つ選ぶと「決める」が押せる。
+ * 問題文の上に「2つ選ぶ」の札を付ける（作戦を選ぶあいだは「次の問題」の札なので、選択肢を出すときに付ける）
+ */
+function renderMulti() {
+  if (!state || state.current.question.type !== 'multi') return;
+  const q = state.current.question;
+  const left = MULTI_PICKS - multiPicked.length;
+  answersEl.innerHTML =
+    state.current.choiceOrder
+      .map((idx, i) => {
+        const on = multiPicked.includes(idx);
+        const gone = cutGone.includes(idx);
+        return `<button class="choice${on ? ' picked' : ''}${gone ? ' cut' : ''}" data-index="${idx}" aria-pressed="${on}" ${gone ? 'disabled' : ''}><span class="key">${on ? '✓' : i + 1}</span><span>${esc(q.choices[idx])}</span></button>`;
+      })
+      .join('') +
+    `<button class="choice decide" data-decide ${left ? 'disabled' : ''}>${left ? `あと${left}つ選ぶ` : '決める'}</button>`;
+  answersEl.querySelectorAll<HTMLButtonElement>('[data-index]').forEach(btn => btn.addEventListener('click', () => pickMulti(Number(btn.dataset.index))));
+  answersEl.querySelector('[data-decide]')?.addEventListener('click', decideMulti);
+  if (!messageEl.querySelector('.q-tag.multi')) messageEl.insertAdjacentHTML('afterbegin', '<span class="q-tag multi">2つ選ぶ</span>');
+  shrinkToFit(answersEl);
+}
+
+/** 「2つ選べ」の選択肢を押したとき：選んでいれば外し、まだ2つ選んでいなければ選ぶ（2つ選んだあとは、外すまで選べない） */
+function pickMulti(idx: number) {
+  if (!state || busy || state.phase !== 'question' || state.current.question.type !== 'multi') return;
+  dropFormHint();
+  if (multiPicked.includes(idx)) multiPicked = multiPicked.filter(i => i !== idx);
+  else if (multiPicked.length < MULTI_PICKS) multiPicked = [...multiPicked, idx];
+  else return;
+  renderMulti();
+  if (multiPicked.length === MULTI_PICKS) answersEl.querySelector<HTMLButtonElement>('[data-decide]')?.focus({ preventScroll: true });
+}
+
+function decideMulti() {
+  if (multiPicked.length !== MULTI_PICKS) return;
+  submit({ type: 'multi', indices: multiPicked.slice() }, null);
+}
+
+/**
  * 選択肢の文が長くて枠からはみ出すときは、収まるまで字を小さくする。
  * 折り返しは画面の大きさで変わるので、文字数では決めず、出してから測る
  */
@@ -469,8 +573,10 @@ function shrinkToFit(root: HTMLElement) {
       const cs = getComputedStyle(btn);
       return text.offsetHeight <= btn.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) + 1;
     };
+    // 組み合わせの項目は元から字が小さい（.86em・.74em）ので、em ではなく今の大きさから縮める
+    const base = parseFloat(getComputedStyle(btn).fontSize);
     for (let step = 1; step <= 5 && !fits(); step++) {
-      btn.style.fontSize = `${1 - step * 0.06}em`;
+      btn.style.fontSize = `${base * (1 - step * 0.06)}px`;
       btn.style.lineHeight = '1.12';
     }
   }));
@@ -497,6 +603,7 @@ function undoOrder() {
 function pickOrder(item: string) {
   if (!state || busy || state.phase !== 'question' || state.current.question.type !== 'order') return;
   if (orderPicked.includes(item)) return;
+  dropFormHint();
   orderPicked.push(item);
   if (orderPicked.length === state.current.question.items.length) {
     submit({ type: 'order', sequence: orderPicked.slice() }, null);
@@ -527,7 +634,73 @@ function renderMatch() {
   answersEl.querySelectorAll<HTMLButtonElement>('.match-item').forEach(btn =>
     btn.addEventListener('click', () => pickMatch(btn.dataset.side as 'left' | 'right', btn.dataset.value!)),
   );
+  fitMatchText();
+  shrinkToFit(answersEl);
   drawMatchLines();
+}
+
+/**
+ * 組み合わせの項目の文を、列の幅に合わせて折る。列の幅は画面で変わるので、文字数では決めず、出してから測る。
+ * 1. 列の幅は、その列でいちばん長い「折れない単位」（複合語の中の1語・文節の頭の語）が入るだけは取る。
+ *    左右の合計が欄に入らないときは、比で縮める（そのときは、入りきらない1語を字の途中で折るしかない）
+ * 2. ブラウザは、文節（word-break: auto-phrase）が行に入りきらないと「テストモニタリ／ングと」のように
+ *    字の途中で折る。そう折れた項目だけ、単位の切れ目に <wbr> を入れ、そこでだけ折る（.words）。
+ *    折れなかった項目は文節のまま（切れ目を足すと「テスト／技法」のように複合語の中で折れやすくなるため）
+ */
+function fitMatchText() {
+  const box = answersEl.querySelector<HTMLElement>('.match');
+  // 隠れているあいだ（幅が0）は測れないので、次に出すときに任せる
+  if (!box?.offsetWidth || !canSegment) return;
+  const items = (col: Element) => [...col.querySelectorAll<HTMLElement>('.match-item')];
+  // 字の幅は小数まで測る（scrollWidth などは整数に丸められ、1px 足りないだけの語を見逃す）
+  const width = (el: Element) => el.getBoundingClientRect().width;
+  // 列ごとに、いちばん長い単位の幅（need）と、いちばん長い項目を1行に並べたときの幅（line）
+  const cols = [...box.querySelectorAll('.match-col')].map(col => {
+    const sizes = items(col).map(btn => {
+      const label = btn.lastElementChild as HTMLElement;
+      label.innerHTML = breakUnits(btn.dataset.value!).map(u => `<span class="keep">${esc(u)}</span>`).join('');
+      // 文の外に要る幅：番号・すき間・左の余白と枠（文の左端まで）と、右の余白と枠
+      const cs = getComputedStyle(btn);
+      const around = label.getBoundingClientRect().left - btn.getBoundingClientRect().left + parseFloat(cs.paddingRight) + parseFloat(cs.borderRightWidth);
+      const units = [...label.children].map(width);
+      return { need: Math.max(...units) + around, line: units.reduce((a, b) => a + b, 0) + around };
+    });
+    return { need: Math.max(0, ...sizes.map(s => s.need)), line: Math.max(1, ...sizes.map(s => s.line)) };
+  });
+  const room = width(box) - parseFloat(getComputedStyle(box).columnGap);
+  const scale = Math.min(1, room / (cols[0].need + cols[1].need));
+  cols.forEach(({ need, line }, i) => {
+    box.style.setProperty(`--col-min-${i}`, `${scale < 1 ? Math.floor(need * scale) : Math.ceil(need)}px`);
+    // 残りの幅は、文の長さの比で分ける（左が短い語ばかりの問題で、右の長い文に幅を回す。決まった比だと6組の問題が縦にはみ出す）
+    box.style.setProperty(`--col-fr-${i}`, `${line.toFixed(1)}fr`);
+  });
+  answersEl.querySelectorAll<HTMLElement>('.match-item').forEach(btn => {
+    const label = btn.lastElementChild as HTMLElement;
+    const text = btn.dataset.value!;
+    label.textContent = text;
+    label.classList.remove('words');
+    if (!breaksMidWord(text, lineStarts(label))) return;
+    label.innerHTML = breakUnits(text).map(esc).join('<wbr>');
+    label.classList.add('words');
+  });
+}
+
+/** 文が折り返された位置（2行目以降の頭が何字目か）。1字ずつの位置を測り、上へずれた所を行の頭とみなす */
+function lineStarts(el: HTMLElement): number[] {
+  const node = el.firstChild;
+  if (!(node instanceof Text)) return [];
+  const range = document.createRange();
+  const starts: number[] = [];
+  let top: number | undefined;
+  for (let i = 0; i < node.length; i++) {
+    range.setStart(node, i);
+    range.setEnd(node, i + 1);
+    const rect = range.getClientRects()[0];
+    if (!rect) continue;
+    if (top !== undefined && rect.top > top + rect.height / 2) starts.push(i);
+    top = rect.top;
+  }
+  return starts;
 }
 
 /** 結んだ組を線で描く。答え合わせの後は、正しい組み合わせを緑、まちがえて結んだ組を赤の点線で描く */
@@ -555,13 +728,17 @@ function drawMatchLines() {
     })
     .join('');
 }
-window.addEventListener('resize', drawMatchLines);
+window.addEventListener('resize', () => {
+  fitMatchText();
+  drawMatchLines();
+});
 
 /** 項目を押したとき：反対側の項目を選んでいれば結ぶ。結んである項目を押すと外す */
 function pickMatch(side: 'left' | 'right', value: string) {
   if (!state || busy || state.phase !== 'question') return;
   const q = state.current.question;
   if (q.type !== 'match') return;
+  dropFormHint();
   const unlink = (s: 'left' | 'right', v: string) => {
     const left = s === 'left' ? v : linkedLeftOf(v);
     if (left !== undefined) matchLinks.delete(left);
@@ -583,6 +760,11 @@ function pickMatch(side: 'left' | 'right', value: string) {
 }
 
 // ===== 解答と演出 =====
+/** いまの戦いの途中を保存してもらう（問題を引き直せないよう、問題が出たときと答えたときに呼ぶ） */
+function checkpoint() {
+  if (state && opts?.onCheckpoint) opts.onCheckpoint({ state: snapshotBattle(state), answers: [...answers], ramped: rampedCount, lastResponse });
+}
+
 function record() {
   if (!state?.lastResult) return;
   const q = state.current.question as QuizQuestion;
@@ -602,6 +784,7 @@ async function submit(response: Response, chosen: HTMLButtonElement | null) {
       chosen.classList.add('wrong');
     } else {
       orderPicked = [];
+      multiPicked = [];
       matchLinks.clear();
       matchSelected = null;
       renderAnswers();
@@ -615,6 +798,7 @@ async function submit(response: Response, chosen: HTMLButtonElement | null) {
   state = answerQuestion(state, response, elapsed);
   renderHand();
   record();
+  checkpoint();
   if (state.current.question.type === 'order') renderAnswers();
   markAnswers(chosen);
   await playOutcome();
@@ -638,10 +822,11 @@ async function onTimeout() {
 async function timeUp() {
   if (!state || state.phase !== 'question') return;
   stopTimer();
-  lastResponse = partialResponse(state.current.question, orderPicked, [...matchLinks]);
+  lastResponse = partialResponse(state.current.question, orderPicked, [...matchLinks], multiPicked);
   state = timeoutQuestion(state);
   renderHand();
   record();
+  checkpoint();
   markAnswers(null);
   await playOutcome();
   showFeedback();
@@ -656,6 +841,12 @@ function markAnswers(chosen: HTMLButtonElement | null) {
       const isAnswer = Number(btn.dataset.index) === q.answer;
       if (isAnswer) btn.classList.add('correct');
       else if (btn === chosen) btn.classList.add('wrong');
+      else btn.classList.add('dim');
+    }
+    if (q.type === 'multi' && btn.dataset.index !== undefined) {
+      const idx = Number(btn.dataset.index);
+      if (q.answers.includes(idx)) btn.classList.add('correct');
+      else if (multiPicked.includes(idx)) btn.classList.add('wrong');
       else btn.classList.add('dim');
     }
   });
@@ -892,6 +1083,15 @@ function answerLines(): string {
     const yours = wrong && r.type === 'choice' ? `<span class="yours">あなたの答え：${show(r.index)}</span>` : '';
     return `<span>正解：${show(q.answer)}</span>${yours}`;
   }
+  if (q.type === 'multi') {
+    const names = (ids: number[]) => ids.map(i => esc(q.choices[i])).join(' ／ ');
+    const mine = r?.type === 'multi' ? r.indices : [];
+    const hits = multiHits(q, mine);
+    // 1つだけ合っていても不正解なので、どこまで合っていたかを添える
+    const note = hits === MULTI_PICKS ? '（2つとも合ってた。決める前に時間切れ）' : hits === 1 ? '（1つは合ってた）' : '';
+    const yours = wrong && r.type === 'multi' ? `<span class="yours">あなたの答え${timedOut ? '（時間切れまで）' : ''}：${names(mine)}${note ? ` <small>${note}</small>` : ''}</span>` : '';
+    return `<span>正解：${names(q.answers)}</span>${yours}`;
+  }
   if (q.type === 'order') {
     const yours = wrong && r.type === 'order' ? `<span class="yours">あなたの答え${timedOut ? '（時間切れまで）' : ''}：${esc(r.sequence.join(' → '))}</span>` : '';
     return `<span>正解：${esc(q.items.join(' → '))}</span>${yours}`;
@@ -949,6 +1149,7 @@ async function goNext() {
   busy = true;
   showHint(null);
   state = proceed(state);
+  checkpoint();
   if (state.phase === 'won') await victory();
   else if (state.phase === 'lost') await defeat();
   else await showQuestion();
@@ -1021,6 +1222,8 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   opts = o;
   answers = [];
   rampedCount = 0;
+  formsToTeach = o.formHints ?? [];
+  lastResponse = null;
   busy = true;
   enemyDown = false;
   hand = isTest() ? [] : [...(o.hand ?? [])];
@@ -1038,7 +1241,22 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   vowTag.textContent = vows.length ? `誓約 ${vows.map(v => VOWS[v].short).join('・')}` : '';
   // 敵と戦う戦い（試験・手配書を除く）では、連続正解が続くと難しい問題を先に出す。はじめての戦い（案内つき）では出さない
   const ramp = (o.kind === 'quest' || o.kind === 'boss' || o.kind === 'final') && !o.hints;
-  state = createBattle(o.questions, o.config, Math.random, { keepOrder: o.inOrder, playerHp: o.startHp, streak: o.streak, difficultyOf: ramp ? difficulty : undefined, solved: o.solved, asked: o.asked });
+  // 続きから：保存した戦いを戻す。出ていた問題が無くなっていたら（問題を直したあと）、そのときのHPと連続正解で戦いを始め直す
+  const byId = new Map(o.questions.map(q => [q.id, q] as const));
+  const back = o.resume ? restoreBattle(o.resume.state, id => byId.get(id), { difficultyOf: ramp ? difficulty : undefined, solved: o.solved }) : null;
+  if (back && o.resume) {
+    state = back;
+    answers = [...o.resume.answers];
+    rampedCount = o.resume.ramped;
+    lastResponse = o.resume.lastResponse;
+  } else {
+    if (o.resume) answers = [...o.resume.answers];
+    state = createBattle(o.questions, o.config, Math.random, {
+      keepOrder: o.inOrder, playerHp: o.resume?.state.playerHp ?? o.startHp, streak: o.resume?.state.streak ?? o.streak,
+      difficultyOf: ramp ? difficulty : undefined, solved: o.solved, asked: o.asked, fixedFirst: o.fixedFirst,
+    });
+  }
+  checkpoint();
   const result = new Promise<BattleOutcome>(resolve => (finish = resolve));
 
   game.classList.remove('defeated');
@@ -1074,14 +1292,37 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
     await wait(450);
     enemyImg.classList.remove('glitch');
     enemyPlate.hidden = false;
-    await say(o.kind === 'quest' ? `バグ「${o.enemy}」が あらわれた！` : o.kind === 'wanted' ? `${o.enemy}を 見つけた！ 1問勝負だ！` : `${o.enemy}が 立ちはだかる！`);
+    await say(back
+      ? `${quoted(o.enemy)}との 戦いの つづきから！`
+      : o.kind === 'quest' ? `バグ「${o.enemy}」が あらわれた！` : o.kind === 'wanted' ? `${o.enemy}を 見つけた！ 1問勝負だ！` : `${o.enemy}が 立ちはだかる！`);
     await wait(450);
   }
   busy = false;
+  if (back) {
+    await resumeBattle();
+    return result;
+  }
   if (o.kind === 'check') showHint('正しいと思うほうを押してね<br><small>左上の円が残り時間</small>');
   else if (o.hints) showHint(ATTACK_HINT);
   await showQuestion();
   return result;
+}
+
+/** 保存した戦いの続き：出ていた問題・解説・決着のどこで止まっていたかに合わせて、その場面から出す */
+async function resumeBattle() {
+  if (!state || !opts) return;
+  if (!isTest()) showCombo(state.streak);
+  if (state.revived) {
+    ruleTag.textContent = '起き上がった！ 次はもう起きない';
+    ruleTag.classList.add('spent');
+  }
+  if (state.phase === 'won') await victory();
+  else if (state.phase === 'lost') await defeat();
+  else if (state.phase === 'feedback') showFeedback();
+  else {
+    if (opts.hints) showHint(ATTACK_HINT);
+    await showQuestion();
+  }
 }
 
 // ===== キーボード操作 =====
@@ -1099,6 +1340,12 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (state.phase !== 'question' || busy) return;
+  // 「2つ選べ」は、数字のキーで選び、Enter で決める
+  if (state.current.question.type === 'multi' && e.key === 'Enter') {
+    e.preventDefault();
+    decideMulti();
+    return;
+  }
   if (e.key === 'Backspace') {
     if (state.current.question.type === 'order') undoOrder();
     else undoMatch();

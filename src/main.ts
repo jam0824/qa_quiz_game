@@ -6,7 +6,8 @@ import { runBattle, asset, esc, BATTLE_IMAGES, type BattleOptions, type BattleOu
 import { enemyArt, wantedArtId } from './enemyArt';
 import { audioOn, audioPrefs, audioPrefsForQuery, battleMusic, installAudioUnlock, playMusic, playSe, screenMusic, setAudioPrefs, stopMusic, toggleAudio } from './audio';
 import { REGIONS, FINAL_BOSS, DUNGEON_BG, FINAL_BG, battleConfigFor, regionOf, type Quest, type Region } from './content';
-import { ALL_QUESTIONS, askedLast, freshOrder, mastery, pickQuestions, questFirst, questionsFor, shelfMastery, stageOrder } from './pool';
+import { ALL_QUESTIONS, askedLast, freshOrder, mastery, pickQuestions, questionsFor, shelfMastery } from './pool';
+import { openToPlayer, runQuestions, unseenForms } from './forms';
 import { FL_QUESTIONS } from './questions-fl';
 import type { GenreId, QuizQuestion, ShelfId } from './questions';
 import {
@@ -50,6 +51,7 @@ import {
   DUNGEON_FLOORS, DUNGEON_LORD, HEAL_REWARD, floorConfig, floorMoney, startDelve, winFloor, rewardOptions, takeReward, noteDepth, bankDelve,
   type Delve, type Reward,
 } from './dungeon';
+import { storeJourney, loadJourney, clearJourney, type Journey, type BattleSave } from './journey';
 import { createTransition, fadeFor, fxSetting } from './transition';
 import {
   ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, SLOTS, SELL_PRICE, buyPack, buySlot, sellItems, slotPrice, useItem, fallWithInsurance,
@@ -178,7 +180,12 @@ async function fight(o: BattleOptions): Promise<Fought> {
   await transition.run(fade, () => {
     screen.innerHTML = '';
     game.classList.add('in-battle');
-    battle = runBattle({ ...o, tacticHints: teach === 'tactics', fx: FX, hand, solved: id => !!save.seen[id]?.ok, onUseItem: id => persist(useItem(save, id)) });
+    // まだ出せない答え方の問題（ほかの地域の「2つ選べ」、草原の1周目の計算）は、どの戦いにも出さない
+    const open = o.kind === 'check' ? o.questions : o.questions.filter(q => openToPlayer(save, q));
+    battle = runBattle({
+      ...o, questions: open.length ? open : o.questions, tacticHints: teach === 'tactics', fx: FX, hand,
+      formHints: unseenForms(save.seen, ALL_QUESTIONS), solved: id => !!save.seen[id]?.ok, onUseItem: id => persist(useItem(save, id)),
+    });
   });
   const out = await battle;
   // 連続正解で難問がはじめて出たら、戦いのあとに女神が難問のことを教える
@@ -273,7 +280,12 @@ function title() {
       </div>
     </div>
     ${soundBtn()}`, {
-    cont: () => guild(),
+    // 連戦の途中で読み込み直したり閉じたりしていたら、ギルドではなく、その連戦の続きへ
+    cont: () => {
+      const j = loadJourney();
+      if (j) resumeJourney(j);
+      else guild();
+    },
     new: () => (hasSave ? confirmNew() : prologue()),
   });
 }
@@ -289,6 +301,7 @@ function confirmNew() {
     back: title,
     ok: () => {
       save = newSave('');
+      clearJourney();
       prologue();
     },
   });
@@ -776,11 +789,19 @@ function accept(r: Region, q: Quest) {
 }
 
 // ===== 12 連戦の戦い =====
-/** 連戦の次の相手と戦う。4体目まではクエストの敵、5体目はルートコーズ（登場の前振りを挟む） */
-function nextStage(r: Region, run: Run, first = false) {
-  if (run.stage < r.quests.length) void questBattle(r, run, first);
+/**
+ * 連戦の次の相手と戦う。4体目まではクエストの敵、5体目はルートコーズ（登場の前振りを挟む）。
+ * resume は読み込み直す前の戦いの途中（ルートコーズでも前振りを挟まず、その続きから戦う）
+ */
+function nextStage(r: Region, run: Run, first = false, resume?: BattleSave) {
+  if (run.stage < r.quests.length) void questBattle(r, run, first, resume);
+  else if (resume) void bossBattle(r, run, resume);
   else bossIntro(r, run);
 }
+
+/** 地域の連戦の途中を残す（ページを読み込み直したり閉じたりしても、続きから再開できるように）。ギルドへ戻ると消す */
+const keepRun = (run: Run, first = false, battle?: BattleSave) =>
+  storeJourney({ kind: 'region', run, ...(first ? { first } : {}), ...(battle ? { battle } : {}) });
 
 /** 拾ったけれど、まだ持ち帰っていない新しいカード */
 const pendingCards = (run: Run) => newCards(save, bankRun(save, run));
@@ -800,11 +821,16 @@ const battleResult = (out: BattleOutcome, genre: GenreId) => ({
 /** 連戦の出題：地域のジャンルの問題。言の葉の書庫は、出発のときに選んだ棚（開いている棚だけ）の用語の問題 */
 const stageQuestions = (r: Region, run: Run) => (r.genre === 'terms' ? shelfQuestions(save, run.shelves) : questionsFor(r.genre));
 
-async function questBattle(r: Region, run: Run, first = false) {
+/** 連戦の今の敵に出す問題（草原の1周目は、その敵で出せる答え方に絞り、新しい答え方を1問目に出す） */
+const runOrder = (r: Region, run: Run, focus: string[]) => runQuestions(save, r.genre, stageQuestions(r, run), focus, run.stage, runStages(r.genre).length, run.asked ?? []);
+
+async function questBattle(r: Region, run: Run, first = false, resume?: BattleSave) {
   const q = r.quests[run.stage];
   const before = save;
+  const order = runOrder(r, run, q.focus);
   const out = await fight({
-    kind: 'quest', questions: askedLast(stageOrder(questFirst(stageQuestions(r, run), q.focus, save.seen), run.stage, runStages(r.genre).length), run.asked ?? []), inOrder: true,
+    resume, onCheckpoint: b => keepRun(run, first, b),
+    kind: 'quest', questions: order.questions, fixedFirst: order.fixedFirst, inOrder: true,
     // 最初の依頼は、予告も作戦も反撃もない基本だけの戦い
     config: first ? firstQuestConfig(battleConfigFor('quest', q.stars, r.level)) : { ...battleConfigFor('quest', q.stars, r.level), vows: run.vows },
     enemy: q.enemy, art: q.id, taunts: q.taunts, bg: r.bg, hints: first, startHp: run.hp, streak: run.streak, asked: run.asked,
@@ -842,8 +868,8 @@ async function questBattle(r: Region, run: Run, first = false) {
   // 帰るか進むかを選ぶ画面。応急手当を使うと、HPを回復して同じ画面を出し直す。
   // 最初の依頼は1体だけでギルドへ戻る（地域を選ぶ画面とボスまでの道のりは、そのあと「クエストへ」から見せる）
   const choose = (next: Run, healed = false) => {
+    keepRun(next, first);
     const pending = pendingCards(next);
-    const canAid = save.items.includes('firstaid') && next.hp < MAX_HP;
     const bossNext = next.stage >= r.quests.length;
     result(out, {
       head: '討伐成功！',
@@ -858,22 +884,130 @@ async function questBattle(r: Region, run: Run, first = false) {
         : bossNext
           ? `${next.hp <= MAX_HP / 2 ? `次はこの地域のボス、ルートコーズだよ。HPが残り ${next.hp} しかないから、一度帰って出直すのもアリ。倒れたら、拾ったカードは全部なくなっちゃう。` : '次はこの地域のボス、ルートコーズだよ！'}<br>${bossFrontNote()}`
           : line,
-      tools: first ? [] : [
-        ...(canAid ? [['aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, () => {
-          persist(useItem(save, 'firstaid'));
-          choose(healRun(next, FIRST_AID_HP), true);
-        }] as const] : []),
-        ...(save.items.includes('snapshot') ? [['snap', `${ITEMS.snapshot.name}を残して帰る`, () => snapHome(next)] as const] : []),
-      ],
-      buttons: first
-        ? [['home', 'ギルドへ帰る', '', () => goHome(next, FIRST_HOME_LINE)]]
-        : [
-            ['home', 'ギルドへ帰る', 'sub', () => goHome(next)],
-            ['next', '次へ進む', '', () => nextStage(r, next)],
-          ],
+      tools: stopTools(next, first, healed => choose(healed, true)),
+      buttons: stopButtons(r, next, first),
     });
   };
   choose(won);
+}
+
+type Tool = readonly [string, string, () => void];
+type Choice = readonly [string, string, string, () => void];
+/** 敵と敵のあいだで使える道具：応急手当（HPを回復して reshow で画面を出し直す）・スナップショット。最初の依頼では使わない */
+function stopTools(run: Run, first: boolean, reshow: (healed: Run) => void): Tool[] {
+  if (first) return [];
+  return [
+    ...(save.items.includes('firstaid') && run.hp < MAX_HP ? [['aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, () => {
+      persist(useItem(save, 'firstaid'));
+      reshow(healRun(run, FIRST_AID_HP));
+    }] as const] : []),
+    ...(save.items.includes('snapshot') ? [['snap', `${ITEMS.snapshot.name}を残して帰る`, () => snapHome(run)] as const] : []),
+  ];
+}
+/** 敵と敵のあいだのボタン：帰る・次へ進む。最初の依頼は1体だけでギルドへ戻る */
+function stopButtons(r: Region, run: Run, first: boolean): Choice[] {
+  return first
+    ? [['home', 'ギルドへ帰る', '', () => goHome(run, FIRST_HOME_LINE)]]
+    : [['home', 'ギルドへ帰る', 'sub', () => goHome(run)], ['next', '次へ進む', '', () => nextStage(r, run)]];
+}
+
+// ===== 連戦の途中から再開 =====
+/**
+ * 連戦の途中で読み込み直したり閉じたりしたあと、タイトルの「つづきから」で出す画面。
+ * 戦いの途中なら「続きから戦う」だけ（帰れると、まちがえそうなときに読み込み直して、拾ったものを持って逃げられるため）。
+ * 敵と敵のあいだ・ごほうび選び・階のあいだなら、止まっていたときと同じことを選べる
+ */
+function resumeJourney(j: Journey) {
+  if (j.kind === 'dungeon') {
+    resumeDelve(j);
+    return;
+  }
+  const r = regionOf(j.run.genre);
+  const first = !!j.first;
+  const battle = j.battle;
+  const bossAt = j.run.stage >= r.quests.length;
+  const name = bossAt ? `【ボス】${r.boss.name}` : r.quests[j.run.stage].name;
+  const show = (run: Run, healed = false) => {
+    if (!battle) keepRun(run, first);
+    const line = battle
+      ? fightLine(battle)
+      : healed
+        ? `応急手当でHPが ${run.hp} になったよ。さあ、どうする？`
+        : first
+          ? 'おかえり！ はじめての討伐のあとだったよ。ギルドへ帰って、報告しよう。'
+          : `おかえり！ 連戦の途中だったよ。拾ったものは預かったまま。帰る？ 進む？${bossAt ? `<br>${bossFrontNote()}` : ''}`;
+    pauseScreen('resume', {
+      bg: r.bg,
+      head: `${r.place} ― 連戦の途中`,
+      stats: [['HP', `${battle ? battle.state.playerHp : run.hp} / ${MAX_HP}`, 'heart'], ['拾ったカード', `${pendingCards(run).length}枚`, 'cards'], ['預かりの賞金', String(run.money), 'coin']],
+      path: first ? undefined : routePath(run.stage, runStages(r.genre).length, name, battle ? 'いまの相手' : undefined),
+      note: battle
+        ? fightNote(battle, bossAt ? 'ルートコーズ' : `${run.stage + 1}体目`)
+        : '帰れば、拾ったカードと預かりの賞金を持ち帰れる。倒れると全部なくなる',
+      line,
+      tools: battle ? [] : stopTools(run, first, healed => show(healed, true)),
+      buttons: battle ? [['go', fightButton(battle), '', () => nextStage(r, run, first, battle)]] : stopButtons(r, run, first),
+    });
+  };
+  show(j.run);
+}
+
+/** 地下迷宮の途中から：階のあいだ・ごほうび選び・戦いの途中 */
+function resumeDelve(j: Extract<Journey, { kind: 'dungeon' }>) {
+  const d = j.delve;
+  if (j.step === 'between') {
+    delveBetween(d, 'おかえり！ 地下迷宮の途中だったよ。預かりの賞金はそのまま。帰る？ 降りる？');
+    return;
+  }
+  const stats: Stat[] = [['HP', `${j.step === 'battle' ? j.battle.state.playerHp : d.hp} / ${MAX_HP}`, 'heart'], ['預かりの賞金', String(d.money), 'coin']];
+  if (j.step !== 'battle') {
+    pauseScreen('delve', {
+      bg: DUNGEON_BG,
+      head: `地下${d.floor - 1}階 突破！`,
+      stats,
+      note: rewardOptions(save).includes('item') ? '倒した階のごほうびを1つ選ぶ' : FULL_SLOTS.replace('<br>', ''),
+      line: 'おかえり！ ごほうびを選ぶところだったよ。1つだけ持っていけそう。どれにする？',
+      buttons: rewardButtons(d),
+    });
+    return;
+  }
+  const lord = d.floor >= DUNGEON_FLOORS;
+  const resume = { enemy: j.enemy, battle: j.battle };
+  pauseScreen('delve', {
+    bg: DUNGEON_BG,
+    head: `地下迷宮 ― 地下${d.floor}階の途中`,
+    stats,
+    path: routePath(d.floor - 1, DUNGEON_FLOORS, lord ? `【ボス】${DUNGEON_LORD.name}` : `地下${d.floor}階のバグ`, 'いまの相手'),
+    note: fightNote(j.battle, `地下${d.floor}階のバグ`),
+    line: fightLine(j.battle),
+    buttons: [['go', fightButton(j.battle), '', () => void floorBattle(d, resume)]],
+  });
+}
+
+/** 戦いの途中で止まっていたとき：決着がもうついていたか（答えた直後に止まると、勝ち負けが決まったまま残る） */
+const settled = (b: BattleSave) => b.state.phase === 'won' || b.state.phase === 'lost';
+const fightNote = (b: BattleSave, who: string) =>
+  settled(b) ? `${who}との戦いは、決着がついたところ。続きから結果を見る` : `${who}との戦いの途中。出ていた問題から続ける`;
+const fightLine = (b: BattleSave) =>
+  settled(b) ? 'おかえり！ 戦いの決着がついたところで止まってたよ。続きを見よう。' : 'おかえり！ 戦いの途中で止まってたよ。さっきの問題から、続きをいこう！';
+const fightButton = (b: BattleSave) => (settled(b) ? '続きを見る' : '続きから戦う');
+
+/** 連戦の途中で止まっていたところを見せる画面：見出し・HPと預かり・道のり・決まり・ボタン */
+function pauseScreen(id: string, o: { bg: string; head: string; stats: Stat[]; path?: string; note: string; line: string; tools?: Tool[]; buttons: Choice[] }) {
+  const handlers: Handlers = {};
+  for (const [act, , , fn] of o.buttons) handlers[act] = fn;
+  for (const [act, , fn] of o.tools ?? []) handlers[act] = fn;
+  render(id, `
+    ${dimBg(o.bg)}
+    ${center(`<div class="window m-card m-result-card">
+      <h2>${o.head}</h2>
+      <div class="m-result">${statList(o.stats, true)}</div>
+      ${o.path ?? ''}
+      <p class="m-note">${o.note}</p>
+      ${o.tools?.length ? `<div class="m-tools">${o.tools.map(([act, label]) => btn(act, label, 'm-tool-btn')).join('')}</div>` : ''}
+      <div class="m-accept-buttons">${o.buttons.map(([act, label, cls], i) => btn(act, label, `big-button ${cls}`, i === o.buttons.length - 1 ? 'data-focus' : '')).join('')}</div>
+    </div>`)}
+    ${talk(o.line)}`, handlers);
 }
 
 /** 最初の依頼から帰ったときの受付のひと言：次は地域を選んで、ボスまでの道のりへ */
@@ -883,12 +1017,12 @@ const FIRST_HOME_LINE = '初依頼の達成、おつかれさまでした！ 次
  * 連戦の道のり：倒した敵・次の敵・まだ先の敵・ボスを印で並べ、次の相手の名前を添える。
  * 帰るか進むかを選ぶとき、次の相手しか出ず、ボスまであと何体か分からなかったため
  */
-function routePath(next: number, total: number, nextName: string): string {
+function routePath(next: number, total: number, nextName: string, label = '次の相手'): string {
   const img = (m: ReturnType<typeof routeMarks>[number]) =>
     `<img class="m-path-mark ${m.state}${m.boss ? ' boss' : ''}" src="${asset(`ui_route_${m.boss ? 'boss' : m.state}.png`)}" alt="">`;
   return `<div class="m-path" role="img" aria-label="道のり ${total}体中 ${next + 1}体目">
     <div class="m-path-marks">${routeMarks(next, total).map(img).join('<i class="m-path-link"></i>')}</div>
-    <div class="m-path-text">次の相手 <b>${nextName}</b></div>
+    <div class="m-path-text">${label} <b>${nextName}</b></div>
   </div>`;
 }
 
@@ -916,6 +1050,7 @@ function carried(run: Run): string {
 function goHome(run: Run, line?: string) {
   const note = carried(run);
   persist(bankRun(save, run));
+  clearJourney();
   guild(line ?? (note ? `おかえりなさい！ ${note}` : undefined));
 }
 
@@ -925,6 +1060,7 @@ function fallen(out: Fought, run: Run, before: Save, line: string) {
   // 保険を持っていれば、拾ったカードのうち1枚だけ守って持ち帰る
   const ins = fallWithInsurance(save, run);
   persist(ins.save);
+  clearJourney();
   if (ins.kept) cardPops.push({ card: ins.kept, mode: 'kept' });
   for (const c of pending) if (c !== ins.kept) cardPops.push({ card: c, mode: 'lost' });
   result(out, {
@@ -942,6 +1078,7 @@ function fallen(out: Fought, run: Run, before: Save, line: string) {
 function exhaustedHome(out: Fought, run: Run, before: Save) {
   const got = pendingCards(run).length;
   persist(bankRun(save, run));
+  clearJourney();
   result(out, {
     head: '力尽きて帰還',
     notes: [
@@ -1076,7 +1213,7 @@ function examConfirm() {
 async function examBattle() {
   const next = nextRank(save.rank)!;
   const out = await fight({
-    kind: 'exam', questions: pickQuestions(examGenres(save), EXAM.questions, Math.random, save.seen, EXAM_MIX[next]), enemy: '', taunts: [],
+    kind: 'exam', questions: pickQuestions(examGenres(save), EXAM.questions, Math.random, save.seen, EXAM_MIX[next], q => openToPlayer(save, q)), enemy: '', taunts: [],
     config: { ...DEFAULT_CONFIG, exam: EXAM }, examTitle: `${next}ランク昇格試験`,
   });
   persist(countAnswers(save, out.answers));
@@ -1136,10 +1273,12 @@ function bossIntro(r: Region | null, run?: Run) {
 
 const BOSS_GLOW = 'drop-shadow(0 0 18px rgba(224, 79, 208, .9))';
 
-async function bossBattle(r: Region, run: Run) {
+async function bossBattle(r: Region, run: Run, resume?: BattleSave) {
   const before = save;
+  const order = runOrder(r, run, r.boss.focus);
   const out = await fight({
-    kind: 'boss', questions: askedLast(stageOrder(questFirst(stageQuestions(r, run), r.boss.focus, save.seen), run.stage, runStages(r.genre).length), run.asked ?? []), inOrder: true, config: { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule, vows: run.vows },
+    resume, onCheckpoint: b => keepRun(run, false, b),
+    kind: 'boss', questions: order.questions, fixedFirst: order.fixedFirst, inOrder: true, config: { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule, vows: run.vows },
     enemy: r.boss.name, art: r.boss.id, taunts: r.boss.taunts, bgFilter: 'brightness(.4) saturate(1.2)', bg: r.bg, tint: BOSS_GLOW,
     startHp: run.hp, streak: run.streak, asked: run.asked,
   });
@@ -1157,6 +1296,7 @@ async function bossBattle(r: Region, run: Run) {
   const d = defeatEnemy(save, run, { hp: out.state.playerHp, bounty });
   const done = d.run;
   persist(bankRun(d.save, done));
+  clearJourney();
   // 道中で拾ったカードは、拾ったときにポップアップで見せているので、ここではボスのカードだけ出す
   const bossCard = newCards(before, save).find(c => c.kind === 'hunt' && c.source === r.boss.id);
   const notes: string[] = [];
@@ -1568,11 +1708,13 @@ async function specialBattle(x: Special) {
 const ALL_ENEMIES = REGIONS.flatMap(r => r.quests.map(q => ({ q, r })));
 
 /** n階の敵と戦う。10階は迷宮の主 */
-async function floorBattle(d: Delve) {
+async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSave }) {
   const lord = d.floor >= DUNGEON_FLOORS;
-  const { q } = pick(ALL_ENEMIES);
+  // 続きから戦うときは、読み込み直す前と同じ敵
+  const { q } = (resume && ALL_ENEMIES.find(e => e.q.id === resume.enemy)) || pick(ALL_ENEMIES);
   const before = save;
   const out = await fight({
+    resume: resume?.battle, onCheckpoint: battle => storeJourney({ kind: 'dungeon', step: 'battle', delve: d, enemy: q.id, battle }),
     kind: lord ? 'boss' : 'quest', questions: askedLast(fresh(ALL_QUESTIONS), d.asked ?? []), inOrder: true, config: floorConfig(d.floor),
     enemy: lord ? DUNGEON_LORD.name : q.enemy, taunts: lord ? DUNGEON_LORD.taunts : q.taunts,
     art: lord ? 'dungeon-lord' : q.id, tint: lord ? BOSS_GLOW : undefined, music: battleMusic(lord ? 'boss' : 'quest', true),
@@ -1583,6 +1725,7 @@ async function floorBattle(d: Delve) {
   if (!out.won && isExhausted(out.state)) {
     // 正解したターンの反撃で力尽きたときは、預かりの賞金を持ち帰る
     persist(bankDelve(save, d));
+    clearJourney();
     result(out, {
       head: `地下${d.floor}階で力尽きて帰還`,
       notes: [...(d.money ? [`預かりの賞金 ${d.money} を<br>持ち帰った`] : []), ...examNotes(before)],
@@ -1593,6 +1736,7 @@ async function floorBattle(d: Delve) {
     return;
   }
   if (!out.won) {
+    clearJourney();
     result(out, {
       head: `地下${d.floor}階で力尽きた……`,
       notes: [...(d.money ? [`預かりの賞金 ${d.money} を<br>落としてしまった……`] : []), ...examNotes(before)],
@@ -1607,6 +1751,7 @@ async function floorBattle(d: Delve) {
   if (lord) {
     const total = next.money + floorMoney(DUNGEON_FLOORS);
     persist(bankDelve(save, { ...next, money: total }));
+    clearJourney();
     result(out, {
       head: '地下迷宮 踏破！',
       notes: examNotes(before),
@@ -1617,28 +1762,35 @@ async function floorBattle(d: Delve) {
     return;
   }
   // ごほうびを1つ選ぶ
+  storeJourney({ kind: 'dungeon', step: 'reward', delve: next });
+  result(out, {
+    head: `地下${d.floor}階 突破！`,
+    notes: [...(rewardOptions(save).includes('item') ? [] : [FULL_SLOTS]), ...examNotes(before)],
+    hp: next.hp,
+    more: [['預かりの賞金', String(next.money), 'coin']],
+    line: 'ごほうびが落ちてる！ 1つだけ持っていけそう。どれにする？',
+    buttons: rewardButtons(next),
+  });
+}
+
+const FULL_SLOTS = '持ち枠が埋まっているので、<br>道具のカードは拾えない';
+/** 階を倒したあとのごほうびのボタン。next は次の階へ進んだあと（倒した階は next.floor - 1） */
+function rewardButtons(next: Delve): Choice[] {
   const label: Record<Reward, string> = {
     heal: `HPを${HEAL_REWARD}回復`,
-    money: `賞金 +${floorMoney(d.floor)}（預かり）`,
+    money: `賞金 +${floorMoney(next.floor - 1)}（預かり）`,
     item: '道具のカードを1枚',
   };
-  const handlers = rewardOptions(save).map(k => [k, label[k], '', () => {
+  return rewardOptions(save).map(k => [k, label[k], '', () => {
     const got = takeReward(save, next, k);
     persist(got.save);
     delveBetween(got.delve, got.item ? `${ITEMS[got.item].name}のカードを拾ったよ！` : k === 'heal' ? 'HPが回復したよ！' : '賞金を預かったよ！');
   }] as const);
-  result(out, {
-    head: `地下${d.floor}階 突破！`,
-    notes: [...(rewardOptions(save).includes('item') ? [] : ['持ち枠が埋まっているので、<br>道具のカードは拾えない']), ...examNotes(before)],
-    hp: next.hp,
-    more: [['預かりの賞金', String(next.money), 'coin']],
-    line: 'ごほうびが落ちてる！ 1つだけ持っていけそう。どれにする？',
-    buttons: handlers,
-  });
 }
 
 /** 階のあいだ：地上へ帰るか、さらに降りるか。応急手当も使える */
 function delveBetween(d: Delve, line: string) {
+  storeJourney({ kind: 'dungeon', step: 'between', delve: d });
   const canAid = save.items.includes('firstaid') && d.hp < MAX_HP;
   render('delve', `
     ${dimBg(DUNGEON_BG)}
@@ -1657,6 +1809,7 @@ function delveBetween(d: Delve, line: string) {
     },
     home: () => {
       persist(bankDelve(save, d));
+      clearJourney();
       guild(`おかえりなさい！ 地下${d.floor - 1}階まで降りたんですね。${d.money ? `賞金 ${d.money}、たしかに受け取りました。` : ''}`);
     },
     down: () => void floorBattle(d),
@@ -2077,6 +2230,9 @@ const DEV_JUMP: Record<string, () => void> = {
   // 白い空間の女神（#void は1つめ、#void3 のように番号で途中から）
   ...Object.fromEntries(VOID_TALK.map((_, i) => [i ? `void${i}` : 'void', () => voidTalk(i)])),
   quests: () => route(REGIONS[0]), quest: () => nextStage(REGIONS[0], startRun('basic')),
+  // 草原の3体目・4体目（1周目なら、組み合わせ・並べ替えが1問目に出る）と、マネジメントの1体目（「2つ選べ」が出る）
+  quest3: () => nextStage(REGIONS[0], { ...startRun('basic'), stage: 2 }), quest4: () => nextStage(REGIONS[0], { ...startRun('basic'), stage: 3 }),
+  mgmt: () => nextStage(regionOf('mgmt'), startRun('mgmt')),
   // 言の葉の書庫：棚を選ぶ画面・1体目・ボスの登場
   library: () => route(LIBRARY), libquest: () => nextStage(LIBRARY, startRun('terms', 0, [], [])),
   libboss: () => bossIntro(LIBRARY, { ...startRun('terms', 0, [], []), stage: 4, hp: 60 }),

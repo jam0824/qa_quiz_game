@@ -146,6 +146,7 @@ const EASY = [
   'tta-61', 'tta-62', 'tta-63', 'tta-66', 'tta-67', 'tta-68', 'tta-69', 'tta-70', 'tta-71', 'tta-72', 'tta-73',
   'tta-74', 'tta-75', 'tta-76', 'tta-77', 'tta-78', 'tta-80', 'tta-82', 'tta-83', 'tta-84', 'tta-85', 'tta-86',
   'tta-88', 'tta-90', 'tta-91',
+  'at-m1', 'at-m3', 'at-m4', 'at-m5', 'atlas-m2', 'atlas-m5', 'att-m2', 'att-m3', 'att-m5', 'att-m6', 'aut-m1', 'aut-m2', 'aut-m3', 'aut-m4', 'aut-m5', 'aut-m7', 'cai-m2', 'cai-m3', 'cai-m7', 'cai-m8', 'cai-m9', 'cai-m10', 'cai-m11', 'cai-m12', 'cai-m13', 'etm-m1', 'etm-m2', 'etm-m3', 'etm-m4', 'etm-m5', 'etm-m6', 'etm-m7', 'etm-m8', 'etm-m9', 'etm-m12', 'fl-79', 'fl-m1', 'fl-m4', 'fl-m7', 'fl-m10', 'fl-m13', 'fl-m15', 'fl-m16', 'fl-m17', 'fl-m18', 'fl-m19', 'fl-m20', 'game-m1', 'game-m4', 'game-m6', 'genai-m1', 'genai-m2', 'genai-m3', 'genai-m4', 'genai-m5', 'genai-m6', 'mat-m1', 'mat-m2', 'mat-m3', 'mat-m4', 'mat-m5', 'mat-m6', 'mat-m7', 'mbt-m1', 'mbt-m3', 'mbt-m4', 'mbt-m5', 'mbt-m6', 'mbt-m7', 'mbt-m8', 'pt-m1', 'pt-m3', 'pt-m4', 'pt-m5', 'pt-m6', 'pt-m7', 'ta-m1', 'ta-m3', 'ta-m4', 'ta-m5', 'ta-m6', 'ta-m7', 'ta-m8', 'ta-m10', 'tae-m1', 'tae-m2', 'tae-m3', 'tae-m4', 'tae-m7', 'tae-m9', 'tae-m10', 'tas-m1', 'tas-m2', 'tas-m3', 'tas-m4', 'tas-m5', 'tas-m6', 'tas-m7', 'tas-m8', 'tas-m9', 'tas-m10', 'tm-m2', 'tm-m3', 'tm-m4', 'tm-m6', 'tm-m7', 'tta-m2', 'tta-m3', 'tta-m4', 'tta-m6', 'tta-m7', 'tta-m8', 'tta-m10', 'tta-m11',
 ];
 
 const NORMAL = [
@@ -175,6 +176,7 @@ const NORMAL = [
   'term-mgmt-37', 'term-tech-8', 'term-tech-15', 'term-tech-27', 'term-tech-29', 'term-tech-30',
   'term-tech-36', 'tm-1', 'tm-19', 'tm-25', 'tm-26', 'tm-38', 'tta-8', 'tta-20', 'tta-23', 'tta-29', 'tta-39',
   'tta-40', 'tta-50', 'tta-51', 'tta-58', 'tta-64', 'tta-79', 'tta-81', 'tta-87',
+  'at-m2', 'at-m6', 'att-m8', 'cai-m1', 'cai-m5', 'fl-80', 'fl-81', 'fl-83', 'fl-85', 'fl-86', 'fl-m2', 'fl-m3', 'fl-m5', 'fl-m6', 'fl-m9', 'fl-m11', 'fl-m12', 'fl-m14',
 ];
 
 const HARD = [
@@ -196,6 +198,7 @@ const HARD = [
   'term-basic-24', 'term-domain-17', 'term-mgmt-19', 'term-mgmt-25', 'term-mgmt-35', 'term-tech-43', 'tm-12',
   'tm-15', 'tm-18', 'tm-49', 'tm-56', 'tm-57', 'tm-58', 'tm-62', 'tm-66', 'tm-67', 'tm-72', 'tta-10', 'tta-11',
   'tta-12', 'tta-14', 'tta-15', 'tta-16', 'tta-17', 'tta-21', 'tta-65', 'tta-89',
+  'at-m7', 'atlas-m1', 'atlas-m3', 'atlas-m4', 'att-m1', 'att-m4', 'att-m7', 'aut-m6', 'cai-m4', 'cai-m6', 'etm-m10', 'etm-m11', 'fl-77', 'fl-78', 'fl-82', 'fl-84', 'fl-m8', 'game-m2', 'game-m3', 'game-m5', 'genai-m7', 'mbt-m2', 'mbt-m9', 'pt-m2', 'pt-m8', 'pt-m9', 'ta-m2', 'ta-m9', 'ta-m11', 'tae-m5', 'tae-m6', 'tae-m8', 'tm-m1', 'tm-m5', 'tm-m8', 'tta-m1', 'tta-m5', 'tta-m9',
 ];
 
 const TABLE = new Map<string, Difficulty>([

@@ -3,6 +3,8 @@ import { FL_QUESTIONS } from './questions-fl';
 import { ALL_QUESTIONS as QUESTIONS } from './pool';
 import { SYLLABUS_LOS } from './syllabus-los';
 import { createBattle, DEFAULT_CONFIG } from './battle';
+import { MULTI_BASIC } from './multi/basic';
+import type { GenreId } from './questions';
 
 describe('問題データ', () => {
   it('問題のIDが重複していない', () => {
@@ -104,7 +106,7 @@ describe('問題データ', () => {
     for (const q of QUESTIONS) {
       expect(q.text.length, q.id).toBeLessThanOrEqual(120);
       expect(q.explain.length, q.id).toBeLessThanOrEqual(120);
-      if (q.type === 'choice') for (const c of q.choices) expect(c.length, `${q.id} ${c}`).toBeLessThanOrEqual(30);
+      if (q.type === 'choice' || q.type === 'multi') for (const c of q.choices) expect(c.length, `${q.id} ${c}`).toBeLessThanOrEqual(30);
       if (q.type === 'match') for (const [, r] of q.pairs) expect(r.length, `${q.id} ${r}`).toBeLessThanOrEqual(25);
     }
   });
@@ -129,6 +131,48 @@ describe('問題データ', () => {
   });
 });
 
+describe('「2つ選べ」の問題データ', () => {
+  const multis = QUESTIONS.filter(q => q.type === 'multi');
+
+  it('選択肢は5つで重複がなく、正解は範囲内の別々の2つ', () => {
+    for (const q of multis) {
+      if (q.type !== 'multi') continue;
+      expect(q.choices, q.id).toHaveLength(5);
+      expect(new Set(q.choices).size, q.id).toBe(5);
+      expect(q.answers, q.id).toHaveLength(2);
+      expect(q.answers[0], q.id).not.toBe(q.answers[1]);
+      for (const a of q.answers) {
+        expect(a, q.id).toBeGreaterThanOrEqual(0);
+        expect(a, q.id).toBeLessThan(5);
+      }
+    }
+  });
+
+  it('問題文で2つ選ぶことが分かる', () => {
+    for (const q of multis) expect(q.text, q.id).toContain('2つ');
+  });
+
+  // 縦持ちでは問題文・選択肢5つ・「決める」を1画面に並べる。問題文が4行になると、317×625 で選択肢の字が10px未満まで縮む
+  it('問題文は45文字以内（縦持ちのスマホで問題文が3行に収まる）', () => {
+    for (const q of multis) expect(q.text.length, `${q.id} ${q.text}`).toBeLessThanOrEqual(45);
+  });
+
+  it('書庫を除くどのジャンルにも18問以上あり、書庫には無い', () => {
+    const genres: GenreId[] = ['basic', 'mgmt', 'design', 'tech', 'auto', 'agile', 'ai', 'domain'];
+    for (const g of genres) expect(multis.filter(q => q.genre === g).length, g).toBeGreaterThanOrEqual(18);
+    expect(multis.filter(q => q.genre === 'terms')).toEqual([]);
+  });
+
+  it('草原の「2つ選べ」は「テストの基礎」ジャンルで、出典にFLの章・節とページが入っている', () => {
+    for (const q of MULTI_BASIC) {
+      expect(q.genre, q.id).toBe('basic');
+      const m = q.source.match(/^Foundation Level（CTFL）v4\.0 [1-6](\.\d+)* \S.*（p\.(\d+)(?:〜(\d+))?）$/);
+      expect(m, `${q.id} ${q.source}`).not.toBeNull();
+      expect(Number(m![3] ?? m![2]), q.id).toBeLessThanOrEqual(73);
+    }
+  });
+});
+
 describe('問題の中身', () => {
   it('F1スコアの問題は、ありうる適合率・再現率（どちらも0より大きい）で出し、正解が調和平均と合う', () => {
     // 適合率が0より大きいなら真陽性がある。真陽性があれば再現率も0より大きいので、片方だけ0の組み合わせは起こらない
@@ -146,17 +190,24 @@ describe('問題の中身', () => {
 describe('答えが言い回しで透けない', () => {
   // 「〜だけ」「要らない」「しない」など、誤答の作り方として安易になりやすい言い方
   const EXTREME = /だけ|のみ|要らな|いらな|不要|必要(が)?な|しなくて|しない|しなかった|せず|一度きり|一切|絶対|決して|すべて|全部|全く|まったく|どれでも|何でも|なんでも|気にしな|考えな|任せ|後回し|あとで|省(く|略)|やめ|無視|しか/;
-  const choices = QUESTIONS.flatMap(q => (q.type === 'choice' && q.choices[0] !== '○' ? [{ id: q.id, right: q.choices[q.answer], wrong: q.choices.filter((_, i) => i !== q.answer) }] : []));
+  // 4択は正解1つ、「2つ選べ」は正解2つ
+  const choices = QUESTIONS.flatMap(q =>
+    q.type === 'choice' && q.choices[0] !== '○'
+      ? [{ id: q.id, rights: [q.choices[q.answer]], wrong: q.choices.filter((_, i) => i !== q.answer) }]
+      : q.type === 'multi'
+        ? [{ id: q.id, rights: q.answers.map(i => q.choices[i]), wrong: q.choices.filter((_, i) => !q.answers.includes(i)) }]
+        : [],
+  );
 
   it('正解にない極端な言い方（だけ・要らない・しない など）が、誤答の2つ以上に入っていない', () => {
-    const bad = choices.filter(c => !EXTREME.test(c.right) && c.wrong.filter(w => EXTREME.test(w)).length >= 2).map(c => c.id);
+    const bad = choices.filter(c => !c.rights.some(r => EXTREME.test(r)) && c.wrong.filter(w => EXTREME.test(w)).length >= 2).map(c => c.id);
     expect(bad).toEqual([]);
   });
 
   it('正解だけが、誤答より飛び抜けて長くない', () => {
     const bad = choices.filter(c => {
       const avg = c.wrong.reduce((n, w) => n + w.length, 0) / c.wrong.length;
-      return c.right.length >= avg * 1.6 && c.right.length - avg >= 8;
+      return c.rights.some(r => r.length >= avg * 1.6 && r.length - avg >= 8);
     }).map(c => c.id);
     expect(bad).toEqual([]);
   });
