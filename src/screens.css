@@ -343,6 +343,18 @@
 .m-roster-row:nth-child(even) { background: rgba(201, 163, 90, .15); }
 .m-roster-row:nth-child(2) > span:first-child, .m-roster-row:nth-child(3) > span:first-child, .m-roster-row:nth-child(4) > span:first-child { color: #b07e25; font-size: 1.2em; }
 .m-roster-row.me { margin-top: .6em; background: #d8f3ec; box-shadow: 0 0 0 2px #33d1b0; border-radius: 4px; }
+/* 名簿のタブ：貢献度／収集率／殿堂入り */
+/* 名簿を下まで送っても、タブは窓の上に残す（窓は送らず、タブの下の表だけを送る） */
+.m-roster { overflow: hidden; grid-template-rows: auto minmax(0, 1fr); }
+.m-roster-body { display: grid; align-content: start; gap: .15em; min-height: 0; overflow: auto; }
+.m-roster-tabs { display: flex; gap: .3em; margin-bottom: .2em; border-bottom: 2px solid #c9a35a; }
+.m-roster-tabs button {
+  flex: 1; padding: .4em .5em; font: inherit; font-weight: 900; color: #6b5a44; cursor: pointer;
+  background: rgba(255, 250, 235, .6); border: 2px solid #c9a35a; border-bottom: none; border-radius: 6px 6px 0 0;
+}
+.m-roster-tabs button.on { color: #3a1c08; background: linear-gradient(#ffe9a8, #e8c56a); }
+/* 殿堂入りに、まだ誰もいないときの1行 */
+.m-roster-empty { padding: .8em; text-align: center; font-weight: 800; color: #6b5a44; }
 /* 名簿のランクは紋章だけ（見出しに「ランク」とある） */
 .m-roster .m-rank-word { display: none; }
 .m-roster-row { align-items: center; }

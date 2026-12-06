@@ -69,6 +69,7 @@ import { debugBosses, normalEnding, staffRoll, trueEnding, type EndingStep, type
 import { countAt, splitCount } from './countUp';
 import { gold } from './gold';
 import { DIGITS, DIGIT_COLORS, WORD_ART, digitArt } from './wordArt';
+import { OTHERS, rosterRows, type Member, type RosterTab } from './roster';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
 const UI_IMAGES = {
@@ -533,7 +534,7 @@ function guild(line?: string) {
     ${clerk(line)}`, {
     exam: examConfirm,
     map: () => worldMap(),
-    roster,
+    roster: () => roster(),
     book: () => {
       playSe('book');
       book();
@@ -1988,22 +1989,28 @@ async function hunt(id: string) {
 }
 
 // ===== 16 ギルド名簿 =====
-// ほかの転生者（いまは決まった顔ぶれ。記録の保存先ができたら差し替える）
-// [名前, ランク, 貢献度, 集めたカード]。自分を入れて10人を、貢献度の高い順に並べる
-const OTHERS: [string, Rank, number, number][] = [
-  ['境界値マニア', 'S', 9820, 91], ['デシジョン姫', 'A', 7540, 78], ['探索の旅人', 'A', 6123, 83], ['リグレ職人', 'B', 3012, 54],
-  ['ペアワイズ', 'B', 2580, 47], ['静的解析おじさん', 'C', 1710, 39], ['名無しの転生者', 'D', 950, 22], ['はじめてのQA', 'E', 420, 12], ['見習いテスター', 'F', 60, 3],
-];
-function roster() {
-  const rows = [...OTHERS.map(([n, r, p, c]) => ({ name: esc(n), rank: r, points: p, cards: c, me: false })), { name: `${nameOf()}（あなた）`, rank: save.rank, points: save.points, cards: collectionRate(save).owned, me: true }]
-    .sort((a, b) => b.points - a.points || Number(a.me) - Number(b.me));
+// 貢献度・収集率・殿堂入りのタブで切り替える。並べ方は roster.ts
+const ROSTER_TABS: [RosterTab, string][] = [['points', '貢献度'], ['cards', '収集率'], ['fame', '殿堂入り']];
+function roster(tab: RosterTab = 'points') {
+  const { owned, total } = collectionRate(save);
+  const me: Member = { name: playerName(), rank: save.rank, points: save.points, cards: owned, me: true };
+  const rows = rosterRows(tab, OTHERS, me, total);
+  const nameCell = (x: Member) => (x.me ? `${nameOf()}（あなた）` : esc(x.name));
+  const table = (valueHead: string, value: (x: Member) => string) => `
+      <div class="m-roster-head"><span>#</span><span>名前</span><span>ランク</span><span>${valueHead}</span><span>カード</span></div>
+      ${rows.map((x, i) => `<div class="m-roster-row${x.me ? ' me' : ''}"><span>${i + 1}</span><span>${nameCell(x)}</span><span>${rankBadge(x.rank, 'sm')}</span><span>${value(x)}</span><span>${x.cards}</span></div>`).join('')}`;
+  // 殿堂入りは、まだ誰もいないときも表の形のまま、空いていることと載る条件を出す
+  const fameEmpty = `<div class="m-roster-empty">まだ誰もいない。カードを ${total} 枚すべて集めると載る（いま ${owned} / ${total} 枚）</div>`;
+  const body = tab === 'fame' ? table('貢献度', x => x.points.toLocaleString()) + (rows.length ? '' : fameEmpty)
+    : tab === 'cards' ? table('収集率', x => `${Math.floor((x.cards / total) * 100)}%`)
+    : table('貢献度', x => x.points.toLocaleString());
   render('roster', `
     ${dimBg('bg_guild.png')}
     <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">ギルド名簿</div></div>
     <div class="window m-list m-roster">
-      <div class="m-roster-head"><span>#</span><span>名前</span><span>ランク</span><span>貢献度</span><span>カード</span></div>
-      ${rows.map((x, i) => `<div class="m-roster-row${x.me ? ' me' : ''}"><span>${i + 1}</span><span>${x.name}</span><span>${rankBadge(x.rank, 'sm')}</span><span>${x.points.toLocaleString()}</span><span>${x.cards}</span></div>`).join('')}
-    </div>`, { back: () => guild() });
+      <div class="m-roster-tabs" role="tablist">${ROSTER_TABS.map(([t, label]) => `<button role="tab" data-act="tab" data-tab="${t}" aria-selected="${t === tab}"${t === tab ? ' class="on"' : ''}>${label}</button>`).join('')}</div>
+      <div class="m-roster-body">${body}</div>
+    </div>`, { back: () => guild(), tab: el => roster(el.dataset.tab as RosterTab) });
 }
 
 // ===== 17 ギルドカード（コレクションの No.001 を開いた画面） =====
