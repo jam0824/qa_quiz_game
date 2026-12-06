@@ -658,9 +658,10 @@
 .m-slot.empty { cursor: help; background: rgba(60, 46, 30, .35); border: 2px dashed rgba(107, 90, 68, .55); align-content: center; aspect-ratio: 3 / 4; }
 .m-slot.empty b { color: rgba(58, 28, 8, .6); }
 .m-slot.empty span { font-size: 1.1em; color: rgba(58, 28, 8, .45); }
-.m-slot-guild { width: 100%; aspect-ratio: 1; display: grid; place-content: center; justify-items: center; line-height: 1; background: linear-gradient(#2f7f6c, #1f5a4c); border-radius: 4px; color: #fff3a8; }
-.m-slot-guild b { font-size: 2em; font-family: Georgia, "Times New Roman", serif; color: #fff3a8; -webkit-text-stroke: 2px #5a2a10; paint-order: stroke fill; }
-.m-slot .m-slot-guild small { font-size: .6em; font-weight: 900; }
+.m-slot-guild { width: 100%; aspect-ratio: 1; display: grid; place-content: center; justify-items: center; line-height: 1; background: linear-gradient(#2f7f6c, #1f5a4c); border-radius: 4px; color: #fff3a8; container-type: inline-size; }
+/* 紋章は絵の縦横比のまま、タイルの高さの7割ほどに置く（.m-slot img の正方形の切り抜きを打ち消す。cqi はタイルの幅） */
+.m-slot .m-slot-guild .m-rank-emblem { width: auto; height: 68cqi; aspect-ratio: auto; object-fit: contain; border-radius: 0; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .35)); }
+.m-slot .m-slot-guild small { font-size: .6em; font-weight: 900; margin-top: .25em; }
 /* NEW の印：手に入れてから、まだ図鑑で見ていないカード。ギルドの図鑑のボタンは右上にはみ出させ、
    図鑑のカードは枠の内側に置く（並びがスクロールする窓なので、はみ出すと1段目の印が切れる） */
 .m-menu-btn.has-new, .m-slot.new { position: relative; }

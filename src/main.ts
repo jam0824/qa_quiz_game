@@ -1930,7 +1930,7 @@ function book() {
     const c = CARDS[no - 1];
     if (!c || !owned.has(no)) return `<button class="m-slot empty" data-act="hint" data-no="${no}"><b>${NO(no)}</b><span>???</span></button>`;
     const pic = c.kind === 'guild'
-      ? `<span class="m-slot-guild"><b>${save.rank}</b><small>ランク</small></span>`
+      ? `<span class="m-slot-guild">${rankEmblem(save.rank)}<small>ランク</small></span>`
       : `<img src="${asset(c.image!)}" alt="" loading="lazy">`;
     return `<button class="m-slot r${c.rarity}${bookFresh.has(no) ? ' new' : ''}" data-act="open" data-no="${no}">${pic}<b>${NO(no)}</b><span>${esc(c.name)}</span></button>`;
   };
