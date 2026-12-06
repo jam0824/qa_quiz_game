@@ -1219,7 +1219,7 @@ async function examBattle() {
   }
   result(out, {
     head: '昇格試験 不合格……',
-    stats: [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['合格ライン', `${EXAM.pass}問`], ['失ったもの', 'なし']],
+    stats: [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['合格ライン', `${EXAM.pass}問`]],
     notes: [],
     line: [`${EXAM.pass - out.state.correctCount === 1 ? 'あと1問だったのに〜！' : 'うーん、惜しい！'} 解説を読んで、また挑もう！`, 'worry'],
     buttons: [['retry', 'もう一度受ける', 'sub', examBattle], ['guild', 'ギルドへ戻る', '', () => guild()]],

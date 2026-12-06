@@ -450,7 +450,7 @@ const SCENES: Record<string, Scene> = {
     title: '14 昇格試験（不合格）',
     html: () => result({
       win: false, head: '昇格試験 不合格……',
-      stats: [['正解数', '6 / 10'], ['合格ライン', '7問'], ['失ったもの', 'なし']],
+      stats: [['正解数', '6 / 10'], ['合格ライン', '7問']],
       extra: '<div class="m-rankup">いつでも<br>また受けられる</div>',
       buttons: go('exam', 'もう一度受ける', 'big-button sub') + go('guild-ready', 'ギルドへ戻る'),
       line: 'あと1問だったのに〜！ 解説を読んで、また挑もう！', face: 'panic',
