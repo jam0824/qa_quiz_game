@@ -35,7 +35,7 @@ import { breakUnits, breaksMidWord, canSegment } from './wordBreak';
 import type { BattleSave } from './journey';
 import { playSe, type MusicId } from './audio';
 import { ParticleLayer, impact, popText, reducedMotion, screenFlash, setText, shake, shockwave, slamText, slash, speedLines, typewriter, useTextArt, wait } from './effects';
-import { artPieces, type DigitColor } from './wordArt';
+import { artPieces, digitColorFor } from './wordArt';
 
 // ===== 素材 =====
 export const asset = (name: string) => `${import.meta.env.BASE_URL}assets/${name}`;
@@ -144,11 +144,10 @@ const GLITCH_COLORS = ['#ff4fd8', '#ff8ae6', '#ffd24d', '#ffffff', '#9b5de5'];
 
 /**
  * 戦闘で大きく出す文字（正解！・CRITICAL!!・ダメージの数字など）は、Codex CLI で描いた書き文字の絵にする（wordArt.ts）。
- * 数字の色は、食らったダメージが赤・回復が緑・ほかは白
+ * 数字の色は出す場所で決める（食らったダメージは赤・回復は緑・コンボや連続正解やクリティカルは金・ほかは白）
  */
 useTextArt((text, className) => {
-  const color: DigitColor = className.includes('player-damage') ? 'red' : className.includes('heal-pop') ? 'green' : 'white';
-  const pieces = artPieces(text, color);
+  const pieces = artPieces(text, digitColorFor(className));
   if (!pieces.some(p => 'src' in p)) return null;
   return pieces.map(p => ('src' in p ? `<img class="${p.digit ? 'num' : 'word'}" src="${asset(p.src)}" alt="" draggable="false">` : `<span>${esc(p.text)}</span>`)).join('');
 });
@@ -336,7 +335,7 @@ async function showQuestion() {
     // 連続正解が続いたので、難しい問題が来た
     rampedCount++;
     const plate = centerOf(enemyPlate);
-    popText(pops, `${state!.streak}問連続正解！ 難問！`, plate.x, plate.y + plate.height * 1.6, 'rule-pop');
+    popText(pops, `${state!.streak}問連続正解！ 難問！`, plate.x, plate.y + plate.height * 1.6, 'rule-pop streak');
   }
   if (usesTactics()) {
     // 問題文を読んでから作戦を選び、そのあとで選択肢が出る（問題文の前に選ぶボスや誓約もある）

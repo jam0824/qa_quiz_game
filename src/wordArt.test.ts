@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { WORD_ART, DIGITS, digitArt, artPieces, allArt } from './wordArt';
+import { WORD_ART, DIGITS, DIGIT_COLORS, digitArt, digitColorFor, artPieces, allArt } from './wordArt';
 import { TACTICS, TACTIC_IDS } from './battle';
 import { ITEMS } from './items';
 
@@ -20,6 +20,16 @@ describe('戦闘中に出す文字の絵', () => {
     expect(srcs('120')).toEqual([digitArt('1', 'white'), digitArt('2', 'white'), digitArt('0', 'white')]);
     expect(srcs('-25', 'red')).toEqual([digitArt('-', 'red'), digitArt('2', 'red'), digitArt('5', 'red')]);
     expect(srcs('+8 自動で修復', 'green')).toEqual([digitArt('+', 'green'), digitArt('8', 'green'), WORD_ART['自動で修復']]);
+  });
+
+  it('数字の色は出す場所で決める：食らったダメージは赤、回復は緑。コンボ・連続正解・クリティカルのダメージは、横の金の字に合わせて金。ほかは白', () => {
+    expect(digitColorFor('pop-text player-damage')).toBe('red');
+    expect(digitColorFor('pop-text heal-pop')).toBe('green');
+    expect(digitColorFor('combo')).toBe('gold');
+    expect(digitColorFor('pop-text rule-pop streak')).toBe('gold');
+    expect(digitColorFor('pop-text damage big critical')).toBe('gold');
+    expect(digitColorFor('pop-text damage big')).toBe('white');
+    expect(srcs('2 COMBO!', 'gold')).toEqual([digitArt('2', 'gold'), WORD_ART['COMBO!']]);
   });
 
   it('数字のすぐあとに続く文字も絵にする（「3問連続正解！」「5 COMBO!」）', () => {
@@ -43,9 +53,10 @@ describe('戦闘中に出す文字の絵', () => {
     for (const text of shown) expect(allArt(artPieces(text)), text).toBe(true);
   });
 
-  it('絵のファイルがそろっている（文字の絵と、3色の数字の絵）', () => {
+  it('絵のファイルがそろっている（文字の絵と、4色の数字の絵）', () => {
+    expect([...DIGIT_COLORS]).toEqual(['white', 'red', 'green', 'gold']);
     const files = new Set(Object.keys(import.meta.glob('../public/assets/words/*.webp')).map(f => f.replace('../public/assets/', '')));
-    const need = [...Object.values(WORD_ART), ...(['white', 'red', 'green'] as const).flatMap(c => [...DIGITS].map(ch => digitArt(ch, c)))];
+    const need = [...Object.values(WORD_ART), ...DIGIT_COLORS.flatMap(c => [...DIGITS].map(ch => digitArt(ch, c)))];
     expect(need.filter(f => !files.has(f))).toEqual([]);
   });
 });

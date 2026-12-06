@@ -470,8 +470,12 @@ button { font: inherit; color: inherit; }
 .art img { display: block; width: auto; height: auto; max-height: 1.3em; max-width: 92vw; pointer-events: none; user-select: none; }
 .art img.num { max-height: 1.05em; margin: 0 -.06em; }
 .slam-text.art img { max-height: 1.4em; }
-/* クリティカルのダメージの数字は、白い数字を金色に焼いて、赤い光をまとわせる */
-.pop-text.damage.critical.art img.num { filter: sepia(1) saturate(3.2) hue-rotate(2deg) brightness(1.12) drop-shadow(0 0 .1em rgba(255, 80, 30, .95)); }
+/* クリティカルのダメージの数字（金）は、赤い光をまとわせる */
+.pop-text.damage.critical.art img.num { filter: drop-shadow(0 0 .1em rgba(255, 80, 30, .95)); }
+/* コンボ・連続正解の数字は、横の金の字より大きく出し、下をそろえる */
+.combo.art, .pop-text.streak.art { align-items: flex-end; }
+.combo.art img.num { max-height: 1.9em; }
+.pop-text.streak.art img.num { max-height: 1.6em; }
 /* ざんねん！・時間切れ！は、しょんぼりと揺れて沈む */
 .pop-text.verdict-bad.art img { transform-origin: 50% 100%; animation: word-droop 1s ease-in-out both; }
 @keyframes word-droop {
@@ -507,7 +511,8 @@ button { font: inherit; color: inherit; }
   .speech { left: auto; right: 2%; top: 14%; font-size: .9em; }
   /* 縦持ちでは右上がHPバーなので、左上の時計の下に置く */
   .battle-tags { right: auto; left: 3%; top: calc(3% + 4.8em + env(safe-area-inset-top)); align-items: flex-start; font-size: .85em; max-width: 94%; }
-  .combo { top: 30%; }
+  /* 敵のHPバーと「敵の予告」の札のあいだの右側に置く（解説が出て戦場が縮んでも、札の裏に隠れないよう、上から測る） */
+  .combo { top: 1.5em; right: 2%; font-size: 1.45em; }
   /* 縦持ちでは敵が横いっぱいなので、作戦は戦場の下に横並びで出す */
   .tactic-box { left: 2%; right: 2%; top: auto; bottom: 2%; width: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35em; }
   .tactic-head { grid-column: 1 / -1; }

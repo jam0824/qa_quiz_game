@@ -66,7 +66,7 @@ import { BASICS, LESSONS, ROUTE_LINES, firstQuestConfig, heardRouteTalk, learn, 
 import { FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, RANK_EMBLEMS, STAT_ICONS, UI_ART, type StatIcon } from './uiArt';
 import { VOID_TALK, type GoddessLine, type Mood } from './goddess';
 import { countAt, splitCount } from './countUp';
-import { DIGITS, WORD_ART, digitArt } from './wordArt';
+import { DIGITS, DIGIT_COLORS, WORD_ART, digitArt } from './wordArt';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
 const UI_IMAGES = {
@@ -2340,7 +2340,7 @@ preload().then(() => {
   // 地域・地下迷宮・世界の中心の戦闘の背景と、女神の立ち絵（表情ごとに11枚）は、始めるのを待たせないように、始めたあとで読んでおく
   // （白い空間の最初の立ち絵だけは、飛び込んでくるときに欠けないよう、先に読んである）
   // 戦闘の書き文字の絵（正解！・ダメージの数字など）も、最初の戦闘までに読んでおく
-  const wordArts = [...Object.values(WORD_ART), ...(['white', 'red', 'green'] as const).flatMap(c => [...DIGITS].map(ch => digitArt(ch, c)))];
+  const wordArts = [...Object.values(WORD_ART), ...DIGIT_COLORS.flatMap(c => [...DIGITS].map(ch => digitArt(ch, c)))];
   for (const name of [...Object.values(GODDESS_STANDS), ...REGIONS.map(r => r.bg), DUNGEON_BG, FINAL_BG, ...wordArts]) new Image().src = asset(name);
   const jump = DEV_JUMP[location.hash.slice(1)];
   if (jump && loadSave()) jump();

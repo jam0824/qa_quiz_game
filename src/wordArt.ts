@@ -35,11 +35,22 @@ export const WORD_ART: Readonly<Record<string, string>> = {
   'COMBO!': 'words/combo.webp',
 };
 
-/** 数字の絵の色：敵へのダメージは白、自分が食らったダメージは赤、回復は緑 */
-export type DigitColor = 'white' | 'red' | 'green';
+/** 数字の絵の色：敵へのダメージは白、自分が食らったダメージは赤、回復は緑、金の字の横（コンボ・連続正解）とクリティカルのダメージは金 */
+export type DigitColor = 'white' | 'red' | 'green' | 'gold';
+/** 数字の絵がある色（全部） */
+export const DIGIT_COLORS: readonly DigitColor[] = ['white', 'red', 'green', 'gold'];
 /** 絵のある数字と記号 */
 export const DIGITS = '0123456789+-';
 const SIGN_NAME: Record<string, string> = { '+': 'plus', '-': 'minus' };
+/** 出す場所（文字の要素の class）ごとの、数字の色。金の字の横に並ぶ数字は、金にそろえる */
+export function digitColorFor(className: string): DigitColor {
+  const has = (c: string) => className.split(' ').includes(c);
+  if (has('player-damage')) return 'red';
+  if (has('heal-pop')) return 'green';
+  if (has('combo') || has('streak') || (has('damage') && has('critical'))) return 'gold';
+  return 'white';
+}
+
 /** 数字1字の絵 */
 export const digitArt = (ch: string, color: DigitColor) => `words/num_${color}_${SIGN_NAME[ch] ?? ch}.webp`;
 
