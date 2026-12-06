@@ -277,7 +277,7 @@ function playerPlate(s: Save) {
   <div class="window m-plate">
     ${soundBtn()}
     ${nameplate()}
-    ${rankBadge(s.rank)}
+    <div class="m-plate-rank">${rankBadge(s.rank)}<button class="m-plate-open" data-act="card"><img src="${asset(MENU_ICONS.card)}" alt="">ギルドカード<span aria-hidden="true">›</span></button></div>
     <div class="m-points">貢献度 <b>${s.points.toLocaleString()}</b><span class="m-money">${coin()}賞金 <b>${s.money.toLocaleString()}</b></span></div>
     <div class="m-next"><div class="bar"><div class="bar-fill m-next-fill" style="width:${need ? Math.min(s.points / need, 1) * 100 : 100}%"></div></div>
     <small>${note}</small></div>
@@ -521,7 +521,6 @@ function guild(line?: string) {
         ${menuBtn('wanted', '掲示板', specials ? `特別依頼 ${specials}件` : `指名手配 ${save.guildWanted.length + ownPosters().length}件`, specials ? 'hot' : '')}
         ${menuBtn('shop', '交換所')}
         ${menuBtn('items', '持ち物', `カード ${save.items.length} / ${save.slots}`)}
-        ${menuBtn('card', 'ギルドカード')}
         ${menuBtn('roster', 'ギルド名簿')}
       </div>
     </div>
@@ -1389,9 +1388,7 @@ const itemCard = (id: ItemId, attrs = '', tag: 'div' | 'button' = 'div', cls = '
 
 /** 連戦の前に見せる持ち物（持ち枠のカード）。呼び方はギルドのメニューの「持ち物」にそろえる */
 const handStrip = () => `
-  <div class="m-hand"><span class="m-hand-label">持ち物 ${save.items.length} / ${save.slots}</span>${save.items.length
-    ? save.items.map(id => `<img src="${asset(ITEMS[id].image)}" alt="${ITEMS[id].name}" title="${ITEMS[id].name}">`).join('')
-    : '<small>道具のカードは持っていない</small>'}</div>`;
+  <div class="m-hand"><span class="m-hand-label">持ち物 ${save.items.length} / ${save.slots}</span>${save.items.map(id => `<img src="${asset(ITEMS[id].image)}" alt="${ITEMS[id].name}" title="${ITEMS[id].name}">`).join('')}</div>`;
 
 const SHOP_LINES = [
   '交換所へようこそ。賞金を道具のカードに換えられますよ。',
@@ -1692,7 +1689,7 @@ async function specialBattle(x: Special) {
   popExamReady(before);
   result(out, {
     head: out.won ? '依頼達成！' : '依頼失敗……',
-    notes: out.won ? [] : ['失ったものはない。<br>掲示板から、また受けられる'],
+    notes: [],
     line: out.won ? [`${x.item}……！ これで${r.place}に行けるね。ワタシのバグ、あっちにもいっぱいいるんだ……。`, 'teehee'] : ['あとちょっと！ 解説を読んだら、もう一回いってみよう。', 'explain'],
     buttons: out.won
       ? [['guild', 'ギルドへ', 'sub', () => guild()], ['map', `${r.place}を見に行く`, '', () => worldMap(x.genre)]]

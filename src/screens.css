@@ -149,7 +149,21 @@
 .m-sound .m-mark { height: 1.45em; margin: 0; vertical-align: 0; }
 .m-sound:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
 /* 名札の中は名前の行の高さに合わせて小さく（押せる範囲はタッチの端末で 44px 四方に広げる。下の「指で押すもの」） */
-.m-plate .m-sound { position: absolute; top: .95em; right: .7em; width: 1.9em; height: 1.9em; }
+.m-plate .m-sound { position: absolute; top: .95em; right: .7em; width: 1.9em; height: 1.9em; z-index: 2; }
+/* 名札はギルドカードの要約なので、名札のどこを押してもギルドカードを開く（ボタンの ::after を名札いっぱいに広げる。音のボタンはその上） */
+.m-plate-rank { display: flex; align-items: center; justify-content: space-between; gap: .5em; }
+.m-plate-open {
+  display: inline-flex; align-items: center; gap: .3em; padding: .2em .7em .2em .4em; cursor: pointer;
+  font-family: var(--font-display); font-weight: 900; color: #4a3218;
+  background: rgba(255, 246, 220, .7); border: 2px solid #b07e25; border-radius: 999px;
+  transition: filter .12s;
+}
+.m-plate-open img { height: 1.6em; width: auto; }
+.m-plate-open span { font-size: 1.2em; line-height: 1; }
+.m-plate-open::after { content: ""; position: absolute; inset: 0; }
+.m-plate:has(.m-plate-open:hover) .m-plate-open { filter: brightness(1.06); background: #fff6dc; }
+.m-plate:has(.m-plate-open:active) { filter: brightness(.95); }
+.m-plate-open:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
 .m-plate .m-sound .m-mark { height: 1.15em; }
 /* タイトルでは画面の右上（縦持ちでは、ロゴの剣にかからないよう右下） */
 .mock > .m-sound { top: calc(3% + env(safe-area-inset-top)); right: 2%; z-index: 3; }
@@ -835,7 +849,6 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-hand { display: flex; align-items: center; flex-wrap: wrap; gap: .35em; margin: .2em .2em 0; }
 .m-hand-label { font-weight: 900; margin-right: .3em; }
 .m-hand img { width: 2.2em; height: 2.2em; object-fit: cover; border-radius: 4px; border: 2px solid #b07e25; }
-.m-hand small { color: #6b5a44; font-weight: 700; }
 
 /* 結果画面の、道具のカードを使うボタン */
 .m-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: .5em; margin-top: .3em; }
