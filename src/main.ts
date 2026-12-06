@@ -72,6 +72,8 @@ const UI_IMAGES = {
   '--img-wanted': 'wanted_paper.webp',
   '--img-ribbon-win': UI_ART.ribbonWin,
   '--img-ribbon-lose': UI_ART.ribbonLose,
+  '--img-label-once': UI_ART.labelOnce,
+  '--img-label-safe': UI_ART.labelSafe,
 };
 // 変数の url() は、使う側の CSS ファイル（ビルド後は static/ の中）からの相対で読まれるので、ページを基準にした絶対の URL にして渡す
 for (const [name, file] of Object.entries(UI_IMAGES)) document.documentElement.style.setProperty(name, `url("${new URL(asset(file), document.baseURI).href}")`);
@@ -1441,6 +1443,9 @@ const questionOf = (id: string) => ALL_QUESTIONS.find(q => q.id === id);
 /** ギルドの手配書の危険度：問題の難しさ（「難しい」は★3つ、「ふつう」は★2つ） */
 const danger = (id: string) => (difficulty(id) === 'hard' ? '★★★' : '★★');
 const OWN_SHOWN = 30;
+/** 見出しの横の札。ギルドの手配書・手がかりの手配書は、まちがえると、はがされる（自分の手配書は何度でも挑める）。特別依頼は負けても何も失わない */
+const ONCE_LABEL = '<span class="m-board-tag once">挑戦は一度きり</span>';
+const SAFE_LABEL = '<span class="m-board-tag safe">負けても何も失わない</span>';
 /** 自分の手配書。ギルドの手配書・手がかりの手配書にもなっている問題は、そちらにだけ出す */
 const ownPosters = () => ownWanted(save).filter(id => !save.guildWanted.includes(id) && !save.clueWanted.includes(id) && questionOf(id));
 /** 手がかりの手配書の問題が、どの正解のカードの問題か */
@@ -1487,13 +1492,13 @@ function wantedBoard(toClue = false) {
     ${dimBg('bg_guild.png')}
     <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">掲示板</div><span class="m-progress">${coin()}賞金 ${save.money.toLocaleString()}</span></div>
     <div class="window m-wanted"><div class="m-wanted-body">
-      ${specials.length ? `<div class="m-license-label">特別依頼 <small>負けても何も失わない</small></div>
+      ${specials.length ? `<div class="m-license-label">特別依頼 ${SAFE_LABEL}</div>
       <div class="m-notices">${specials.map(notice).join('')}</div>` : ''}
-      <div class="m-license-label">ギルドの手配書 <small>まちがえると手配書ははがされる</small></div>
+      <div class="m-license-label">ギルドの手配書 ${ONCE_LABEL}</div>
       <div class="m-posters">${guildIds.map(poster).join('') || '<p class="m-note">いまは貼られていない</p>'}</div>
-      ${clueIds.length ? `<div class="m-license-label" id="clueBoard">手がかりの手配書 <small>まちがえると手配書ははがされる</small></div>
+      ${clueIds.length ? `<div class="m-license-label" id="clueBoard">手がかりの手配書 ${ONCE_LABEL}</div>
       <div class="m-own">${clueIds.map(row).join('')}</div>` : ''}
-      <div class="m-license-label">自分の手配書 <small>正解し直すと討伐</small></div>
+      <div class="m-license-label">自分の手配書</div>
       ${own.length
         ? `<div class="m-own">${own.slice(0, OWN_SHOWN).map(row).join('')}</div>${own.length > OWN_SHOWN ? `<p class="m-note">ほか ${own.length - OWN_SHOWN}件（新しくまちがえた順に ${OWN_SHOWN}件まで出す）</p>` : ''}`
         : '<p class="m-note">まちがえた問題が、ここに貼られる</p>'}

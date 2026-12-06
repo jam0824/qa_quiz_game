@@ -829,7 +829,16 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-wanted::after { inset: 0; }
 /* 中身だけをスクロールさせ、枠の飾りは動かさない */
 .m-wanted-body { flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: .5em; padding-right: .6em; }
-.m-wanted .m-license-label small { font-weight: 700; color: #6b5a44; margin-left: .5em; }
+/* 掲示板の見出し：横の札より目立たなくならない大きさにする */
+.m-wanted .m-license-label { font-size: max(14px, 1em); letter-spacing: .1em; }
+/* 見出しの横の札（赤「挑戦は一度きり」・青緑「負けても何も失わない」）。左の封蝋と右の切り込みはそのまま、真ん中の帯だけを字の長さに伸ばす */
+.m-board-tag {
+  display: inline-block; vertical-align: middle; margin-left: .6em; padding: .32em 1.1em .38em 2.1em; line-height: 1.2;
+  font-size: max(12px, .8em); letter-spacing: .08em; white-space: nowrap; color: #fff4dc;
+  border: 0 solid transparent; border-image: var(--img-label-once) 0 80 0 185 fill / 0 .76em 0 1.76em stretch;
+}
+.m-board-tag.once { text-shadow: 0 .06em 0 #3a0808; }
+.m-board-tag.safe { border-image-source: var(--img-label-safe); text-shadow: 0 .06em 0 #0c2a22; }
 .m-posters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2em; padding: .4em .6em 0; margin-bottom: 1.6em; }
 /* 手配書1枚：古い紙の絵の上に文字を重ねる。文字の大きさは紙の幅に合わせる */
 .m-poster {
@@ -1066,7 +1075,6 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
   .m-item-when { font-size: max(12px, .8em); }
   .m-note { font-size: max(12px, .85em); }
   .m-license-label { font-size: max(12px, .75em); letter-spacing: .1em; }
-  .m-wanted .m-license-label small { display: block; margin: .1em 0 0; font-size: 12px; letter-spacing: 0; }
   .m-acc b small { font-size: max(11px, .7em); }
   .m-card-no { font-size: max(11px, .55em); }
   .m-notice-body { font-size: max(13px, .9em); }
@@ -1098,9 +1106,9 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 
 /* ===== スクロールできる窓のバー =====
    スマホのバーは動かすまで見えないので、スクロールできると分かるよう、羊皮紙に合う色のバーをいつも出す（Chrome・Edge・Android） */
-:is(.m-wanted-body, .m-book-grid, .m-shop, .m-result-wrap .m-result, .m-result-wrap .m-extra, .m-license, .m-cardview)::-webkit-scrollbar { width: 8px; }
-:is(.m-wanted-body, .m-book-grid, .m-shop, .m-result-wrap .m-result, .m-result-wrap .m-extra, .m-license, .m-cardview)::-webkit-scrollbar-track { background: rgba(107, 90, 68, .15); border-radius: 4px; margin: 1em 0; }
-:is(.m-wanted-body, .m-book-grid, .m-shop, .m-result-wrap .m-result, .m-result-wrap .m-extra, .m-license, .m-cardview)::-webkit-scrollbar-thumb { background: #a8834a; border-radius: 4px; }
+:is(.m-wanted-body, .m-book-grid, .m-shop-scroll, .m-result-wrap .m-result, .m-result-wrap .m-extra, .m-license, .m-cardview)::-webkit-scrollbar { width: 8px; }
+:is(.m-wanted-body, .m-book-grid, .m-shop-scroll, .m-result-wrap .m-result, .m-result-wrap .m-extra, .m-license, .m-cardview)::-webkit-scrollbar-track { background: rgba(107, 90, 68, .15); border-radius: 4px; margin: 1em 0; }
+:is(.m-wanted-body, .m-book-grid, .m-shop-scroll, .m-result-wrap .m-result, .m-result-wrap .m-extra, .m-license, .m-cardview)::-webkit-scrollbar-thumb { background: #a8834a; border-radius: 4px; }
 
 /* ===== 指で押すもの（タッチの端末）は高さ44px以上にする =====
    Apple HIG の 44pt・WCAG 2.5.5 の目安。スマホの縦持ちでは字に合わせると31〜36pxしかなかった */
