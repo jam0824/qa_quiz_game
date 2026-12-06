@@ -11,6 +11,7 @@ import { ALL_QUESTIONS } from '../src/pool';
 import { ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, slotPrice, SLOTS, SELL_PRICE } from '../src/items';
 import { BOSS_RULES, INTENTS, TACTICS, TACTIC_IDS, type BossRule, type IntentId } from '../src/battle';
 import { MAP_PRICE } from '../src/unlock';
+import { gold } from '../src/gold';
 import { MUSIC, SOUNDS } from '../src/audio';
 
 const OUT = fileURLToPath(new URL('../docs/', import.meta.url));
@@ -139,7 +140,7 @@ writeFileSync(OUT + 'treasures.html', treasures);
 // ===== アイテム一覧 =====
 const total = ITEM_IDS.reduce((n, id) => n + ITEMS[id].weight, 0);
 const TIMING: Record<string, string> = { battle: '戦闘中', between: '連戦で敵を倒したあと', home: '連戦の途中で帰るとき', passive: '持っているだけ' };
-const prices = Array.from({ length: SLOTS.max - SLOTS.start }, (_, i) => slotPrice(SLOTS.start + i)).join(' → ');
+const prices = Array.from({ length: SLOTS.max - SLOTS.start }, (_, i) => gold(slotPrice(SLOTS.start + i)!)).join(' → ');
 const items = page('アイテム一覧', 'items', '', `
   <p>コードのデータ（src/items.ts）から書き出した一覧。数字はどれも仮。道具のカードは、コレクションのカード（お宝）とは別のもので、使うとなくなる。</p>
   <h2>道具のカード</h2><p>束1つから${PACK.size}枚出る。出やすさは下の割合</p>
@@ -148,17 +149,17 @@ const items = page('アイテム一覧', 'items', '', `
   </tbody></table>
   <h2>手に入れ方と持ち方</h2>
   <ul class="plain">
-    <li>ギルドの交換所で束を買う：1束 賞金${PACK.price}、${PACK.size}枚入り。何が出るかは開けるまでわからない</li>
+    <li>ギルドの交換所で束を買う：1束 賞金${gold(PACK.price)}、${PACK.size}枚入り。何が出るかは開けるまでわからない</li>
     <li>地下迷宮で、階を倒したあとのごほうびに「道具のカードを1枚」を選ぶ（持ち枠が空いているときだけ）</li>
     <li>持ち枠ははじめ${SLOTS.start}枠。交換所で1枠ずつ広げられる（賞金 ${prices}）。最大${SLOTS.max}枠</li>
     <li>同じカードも重ねず、1枚で1枠使う。持ち枠のカードがそのまま連戦の手札になる</li>
-    <li>束を開けたら、出たカードを持ち枠か捨てる枠へドラッグして入れる。捨てたカードは1枚 賞金${SELL_PRICE}で売る（持ち物の画面からも売れる）</li>
+    <li>束を開けたら、出たカードを持ち枠か捨てる枠へドラッグして入れる。捨てたカードは1枚 賞金${gold(SELL_PRICE)}で売る（持ち物の画面からも売れる）</li>
     <li>昇格試験と適性検査では使えない。使ったカードは、その戦いに負けても戻らない</li>
     <li>応急手当の回復量は ${FIRST_AID_HP}</li>
   </ul>
   <h2>道具のカードではない買い物</h2>
   <table><thead><tr><th>名前</th><th>値段</th><th>効き目</th></tr></thead><tbody>
-  <tr><td class="name"><b>古い地図</b></td><td>賞金${MAP_PRICE}（一度きり）</td><td>世界地図に地下迷宮が出る。コレクションの No.084「古い地図」ももらえる</td></tr>
+  <tr><td class="name"><b>古い地図</b></td><td>賞金${gold(MAP_PRICE)}（一度きり）</td><td>世界地図に地下迷宮が出る。コレクションの No.084「古い地図」ももらえる</td></tr>
   <tr><td class="name"><b>持ち枠を広げる</b></td><td>賞金 ${prices}</td><td>道具のカードの持ち枠が1つ増える（最大${SLOTS.max}枠）。${SLOTS.max}枠にすると No.092「八つ穴の鞄」がもらえる</td></tr>
   </tbody></table>`);
 writeFileSync(OUT + 'items.html', items);
@@ -171,7 +172,7 @@ const drop = (id: string) => { const c = CARDS.find(x => x.kind === 'hunt' && x.
 const foeRow = (f: Foe) => `<tr class="${f.kind === 'quest' || f.kind === 'special' ? '' : 'boss'}">
   <td class="poses">${pose(f.id)}</td>
   <td class="name"><b>${esc(f.name)}</b>${f.stars ? `<br><span class="stars">${'★'.repeat(f.stars)}</span>` : ''}<br><span class="kind">${{ quest: 'クエストの敵', boss: '地域のボス', final: '最後のボス', special: '特別依頼', lord: '迷宮の主' }[f.kind]}</span>${drop(f.id)}${f.extra ? `<br><small>${f.extra}</small>` : ''}</td>
-  <td class="stat">HP ${f.hp}<br>攻撃 ${f.atk}<br>${f.bounty !== undefined ? `賞金 ${f.bounty}<br>` : ''}ボーナス ${f.bonus}</td>
+  <td class="stat">HP ${f.hp}<br>攻撃 ${f.atk}<br>${f.bounty !== undefined ? `賞金 ${gold(f.bounty)}<br>` : ''}ボーナス ${f.bonus}</td>
   <td>${esc(f.note)}${f.rule ? `<div class="line">ルール：<b>${esc(BOSS_RULES[f.rule].tag)}</b><br>女神：${esc(BOSS_RULES[f.rule].line)}</div>` : ''}</td>
   <td class="say"><ul>${f.taunts.map(t => `<li>${esc(t)}</li>`).join('')}</ul>${f.line ? `<div class="line">女神：${esc(f.line)}</div>` : ''}</td>
 </tr>`;

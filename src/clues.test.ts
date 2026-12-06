@@ -117,7 +117,7 @@ describe('情報屋との取引の画面', () => {
     const o = offerOf(rich(), hunt3)!;
     expect(o).toMatchObject({ price: CLUE_PRICE.hunt, short: 0 });
     expect(o.what).toBe('どの敵が落とすかが分かる');
-    expect(o.line).toContain(`賞金${CLUE_PRICE.hunt}`);
+    expect(o.line).toContain(`${CLUE_PRICE.hunt}G`);
   });
 
   it('正解のカード：まだ正解していない問題の数を出す', () => {

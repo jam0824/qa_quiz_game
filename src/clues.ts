@@ -6,6 +6,7 @@
 import type { Save } from './progress';
 import { CARDS, cardHint, ownedCards, type Card } from './cards';
 import { REGIONS } from './content';
+import { gold } from './gold';
 
 /** 値段（仮）：討伐のカードは一律、正解のカードはレア度1つにつき */
 export const CLUE_PRICE = { hunt: 60, answer: 70 };
@@ -95,9 +96,9 @@ export function offerOf(s: Save, c: Card): Offer | null {
   const line = short
     ? '……賞金が足りないな。稼いでから出直してきな。'
     : crow
-      ? `こいつは売り物だ。オレが帳面を書くのに使ってる羽根ペンでな……賞金${price}なら譲ってやる。`
+      ? `こいつは売り物だ。オレが帳面を書くのに使ってる羽根ペンでな……${gold(price)}なら譲ってやる。`
       : c.kind === 'hunt'
-        ? `そのカードを落とす奴なら知ってるぜ。賞金${price}で教えてやる。`
-        : `その知識に絡む問題なら、掲示板に貼ってやれる。賞金${price}でどうだ。`;
+        ? `そのカードを落とす奴なら知ってるぜ。${gold(price)}で教えてやる。`
+        : `その知識に絡む問題なら、掲示板に貼ってやれる。${gold(price)}でどうだ。`;
   return { price, what, short, line };
 }
