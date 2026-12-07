@@ -109,6 +109,15 @@ export type BattleOptions = {
   formHints?: Form[];
   /** 持ち枠の道具のカード（手札）。戦闘中に使えるもの（切り分け・デバッガ・リトライ）を画面に出す */
   hand?: ItemId[];
+  /**
+   * 地下迷宮の部屋の1問勝負（宝箱・回帰の部屋・休憩所の解き直し）。kind は 'wanted' のまま、言葉と演出だけ替える：
+   * 見つけたときの一言、正解したら「やられ」の絵（宝箱なら開いた絵）と won、まちがえたら「攻撃」の絵（宝箱なら罠）と miss。倒す演出はしない
+   */
+  roomQuiz?: { found: string; won: string; miss: string };
+  /** 地下迷宮の遺物「フィーチャートグル」：この戦いで1回、問題文を見たあとに作戦を切り替えられる */
+  toggle?: boolean;
+  /** 地下迷宮のイベント「ペアテストの仲間」：4択の問題で、まちがいの選択肢を1つ消してくれる */
+  ally?: boolean;
   /** 道具のカードを1枚使ったとき（記録から減らすため） */
   onUseItem?: (id: ItemId) => void;
   /** 読み込み直す前に保存した戦いの途中。渡すと、その続き（出ていた問題・HP・答えた問題）から始める */
@@ -202,6 +211,8 @@ let timerFrame = 0;
 // 道具のカード：手札、リトライの準備ができているか、デバッガで時間を止めたか、切り分けを使ったか（いまの問題）
 let hand: ItemId[] = [];
 let retryArmed = false;
+/** フィーチャートグルを、この戦いでまだ使っていないか */
+let toggleLeft = false;
 let frozen = false;
 let cutUsed = false;
 /** 作戦を選んでいる途中なら、選んだときに呼ぶ関数（null は、選ぶあいだに時間が切れたとき） */
@@ -289,8 +300,32 @@ function abbrLine(q: QuizQuestion, extra = '', answered = false): string {
  */
 function makeRoomForText() {
   game.style.setProperty('--room', '0px');
-  const lack = messageEl.scrollHeight - messageEl.clientHeight;
+  const lack = Math.max(0, messageEl.scrollHeight - messageEl.clientHeight) + answersLack();
   if (lack > 1) game.style.setProperty('--room', `${lack + 2}px`);
+}
+
+/** 答えのボタンの文（.choice の最後の子）と、それを入れるのに要るボタンの中の高さ */
+const choiceButtons = () => [...answersEl.querySelectorAll<HTMLElement>('.choice:not(.ox):not(.decide)')].filter(b => b.lastElementChild);
+const textFits = (btn: HTMLElement) => {
+  const cs = getComputedStyle(btn);
+  // 枠の飾り（::after）がはみ出しているので、ボタンの scrollHeight ではなく、文の高さを中身の高さと比べる
+  return (btn.lastElementChild as HTMLElement).offsetHeight <= btn.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) + 1;
+};
+
+/**
+ * 答えのボタンの文が入りきらない高さ。ボタンは同じ高さの行に並ぶので、いちばん足りないボタンの不足 × ボタンの数。
+ * 長い選択肢がボタンからはみ出して隣と重なり、読めなかったため（21回目のプレイテスト）。組み合わせは2列で並び方が違うので数えない
+ */
+function answersLack(): number {
+  if (answersEl.classList.contains('feedback') || answersEl.classList.contains('tactics') || answersEl.classList.contains('match')) return 0;
+  const btns = choiceButtons();
+  let worst = 0;
+  for (const btn of btns) {
+    const cs = getComputedStyle(btn);
+    const need = (btn.lastElementChild as HTMLElement).offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    worst = Math.max(worst, need - btn.clientHeight);
+  }
+  return worst > 1 ? Math.ceil(worst * btns.length) : 0;
 }
 addEventListener('resize', () => {
   if (opts) makeRoomForText();
@@ -445,8 +480,26 @@ async function askQuestion(p: PresentedQuestion) {
   await say(q.text, 18, revenge ? 'リベンジ' : '', abbrLine(q));
   $('messageText').innerHTML = withTerms(q.text, termsFor(q, false));
   renderAnswers();
+  allyCut();
   teachForm();
   startTimer(p.timeLimit);
+}
+
+/** ペアテストの仲間：4択（3択以上）の問題で、まちがいの選択肢を1つ消してくれる */
+function allyCut() {
+  if (!state || !opts?.ally || state.current.question.type !== 'choice' || isOxQuestion(state.current.question)) return;
+  const one = cutChoices(state.current).slice(0, 1);
+  if (!one.length) return;
+  cutGone = one;
+  answersEl.querySelectorAll<HTMLButtonElement>('[data-index]').forEach(b => {
+    if (one.includes(Number(b.dataset.index))) {
+      b.disabled = true;
+      b.classList.add('cut');
+    }
+  });
+  const c = centerOf(field);
+  // 文字の絵がある「切り分け！」を出す（手札の「仲間」の札で、仲間がしたと分かる）
+  popText(pops, '切り分け！', c.x, c.top + c.height * 0.3, 'item-pop');
 }
 
 /** 作戦を選ぶあいだ、問題文の窓に出す次の問題の札。ボスのルール・誓約「札が見えない」では伏せる */
@@ -522,7 +575,7 @@ function showIntent() {
   intentEl.className = `intent i-${id}`;
   // 連続正解で難しい問題が来たときは、予告の札の下に出しておく
   // 難問に正解すると回復することも、ここで先に知らせる（作戦を選ぶ判断に使えるように）
-  const ramp = state.current.ramped ? `<em class="ramp">${state.streak}問連続正解 → 難問（正解でHP+${RAMP_HEAL}）</em>` : '';
+  const ramp = state.current.ramped ? `<em class="ramp"><span>${state.streak}問連続正解 → 難問</span><span>（正解でHP+${RAMP_HEAL}）</span></em>` : '';
   intentEl.innerHTML = (id === 'unknown'
     ? '<b>敵の予告</b><span>？？？</span><small>次の行動が読めない</small>'
     : `<b>敵の予告</b><span>${INTENTS[id].name}</span><small>${INTENTS[id].note}</small>`) + ramp;
@@ -557,8 +610,31 @@ function renderHand() {
         <img src="${asset(ITEMS[id].image)}" alt=""><span>${esc(ITEMS[id].name)}</span></button>`)
       .join('') +
     (retryArmed ? '<span class="hand-armed">リトライ準備OK</span>' : '') +
-    (lastStand ? '<span class="hand-armed laststand">背水の陣</span>' : '');
+    (lastStand ? '<span class="hand-armed laststand">背水の陣</span>' : '') +
+    (opts?.ally ? '<span class="hand-armed ally">仲間</span>' : '') +
+    toggleChips();
   handEl.querySelectorAll<HTMLButtonElement>('[data-hand]').forEach(b => b.addEventListener('click', () => playItem(Number(b.dataset.hand))));
+  handEl.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach(b => b.addEventListener('click', () => flipTactic(b.dataset.toggle as Tactic)));
+  // 手札が折り返して高くなると答えの欄が狭くなるので、戦場の縮め方を測り直す
+  if (opts) makeRoomForText();
+}
+
+/** フィーチャートグル：問題文が出ているあいだ、いまの作戦以外の2つへ切り替えるボタン（この戦いで1回） */
+function toggleChips(): string {
+  if (!state || !toggleLeft || state.phase !== 'question' || tacticPick || !usesTactics()) return '';
+  const others = TACTIC_IDS.filter(t => t !== state!.tactic);
+  return `<span class="hand-toggle"><small>トグル</small>${others.map(t => `<button class="t-${t}" data-toggle="${t}">${TACTICS[t].name}</button>`).join('')}</span>`;
+}
+
+function flipTactic(t: Tactic) {
+  if (!state || !toggleLeft || state.phase !== 'question' || busy) return;
+  toggleLeft = false;
+  state = chooseTactic(state, t);
+  checkpoint();
+  playSe('tactic');
+  const c = centerOf(field);
+  popText(pops, `${TACTICS[t].name}！`, c.left + c.width * 0.22, c.top + c.height * 0.55, `tactic-pop t-${t}`);
+  renderHand();
 }
 
 function playItem(index: number) {
@@ -572,7 +648,9 @@ function playItem(index: number) {
   popText(pops, ITEMS[id].name + '！', c.x, c.top + c.height * 0.3, 'item-pop');
   if (id === 'cut') {
     cutUsed = true;
-    const gone = cutChoices(state.current);
+    // 仲間がもう1つ消していれば、それも数えて、消すのは合わせて2つまで
+    const most = cutChoices(state.current).length;
+    const gone = [...cutGone, ...cutChoices(state.current).filter(i => !cutGone.includes(i))].slice(0, most);
     cutGone = gone;
     // 「2つ選べ」は、消した選択肢を選んでいたら外して、出し直す
     if (state.current.question.type === 'multi') {
@@ -696,21 +774,18 @@ function decideMulti() {
  */
 function shrinkToFit(root: HTMLElement) {
   // 出した直後はまだ答えの欄の大きさが決まりきっていないので、次の描画の前に測る
-  requestAnimationFrame(() => root.querySelectorAll<HTMLElement>('.choice:not(.ox)').forEach(btn => {
-    const text = btn.lastElementChild as HTMLElement | null;
-    if (!text) return;
-    // 枠の飾り（::after）がはみ出しているので、ボタンの scrollHeight ではなく、文の高さを中身の高さと比べる
-    const fits = () => {
-      const cs = getComputedStyle(btn);
-      return text.offsetHeight <= btn.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) + 1;
-    };
+  requestAnimationFrame(() => {
+    const btns = [...root.querySelectorAll<HTMLElement>('.choice:not(.ox)')].filter(b => b.lastElementChild);
     // 組み合わせの項目は元から字が小さい（.86em・.74em）ので、em ではなく今の大きさから縮める
-    const base = parseFloat(getComputedStyle(btn).fontSize);
-    for (let step = 1; step <= 5 && !fits(); step++) {
-      btn.style.fontSize = `${base * (1 - step * 0.06)}px`;
-      btn.style.lineHeight = '1.12';
+    const bases = btns.map(b => parseFloat(getComputedStyle(b).fontSize));
+    // 入りきらないボタンがあれば、全部のボタンを同じ割合で縮める（1つずつ縮めると、同じ問題で選択肢ごとに字の大きさが変わるため）
+    for (let step = 1; step <= 5 && !btns.every(textFits); step++) {
+      btns.forEach((b, i) => {
+        b.style.fontSize = `${bases[i] * (1 - step * 0.06)}px`;
+        b.style.lineHeight = '1.12';
+      });
     }
-  }));
+  });
 }
 
 /** 組み合わせ問題で、最後に結んだ1組をほどく（選びかけの項目があれば、その選択だけ消す） */
@@ -1030,6 +1105,22 @@ async function playOutcome() {
   if (!state?.lastResult || !opts) return;
   const r = state.lastResult;
   const big = opts.fx !== false;
+  // 迷宮の部屋の1問勝負：倒す演出はせず、正解なら「やられ」の絵（宝箱は開いた絵）、まちがいなら「攻撃」の絵（宝箱は罠）にして一言
+  if (opts.roomQuiz) {
+    if (r.correct) {
+      await slamCorrect(big);
+      setSprite('hurt');
+      await say(opts.roomQuiz.won, 22);
+    } else {
+      playSe(r.timedOut ? 'timeout' : 'wrong');
+      const c = centerOf(field);
+      popText(pops, r.timedOut ? '時間切れ！' : 'ざんねん！', c.left + c.width * 0.2, c.top + c.height * 0.45, 'verdict-bad');
+      setSprite('attack');
+      await say(opts.roomQuiz.miss, 22);
+    }
+    await wait(400);
+    return;
+  }
   // 前にまちがえた問題に正解したら、「正解！」に少し遅れて「リベンジ成功！」を戦場の下のほうに出す（待たずに次の演出へ進む）
   if (r.correct && revenge) {
     void wait(big ? 450 : 150).then(() => {
@@ -1275,6 +1366,7 @@ function sourceLink(source: string) {
 
 function showFeedback() {
   if (!state?.lastResult || !opts) return;
+  renderHand();
   const r = state.lastResult;
   const q = state.current.question;
   const verdict = r.correct
@@ -1379,7 +1471,7 @@ async function knockOut() {
 async function victory() {
   if (!state || !opts) return;
   timerBox.hidden = true;
-  if (!isTest()) await knockOut(); // ふつうはとどめの時点で倒れているので、ここでは何もしない
+  if (!isTest() && !opts.roomQuiz) await knockOut(); // ふつうはとどめの時点で倒れているので、ここでは何もしない
   end(true);
 }
 
@@ -1410,6 +1502,7 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   enemyDown = false;
   hand = isTest() ? [] : [...(o.hand ?? [])];
   retryArmed = false;
+  toggleLeft = !!o.toggle;
   tacticPick = null;
   handEl.hidden = true;
   intentEl.hidden = true;
@@ -1458,6 +1551,8 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   enemyPlate.hidden = true;
   timerBox.hidden = true;
   $('hpBox').style.visibility = isTest() || o.kind === 'wanted' ? 'hidden' : '';
+  // 宝箱などの部屋の1問勝負では、敵のHPの棒を出さない（倒す相手ではないので）
+  ($('enemyFill').parentElement as HTMLElement).style.visibility = o.roomQuiz ? 'hidden' : '';
   updateBars(true);
   particles.resize();
 
@@ -1475,6 +1570,7 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
     enemyPlate.hidden = false;
     await say(back
       ? `${quoted(o.enemy)}との 戦いの つづきから！`
+      : o.roomQuiz ? o.roomQuiz.found
       : o.kind === 'quest' ? `バグ「${o.enemy}」が あらわれた！` : o.kind === 'wanted' ? `${o.enemy}を 見つけた！ 1問勝負だ！` : `${o.enemy}が 立ちはだかる！`);
     await wait(450);
   }

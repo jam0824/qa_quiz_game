@@ -47,12 +47,14 @@
   background: radial-gradient(circle at 50% 35%, #fff7fb, #e3cdf0);
 }
 .m-goddess.is-clerk { background: radial-gradient(circle at 50% 35%, #f1faf5, #a7d4c3); }
+.m-goddess.is-merchant { background: radial-gradient(circle at 50% 35%, #fff6e6, #e0c08a); }
 .m-talk-body b { color: #7b4bd1; font-size: .95em; }
 .m-talk-body p { margin: .15em 0 0; font-weight: 800; font-size: 1.1em; line-height: 1.6; }
 
 /* 話し手・語り・チュートリアル */
 .m-clerk { color: #1f7f6c !important; }
 .m-informant { color: #2a5d78 !important; }
+.m-merchant { color: #7a4a12 !important; }
 .m-narration { display: grid; gap: .5em; padding: .9em 1.4em; background: rgba(20, 14, 32, .88); color: #fff; border-image: var(--brass) 1; }
 .m-narration p { margin: 0; font-weight: 800; font-size: 1.2em; line-height: 1.8; }
 /* 受付の立ち絵：左に大きく立たせ、会話ウィンドウの手前に重ねる。腰から下は画面の外に切る。ギルドでは名札の下から頭を出す */
@@ -640,6 +642,11 @@
   /* ギルドのメニューの窓は縦に長く、立ち絵がその裏に隠れてしまうので、立ち絵をやめて会話ウィンドウの顔のアイコンで出す */
   .m-clerk-stand.at-guild { display: none; }
   .m-clerk-stand.at-guild ~ .m-bottom .m-goddess { display: block; }
+  /* 地下迷宮の行商人の店も、品の窓が縦に長いので、立ち絵をやめて会話ウィンドウの顔のアイコンで出し、窓を下まで使う */
+  .m-merchant-stand { display: none; }
+  .m-merchant-stand ~ .m-bottom .m-goddess { display: block; }
+  .m-merchant-stand ~ .m-bottom .m-talk { padding-left: .8em; }
+  .m-merchant-stand ~ .m-center.with-clerk.m-tall { padding: 1.5% 0 0; }
   /* 縦持ちでは、上から ボスの絵・名前・ボタン・会話の窓 と並べる。台詞やボタンの数で下が高くなったぶん、絵を縮める */
   .m-boss-stage { display: flex; flex-direction: column; align-items: center; top: 6%; left: 2%; right: 2%; bottom: calc(2% + env(safe-area-inset-bottom)); }
   .m-boss-stage > .m-boss, .m-boss-stage > .m-boss-name, .m-boss-stage > .m-boss-name.long, .m-boss-dock > .m-boss-go, .m-boss-dock > .m-bottom { position: relative; left: auto; right: auto; top: auto; bottom: auto; }
@@ -1331,3 +1338,80 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 /* 結果の画面の「出た問題を見直す」：いつもの大きいボタンより控えめにする */
 .m-review-open { display: block; margin: .5em auto 0; padding: .3em 1em; font: inherit; font-weight: 800; cursor: pointer; color: #3b2a12; background: #fff6dc; border: 2px solid #c9a35a; border-radius: 6px; }
 .m-review-open:hover { filter: brightness(1.05); }
+
+/* ===== 地下迷宮の分かれ道 ===== */
+/* 階のあいだ：次の部屋の扉を2つ並べる（押すとその部屋へ） */
+.m-door-head { margin: .5em 0 .3em; font-weight: 900; color: #3b2a12; }
+.m-doors { display: grid; grid-template-columns: 1fr 1fr; gap: .5em; }
+.m-door {
+  display: grid; grid-template-rows: auto auto; justify-items: center; gap: .2em; padding: .5em .4em .6em; font: inherit; cursor: pointer;
+  color: #3b2a12; background: #fff6dc; border: 2px solid #c9a35a; border-radius: 8px; box-shadow: 0 3px 0 #8a6220;
+}
+.m-door:hover { filter: brightness(1.05); }
+.m-door:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
+.m-door img { width: 3.4em; height: 3.4em; }
+.m-door span { display: grid; gap: .15em; }
+.m-door b { font-size: 1.05em; font-weight: 900; }
+.m-door small { font-size: .78em; font-weight: 700; color: #6b5a44; line-height: 1.35; }
+/* 持っている遺物（押すと開いて、名前と効き目） */
+.m-relics { margin: .4em 0; text-align: left; }
+.m-relics summary { cursor: pointer; font-weight: 900; color: #3d2a6b; }
+.m-relic { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .5em; margin-top: .3em; }
+.m-relic img { width: 2.2em; height: 2.2em; }
+.m-relic span { display: grid; }
+.m-relic b { font-size: .92em; }
+.m-relic small { font-size: .78em; color: #5a4630; line-height: 1.35; }
+/* 次に戦う階だけの効き目・技術的負債 */
+.m-delve-notes { margin: .3em 0; padding-left: 1.2em; text-align: left; font-size: .85em; font-weight: 700; color: #7a2a6e; }
+/* 部屋の画面・イベントの選ぶボタンは、長い文でも折り返して収める */
+.m-room-buttons { flex-wrap: wrap; }
+.m-room-buttons .big-button { white-space: normal; line-height: 1.35; }
+/* 遺物を選ぶ */
+.m-relic-choices { display: grid; grid-template-columns: 1fr 1fr; gap: .6em; margin: .4em 0; }
+.m-relic-choice {
+  display: grid; justify-items: center; gap: .25em; padding: .6em .5em .7em; font: inherit; cursor: pointer;
+  color: #3b2a12; background: #f4efff; border: 2px solid #8a6ac9; border-radius: 8px; box-shadow: 0 3px 0 #4a3480;
+}
+.m-relic-choice:hover { filter: brightness(1.04); }
+.m-relic-choice:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
+.m-relic-choice img { width: 4em; height: 4em; }
+.m-relic-choice b { font-weight: 900; }
+.m-relic-choice small { font-size: .8em; font-weight: 700; color: #5a4630; line-height: 1.4; }
+/* 行商人の店：品を1行ずつ（絵・名前と効き目・値段のボタン） */
+/* 行商人は背が低い（絵は体の部分だけ）。横持ちでは窓の左、会話の窓の上に立たせる */
+.m-merchant-stand { z-index: 1; left: 0; top: 16%; height: 74%; }
+.m-dshop { text-align: left; }
+.m-dshop h2 { text-align: center; }
+.m-shop-rows { display: grid; gap: .4em; margin: .4em 0; }
+.m-shop-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .55em; padding: .35em .5em; background: #fff6dc; border: 1px solid #c9a35a; border-radius: 6px; }
+.m-shop-row.relic { background: #f4efff; border-color: #8a6ac9; }
+.m-shop-row.sold { opacity: .55; }
+.m-shop-row img { width: 2.6em; height: 2.6em; border-radius: 4px; object-fit: cover; }
+.m-shop-row span { display: grid; }
+.m-shop-row b { font-size: .95em; }
+.m-shop-row small { font-size: .76em; color: #5a4630; line-height: 1.35; }
+/* イベント：女神の立ち絵の前に、題名と選ぶボタンの窓を上に置く（女神の台詞は下の会話の窓） */
+.m-event { position: absolute; left: 50%; top: 4%; transform: translateX(-50%); width: min(92%, 32em); z-index: 2; padding: .8em 1.2em 1em; }
+.m-event h2 { margin: 0 0 .4em; }
+
+/* 縦に長い窓（地下迷宮の階のあいだ・部屋・遺物選び・行商人の店）：下の会話の窓（高さは --talk-h。main.ts の measureTalk で測る）の上までに収め、
+   入りきらなければ窓の中を流す。ボタンが会話の窓の裏に隠れていたため（21回目のプレイテスト） */
+.m-center.m-tall { bottom: calc(var(--talk-h, 20%) + .4em); grid-template-rows: minmax(0, 1fr); padding-top: 1.5%; padding-bottom: 0; }
+.m-center.m-tall > .window { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+/* 窓の角飾りが外へはみ出すと、中身が収まっていてもスクロールバーが出るので、飾りは内側に置く（.card と同じ） */
+.m-center.m-tall > .window::after { inset: 0; }
+/* 階のあいだの窓を詰める：注意書きは小さく、横長の画面では扉の札を「絵が左・文字が右」の横長にする */
+.m-delve-note { margin: .3em 0; font-size: .85em; }
+.m-delve .m-accept-buttons { align-items: center; flex-wrap: wrap; }
+@media (min-aspect-ratio: 1/1) {
+  .m-door { grid-template-columns: auto 1fr; grid-template-rows: auto; justify-items: start; align-items: center; column-gap: .6em; padding: .4em .7em; text-align: left; }
+  .m-door img { width: 2.8em; height: 2.8em; }
+}
+/* 行商人の店：預かりの賞金と持ち枠は1行に（窓を縦に詰める） */
+.m-dshop h2 { margin-bottom: .2em; }
+.m-dshop-purse { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .2em 1em; margin: 0 0 .3em; font-weight: 800; color: #5a4630; }
+.m-dshop-purse b { color: #3b2a12; font-size: 1.1em; }
+.m-center.m-tall > .m-dshop { padding: .8em 1em 1em; }
+.m-dshop .m-shop-rows { gap: .3em; margin: .3em 0; }
+.m-dshop .m-shop-row { padding: .25em .45em; }
+.m-dshop .m-accept-buttons { margin-top: .4em; }

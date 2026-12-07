@@ -2,7 +2,7 @@
 // 預かりの賞金・拾ったカード・HP・戦いの途中（いま出ている問題まで）を残す。ギルドへ戻る（帰る・倒れる・倒しきる）と消す。
 // 記録（Save）とは別に置く：連戦が終われば要らなくなるもので、記録の形を変えずに済むため
 import type { Run } from './progress';
-import type { Delve } from './dungeon';
+import type { Delve, RelicId } from './dungeon';
 import type { BattleSnap, Response } from './battle';
 import type { GenreId } from './questions';
 import { REGIONS } from './content';
@@ -21,8 +21,13 @@ export type BattleSave = {
 export type Journey =
   /** 地域の連戦。battle が無ければ、敵と敵のあいだ（帰るか進むかを選ぶところ）。first は最初の依頼 */
   | { kind: 'region'; run: Run; first?: boolean; battle?: BattleSave }
-  /** 地下迷宮：ごほうびを選ぶところ（delve は倒した次の階へ進んだあと）・階のあいだ */
-  | { kind: 'dungeon'; step: 'reward' | 'between'; delve: Delve }
+  /**
+   * 地下迷宮：ごほうびを選ぶところ（delve は倒した次の階へ進んだあと）・階のあいだ（次の部屋の扉を選ぶところ）・
+   * 部屋の中（休憩所・行商人・宝箱・イベント・分野の扉。delve.room の部屋）
+   */
+  | { kind: 'dungeon'; step: 'reward' | 'between' | 'room'; delve: Delve }
+  /** 地下迷宮：強敵や宝箱のあと、遺物を選ぶところ。offers は選べる遺物 */
+  | { kind: 'dungeon'; step: 'relic'; delve: Delve; offers: RelicId[] }
   /** 地下迷宮の戦いの途中。enemy は絵と名前に使ったクエストの敵のID（読み込み直しで敵が替わらないように） */
   | { kind: 'dungeon'; step: 'battle'; delve: Delve; enemy: string; battle: BattleSave };
 
@@ -54,6 +59,8 @@ export function loadJourney(store: Pick<Store, 'getItem'> = localStorage): Journ
     if (j.kind === 'region') return okRun(j.run) && (j.battle === undefined || okBattle(j.battle)) ? (j as Journey) : null;
     if (j.kind !== 'dungeon' || !okDelve(j.delve)) return null;
     if (j.step === 'reward' || j.step === 'between') return j as Journey;
+    if (j.step === 'room') return isObj(j.delve) && typeof j.delve.room === 'string' ? (j as Journey) : null;
+    if (j.step === 'relic') return Array.isArray(j.offers) ? (j as Journey) : null;
     return j.step === 'battle' && typeof j.enemy === 'string' && okBattle(j.battle) ? (j as Journey) : null;
   } catch {
     return null;

@@ -1150,3 +1150,40 @@ describe('難問に正解すると、HPが少し回復する（連続正解の�
     expect(r.playerHp).toBe(5 + RAMP_HEAL - r.lastResult!.damageToPlayer);
   });
 });
+
+describe('地下迷宮の遺物と、本番環境の罠（戦闘の側の効き目）', () => {
+  const qs = () => [choiceQ('1'), choiceQ('2'), choiceQ('3')];
+  const fight = (over: Partial<BattleConfig> = {}) => start(qs(), { enemyMaxHp: 999, comboBonus: 0, intents: true, ...over });
+
+  it('テストハーネス：その戦いの最初の1問は、正解しても反撃を受けない', () => {
+    const first = answerCorrectly(withIntent(fight({ relics: { harness: true } }), 'heavy'));
+    expect(first.lastResult!.damageToPlayer).toBe(0);
+    const second = answerCorrectly(withIntent(proceed(first), 'heavy'));
+    expect(second.lastResult!.damageToPlayer).toBeGreaterThan(0);
+  });
+
+  it('アサーション：正解するたびに与えるダメージが1ずつ増える（前の階までの正解の数から始まる）', () => {
+    const plain = answerCorrectly(withIntent(fight(), 'strike')).lastResult!.damageToEnemy;
+    const a1 = answerCorrectly(withIntent(fight({ relics: { assertion: 3 } }), 'strike'));
+    expect(a1.lastResult!.damageToEnemy).toBe(plain + 3);
+    const a2 = answerCorrectly(withIntent(proceed(a1), 'strike'));
+    expect(a2.lastResult!.damageToEnemy).toBe(plain + 4);
+  });
+
+  it('ログ：まちがえた次の問題は、制限時間が5秒のびる', () => {
+    const normal = proceed(answerWrongly(fight())).current.timeLimit;
+    expect(proceed(answerWrongly(fight({ relics: { log: true } }))).current.timeLimit).toBe(normal + 5);
+    expect(proceed(answerCorrectly(fight({ relics: { log: true } }))).current.timeLimit).toBe(proceed(answerCorrectly(fight())).current.timeLimit);
+  });
+
+  it('本番環境の罠：敵の予告が見えない', () => {
+    expect(fight({ trap: true }).current.shownIntent).toBe('unknown');
+  });
+
+  it('モニタリングの灯：予告が伏せられていても見える（罠・予告の見えないボス・誓約）', () => {
+    for (const over of [{ trap: true }, { rule: 'hidden' as const }, { vows: ['dark' as const] }]) {
+      const s = fight({ ...over, relics: { lamp: true } });
+      expect(s.current.shownIntent).toBe(s.current.intent);
+    }
+  });
+});

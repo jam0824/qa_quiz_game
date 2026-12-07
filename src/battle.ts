@@ -80,7 +80,14 @@ export type BattleConfig = {
   rule?: BossRule;
   /** 誓約：出発前にプレイヤーが自分で足した危険 */
   vows?: VowId[];
+  /** 地下迷宮の遺物（その潜りのあいだだけ効く）。assertion は前の階までに正解した数 */
+  relics?: { harness?: boolean; assertion?: number; log?: boolean; lamp?: boolean };
+  /** 地下迷宮のイベント「本番環境の罠」：敵の予告が見えない（そのかわり、その階の賞金が2倍） */
+  trap?: boolean;
 };
+
+/** 遺物「ログ」：まちがえた次の問題で、のばす制限時間（秒） */
+export const LOG_EXTRA_SECONDS = 5;
 
 // ===== 作戦：問題文を見てから、選択肢が出る前に選ぶ。自信があれば攻め、なければ守る =====
 export type Tactic = 'guard' | 'normal' | 'attack';
@@ -298,7 +305,8 @@ function decideIntent(config: BattleConfig, enemyHp: number, rng: () => number, 
   // 急ぐボスは、いつも時間が短いので「せかす」を重ねない。計算問題にも出さない
   const noRush = rule === 'hurry' || (question.type === 'choice' && question.calc);
   const intent = pickIntent(rng, noRush ? ['rush'] : []);
-  if (rule === 'hidden' || hasVow(config, 'dark')) return { intent, shownIntent: 'unknown' };
+  // 予告を伏せる（予告の見えないボス・誓約・本番環境の罠）。遺物「モニタリングの灯」を持っていれば見える
+  if ((rule === 'hidden' || hasVow(config, 'dark') || config.trap) && !config.relics?.lamp) return { intent, shownIntent: 'unknown' };
   if (rule === 'liar' && rng() < LIE_RATIO) return { intent, shownIntent: pickIntent(rng, [intent]) };
   return { intent, shownIntent: intent };
 }
@@ -483,6 +491,8 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   const critical = elapsedSec <= state.current.timeLimit * c.criticalRatio;
   const deal = state.lastStand && state.tactic === 'attack' ? LAST_STAND_DEAL : tactic.deal;
   let damageToEnemy = Math.floor((c.baseDamage + bonus) * (critical ? c.criticalMultiplier : 1) * deal * intent.deal);
+  // 遺物「アサーション」：この潜りで正解した数だけ、与えるダメージが増える
+  if (c.relics?.assertion !== undefined) damageToEnemy += c.relics.assertion + state.correctCount;
   // 硬いボスは、クリティカルでないと半分しか通らない
   if (c.rule === 'armor' && !critical) damageToEnemy = Math.floor(damageToEnemy / 2);
   // 2問続けて正解しないと通らないボス
@@ -494,7 +504,9 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   if (revived) enemyHp = Math.ceil(c.enemyMaxHp * REVIVE_RATIO);
   // 敵は予告どおりに動く：倒しきれなければ反撃が来る（起き上がったときは来ない）。
   // 正解したターンの反撃でHPが尽きたら「力尽きた」。まちがい・時間切れで倒れたのとは区別する（連戦では持ち帰れる）
-  const counter = c.intents && enemyHp > 0 && !revived ? Math.round(c.enemyAttack * intent.counter * tactic.counter * takeRate(c)) : 0;
+  // 遺物「テストハーネス」：その戦いの最初の1問は反撃を受けない
+  const harnessed = !!c.relics?.harness && state.answeredCount === 0;
+  const counter = c.intents && enemyHp > 0 && !revived && !harnessed ? Math.round(c.enemyAttack * intent.counter * tactic.counter * takeRate(c)) : 0;
   // 難問に正解したら、反撃より先に回復する（満タンは超えない）
   const healed = state.current.ramped ? Math.min(RAMP_HEAL, c.playerMaxHp - state.playerHp) : 0;
   const hp = state.playerHp + healed;
@@ -602,7 +614,10 @@ export function proceed(state: BattleState): BattleState {
 
 function nextQuestion(state: BattleState): BattleState {
   const { question, queue, ramped } = drawNext(state.pool, state.queue, state.current.question.id, state.rng, state.streak, { difficultyOf: state.difficultyOf, solved: state.solved, asked: state.asked });
-  const current = { ...present(question, state.config, state.rng, state.enemyHp), ...(ramped ? { ramped } : {}) };
+  const presented = present(question, state.config, state.rng, state.enemyHp);
+  // 遺物「ログ」：まちがえた（時間切れも）次の問題は、制限時間をのばす
+  const logged = !!state.config.relics?.log && !!state.lastResult && !state.lastResult.correct;
+  const current = { ...presented, ...(logged ? { timeLimit: presented.timeLimit + LOG_EXTRA_SECONDS } : {}), ...(ramped ? { ramped } : {}) };
   return { ...state, phase: 'question', queue, current, lastResult: null, tactic: 'normal', lastStand: false };
 }
 

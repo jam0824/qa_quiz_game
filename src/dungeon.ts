@@ -1,9 +1,12 @@
 // 忘れられた地下迷宮：全部のジャンルから出る10階の連戦。古い地図で開く
-// HPは持ち越し。1階倒すごとにごほうびを1つ選び、「地上へ帰る」か「さらに降りる」かを決める。
+// HPは持ち越し。1階ごとに、次の部屋を2つの扉から選んで進む（分かれ道）。10階は迷宮の主。
+// 部屋は、ふつうの敵・強敵・休憩所・商人・宝箱・イベント（女神が事情を話す）・分野の扉。
+// 強敵と宝箱からは、その潜りのあいだだけ効く「遺物」が手に入る（地上へは持ち帰れない）。
 // 賞金は帰るまで預かりで、倒れるとなくなる。毎回1階から（スナップショットは使えない）
-import { DEFAULT_CONFIG, type BattleConfig } from './battle';
+import { BOSS_RULES, DEFAULT_CONFIG, type BattleConfig, type BossRule } from './battle';
 import { MAX_HP, type Save } from './progress';
 import { drawItem, type ItemId } from './items';
+import type { GenreId } from './questions';
 
 export const DUNGEON_FLOORS = 10;
 /** ごほうびのHP回復の量 */
@@ -24,31 +27,249 @@ export function floorConfig(floor: number): BattleConfig {
   return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 30 + 5 * floor, enemyAttack: 10 + 2 * floor, clearBonus: 10 + 5 * floor };
 }
 
+// ===== 部屋・遺物・イベント =====
+export type Room = 'enemy' | 'elite' | 'rest' | 'shop' | 'chest' | 'event' | 'genre';
+/** 扉に出す部屋：名前・ひとこと・絵・出やすさ */
+export const ROOMS: Record<Room, { name: string; note: string; image: string; weight: number }> = {
+  enemy: { name: 'バグの部屋', note: 'ふつうの敵。倒すと、ごほうびを1つ選ぶ', image: 'dungeon/room_enemy.webp', weight: 30 },
+  elite: { name: '強敵の部屋', note: 'ボスのルールを持つ強い敵。倒すと遺物を選べる', image: 'dungeon/room_elite.webp', weight: 14 },
+  rest: { name: '休憩所', note: 'HPを回復するか、まちがえた問題を解き直す', image: 'dungeon/room_rest.webp', weight: 12 },
+  shop: { name: '行商人', note: '預かりの賞金で、道具のカードや遺物を買える', image: 'dungeon/room_shop.webp', weight: 10 },
+  chest: { name: '宝箱', note: '鍵の問題に正解すると遺物。まちがえると罠', image: 'dungeon/room_chest.webp', weight: 12 },
+  event: { name: 'なにかの気配', note: '何が起きるかは、入ってのお楽しみ', image: 'dungeon/room_event.webp', weight: 12 },
+  genre: { name: '分野の扉', note: '次の敵の問題の分野を、自分で選ぶ', image: 'dungeon/room_genre.webp', weight: 10 },
+};
+export const ROOM_IDS = Object.keys(ROOMS) as Room[];
+/** 戦う部屋（倒したあとに、ごほうびか遺物を選ぶ） */
+export const BATTLE_ROOMS: readonly Room[] = ['enemy', 'elite', 'genre'];
+
+export type RelicId = 'harness' | 'assertion' | 'hammer' | 'log' | 'lamp' | 'toggle';
+/** 遺物：その潜りのあいだだけ効く（地上へは持ち帰れない） */
+export const RELICS: Record<RelicId, { name: string; effect: string; image: string }> = {
+  harness: { name: 'テストハーネス', effect: '各階の最初の1問は、正解したあとの反撃を受けない', image: 'dungeon/relic_harness.webp' },
+  assertion: { name: 'アサーション', effect: 'この潜りで正解するたびに、与えるダメージが1ずつ増える', image: 'dungeon/relic_assertion.webp' },
+  hammer: { name: 'リファクタリングの槌', effect: '階を突破するたびに、最大HPとHPが5ふえる', image: 'dungeon/relic_hammer.webp' },
+  log: { name: 'ログ', effect: 'まちがえた次の問題は、制限時間が5秒のびる', image: 'dungeon/relic_log.webp' },
+  lamp: { name: 'モニタリングの灯', effect: '伏せられた敵の予告（？？？）も見える', image: 'dungeon/relic_lamp.webp' },
+  toggle: { name: 'フィーチャートグル', effect: '各階で1回、問題文を見たあとに作戦を切り替えられる', image: 'dungeon/relic_toggle.webp' },
+};
+export const RELIC_IDS = Object.keys(RELICS) as RelicId[];
+
+export type DungeonEvent = 'debt' | 'trap' | 'regression' | 'pair';
+
 /**
- * 迷宮にもぐっているあいだの状態。floor は次に戦う階、asked は降りているあいだに出た問題のID（同じ問題を出さないため）、
- * streak は前の階が終わったときの連続正解の数（地域の連戦と同じく、次の階へ持ちこす）
+ * 迷宮にもぐっているあいだの状態。floor は次に入る階、asked は降りているあいだに出た問題のID（同じ問題を出さないため）、
+ * streak は前の階が終わったときの連続正解の数（地域の連戦と同じく、次の階へ持ちこす）。
+ * 分かれ道で足したもの：
+ * - relics 持っている遺物、maxHp 最大HP（リファクタリングの槌でふえる）、hits この潜りで正解した数（アサーション）、missed この潜りでまちがえた問題
+ * - debt 技術的負債を借りた数、next 次に戦う階だけの効き目（本番環境の罠・ペアテストの仲間）、doubled そのごほうびの賞金が2倍（罠の階を倒した）
+ * - doors いま選べる扉、room いまいる部屋、rule 強敵のルール、event イベント、shop 商人の品、genres・genre 分野の扉
  */
-export type Delve = { floor: number; hp: number; money: number; asked?: string[]; streak?: number };
+export type Delve = {
+  floor: number;
+  hp: number;
+  money: number;
+  asked?: string[];
+  streak?: number;
+  relics?: RelicId[];
+  maxHp?: number;
+  hits?: number;
+  missed?: string[];
+  debt?: number;
+  next?: { trap?: boolean; pair?: boolean };
+  doubled?: boolean;
+  doors?: Room[];
+  room?: Room;
+  rule?: BossRule;
+  event?: DungeonEvent;
+  shop?: { items: ItemId[]; relic?: RelicId; sold: number[] };
+  /** 分野の扉で選べる分野（読み込み直しても変わらないよう、入ったときに決めて残す）と、選んだ分野 */
+  genres?: GenreId[];
+  genre?: GenreId;
+};
 
 export const startDelve = (): Delve => ({ floor: 1, hp: MAX_HP, money: 0 });
-export const winFloor = (d: Delve, hpLeft: number, asked: string[] = [], streak?: number): Delve => ({
-  ...d, floor: d.floor + 1, hp: Math.max(0, Math.min(MAX_HP, hpLeft)), asked: [...(d.asked ?? []), ...asked],
-  ...(streak !== undefined ? { streak } : {}),
-});
+/** 最大HP（リファクタリングの槌でふえる） */
+export const delveMaxHp = (d: Delve) => d.maxHp ?? MAX_HP;
+const has = (d: Delve, r: RelicId) => !!d.relics?.includes(r);
+
+/** リファクタリングの槌：階を突破するたびに、最大HPとHPがこれだけふえる */
+export const HAMMER_HP = 5;
+
+/**
+ * 階を突破して次の階へ（戦って倒した階も、戦わない部屋も）。部屋ごとの状態は消す。
+ * 戦う部屋を突破したら、次の階だけの効き目（罠・仲間）は使い終わる。罠の階を倒したら、そのごほうびの賞金を2倍にする
+ */
+export function winFloor(d: Delve, hpLeft: number, asked: string[] = [], streak?: number): Delve {
+  const battled = d.room === undefined || BATTLE_ROOMS.includes(d.room);
+  const grow = has(d, 'hammer') ? HAMMER_HP : 0;
+  const maxHp = delveMaxHp(d) + grow;
+  const { doors: _doors, room: _room, rule: _rule, event: _event, shop: _shop, genres: _genres, genre: _genre, doubled: _doubled, ...rest } = d;
+  return {
+    ...rest,
+    floor: d.floor + 1,
+    hp: Math.max(0, Math.min(maxHp, hpLeft + (hpLeft > 0 ? grow : 0))),
+    asked: [...(d.asked ?? []), ...asked],
+    ...(grow ? { maxHp } : {}),
+    ...(streak !== undefined ? { streak } : {}),
+    ...(battled ? { next: undefined, ...(d.next?.trap ? { doubled: true } : {}) } : {}),
+  };
+}
 /** 10階まで倒しきったか */
 export const delveCleared = (d: Delve) => d.floor > DUNGEON_FLOORS;
 
+/** 重みつきで1つ選ぶ */
+function weighted<T>(items: T[], weight: (x: T) => number, rng: () => number): T {
+  const total = items.reduce((n, x) => n + weight(x), 0);
+  let r = rng() * total;
+  for (const x of items) {
+    r -= weight(x);
+    if (r < 0) return x;
+  }
+  return items[items.length - 1];
+}
+
+/** 道具のカードの値段（商人） */
+export const SHOP_ITEM_PRICE = 40;
+/** 遺物の値段（商人） */
+export const SHOP_RELIC_PRICE = 100;
+
+/** 次の部屋の扉を2つ選ぶ（ちがう部屋）。預かりの賞金で道具を1枚も買えなければ、商人は出さない */
+export function pickDoors(d: Delve, rng: () => number = Math.random): Room[] {
+  const pool = ROOM_IDS.filter(r => r !== 'shop' || d.money >= SHOP_ITEM_PRICE);
+  const first = weighted(pool, r => ROOMS[r].weight, rng);
+  const second = weighted(pool.filter(r => r !== first), r => ROOMS[r].weight, rng);
+  return [first, second];
+}
+
+/** イベントの部屋で起きうること。回帰の部屋は、この潜りでまちがえた問題があるときだけ */
+export const eventsFor = (d: Delve): DungeonEvent[] => ['debt', 'trap', 'pair', ...(d.missed?.length ? ['regression' as const] : [])];
+
+/** 強敵に付けるボスのルール（1問ずつの戦いで効くもの） */
+const ELITE_RULES: BossRule[] = (['armor', 'streak', 'regen', 'liar', 'hurry', 'echo', 'enrage'] as BossRule[]).filter(r => r in BOSS_RULES);
+/** 強敵のHPの倍率 */
+export const ELITE_HP = 1.4;
+
+/** 部屋に入る：強敵ならルール、イベントなら何が起きるか、商人なら品を決める（読み込み直しても変わらないよう、ここで決めて残す） */
+export function enterRoom(d: Delve, room: Room, rng: () => number = Math.random): Delve {
+  const base = { ...d, room, doors: undefined };
+  if (room === 'elite') return { ...base, rule: ELITE_RULES[Math.floor(rng() * ELITE_RULES.length)] };
+  if (room === 'event') {
+    const list = eventsFor(d);
+    return { ...base, event: list[Math.floor(rng() * list.length)] };
+  }
+  if (room === 'shop') return { ...base, shop: shopOffers(d, rng) };
+  return base;
+}
+
+/** 技術的負債1つで、このあとの敵のHPがふえる割合 */
+export const DEBT_HP = 0.2;
+
+/** いまの階の戦いの決まり：階の強さに、強敵・技術的負債・本番環境の罠・遺物を足す */
+export function roomConfig(d: Delve): BattleConfig {
+  const base = floorConfig(d.floor);
+  const elite = d.room === 'elite';
+  const hp = base.enemyMaxHp * (elite ? ELITE_HP : 1) * (1 + DEBT_HP * (d.debt ?? 0));
+  const relics = {
+    ...(has(d, 'harness') ? { harness: true } : {}),
+    ...(has(d, 'assertion') ? { assertion: d.hits ?? 0 } : {}),
+    ...(has(d, 'log') ? { log: true } : {}),
+    ...(has(d, 'lamp') ? { lamp: true } : {}),
+  };
+  return {
+    ...base,
+    enemyMaxHp: Math.round(hp),
+    playerMaxHp: delveMaxHp(d),
+    ...(elite && d.rule ? { rule: d.rule } : {}),
+    ...(d.next?.trap ? { trap: true } : {}),
+    ...(Object.keys(relics).length ? { relics } : {}),
+  };
+}
+
+/** 選べる遺物：まだ持っていないものから2つまで */
+export function relicChoices(d: Delve, rng: () => number = Math.random): RelicId[] {
+  const left = RELIC_IDS.filter(r => !has(d, r));
+  const out: RelicId[] = [];
+  while (out.length < 2 && left.length) out.push(left.splice(Math.floor(rng() * left.length), 1)[0]);
+  return out;
+}
+export const gainRelic = (d: Delve, r: RelicId): Delve => (has(d, r) ? d : { ...d, relics: [...(d.relics ?? []), r] });
+
+/** 戦いの答えを覚える：まちがえた問題（回帰の部屋・休憩所の解き直し）と、正解した数（アサーション） */
+export function noteAnswers(d: Delve, answers: readonly { id: string; correct: boolean }[]): Delve {
+  let missed = d.missed ?? [];
+  for (const a of answers) missed = a.correct ? missed.filter(id => id !== a.id) : missed.includes(a.id) ? missed : [...missed, a.id];
+  return { ...d, missed, hits: (d.hits ?? 0) + answers.filter(a => a.correct).length };
+}
+
+/** 休憩所で休んだときの回復 */
+export const REST_HEAL = 30;
+export const restHeal = (d: Delve): Delve => ({ ...d, hp: Math.min(delveMaxHp(d), d.hp + REST_HEAL) });
+/** 休憩所で解き直して正解したときの回復 */
+export const RETRY_HEAL = 15;
+export const retryHeal = (d: Delve, id: string): Delve => ({ ...d, hp: Math.min(delveMaxHp(d), d.hp + RETRY_HEAL), missed: (d.missed ?? []).filter(x => x !== id) });
+
+/** 技術的負債で、すぐ入る賞金 */
+export const debtMoney = (floor: number) => 30 + floor * 10;
+export const borrowDebt = (d: Delve): Delve => ({ ...d, money: d.money + debtMoney(d.floor), debt: (d.debt ?? 0) + 1 });
+export const enterTrap = (d: Delve): Delve => ({ ...d, next: { ...d.next, trap: true } });
+/** ペアテストの仲間：預かりの賞金の2割を分け前に取る */
+export const hirePair = (d: Delve): Delve => ({ ...d, money: Math.floor(d.money * 0.8), next: { ...d.next, pair: true } });
+
+/** 罠のダメージ（宝箱・回帰の部屋）。罠では倒れない（HP1で止まる） */
+const hurt = (d: Delve, damage: number): Delve => ({ ...d, hp: Math.max(1, d.hp - damage) });
+export const chestTrap = (d: Delve): Delve => hurt(d, floorConfig(d.floor).enemyAttack);
+/** 回帰の部屋で、正解したときの回復と、まちがえたときのダメージ */
+export const REGRESSION_HEAL = 20;
+export const REGRESSION_DAMAGE = 10;
+export function regressionResult(d: Delve, id: string, correct: boolean): Delve {
+  if (!correct) return hurt(d, REGRESSION_DAMAGE);
+  return { ...d, hp: Math.min(delveMaxHp(d), d.hp + REGRESSION_HEAL), missed: (d.missed ?? []).filter(x => x !== id) };
+}
+
+/** 商人の品：道具のカード3枚と、まだ持っていない遺物1つ */
+export function shopOffers(d: Delve, rng: () => number = Math.random): NonNullable<Delve['shop']> {
+  const items = Array.from({ length: 3 }, () => drawItem(rng));
+  const relic = relicChoices(d, rng)[0];
+  return { items, ...(relic ? { relic } : {}), sold: [] };
+}
+/** 商人から道具のカードを買う（預かりの賞金で）。足りない・持ち枠が埋まっている・売り切れなら null */
+export function buyShopItem(s: Save, d: Delve, index: number): { save: Save; delve: Delve } | null {
+  const shop = d.shop;
+  const item = shop?.items[index];
+  if (!shop || !item || shop.sold.includes(index) || d.money < SHOP_ITEM_PRICE || s.items.length >= s.slots) return null;
+  return { save: { ...s, items: [...s.items, item] }, delve: { ...d, money: d.money - SHOP_ITEM_PRICE, shop: { ...shop, sold: [...shop.sold, index] } } };
+}
+/** 商人から遺物を買う。足りない・売り切れなら null */
+export function buyShopRelic(d: Delve): Delve | null {
+  const relic = d.shop?.relic;
+  if (!relic || has(d, relic) || d.money < SHOP_RELIC_PRICE) return null;
+  return { ...gainRelic(d, relic), money: d.money - SHOP_RELIC_PRICE };
+}
+
+/** 分野の扉で選べる分野：開いている分野から3つまで */
+export function genreChoices(open: readonly GenreId[], rng: () => number = Math.random): GenreId[] {
+  const left = [...open];
+  const out: GenreId[] = [];
+  while (out.length < 3 && left.length) out.push(left.splice(Math.floor(rng() * left.length), 1)[0]);
+  return out;
+}
+
+// ===== 倒した階のごほうび =====
 export type Reward = 'heal' | 'money' | 'item';
 /** 選べるごほうび。持ち枠が埋まっていたら道具のカードは選べない */
 export const rewardOptions = (s: Save): Reward[] => (s.items.length < s.slots ? ['heal', 'money', 'item'] : ['heal', 'money']);
+/** ごほうびの賞金：倒した階×10。本番環境の罠の階を倒したなら2倍 */
+export const rewardMoney = (d: Delve) => floorMoney(d.floor - 1) * (d.doubled ? 2 : 1);
 
 /** ごほうびを受け取る。d は次の階へ進んだあとの状態（倒した階は d.floor - 1） */
 export function takeReward(s: Save, d: Delve, r: Reward, rng: () => number = Math.random): { save: Save; delve: Delve; item?: ItemId } {
-  if (r === 'heal') return { save: s, delve: { ...d, hp: Math.min(MAX_HP, d.hp + HEAL_REWARD) } };
-  if (r === 'money') return { save: s, delve: { ...d, money: d.money + floorMoney(d.floor - 1) } };
-  if (s.items.length >= s.slots) return { save: s, delve: d };
+  const { doubled: _doubled, ...rest } = d;
+  if (r === 'heal') return { save: s, delve: { ...rest, hp: Math.min(delveMaxHp(d), d.hp + HEAL_REWARD) } };
+  if (r === 'money') return { save: s, delve: { ...rest, money: d.money + rewardMoney(d) } };
+  if (s.items.length >= s.slots) return { save: s, delve: rest };
   const item = drawItem(rng);
-  return { save: { ...s, items: [...s.items, item] }, delve: d, item };
+  return { save: { ...s, items: [...s.items, item] }, delve: rest, item };
 }
 
 /** 倒した階の深さを記録する（浅い階では下がらない）。倒れても、そこまで降りた記録は残る */

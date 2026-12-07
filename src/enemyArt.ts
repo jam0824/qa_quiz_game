@@ -1,5 +1,5 @@
 // 敵の絵：public/assets/enemies/<敵のID>.webp（ふだん）・<ID>_attack.webp（攻撃）・<ID>_hurt.webp（やられ）
-// 敵のIDは、クエストの敵とボスはクエストのID（basic-1、basic-boss）、ほかは final-boss・special-<鍵>・dungeon-lord
+// 敵のIDは、クエストの敵とボスはクエストのID（basic-1、basic-boss）、ほかは final-boss・special-<鍵>・dungeon-lord・dungeon-chest
 import type { GenreId } from './questions';
 import { REGIONS, FINAL_BOSS } from './content';
 import { SPECIALS } from './unlock';
@@ -12,6 +12,8 @@ export const ENEMY_IDS: string[] = [
   FINAL_BOSS.id,
   ...SPECIALS.map(x => `special-${x.key}`),
   'dungeon-lord',
+  // 地下迷宮の宝箱（1問勝負の部屋で、敵の位置に出す。攻撃＝罠、やられ＝開いた絵）
+  'dungeon-chest',
 ];
 
 /** 敵の絵の場所（assets からの道筋） */

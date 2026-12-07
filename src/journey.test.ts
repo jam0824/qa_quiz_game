@@ -40,6 +40,20 @@ describe('連戦の途中の記録', () => {
     }
   });
 
+  it('地下迷宮の分かれ道の途中も保存できる（部屋の中・遺物選び。扉・遺物・部屋の中身もそのまま）', () => {
+    const store = memoryStore();
+    const delve = { floor: 4, hp: 60, money: 30, relics: ['log'], doors: ['rest', 'shop'], room: 'shop', shop: { items: ['cut'], relic: 'lamp', sold: [0] }, missed: ['a'], debt: 1 };
+    for (const j of [
+      { kind: 'dungeon', step: 'room', delve },
+      { kind: 'dungeon', step: 'relic', delve, offers: ['harness', 'hammer'] },
+    ] as Journey[]) {
+      storeJourney(j, store);
+      expect(loadJourney(store)).toEqual(j);
+    }
+    storeJourney({ kind: 'dungeon', step: 'relic', delve } as unknown as Journey, store);
+    expect(loadJourney(store)).toBeNull();
+  });
+
   it('消すと、もう読み込めない', () => {
     const store = memoryStore();
     storeJourney({ kind: 'region', run: startRun('basic') }, store);

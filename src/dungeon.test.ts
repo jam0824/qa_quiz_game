@@ -3,6 +3,9 @@ import { newSave, MAX_HP } from './progress';
 import type { ItemId } from './items';
 import {
   DUNGEON_FLOORS, floorConfig, startDelve, winFloor, delveCleared, rewardOptions, takeReward, bankDelve, HEAL_REWARD, floorMoney,
+  ROOMS, RELICS, ROOM_IDS, RELIC_IDS, pickDoors, enterRoom, roomConfig, relicChoices, gainRelic, noteAnswers, delveMaxHp,
+  restHeal, REST_HEAL, borrowDebt, debtMoney, enterTrap, hirePair, chestTrap, regressionResult, shopOffers, buyShopItem, buyShopRelic,
+  SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, eventsFor, genreChoices, ELITE_HP, DEBT_HP, HAMMER_HP,
 } from './dungeon';
 
 describe('地下迷宮の階', () => {
@@ -79,5 +82,167 @@ describe('階のあいだのごほうび', () => {
   it('地上へ帰ると、預かりの賞金を受け取る', () => {
     const s = bankDelve({ ...newSave('a'), money: 7 }, { floor: 4, hp: 50, money: 60 });
     expect(s.money).toBe(67);
+  });
+});
+
+const at = (over: Partial<ReturnType<typeof startDelve>> = {}) => ({ ...startDelve(), ...over });
+const seq = (...v: number[]) => { let i = 0; return () => v[i++ % v.length]; };
+
+describe('地下迷宮の分かれ道', () => {
+  it('部屋は7種類、遺物は6種類。どれにも名前・説明・絵がある', () => {
+    expect(ROOM_IDS).toHaveLength(7);
+    expect(RELIC_IDS).toHaveLength(6);
+    for (const r of ROOM_IDS) expect(ROOMS[r].image, r).toBe(`dungeon/room_${r}.webp`);
+    for (const r of RELIC_IDS) expect(RELICS[r].image, r).toBe(`dungeon/relic_${r}.webp`);
+  });
+
+  it('部屋と遺物の絵のファイルがそろっている', () => {
+    const files = new Set(Object.keys(import.meta.glob('../public/assets/dungeon/*.webp')).map(f => f.replace('../public/assets/', '')));
+    for (const r of ROOM_IDS) expect(files.has(ROOMS[r].image), r).toBe(true);
+    for (const r of RELIC_IDS) expect(files.has(RELICS[r].image), r).toBe(true);
+  });
+
+  it('扉は2つで、ちがう部屋', () => {
+    for (let i = 0; i < 20; i++) {
+      const [a, b] = pickDoors(at({ floor: 3, money: 100 }), seq(i / 20, (i * 7 % 20) / 20));
+      expect(a).not.toBe(b);
+    }
+  });
+
+  it('預かりの賞金で道具を1枚も買えないときは、商人の扉を出さない', () => {
+    for (let i = 0; i < 40; i++) expect(pickDoors(at({ floor: 3, money: SHOP_ITEM_PRICE - 1 }), seq(i / 40, ((i * 13) % 40) / 40))).not.toContain('shop');
+  });
+
+  it('この潜りでまちがえた問題が無ければ、回帰の部屋のイベントは出ない', () => {
+    expect(eventsFor(at())).not.toContain('regression');
+    expect(eventsFor(at({ missed: ['q1'] }))).toContain('regression');
+  });
+
+  it('強敵は、HPが多く、ボスのルールが1つ付く', () => {
+    const d = enterRoom(at({ floor: 4 }), 'elite', () => 0);
+    const c = roomConfig(d);
+    expect(c.enemyMaxHp).toBe(Math.round(floorConfig(4).enemyMaxHp * ELITE_HP));
+    expect(c.rule).toBeDefined();
+  });
+
+  it('技術的負債を借りると、賞金がすぐ入り、このあとの階の敵が硬くなる（借りるほど硬い）', () => {
+    const d = borrowDebt(at({ floor: 3, money: 10 }));
+    expect(d.money).toBe(10 + debtMoney(3));
+    const c = roomConfig({ ...d, floor: 5 });
+    expect(c.enemyMaxHp).toBe(Math.round(floorConfig(5).enemyMaxHp * (1 + DEBT_HP)));
+    expect(roomConfig({ ...borrowDebt(d), floor: 5 }).enemyMaxHp).toBe(Math.round(floorConfig(5).enemyMaxHp * (1 + DEBT_HP * 2)));
+  });
+
+  it('本番環境の罠に入ると、次に戦う階は予告が見えず、その階のごほうびの賞金が2倍', () => {
+    const d = enterTrap(at({ floor: 3 }));
+    expect(roomConfig({ ...d, floor: 4, room: 'enemy' }).trap).toBe(true);
+    const won = winFloor({ ...d, floor: 4, room: 'enemy' }, 80);
+    expect(roomConfig(won).trap).toBeFalsy();
+    expect(takeReward(newSave('a'), won, 'money').delve.money).toBe(floorMoney(4) * 2);
+  });
+
+  it('罠は、戦わない部屋をはさんでも次に戦う階まで残る', () => {
+    const d = winFloor({ ...enterTrap(at({ floor: 3 })), room: 'rest' }, 80);
+    expect(roomConfig({ ...d, room: 'enemy' }).trap).toBe(true);
+  });
+
+  it('ペアテストの仲間は、預かりの賞金の2割を分け前に取り、次に戦う階だけついてくる', () => {
+    const d = hirePair(at({ money: 100 }));
+    expect(d.money).toBe(80);
+    expect(d.next?.pair).toBe(true);
+    expect(winFloor({ ...d, room: 'enemy' }, 80).next?.pair).toBeFalsy();
+  });
+
+  it('休憩所で休むとHPが回復する（最大HPを超えない）', () => {
+    expect(restHeal(at({ hp: 40 })).hp).toBe(40 + REST_HEAL);
+    expect(restHeal(at({ hp: MAX_HP - 5 })).hp).toBe(MAX_HP);
+  });
+
+  it('この潜りでまちがえた問題と、正解した数を覚える（正解し直した問題は外す）', () => {
+    let d = noteAnswers(at(), [{ id: 'a', correct: false }, { id: 'b', correct: true }]);
+    expect(d.missed).toEqual(['a']);
+    expect(d.hits).toBe(1);
+    d = noteAnswers(d, [{ id: 'a', correct: true }]);
+    expect(d.missed).toEqual([]);
+    expect(d.hits).toBe(2);
+  });
+
+  it('回帰の部屋：正解すればHPが回復してその問題は外れ、まちがえると少しダメージ（罠では倒れない）', () => {
+    const d = at({ hp: 50, missed: ['a', 'b'] });
+    expect(regressionResult(d, 'a', true)).toMatchObject({ hp: 70, missed: ['b'] });
+    expect(regressionResult({ ...d, hp: 5 }, 'a', false).hp).toBe(1);
+  });
+
+  it('宝箱の罠は、その階の敵の攻撃ぶん減る。罠では倒れない', () => {
+    expect(chestTrap(at({ floor: 3, hp: 50 })).hp).toBe(50 - floorConfig(3).enemyAttack);
+    expect(chestTrap(at({ floor: 3, hp: 3 })).hp).toBe(1);
+  });
+});
+
+describe('地下迷宮の遺物', () => {
+  it('選べる遺物は、まだ持っていないものから2つまで', () => {
+    const got = relicChoices(at({ relics: ['harness', 'log', 'lamp', 'toggle'] }), () => 0);
+    expect(got).toHaveLength(2);
+    expect(got.every(r => !['harness', 'log', 'lamp', 'toggle'].includes(r))).toBe(true);
+    expect(relicChoices(at({ relics: [...RELIC_IDS] }), () => 0)).toEqual([]);
+  });
+
+  it('遺物は潜りのあいだだけ持つ（迷宮の状態に入り、記録には入らない）', () => {
+    expect(gainRelic(at(), 'log').relics).toEqual(['log']);
+  });
+
+  it('リファクタリングの槌：階を突破するたびに最大HPとHPが5ふえる', () => {
+    const d = winFloor(gainRelic(at({ hp: 60 }), 'hammer'), 60);
+    expect(delveMaxHp(d)).toBe(MAX_HP + HAMMER_HP);
+    expect(d.hp).toBe(60 + HAMMER_HP);
+  });
+
+  it('戦いの遺物は、戦いの決まりに渡す（アサーションは、それまでに正解した数）', () => {
+    let d = at({ hits: 7, room: 'enemy' });
+    for (const r of ['harness', 'assertion', 'log', 'lamp'] as const) d = gainRelic(d, r);
+    expect(roomConfig(d).relics).toEqual({ harness: true, assertion: 7, log: true, lamp: true });
+    expect(roomConfig({ ...d, maxHp: 120 }).playerMaxHp).toBe(120);
+  });
+});
+
+describe('地下迷宮の商人', () => {
+  it('道具のカード3枚と、まだ持っていない遺物1つを並べる', () => {
+    const o = shopOffers(at(), () => 0);
+    expect(o.items).toHaveLength(3);
+    expect(o.relic).toBeDefined();
+    expect(shopOffers(at({ relics: [...RELIC_IDS] }), () => 0).relic).toBeUndefined();
+  });
+
+  it('預かりの賞金で買う。足りない・持ち枠が埋まっている・売り切れなら買えない', () => {
+    const s = newSave('a');
+    const d = at({ money: SHOP_ITEM_PRICE + 5, shop: { items: ['cut', 'retry', 'firstaid'] as ItemId[], sold: [] } });
+    const bought = buyShopItem(s, d, 1)!;
+    expect(bought.save.items).toContain('retry');
+    expect(bought.delve.money).toBe(5);
+    expect(bought.delve.shop!.sold).toEqual([1]);
+    expect(buyShopItem(bought.save, { ...bought.delve, money: 999 }, 1)).toBeNull();
+    expect(buyShopItem(s, { ...d, money: SHOP_ITEM_PRICE - 1 }, 0)).toBeNull();
+    expect(buyShopItem({ ...s, items: Array(s.slots).fill('cut') as ItemId[] }, d, 0)).toBeNull();
+  });
+
+  it('遺物も預かりの賞金で買える', () => {
+    const d = at({ money: SHOP_RELIC_PRICE, shop: { items: [], relic: 'lamp', sold: [] } });
+    const got = buyShopRelic(d)!;
+    expect(got.relics).toEqual(['lamp']);
+    expect(got.money).toBe(0);
+    expect(buyShopRelic(got)).toBeNull();
+  });
+});
+
+describe('分野の扉', () => {
+  it('開いている分野から3つまで選べる', () => {
+    expect(genreChoices(['basic', 'agile', 'ai', 'mgmt'], () => 0)).toHaveLength(3);
+    expect(genreChoices(['basic'], () => 0)).toEqual(['basic']);
+  });
+
+  it('選んだ分野は、その階の問題に使う（戦いの決まりではなく、問題の山で絞る）', () => {
+    const d = { ...enterRoom(at({ floor: 3 }), 'genre', () => 0), genre: 'ai' as const };
+    expect(d.genre).toBe('ai');
+    expect(winFloor(d, 80).genre).toBeUndefined();
   });
 });

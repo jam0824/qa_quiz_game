@@ -96,12 +96,12 @@ button { font: inherit; color: inherit; }
   position: absolute; left: 50%; top: 4%; transform: translateX(-50%);
   width: min(46%, 420px); text-align: center;
 }
-/* ボスのルールと敵の予告は、敵の絵にかからないよう右上に置く */
+/* ボスのルールと敵の予告は、左上の時計の下に置く。幅は、まん中の敵のHPの棒（左端が27%）の手前まで。長い予告は折り返す。
+   右上から55%の幅で出していたときは、敵のHPの棒とボスの顔にかかり、あとどれだけで倒せるか読めなかったため（21回目のプレイテスト） */
 .battle-tags {
-  position: absolute; right: 2.5%; top: 5%; z-index: 5; pointer-events: none;
-  display: flex; flex-direction: column; align-items: flex-end; gap: .35em;
-  /* 左の作戦の欄（右端が4割あたり）にかからない幅。長い予告は折り返す */
-  max-width: 55%;
+  position: absolute; left: 2.5%; top: calc(5% + 5.2em); z-index: 5; pointer-events: none;
+  display: flex; flex-direction: column; align-items: flex-start; gap: .35em;
+  max-width: 25%;
 }
 /* ボスのルール */
 .rule-tag {
@@ -117,13 +117,15 @@ button { font: inherit; color: inherit; }
   display: flex; align-items: baseline; gap: .55em; padding: .2em .8em; border-radius: 10px;
   border: 2px solid rgba(255, 255, 255, .45); background: rgba(27, 22, 40, .85); color: #fff;
   font-weight: 900; box-shadow: 0 2px 0 rgba(0, 0, 0, .35);
-  flex-wrap: wrap; justify-content: flex-end; row-gap: 0;
+  flex-wrap: wrap; justify-content: flex-start; row-gap: 0;
 }
 .intent b, .intent span { white-space: nowrap; }
 .intent b { color: #ffd24d; font-size: .78em; }
 .intent small { color: #e8dcc8; font-weight: 700; font-size: .78em; }
 /* 連続正解でKレベルの高い問題が来た（予告の下に1行で出す） */
-.intent .ramp { flex-basis: 100%; font-style: normal; font-size: .78em; color: #ff9a6b; text-align: right; }
+.intent .ramp { flex-basis: 100%; font-style: normal; font-size: .78em; color: #ff9a6b; text-align: left; }
+/* 「N問連続正解 → 難問」と「（正解でHP+10）」は、それぞれの途中では折らない */
+.intent .ramp span { display: inline-block; white-space: nowrap; }
 .intent.i-heavy { border-color: var(--danger); background: rgba(92, 18, 18, .9); }
 .intent.i-rush { border-color: #ffd24d; }
 .intent.i-guard { border-color: #7fb4ff; }
@@ -200,7 +202,9 @@ button { font: inherit; color: inherit; }
 .hud::after { inset: 0; }
 /* スクロールできるカードは、飾りがはみ出すとスクロールバーが出るので内側に置く */
 .card::after { inset: 0; }
-.status { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2em; font-weight: 900; }
+/* HPの棒と数字は必ず読めるよう幅を取っておき、手札（カード・リトライ準備OK・仲間・トグルなど）が多いときは手札のほうを折り返す。
+   手札が左へはみ出してHPの数字を隠していたため（21回目のプレイテスト） */
+.status { display: grid; grid-template-columns: minmax(10.5em, 1fr) minmax(0, 1fr); gap: 1.2em; font-weight: 900; }
 /* 「HP ━━━━ 100 / 100」を1行に並べる */
 .status-item { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .5em; }
 .status .label { display: contents; font-size: .95em; }
@@ -580,7 +584,7 @@ button { font: inherit; color: inherit; }
 }
 
 /* ===== 道具のカード（手札）：HPの右に小さく並べ、押すと使う ===== */
-.hand { display: flex; align-items: center; justify-content: flex-end; gap: .35em; min-width: 0; }
+.hand { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .25em .35em; min-width: 0; }
 .hand-card {
   display: grid; grid-template-rows: auto auto; justify-items: center; padding: .1em .25em .15em; cursor: pointer; font: inherit;
   background: #fffaf0; border: 2px solid #b07e25; border-radius: 6px; box-shadow: 0 2px 0 #8a6220;
@@ -595,6 +599,14 @@ button { font: inherit; color: inherit; }
 @keyframes hand-ready { 50% { box-shadow: 0 0 0 2px #ff8a3d, 0 0 .9em #ffb46b; } }
 @media (prefers-reduced-motion: reduce) { .hand-card.ready { animation: none; box-shadow: 0 0 0 2px #ff8a3d; } }
 .hand-armed.laststand { background: #b8461f; }
+.hand-armed.ally { background: #3d5fa8; }
+/* 遺物「フィーチャートグル」：問題文が出ているあいだ、作戦を切り替える小さなボタン（この戦いで1回） */
+.hand-toggle { display: inline-flex; align-items: center; gap: .25em; padding: .1em .3em; border-radius: 999px; background: rgba(90, 70, 48, .15); }
+.hand-toggle small { font-size: .65em; font-weight: 900; color: #5a4630; }
+.hand-toggle button { padding: .1em .55em; font: inherit; font-size: .72em; font-weight: 900; color: #fff; border: 0; border-radius: 999px; cursor: pointer; }
+.hand-toggle .t-guard { background: #2f5fa8; }
+.hand-toggle .t-normal { background: #4a4f5c; }
+.hand-toggle .t-attack { background: #a3322a; }
 .pop-text.item-pop { font-size: 2em; color: #9ff0ff; -webkit-text-stroke: 4px #123a4a; }
 /* 作戦・予告・ボスのルールの表示 */
 .pop-text.tactic-pop { font-size: 2.4em; -webkit-text-stroke: 4px #2b2236; }
