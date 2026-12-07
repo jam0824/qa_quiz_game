@@ -33,6 +33,12 @@ describe('地下迷宮の階', () => {
     expect(d.asked).toEqual(['a', 'b', 'c']);
   });
 
+  it('連続正解の数を次の階へ持ちこす（地域の連戦と同じ）', () => {
+    const d = winFloor(winFloor(startDelve(), 64, ['a'], 4), 50, ['b'], 7);
+    expect(d.streak).toBe(7);
+    expect(winFloor(d, 40, [], 0).streak).toBe(0);
+  });
+
   it('いちばん深く倒した階を記録に残す（浅い階では下がらない）', () => {
     let s = newSave('a');
     s = bankDelve(s, { floor: 6, hp: 10, money: 0 });

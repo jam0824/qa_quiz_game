@@ -10,6 +10,7 @@ import {
   chooseTactic,
   useLastStand,
   canLastStand,
+  RAMP_HEAL,
   pickIntent,
   hidesPreview,
   isExhausted,
@@ -1102,5 +1103,50 @@ describe('背水（道具のカード）：HPが3割以下のとき、作戦を�
     const s = useLastStand(low(30));
     const back = restoreBattle(snapshotBattle(s), id => s.pool.find(q => q.id === id));
     expect(back!.lastStand).toBe(true);
+  });
+});
+
+describe('難問に正解すると、HPが少し回復する（連続正解のごほうび）', () => {
+  const difficultyOf = (id: string): Difficulty => ({ e: 'easy', n: 'normal', h: 'hard' } as const)[id[0] as 'e' | 'n' | 'h'];
+  const qs = ['ea', 'eb', 'ha', 'ec'].map(id => choiceQ(id));
+  /** 連続正解 3 を持ちこんで始める（1問目が難問になる） */
+  const ramped = (playerHp: number, over: Partial<BattleConfig> = {}) =>
+    createBattle(qs, { ...config, enemyMaxHp: 999, ...over }, fixedRng(), { keepOrder: true, difficultyOf, streak: 3, playerHp });
+
+  it('難問に正解すると、HPが回復する', () => {
+    const s = ramped(50);
+    expect(s.current.ramped).toBe(true);
+    const r = answerCorrectly(s);
+    expect(r.playerHp).toBe(50 + RAMP_HEAL);
+    expect(r.lastResult!.healed).toBe(RAMP_HEAL);
+  });
+
+  it('満タンを超えては回復しない', () => {
+    const r = answerCorrectly(ramped(config.playerMaxHp - 3));
+    expect(r.playerHp).toBe(config.playerMaxHp);
+    expect(r.lastResult!.healed).toBe(3);
+  });
+
+  it('満タンなら回復は出さない', () => {
+    expect(answerCorrectly(ramped(config.playerMaxHp)).lastResult!.healed).toBeFalsy();
+  });
+
+  it('難問をまちがえたら回復しない', () => {
+    const r = answerWrongly(ramped(50));
+    expect(r.lastResult!.healed).toBeFalsy();
+    expect(r.playerHp).toBeLessThan(50);
+  });
+
+  it('難問でない問題に正解しても回復しない', () => {
+    const r = answerCorrectly(createBattle(qs, { ...config, enemyMaxHp: 999 }, fixedRng(), { keepOrder: true, difficultyOf, playerHp: 50 }));
+    expect(r.playerHp).toBe(50);
+    expect(r.lastResult!.healed).toBeFalsy();
+  });
+
+  it('回復は反撃より先：回復したぶんで、反撃に耐えられることがある', () => {
+    const s = withIntent(ramped(5, { intents: true, enemyAttack: 25 }), 'heavy');
+    const r = answerCorrectly(s);
+    expect(r.lastResult!.healed).toBe(RAMP_HEAL);
+    expect(r.playerHp).toBe(5 + RAMP_HEAL - r.lastResult!.damageToPlayer);
   });
 });

@@ -1,5 +1,5 @@
 // 戦いのルールの講座。基本はギルドの受付が最初の依頼の前に、応用は女神が、はじめて出会ったときに1回だけ話す
-import type { BattleConfig } from './battle';
+import { RAMP_HEAL, type BattleConfig } from './battle';
 import type { Save } from './progress';
 import type { GoddessLine, Mood } from './goddess';
 
@@ -48,6 +48,7 @@ export const LESSONS: Record<LessonId, Lesson> = {
     points: [
       '正解が<b>3問</b>続くごとに、<b>難問</b>が1問来る',
       '難問は、詳しい人でも迷う問題や、当てはめ・計算が要る問題。常識だけでは解けない',
+      `難問に正解すると、<b>HPが${RAMP_HEAL}回復</b>する`,
       'まちがえると連続正解は0に戻る。連戦の次の戦いへは持ちこす',
     ],
   },

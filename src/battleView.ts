@@ -16,6 +16,7 @@ import {
   TACTICS,
   TACTIC_IDS,
   LAST_STAND_DEAL,
+  RAMP_HEAL,
   canLastStand,
   useLastStand,
   partialResponse,
@@ -520,7 +521,8 @@ function showIntent() {
   const id = state.current.shownIntent;
   intentEl.className = `intent i-${id}`;
   // 連続正解で難しい問題が来たときは、予告の札の下に出しておく
-  const ramp = state.current.ramped ? `<em class="ramp">${state.streak}問連続正解 → 難問</em>` : '';
+  // 難問に正解すると回復することも、ここで先に知らせる（作戦を選ぶ判断に使えるように）
+  const ramp = state.current.ramped ? `<em class="ramp">${state.streak}問連続正解 → 難問（正解でHP+${RAMP_HEAL}）</em>` : '';
   intentEl.innerHTML = (id === 'unknown'
     ? '<b>敵の予告</b><span>？？？</span><small>次の行動が読めない</small>'
     : `<b>敵の予告</b><span>${INTENTS[id].name}</span><small>${INTENTS[id].note}</small>`) + ramp;
@@ -1087,6 +1089,14 @@ async function playOutcome() {
     // 一度だけ起き上がるボスは、いったんHPを0まで減らして見せてから起き上がらせる
     if (r.revived) setBar('enemyFill', 'enemyLag', 0);
     else updateBars();
+    // 難問に正解して回復した：反撃を受ける前のHPまで棒を戻して見せ、緑の数字を出す（反撃は enemyStrike で減らす）
+    if (r.healed) {
+      const before = state!.playerHp + r.damageToPlayer;
+      setBar('hpFill', 'hpLag', before / state!.config.playerMaxHp);
+      $('hpText').textContent = `${before} / ${state!.config.playerMaxHp}`;
+      const hp = centerOf($('hpFill').parentElement!);
+      popText(pops, `+${r.healed}`, hp.left + hp.width * 0.3, hp.y - hp.height * 1.5, 'heal-pop');
+    }
     showCombo(r.streak);
     if (r.revived) {
       await Promise.all([attackLine, verdictDone, wait(big ? 500 : 250)]);
@@ -1268,7 +1278,7 @@ function showFeedback() {
   const r = state.lastResult;
   const q = state.current.question;
   const verdict = r.correct
-    ? `<span class="verdict good">正解！${revenge ? ' リベンジ成功！' : ''}${r.critical && !isTest() ? ' クリティカル！' : ''}${r.streak >= 2 && !isTest() ? ` ${r.streak}問連続正解！` : ''}</span>`
+    ? `<span class="verdict good">正解！${revenge ? ' リベンジ成功！' : ''}${r.healed ? ` 難問クリアでHP+${r.healed}` : ''}${r.critical && !isTest() ? ' クリティカル！' : ''}${r.streak >= 2 && !isTest() ? ` ${r.streak}問連続正解！` : ''}</span>`
     : `<span class="verdict bad">${r.timedOut ? '時間切れ…' : '不正解…'}</span>`;
   // 背水で守って、HPが尽きるところを踏みとどまった（演出の文字はすぐ消えるので、解説の行にも残す）
   const held = r.heldOn ? '<span class="verdict held">背水で踏みとどまった！</span>' : '';

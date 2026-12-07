@@ -1973,7 +1973,7 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
     enemy: lord ? DUNGEON_LORD.name : q.enemy, taunts: lord ? DUNGEON_LORD.taunts : q.taunts,
     art: lord ? 'dungeon-lord' : q.id, tint: lord ? BOSS_GLOW : undefined, music: battleMusic(lord ? 'boss' : 'quest', true),
     // 降りるほど暗くする
-    bg: DUNGEON_BG, bgFilter: `brightness(${(1 - d.floor * 0.04).toFixed(2)})`, startHp: d.hp, asked: d.asked,
+    bg: DUNGEON_BG, bgFilter: `brightness(${(1 - d.floor * 0.04).toFixed(2)})`, startHp: d.hp, streak: d.streak, asked: d.asked,
   });
   persist({ ...countAnswers(save, out.answers), points: save.points + out.points });
   if (!out.won && isExhausted(out.state)) {
@@ -2002,7 +2002,7 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
     });
     return;
   }
-  const next = winFloor(d, out.state.playerHp, out.answers.map(a => a.id));
+  const next = winFloor(d, out.state.playerHp, out.answers.map(a => a.id), out.state.streak);
   persist(noteDepth(save, next));
   if (lord) {
     const total = next.money + floorMoney(DUNGEON_FLOORS);

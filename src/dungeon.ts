@@ -24,12 +24,16 @@ export function floorConfig(floor: number): BattleConfig {
   return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 30 + 5 * floor, enemyAttack: 10 + 2 * floor, clearBonus: 10 + 5 * floor };
 }
 
-/** 迷宮にもぐっているあいだの状態。floor は次に戦う階、asked は降りているあいだに出た問題のID（同じ問題を出さないため） */
-export type Delve = { floor: number; hp: number; money: number; asked?: string[] };
+/**
+ * 迷宮にもぐっているあいだの状態。floor は次に戦う階、asked は降りているあいだに出た問題のID（同じ問題を出さないため）、
+ * streak は前の階が終わったときの連続正解の数（地域の連戦と同じく、次の階へ持ちこす）
+ */
+export type Delve = { floor: number; hp: number; money: number; asked?: string[]; streak?: number };
 
 export const startDelve = (): Delve => ({ floor: 1, hp: MAX_HP, money: 0 });
-export const winFloor = (d: Delve, hpLeft: number, asked: string[] = []): Delve => ({
+export const winFloor = (d: Delve, hpLeft: number, asked: string[] = [], streak?: number): Delve => ({
   ...d, floor: d.floor + 1, hp: Math.max(0, Math.min(MAX_HP, hpLeft)), asked: [...(d.asked ?? []), ...asked],
+  ...(streak !== undefined ? { streak } : {}),
 });
 /** 10階まで倒しきったか */
 export const delveCleared = (d: Delve) => d.floor > DUNGEON_FLOORS;

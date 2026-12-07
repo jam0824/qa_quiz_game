@@ -237,6 +237,8 @@ export type AnswerResult = {
   exhausted?: boolean;
   /** 背水で守っていて、HPが尽きるダメージを受けたが、HP1で踏みとどまった */
   heldOn?: boolean;
+  /** 難問に正解して回復したHP（満タンなら付けない） */
+  healed?: number;
 };
 
 export type BattlePhase = 'question' | 'feedback' | 'won' | 'lost';
@@ -493,13 +495,16 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   // 敵は予告どおりに動く：倒しきれなければ反撃が来る（起き上がったときは来ない）。
   // 正解したターンの反撃でHPが尽きたら「力尽きた」。まちがい・時間切れで倒れたのとは区別する（連戦では持ち帰れる）
   const counter = c.intents && enemyHp > 0 && !revived ? Math.round(c.enemyAttack * intent.counter * tactic.counter * takeRate(c)) : 0;
-  const { damage: damageToPlayer, heldOn } = holdOn(state, Math.min(counter, state.playerHp));
-  const exhausted = counter > 0 && damageToPlayer === state.playerHp;
+  // 難問に正解したら、反撃より先に回復する（満タンは超えない）
+  const healed = state.current.ramped ? Math.min(RAMP_HEAL, c.playerMaxHp - state.playerHp) : 0;
+  const hp = state.playerHp + healed;
+  const { damage: damageToPlayer, heldOn } = holdOn(state, Math.min(counter, hp), hp);
+  const exhausted = counter > 0 && damageToPlayer === hp;
   return {
     ...state,
     phase: 'feedback',
     enemyHp,
-    playerHp: state.playerHp - damageToPlayer,
+    playerHp: hp - damageToPlayer,
     revived: state.revived || revived,
     streak: state.streak + 1,
     combo,
@@ -510,6 +515,7 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
     lastResult: {
       correct: true, timedOut: false, critical, combo, streak: state.streak + 1, damageToEnemy, damageToPlayer,
       ...(blocked ? { blocked } : {}), ...(revived ? { revived } : {}), ...(lied ? { lied } : {}), ...(exhausted ? { exhausted } : {}), ...(heldOn ? { heldOn } : {}),
+      ...(healed > 0 ? { healed } : {}),
     },
   };
 }
@@ -532,11 +538,17 @@ export function useLastStand(state: BattleState): BattleState {
   return canLastStand(state) ? { ...state, lastStand: true } : state;
 }
 
-/** 背水で守っていて、HPが尽きるダメージなら、HP1が残るように減らす */
-function holdOn(state: BattleState, damage: number): { damage: number; heldOn: boolean } {
-  const held = !!state.lastStand && state.tactic === 'guard' && state.playerHp > 0 && damage >= state.playerHp;
-  return held ? { damage: state.playerHp - 1, heldOn: true } : { damage, heldOn: false };
+/** 背水で守っていて、HPが尽きるダメージなら、HP1が残るように減らす。hp はダメージを受ける前のHP */
+function holdOn(state: BattleState, damage: number, hp = state.playerHp): { damage: number; heldOn: boolean } {
+  const held = !!state.lastStand && state.tactic === 'guard' && hp > 0 && damage >= hp;
+  return held ? { damage: hp - 1, heldOn: true } : { damage, heldOn: false };
 }
+
+// ===== 連続正解のごほうび：難問に正解すると回復 =====
+// 連続正解をためると難問が来るだけで、ゲームの中では難しくなるだけだった。難問に正解したら、HPを少し回復する
+// （連戦・迷宮でいちばん効くのはHP。「よく知っている人ほど深く進める」にする）
+/** 難問に正解したときに回復するHP */
+export const RAMP_HEAL = 10;
 
 /** 作戦を選ぶ。問題が出ているあいだだけ選べる */
 export function chooseTactic(state: BattleState, tactic: Tactic): BattleState {
