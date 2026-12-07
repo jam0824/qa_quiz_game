@@ -1355,7 +1355,17 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-door small { font-size: .78em; font-weight: 700; color: #6b5a44; line-height: 1.35; }
 /* 持っている遺物（押すと開いて、名前と効き目） */
 .m-relics { margin: .4em 0; text-align: left; }
-.m-relics summary { cursor: pointer; font-weight: 900; color: #3d2a6b; }
+.m-relics summary { cursor: pointer; font-weight: 900; color: #3d2a6b; display: flex; flex-wrap: wrap; align-items: center; gap: .3em .4em; }
+.m-relics summary::-webkit-details-marker { display: none; }
+.m-relics summary::before { content: '▶'; font-size: .7em; }
+.m-relics[open] summary::before { content: '▼'; }
+/* 持っている遺物の名前（閉じていても見える） */
+.m-relic-chip {
+  display: inline-flex; align-items: center; gap: .2em; padding: .05em .5em .05em .2em; border-radius: 999px;
+  background: #fff3cf; border: 1.5px solid #d9a93c; color: #4a3410; font-size: .82em; white-space: nowrap;
+}
+.m-relic-chip img { width: 1.5em; height: 1.5em; }
+.m-relics summary small { font-size: .75em; color: #6a5a8a; text-decoration: underline; }
 .m-relic { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .5em; margin-top: .3em; }
 .m-relic img { width: 2.2em; height: 2.2em; }
 .m-relic span { display: grid; }

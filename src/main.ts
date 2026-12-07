@@ -57,7 +57,7 @@ import { CARDS, CARD_TOTAL, vowCard, collectionRate, earnCards, gotLine, gotMood
 import { regionOpen, regionHint, openShelves, shelfQuestions, specialsOpen, specialQuestions, winSpecial, MAP_PRICE, buyMap, dungeonOpen, takeNews, type Special } from './unlock';
 import {
   DUNGEON_FLOORS, DUNGEON_LORD, HEAL_REWARD, floorMoney, startDelve, winFloor, rewardOptions, takeReward, noteDepth, bankDelve,
-  ROOMS, ROOM_IDS, RELICS, DEBT_HP, REST_HEAL, RETRY_HEAL, REGRESSION_HEAL, REGRESSION_DAMAGE, SHOP_ITEM_PRICE, SHOP_RELIC_PRICE,
+  ROOMS, ROOM_IDS, RELICS, DEBT_HP, REST_HEAL, RETRY_HEAL, REGRESSION_HEAL, REGRESSION_DAMAGE, SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, HAMMER_HP,
   pickDoors, enterRoom, roomConfig, relicChoices, gainRelic, noteAnswers, delveMaxHp, restHeal, retryHeal, borrowDebt, debtMoney,
   enterTrap, hirePair, chestTrap, regressionResult, buyShopItem, buyShopRelic, genreChoices, rewardMoney,
   type Delve, type Reward, type Room, type RelicId, type DungeonEvent,
@@ -732,7 +732,7 @@ function worldMap(selected: MapPin = mapSelected) {
       <h3>地下迷宮</h3>
       <div class="m-side-place">忘れられた地下迷宮（10階）</div>
       ${dOpen ? `<dl class="m-dl"><dt>出題</dt><dd>全部のジャンル</dd><dt>最深</dt><dd>${save.tally.dungeonBest ? `地下${save.tally.dungeonBest}階まで突破` : 'まだ'}</dd></dl>
-      <p class="m-note">HPは持ち越し。1階ごとにごほうびを選び、帰るか降りるかを決める。賞金は地上へ帰るまで預かり</p>
+      <p class="m-note">階ごとに、2つの扉から次の部屋（敵・休憩所・宝箱・行商人など）を選ぶ。強敵や宝箱で、その潜りのあいだだけ効く遺物が手に入る。HPは持ち越し。賞金は地上へ帰るまで預かりで、倒れるとなくなる</p>
       ${btn('dungeon', 'もぐる', 'big-button', 'data-focus')}`
       : `<p class="m-maphint">入口の場所は、古い地図に描かれているらしい。ギルドの交換所で売られているとか……</p><button class="big-button" disabled>まだ行けない</button>`}`;
     return `
@@ -2006,7 +2006,7 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
     art: lord ? 'dungeon-lord' : q.id, tint: lord || elite ? BOSS_GLOW : undefined, music: battleMusic(lord || elite ? 'boss' : 'quest', true),
     // 降りるほど暗くする
     bg: DUNGEON_BG, bgFilter: `brightness(${(1 - d.floor * 0.04).toFixed(2)})`, startHp: d.hp, streak: d.streak, asked: d.asked,
-    toggle: hasRelic(d, 'toggle'), ally: !!d.next?.pair,
+    toggle: hasRelic(d, 'toggle'), ally: !!d.next?.pair, relics: d.relics,
   });
   persist({ ...countAnswers(save, out.answers), points: save.points + out.points });
   const noted = noteAnswers(d, out.answers);
@@ -2101,7 +2101,9 @@ function rewardButtons(next: Delve): Choice[] {
 /** 持っている遺物の並び（名前と効き目）。無ければ空 */
 function relicList(d: Delve): string {
   if (!d.relics?.length) return '';
-  return `<details class="m-relics"><summary>遺物 ${d.relics.length}つ（この潜りのあいだだけ）</summary>${d.relics.map(r =>
+  // 名前は閉じたままでも並べる（開かないと何を持っているか分からなかったため。21回目のプレイテスト）。効き目は開いて読む
+  const chips = d.relics.map(r => `<span class="m-relic-chip"><img src="${asset(RELICS[r].image)}" alt="">${RELICS[r].name}</span>`).join('');
+  return `<details class="m-relics"><summary><b>遺物</b>${chips}<small>効き目</small></summary>${d.relics.map(r =>
     `<div class="m-relic"><img src="${asset(RELICS[r].image)}" alt=""><span><b>${RELICS[r].name}</b><small>${RELICS[r].effect}</small></span></div>`).join('')}</details>`;
 }
 
@@ -2110,6 +2112,7 @@ function delveNotes(d: Delve): string {
   const notes = [
     ...(d.next?.trap ? ['次に戦う階は本番環境：敵の予告が見えない（賞金2倍）'] : []),
     ...(d.next?.pair ? ['ペアテストの仲間：次に戦う階で、選択肢を1つ消してくれる'] : []),
+    ...(d.relics?.includes('hammer') ? [`リファクタリングの槌：最大HP ${MAX_HP} → ${delveMaxHp(d)}（階を突破するたびに+${HAMMER_HP}）`] : []),
     ...(d.debt ? [`技術的負債 ${d.debt}：この先の敵のHPが${Math.round(DEBT_HP * d.debt * 100)}%多い`] : []),
   ];
   return notes.length ? `<ul class="m-delve-notes">${notes.map(n => `<li>${n}</li>`).join('')}</ul>` : '';

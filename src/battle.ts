@@ -218,6 +218,10 @@ export type PresentedQuestion = {
   ramped?: boolean;
   /** 画面に出す予告（ウソのこともある。unknown は見えない） */
   shownIntent: IntentId | 'unknown';
+  /** 遺物「ログ」で制限時間がのびた */
+  extended?: boolean;
+  /** 遺物「モニタリングの灯」が、伏せられるはずの予告を見せた */
+  revealed?: boolean;
 };
 
 export type AnswerResult = {
@@ -246,6 +250,10 @@ export type AnswerResult = {
   heldOn?: boolean;
   /** 難問に正解して回復したHP（満タンなら付けない） */
   healed?: number;
+  /** 遺物「テストハーネス」が反撃を止めた */
+  harnessed?: boolean;
+  /** 遺物「アサーション」で増えたダメージ */
+  assertion?: number;
 };
 
 export type BattlePhase = 'question' | 'feedback' | 'won' | 'lost';
@@ -298,7 +306,7 @@ export const isOxQuestion = (question: Question): boolean =>
   question.type === 'choice' && isOxChoices(question.choices);
 
 /** 次の問題の予告を決める。enemyHp は出題するときの敵のHP（HPが半分を切ると本気を出すボスのため） */
-function decideIntent(config: BattleConfig, enemyHp: number, rng: () => number, question: Question): Pick<PresentedQuestion, 'intent' | 'shownIntent'> {
+function decideIntent(config: BattleConfig, enemyHp: number, rng: () => number, question: Question): Pick<PresentedQuestion, 'intent' | 'shownIntent' | 'revealed'> {
   if (!config.intents) return { intent: 'strike', shownIntent: 'strike' };
   const rule = config.rule;
   if (rule === 'enrage' && enemyHp * 2 <= config.enemyMaxHp) return { intent: 'heavy', shownIntent: 'heavy' };
@@ -306,7 +314,9 @@ function decideIntent(config: BattleConfig, enemyHp: number, rng: () => number, 
   const noRush = rule === 'hurry' || (question.type === 'choice' && question.calc);
   const intent = pickIntent(rng, noRush ? ['rush'] : []);
   // 予告を伏せる（予告の見えないボス・誓約・本番環境の罠）。遺物「モニタリングの灯」を持っていれば見える
-  if ((rule === 'hidden' || hasVow(config, 'dark') || config.trap) && !config.relics?.lamp) return { intent, shownIntent: 'unknown' };
+  if (rule === 'hidden' || hasVow(config, 'dark') || config.trap) {
+    return config.relics?.lamp ? { intent, shownIntent: intent, revealed: true } : { intent, shownIntent: 'unknown' };
+  }
   if (rule === 'liar' && rng() < LIE_RATIO) return { intent, shownIntent: pickIntent(rng, [intent]) };
   return { intent, shownIntent: intent };
 }
@@ -325,13 +335,13 @@ export function partialResponse(question: Question, picked: string[], links: [st
 }
 
 function present(question: Question, config: BattleConfig, rng: () => number, enemyHp: number): PresentedQuestion {
-  const { intent, shownIntent } = decideIntent(config, enemyHp, rng, question);
+  const { intent, shownIntent, revealed } = decideIntent(config, enemyHp, rng, question);
   // 制限時間は読む時間＋考える時間。せかす・急ぐボス・時間の誓約で縮めるのは考える時間だけで、重なっても強いほうだけかける
   const ratio = Math.min(INTENTS[intent].time, config.rule === 'hurry' ? HURRY_RATIO : 1, hasVow(config, 'quick') ? QUICK_RATIO : 1);
   // 作戦は問題文の前に選び、時計は問題文が出てから動くので、作戦を選ぶ時間は足さない
   const paceLimit = Math.ceil(readSeconds(question) + thinkSeconds(question, config) * ratio);
   const timeLimit = Math.ceil(paceLimit * GRACE_RATIO);
-  const base = { question, choiceOrder: [], orderItems: [], matchLeft: [], matchRight: [], intent, shownIntent, paceLimit };
+  const base = { question, choiceOrder: [], orderItems: [], matchLeft: [], matchRight: [], intent, shownIntent, paceLimit, ...(revealed ? { revealed } : {}) };
   if (question.type === 'order') {
     const items = shuffle(question.items, rng);
     // たまたま正しい順になったら、1つずらして答えが見えないようにする
@@ -492,7 +502,8 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   const deal = state.lastStand && state.tactic === 'attack' ? LAST_STAND_DEAL : tactic.deal;
   let damageToEnemy = Math.floor((c.baseDamage + bonus) * (critical ? c.criticalMultiplier : 1) * deal * intent.deal);
   // 遺物「アサーション」：この潜りで正解した数だけ、与えるダメージが増える
-  if (c.relics?.assertion !== undefined) damageToEnemy += c.relics.assertion + state.correctCount;
+  const assertion = c.relics?.assertion !== undefined ? c.relics.assertion + state.correctCount : 0;
+  damageToEnemy += assertion;
   // 硬いボスは、クリティカルでないと半分しか通らない
   if (c.rule === 'armor' && !critical) damageToEnemy = Math.floor(damageToEnemy / 2);
   // 2問続けて正解しないと通らないボス
@@ -505,8 +516,9 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   // 敵は予告どおりに動く：倒しきれなければ反撃が来る（起き上がったときは来ない）。
   // 正解したターンの反撃でHPが尽きたら「力尽きた」。まちがい・時間切れで倒れたのとは区別する（連戦では持ち帰れる）
   // 遺物「テストハーネス」：その戦いの最初の1問は反撃を受けない
-  const harnessed = !!c.relics?.harness && state.answeredCount === 0;
-  const counter = c.intents && enemyHp > 0 && !revived && !harnessed ? Math.round(c.enemyAttack * intent.counter * tactic.counter * takeRate(c)) : 0;
+  const wouldCounter = c.intents && enemyHp > 0 && !revived ? Math.round(c.enemyAttack * intent.counter * tactic.counter * takeRate(c)) : 0;
+  const harnessed = !!c.relics?.harness && state.answeredCount === 0 && wouldCounter > 0;
+  const counter = harnessed ? 0 : wouldCounter;
   // 難問に正解したら、反撃より先に回復する（満タンは超えない）
   const healed = state.current.ramped ? Math.min(RAMP_HEAL, c.playerMaxHp - state.playerHp) : 0;
   const hp = state.playerHp + healed;
@@ -527,7 +539,7 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
     lastResult: {
       correct: true, timedOut: false, critical, combo, streak: state.streak + 1, damageToEnemy, damageToPlayer,
       ...(blocked ? { blocked } : {}), ...(revived ? { revived } : {}), ...(lied ? { lied } : {}), ...(exhausted ? { exhausted } : {}), ...(heldOn ? { heldOn } : {}),
-      ...(healed > 0 ? { healed } : {}),
+      ...(healed > 0 ? { healed } : {}), ...(harnessed ? { harnessed } : {}), ...(assertion > 0 && !blocked ? { assertion } : {}),
     },
   };
 }
@@ -617,7 +629,7 @@ function nextQuestion(state: BattleState): BattleState {
   const presented = present(question, state.config, state.rng, state.enemyHp);
   // 遺物「ログ」：まちがえた（時間切れも）次の問題は、制限時間をのばす
   const logged = !!state.config.relics?.log && !!state.lastResult && !state.lastResult.correct;
-  const current = { ...presented, ...(logged ? { timeLimit: presented.timeLimit + LOG_EXTRA_SECONDS } : {}), ...(ramped ? { ramped } : {}) };
+  const current = { ...presented, ...(logged ? { timeLimit: presented.timeLimit + LOG_EXTRA_SECONDS, extended: true } : {}), ...(ramped ? { ramped } : {}) };
   return { ...state, phase: 'question', queue, current, lastResult: null, tactic: 'normal', lastStand: false };
 }
 

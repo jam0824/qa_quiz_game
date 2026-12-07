@@ -1162,6 +1162,30 @@ describe('地下迷宮の遺物と、本番環境の罠（戦闘の側の効き�
     expect(second.lastResult!.damageToPlayer).toBeGreaterThan(0);
   });
 
+  it('テストハーネスが反撃を止めたら、効いた印を付ける（止める反撃が無ければ付けない）', () => {
+    expect(answerCorrectly(withIntent(fight({ relics: { harness: true } }), 'heavy')).lastResult!.harnessed).toBe(true);
+    expect(answerCorrectly(withIntent(fight(), 'heavy')).lastResult!.harnessed).toBeUndefined();
+    const first = answerCorrectly(withIntent(fight({ relics: { harness: true } }), 'heavy'));
+    expect(answerCorrectly(withIntent(proceed(first), 'heavy')).lastResult!.harnessed).toBeUndefined();
+  });
+
+  it('アサーションで増えたダメージを、効いた印として返す', () => {
+    const a1 = answerCorrectly(withIntent(fight({ relics: { assertion: 3 } }), 'strike'));
+    expect(a1.lastResult!.assertion).toBe(3);
+    expect(answerCorrectly(withIntent(proceed(a1), 'strike')).lastResult!.assertion).toBe(4);
+    expect(answerCorrectly(withIntent(fight(), 'strike')).lastResult!.assertion).toBeUndefined();
+  });
+
+  it('ログで時間がのびた問題には、効いた印を付ける', () => {
+    expect(proceed(answerWrongly(fight({ relics: { log: true } }))).current.extended).toBe(true);
+    expect(proceed(answerCorrectly(fight({ relics: { log: true } }))).current.extended).toBeUndefined();
+  });
+
+  it('灯が伏せられた予告を見せたときだけ、効いた印を付ける', () => {
+    expect(fight({ trap: true, relics: { lamp: true } }).current.revealed).toBe(true);
+    expect(fight({ relics: { lamp: true } }).current.revealed).toBeUndefined();
+  });
+
   it('アサーション：正解するたびに与えるダメージが1ずつ増える（前の階までの正解の数から始まる）', () => {
     const plain = answerCorrectly(withIntent(fight(), 'strike')).lastResult!.damageToEnemy;
     const a1 = answerCorrectly(withIntent(fight({ relics: { assertion: 3 } }), 'strike'));

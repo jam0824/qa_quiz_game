@@ -17,6 +17,7 @@ import {
   TACTIC_IDS,
   LAST_STAND_DEAL,
   RAMP_HEAL,
+  LOG_EXTRA_SECONDS,
   canLastStand,
   useLastStand,
   partialResponse,
@@ -31,6 +32,7 @@ import {
 } from './battle';
 import type { GenreId, QuizQuestion } from './questions';
 import { ITEMS, type ItemId } from './items';
+import { RELICS, type RelicId } from './dungeon';
 import { enemyArt, type Pose } from './enemyArt';
 import { UI_ART } from './uiArt';
 import { syllabusPdf } from './syllabusPdf';
@@ -116,6 +118,8 @@ export type BattleOptions = {
   roomQuiz?: { found: string; won: string; miss: string };
   /** 地下迷宮の遺物「フィーチャートグル」：この戦いで1回、問題文を見たあとに作戦を切り替えられる */
   toggle?: boolean;
+  /** 地下迷宮で持っている遺物（戦闘の札に並べ、効いたときに光らせる） */
+  relics?: RelicId[];
   /** 地下迷宮のイベント「ペアテストの仲間」：4択の問題で、まちがいの選択肢を1つ消してくれる */
   ally?: boolean;
   /** 道具のカードを1枚使ったとき（記録から減らすため） */
@@ -155,6 +159,7 @@ const handEl = $('hand');
 const intentEl = $('intent');
 const ruleTag = $('ruleTag');
 const vowTag = $('vowTag');
+const relicRow = $('relicRow');
 const particles = new ParticleLayer($<HTMLCanvasElement>('fx'));
 const ENEMY_COLORS = ['#f0743a', '#ffb36b', '#f6e2b3', '#e04fd0', '#3fe0e0'];
 const GOLD_COLORS = ['#fff3a8', '#ffd24d', '#ffffff', '#7cf09a'];
@@ -213,6 +218,8 @@ let hand: ItemId[] = [];
 let retryArmed = false;
 /** フィーチャートグルを、この戦いでまだ使っていないか */
 let toggleLeft = false;
+/** この戦いで、モニタリングの灯の一言をもう出した */
+let lampTold = false;
 let frozen = false;
 let cutUsed = false;
 /** 作戦を選んでいる途中なら、選んだときに呼ぶ関数（null は、選ぶあいだに時間が切れたとき） */
@@ -461,6 +468,7 @@ async function showQuestion() {
       return;
     }
     state = chooseTactic(state, tactic);
+    renderHand();
     if (tactic !== 'normal') {
       const c = centerOf(field);
       // 敵の絵に重ならないよう、左寄りに出す
@@ -483,6 +491,7 @@ async function askQuestion(p: PresentedQuestion) {
   allyCut();
   teachForm();
   startTimer(p.timeLimit);
+  if (p.extended) fireRelic('log', `制限時間+${LOG_EXTRA_SECONDS}秒`);
 }
 
 /** ペアテストの仲間：4択（3択以上）の問題で、まちがいの選択肢を1つ消してくれる */
@@ -581,6 +590,11 @@ function showIntent() {
     : `<b>敵の予告</b><span>${INTENTS[id].name}</span><small>${INTENTS[id].note}</small>`) + ramp;
   void intentEl.offsetWidth;
   intentEl.classList.add('pop');
+  // 灯は伏せられた戦いでは毎問効くので、一言はその戦いの最初だけにし、あとは光らせるだけにする
+  if (state.current.revealed) {
+    fireRelic('lamp', lampTold ? undefined : '伏せられた予告が見える');
+    lampTold = true;
+  }
 }
 
 // ===== 道具のカード（手札） =====
@@ -602,7 +616,8 @@ function canUse(id: ItemId): boolean {
 function renderHand() {
   const cards = hand.map((id, i) => ({ id, i })).filter(c => BATTLE_ITEMS.has(c.id));
   const lastStand = !!state?.lastStand;
-  handEl.hidden = isTest() || (!cards.length && !retryArmed && !lastStand);
+  const tactic = tacticChip();
+  handEl.hidden = isTest() || (!cards.length && !retryArmed && !lastStand && !tactic);
   handEl.innerHTML =
     cards
       // 背水は使えるときだけ光らせる（使える場面が「HPが少なく、作戦を選ぶあいだ」に限られ、見落としやすいので）
@@ -612,6 +627,7 @@ function renderHand() {
     (retryArmed ? '<span class="hand-armed">リトライ準備OK</span>' : '') +
     (lastStand ? '<span class="hand-armed laststand">背水の陣</span>' : '') +
     (opts?.ally ? '<span class="hand-armed ally">仲間</span>' : '') +
+    tactic +
     toggleChips();
   handEl.querySelectorAll<HTMLButtonElement>('[data-hand]').forEach(b => b.addEventListener('click', () => playItem(Number(b.dataset.hand))));
   handEl.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach(b => b.addEventListener('click', () => flipTactic(b.dataset.toggle as Tactic)));
@@ -634,7 +650,42 @@ function flipTactic(t: Tactic) {
   playSe('tactic');
   const c = centerOf(field);
   popText(pops, `${TACTICS[t].name}！`, c.left + c.width * 0.22, c.top + c.height * 0.55, `tactic-pop t-${t}`);
+  fireRelic('toggle');
   renderHand();
+}
+
+/**
+ * いまの作戦の札（手札の並び、トグルの前に出す。問題文が出ているあいだだけ）。
+ * 作戦は問題文の前に選ぶので、問題を読むうちに何を選んだか分からなくなり、トグルで切り替えたあとも見えなかったため（21回目のプレイテスト）。
+ * 戦場の札に置くと、答えが多くて戦場が縮んだときに隠れるので、いつも見える手札の並びに置く
+ */
+function tacticChip(): string {
+  if (!state || state.phase !== 'question' || tacticPick || !usesTactics() || isTest()) return '';
+  const t = state.tactic;
+  const held = state.lastStand && t !== 'normal' ? '<small>背水</small>' : '';
+  return `<span class="hand-tactic t-${t}"><small>作戦</small>${TACTICS[t].name}${held}</span>`;
+}
+
+/** 持っている遺物を、札の下に小さな絵で並べる */
+function showRelics() {
+  const relics = opts?.relics ?? [];
+  relicRow.hidden = !relics.length || isTest();
+  relicRow.innerHTML = relics.map(r => `<img src="${asset(RELICS[r].image)}" alt="${esc(RELICS[r].name)}" data-relic="${r}">`).join('');
+}
+
+/**
+ * 遺物が効いた瞬間に、その絵を光らせ、名前と効き目を戦場の下のほうに一言出す（what が無ければ光らせるだけ）。
+ * 持っているだけで何も起きないように見え、効いているのか分からなかったため（21回目のプレイテスト）
+ */
+function fireRelic(id: RelicId, what?: string) {
+  const icon = relicRow.querySelector<HTMLElement>(`[data-relic="${id}"]`);
+  if (!icon || relicRow.hidden) return;
+  icon.classList.remove('fired');
+  void icon.offsetWidth;
+  icon.classList.add('fired');
+  if (!what) return;
+  const c = centerOf(field);
+  popText(pops, `${RELICS[id].name}：${what}`, c.x, c.top + c.height * 0.7, 'relic-pop');
 }
 
 function playItem(index: number) {
@@ -1176,6 +1227,7 @@ async function playOutcome() {
       void label.landed.then(() => big && particles.burst(e.x, e.y - e.height * 0.34, ['#ffb347', '#ff6b3d', '#fff3a8', '#ffffff'], 26, 9));
     }
     popText(pops, String(r.damageToEnemy), e.x + e.width * 0.14, e.y - e.height * 0.1, `damage big${r.critical ? ' critical' : ''}`);
+    if (r.assertion) fireRelic('assertion', `ダメージ+${r.assertion}`);
     if (r.blocked) popText(pops, '効いてない！ 2問続けて正解しよう', e.x, e.y + e.height * 0.12, 'rule-pop');
     // 一度だけ起き上がるボスは、いったんHPを0まで減らして見せてから起き上がらせる
     if (r.revived) setBar('enemyFill', 'enemyLag', 0);
@@ -1203,6 +1255,7 @@ async function playOutcome() {
     await Promise.all([attackLine, verdictDone, wait(big ? 560 : 300)]);
     // 倒しきれなければ、敵は予告どおりに反撃してくる
     if (r.damageToPlayer > 0) await enemyStrike(r.damageToPlayer, `${quoted(opts.enemy)}の 反撃！`);
+    if (r.harnessed) fireRelic('harness', '反撃を受けない');
     // 正解したターンの反撃でHPが尽きたら、力尽きる（まちがえて倒れたのとは違い、拾ったものは持ち帰れる）
     if (r.exhausted) {
       const pc = centerOf(field);
@@ -1431,6 +1484,7 @@ async function knockOut() {
   intentEl.hidden = true;
   ruleTag.hidden = true;
   vowTag.hidden = true;
+  relicRow.hidden = true;
   comboEl.hidden = true;
   const e = centerOf(enemyImg);
   const box = enemyImg.getBoundingClientRect();
@@ -1503,9 +1557,11 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   hand = isTest() ? [] : [...(o.hand ?? [])];
   retryArmed = false;
   toggleLeft = !!o.toggle;
+  lampTold = false;
   tacticPick = null;
   handEl.hidden = true;
   intentEl.hidden = true;
+  showRelics();
   // ボスのルールと、立てた誓約を札に出す（誓約は短い名前でまとめて1枚に）
   ruleTag.hidden = !o.config.rule;
   ruleTag.classList.remove('spent');
