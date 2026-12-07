@@ -274,6 +274,7 @@ function makeRoomForText() {
 }
 addEventListener('resize', () => {
   if (opts) makeRoomForText();
+  placeHint();
 });
 
 /** ゲーム画面の中での、要素の中心の座標 */
@@ -287,6 +288,29 @@ function showHint(html: string | null, force = false) {
   formHintUp = false;
   hintEl.hidden = !html || !(force || opts?.hints || opts?.tacticHints);
   if (html) hintEl.innerHTML = html;
+  placeHint();
+}
+
+/**
+ * 吹き出しを、いまの戦場の下端（問題文と答えの窓のすぐ上）に置く。
+ * 戦場の高さは問題の長さや答え方（組み合わせ・並べ替えは答えの欄を広げる）で変わるので、決まった割合では置かず、出すたびに測る。
+ * 決まった割合のときは、初めての組み合わせ・並べ替えで問題文の1行目を隠していた（17・19・20回目のプレイテスト）
+ */
+function placeHint() {
+  if (hintEl.hidden) return;
+  const g = game.getBoundingClientRect();
+  const f = field.getBoundingClientRect();
+  let bottom = g.bottom - f.bottom + 10;
+  hintEl.style.bottom = `${Math.round(bottom)}px`;
+  // 狭い画面で敵の予告の帯（2行になることがある）にかかるなら、問題文の窓の上（HP の段）まで下げられる分だけ下げる
+  const h = hintEl.getBoundingClientRect();
+  const intent = intentEl.hidden ? null : intentEl.getBoundingClientRect();
+  const message = messageEl.closest('.window')?.getBoundingClientRect();
+  if (intent && message && h.top < intent.bottom + 4) {
+    const room = message.top - 4 - h.bottom;
+    bottom -= Math.max(0, Math.min(intent.bottom + 4 - h.top, room));
+    hintEl.style.bottom = `${Math.round(bottom)}px`;
+  }
 }
 
 /** 昇格試験の札：何問目か、何問正解したか、合格まであと何問か */
@@ -1198,6 +1222,8 @@ function showFeedback() {
   answersEl.classList.add('feedback');
   answersEl.appendChild(next);
   makeRoomForText();
+  // 解説の窓が広がって戦場が縮んだので、吹き出しを置き直す
+  placeHint();
   next.focus({ preventScroll: true });
 }
 

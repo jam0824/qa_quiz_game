@@ -113,8 +113,7 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, .4); animation: m-bob 1.2s ease-in-out infinite;
 }
 .m-hint small { font-weight: 800; color: #6b5a44; }
-/* 解説が出ると下の窓が広がる（style.css の .game:has(.answers.feedback)）ので、吹き出しは窓のすぐ上に置く */
-.game:has(.answers.feedback) .m-hint { bottom: calc(66% + .9em); }
+/* 高さ（bottom）は、出すたびに戦場の下端に合わせて battleView.ts の placeHint で決める。ここの値は測る前の仮 */
 .m-hint::after { content: ""; position: absolute; left: 50%; top: 100%; transform: translateX(-50%); border: .6em solid transparent; border-top-color: #e0a21c; }
 @keyframes m-bob { 50% { transform: translateY(-4px); } }
 
@@ -625,7 +624,6 @@
   .m-boss { top: 8%; height: 44%; }
   .m-boss.final { height: 46%; }
   .m-hint { right: 4%; left: 4%; bottom: 61%; max-width: none; }
-  .game:has(.answers.feedback) .m-hint { bottom: calc(74% + .9em); }
   .m-goddess-big { top: 0; height: 111.2%; } /* 体が画面の高さと同じになる大きさ。腕を広げたポーズは左右で切れるが、小さくはしない（docs/decisions.md） */
   /* 縦持ちでは、窓やメニューを上半分に寄せ、下半分に立ち絵を立たせる（腰から下は会話ウィンドウの裏に隠す） */
   .m-center.with-clerk { padding: 0 0 52%; }
