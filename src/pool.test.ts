@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst, mastery, shelfMastery, askedLast, stageOrder, questPool } from './pool';
+import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst, mastery, shelfMastery, askedLast, stageOrder, questPool, isRevenge } from './pool';
 import { REGIONS, FINAL_BOSS, battleConfigFor } from './content';
 import { difficulty } from './difficulty';
 
@@ -302,5 +302,23 @@ describe('敵ごとに出す問題の山（クエストの sources）', () => {
         for (const f of q.focus) expect(pool.map(x => x.id), `${q.id} ${f}`).toContain(f);
       } else expect(pool.some(x => x.id.startsWith('atlas-')), q.id).toBe(true);
     }
+  });
+});
+
+describe('リベンジ（前にまちがえた問題がまた出た）', () => {
+  it('最後に答えたときまちがえていた問題はリベンジ', () => {
+    expect(isRevenge('a', true, [])).toBe(true);
+  });
+
+  it('まだ答えたことのない問題・前に正解した問題はリベンジではない', () => {
+    expect(isRevenge('a', false, [])).toBe(false);
+  });
+
+  it('同じ戦いの中で先にまちがえた問題（聞き返すボス）もリベンジ', () => {
+    expect(isRevenge('a', false, [{ id: 'b', correct: true }, { id: 'a', correct: false }])).toBe(true);
+  });
+
+  it('同じ戦いの中で先に正解していれば、記録でまちがえていてもリベンジではない', () => {
+    expect(isRevenge('a', true, [{ id: 'a', correct: true }])).toBe(false);
   });
 });

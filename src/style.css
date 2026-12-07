@@ -308,6 +308,8 @@ button { font: inherit; color: inherit; }
 .q-preview .lv-normal { background: #8a6a1f; }
 .q-preview .lv-hard { background: #a3322a; }
 .q-preview .q-form { color: #3a1c08; background: #f1dfae; border: 2px solid #c9a35a; }
+/* 前にまちがえた問題。聞き返すボスの文字と同じ紫にそろえる */
+.q-preview .q-revenge { background: #7a2a6e; }
 .q-preview.blind b { letter-spacing: .3em; background: #3a2c4a; }
 .message .window-body p.q-preview-note { font-size: .9em; font-weight: 700; color: #6b5a44; }
 

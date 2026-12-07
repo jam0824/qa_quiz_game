@@ -34,6 +34,15 @@ export const questPool = <T extends { id: string }>(questions: readonly T[], sou
 /** 答えた問題の記録：答えた順番（大きいほど最近）と、そのとき正解したか */
 export type Seen = Record<string, { n: number; ok: boolean }>;
 
+/**
+ * リベンジ：前にまちがえた問題がまた出た。この戦いの中で先に答えていれば、そのときの正誤で決める（聞き返すボス）。
+ * 答えていなければ、記録で最後に答えたときまちがえていたか（missedBefore）
+ */
+export function isRevenge(id: string, missedBefore: boolean, earlier: readonly { id: string; correct: boolean }[]): boolean {
+  const here = earlier.filter(a => a.id === id).at(-1);
+  return here ? !here.correct : missedBefore;
+}
+
 const count = (seen: Seen, questions: readonly QuizQuestion[]) => ({ mastered: questions.filter(q => seen[q.id]?.ok).length, total: questions.length });
 
 /**

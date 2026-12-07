@@ -202,7 +202,7 @@ async function fight(o: BattleOptions): Promise<Fought> {
     const open = o.kind === 'check' ? o.questions : o.questions.filter(q => openToPlayer(save, q));
     battle = runBattle({
       ...o, questions: open.length ? open : o.questions, tacticHints: teach === 'tactics', fx: FX, hand,
-      formHints: unseenForms(save.seen, ALL_QUESTIONS), solved: id => !!save.seen[id]?.ok, onUseItem: id => persist(useItem(save, id)),
+      formHints: unseenForms(save.seen, ALL_QUESTIONS), solved: id => !!save.seen[id]?.ok, missed: id => save.seen[id]?.ok === false, onUseItem: id => persist(useItem(save, id)),
     });
   });
   const out = await battle;

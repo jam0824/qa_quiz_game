@@ -33,6 +33,7 @@ import { syllabusPdf } from './syllabusPdf';
 import { difficulty } from './difficulty';
 import { abbrNotes } from './abbr';
 import { findTerms, termsFor } from './glossary';
+import { isRevenge } from './pool';
 import { formOf, questionPreview, type Form } from './forms';
 import { breakUnits, breaksMidWord, canSegment } from './wordBreak';
 import type { BattleSave } from './journey';
@@ -95,6 +96,8 @@ export type BattleOptions = {
   asked?: readonly string[];
   /** 前に正解したことのある問題か（連続正解の難問は、まだ解けていない問題を先に選ぶ） */
   solved?: (id: string) => boolean;
+  /** 最後に答えたときまちがえた問題か。また出たら「リベンジ」の印を付ける */
+  missed?: (id: string) => boolean;
   /** 1問目は渡した順の先頭をそのまま出し、難問に差し替えない（草原の1周目で、新しい答え方を1問目に出すとき） */
   fixedFirst?: boolean;
   /** まだ1問も答えていない答え方。その形の問題が初めて出たときに案内を出す */
@@ -162,6 +165,14 @@ let opts: BattleOptions | null = null;
 let state: BattleState | null = null;
 let finish: ((o: BattleOutcome) => void) | null = null;
 let answers: BattleOutcome['answers'] = [];
+/** いまの問題が、前にまちがえた問題か（札・問題文に「リベンジ」、正解したら「リベンジ成功！」） */
+let revenge = false;
+/** いまの問題がリベンジか。answered：いまの問題の答えがもう answers に入っている（解説の場面から再開するとき） */
+function revengeNow(answered: boolean): boolean {
+  if (!state || !opts) return false;
+  const id = state.current.question.id;
+  return isRevenge(id, !!opts.missed?.(id), answered ? answers.slice(0, -1) : answers);
+}
 let rampedCount = 0;
 let busy = false;
 /** この戦闘で敵がもう倒れたか（とどめの演出を二度流さないため） */
@@ -442,6 +453,7 @@ function stopTimer() {
 async function showQuestion() {
   if (!state) return;
   const p = state.current;
+  revenge = revengeNow(false);
   orderPicked = [];
   multiPicked = [];
   cutGone = [];
@@ -489,7 +501,8 @@ async function showQuestion() {
 /** 問題文を打ち出し、打ち終えたら用語に点線を引いてから、答えのボタンを出して時計を動かす */
 async function askQuestion(p: PresentedQuestion) {
   const q = p.question as QuizQuestion;
-  await say(q.text, 18, '', abbrLine(q));
+  // 前にまちがえた問題は、問題文の上にも「リベンジ」の札を付ける（作戦を選ばない戦いでも分かるように）
+  await say(q.text, 18, revenge ? 'リベンジ' : '', abbrLine(q));
   $('messageText').innerHTML = withTerms(q.text, termsFor(q, false));
   renderAnswers();
   teachForm();
@@ -504,7 +517,8 @@ function previewCard(p: PresentedQuestion): string {
   }
   const { form, level } = questionPreview(p.question, !!p.ramped);
   const lv = level === '易しい' ? 'easy' : level === 'ふつう' ? 'normal' : 'hard';
-  return `<span class="q-tag">次の問題</span><div class="q-preview"><b class="q-level lv-${lv}">${level}</b><b class="q-form">${form}</b></div><p class="q-preview-note">作戦を選ぶと、問題が出る</p>`;
+  const again = revenge ? '<b class="q-revenge">リベンジ</b>' : '';
+  return `<span class="q-tag">次の問題</span><div class="q-preview"><b class="q-level lv-${lv}">${level}</b><b class="q-form">${form}</b>${again}</div><p class="q-preview-note">${revenge ? '前にまちがえた問題。' : ''}作戦を選ぶと、問題が出る</p>`;
 }
 
 /** いまの問題が初めての答え方なら、答え方の案内を出す（この戦闘で1回だけ） */
@@ -1050,6 +1064,13 @@ async function playOutcome() {
   if (!state?.lastResult || !opts) return;
   const r = state.lastResult;
   const big = opts.fx !== false;
+  // 前にまちがえた問題に正解したら、「正解！」に少し遅れて「リベンジ成功！」を戦場の下のほうに出す（待たずに次の演出へ進む）
+  if (r.correct && revenge) {
+    void wait(big ? 450 : 150).then(() => {
+      const c = centerOf(field);
+      popText(pops, 'リベンジ成功！', c.x, c.top + c.height * 0.8, 'rule-pop');
+    });
+  }
   // 試験と適性検査は、敵がいないので〇×の判定だけ見せる
   if (isTest()) {
     if (r.correct) await slamCorrect(big);
@@ -1278,7 +1299,7 @@ function showFeedback() {
   const r = state.lastResult;
   const q = state.current.question;
   const verdict = r.correct
-    ? `<span class="verdict good">正解！${r.critical && !isTest() ? ' クリティカル！' : ''}${r.streak >= 2 && !isTest() ? ` ${r.streak}問連続正解！` : ''}</span>`
+    ? `<span class="verdict good">正解！${revenge ? ' リベンジ成功！' : ''}${r.critical && !isTest() ? ' クリティカル！' : ''}${r.streak >= 2 && !isTest() ? ` ${r.streak}問連続正解！` : ''}</span>`
     : `<span class="verdict bad">${r.timedOut ? '時間切れ…' : '不正解…'}</span>`;
   setMessage(`<div class="answer-line">${verdict}${answerLines()}</div>
     <div class="explain">${withTerms(q.explain, termsFor(q as QuizQuestion, true))}</div>${abbrLine(q as QuizQuestion, q.explain, true)}
@@ -1497,7 +1518,10 @@ async function resumeBattle() {
   }
   if (state.phase === 'won') await victory();
   else if (state.phase === 'lost') await defeat();
-  else if (state.phase === 'feedback') showFeedback();
+  else if (state.phase === 'feedback') {
+    revenge = revengeNow(true);
+    showFeedback();
+  }
   else {
     if (opts.hints) showHint(ATTACK_HINT);
     await showQuestion();
