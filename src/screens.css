@@ -173,6 +173,14 @@
 .m-points { font-weight: 800; }
 .m-points b { font-size: 1.3em; }
 .m-next .bar { height: .9em; margin: .35em 0 .2em; }
+/* バー（貢献度）の右に、昇格試験の条件のボスの王冠を並べる。倒したぶんは金、残りは灰色 */
+.m-next-row { display: flex; align-items: center; gap: .5em; }
+.m-next-row .bar { flex: 1; min-width: 4em; }
+.m-crowns { display: flex; flex: none; gap: .1em; }
+.m-crown .m-mark { display: block; height: 1.2em; margin: 0; }
+.m-crown:not(.got) .m-mark { filter: grayscale(1) opacity(.4); }
+/* 最後のルートコーズは、ギルドカードのボスの欄と同じく紫の札に乗せる */
+.m-crown.final { margin-left: .2em; padding: .05em .2em; border-radius: 4px; background: rgba(60, 10, 50, .8); }
 .m-next-fill { background: linear-gradient(#f1cf6e, #b07e25); }
 .m-next small { color: #6b5a44; font-weight: 700; }
 /* 昇格試験まで足りないもの（「あと 280」「最後のルートコーズ」）は、言葉の途中で折らない */

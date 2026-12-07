@@ -176,6 +176,17 @@ export function examNeeds(s: Save): { points: number; bosses: number; final: boo
   return { points: Math.max(0, need - s.points), bosses: Math.max(0, EXAM_BOSSES[s.rank] - beaten), final: s.rank === 'A' && !s.finalDefeated };
 }
 
+/**
+ * 名札のバーの横に並べる王冠：条件にした本筋のボスの数（total）と、そのうち倒した数（beaten。前のランクで倒したぶんも数える）。
+ * A→S は、最後のルートコーズを倒したか（final）も返す。ボスの条件が無い F と、試験の無い S は null
+ */
+export function examBossMarks(s: Save): { total: number; beaten: number; final?: boolean } | null {
+  const total = EXAM_BOSSES[s.rank];
+  if (EXAM_POINTS[s.rank] === null || total === 0) return null;
+  const beaten = Math.min(total, MAIN_REGIONS.filter(g => s.bosses.includes(g)).length);
+  return s.rank === 'A' ? { total, beaten, final: s.finalDefeated } : { total, beaten };
+}
+
 export function canTakeExam(s: Save): boolean {
   const n = examNeeds(s);
   return !!n && n.points === 0 && n.bosses === 0 && !n.final;

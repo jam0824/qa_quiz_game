@@ -28,6 +28,7 @@ import {
   EXAM_POINTS,
   EXAM_BOSSES,
   examNeeds,
+  examBossMarks,
   EXAM,
   EXAM_MIX,
   tallyBattle,
@@ -441,6 +442,26 @@ describe('昇格試験とランク', () => {
       expect(examNeeds(at('E', 700, ['basic']))).toEqual({ points: EXAM_POINTS.E! - 700, bosses: 1, final: false });
       expect(examNeeds(at('A', 9999, ['basic', 'agile', 'design', 'mgmt', 'tech', 'auto']))).toEqual({ points: 0, bosses: 0, final: true });
       expect(examNeeds(at('S', 0))).toBeNull();
+    });
+
+    it('名札の王冠：条件のボスの数と、そのうち倒した数（前のランクで倒したぶんも数える。本筋でない地域のボスは数えない）', () => {
+      expect(examBossMarks(at('E', 0, ['basic']))).toEqual({ total: 2, beaten: 1 });
+      expect(examBossMarks(at('D', 0, ['basic', 'agile', 'domain', 'ai', 'terms']))).toEqual({ total: 4, beaten: 2 });
+    });
+
+    it('名札の王冠：条件より多く倒していても、倒した数は条件の数まで', () => {
+      expect(examBossMarks(at('E', 0, ['basic', 'agile', 'design', 'mgmt']))).toEqual({ total: 2, beaten: 2 });
+    });
+
+    it('名札の王冠：A→S は最後のルートコーズを倒したかも返す', () => {
+      const six = ['basic', 'agile', 'design', 'mgmt', 'tech', 'auto'] as Save['bosses'];
+      expect(examBossMarks(at('A', 0, six))).toEqual({ total: 6, beaten: 6, final: false });
+      expect(examBossMarks(at('A', 0, six, true))).toEqual({ total: 6, beaten: 6, final: true });
+    });
+
+    it('名札の王冠：ボスの条件が無い F と、試験の無い S では出さない', () => {
+      expect(examBossMarks(at('F', 0))).toBeNull();
+      expect(examBossMarks(at('S', 0))).toBeNull();
     });
 
     it('貢献度が先に届いていて、ボスを倒して条件がそろった瞬間にも知らせる', () => {

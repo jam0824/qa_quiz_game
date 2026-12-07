@@ -19,6 +19,7 @@ import {
   EXAM_POINTS,
   EXAM_BOSSES,
   examNeeds,
+  examBossMarks,
   newSave,
   nextRank,
   canTakeExam,
@@ -295,6 +296,18 @@ function bossesToBeat(s: Save): string {
   return left.length ? left.join(n.bosses < left.length ? 'か' : 'と') : '地域';
 }
 
+/**
+ * 名札のバーの右に並べる、昇格試験の条件のボスの王冠。倒したぶんは金、残りは灰色。A→S は最後のルートコーズの印を足す。
+ * バーは貢献度だけで伸びるので、ボスが足りないのにバーが満タンで「届いた」ように見えないよう、ボスの条件を横に並べる（20回目のプレイテスト）
+ */
+function bossCrowns(s: Save): string {
+  const m = examBossMarks(s);
+  if (!m) return '';
+  const crowns = Array.from({ length: m.total }, (_, i) => `<span class="m-crown${i < m.beaten ? ' got' : ''}">${mark('crown')}</span>`).join('');
+  const final = m.final === undefined ? '' : `<span class="m-crown final${m.final ? ' got' : ''}">${mark('crown')}</span>`;
+  return `<span class="m-crowns" role="img" aria-label="条件のボス ${m.total}体のうち ${m.beaten}体を倒した${m.final === undefined ? '' : m.final ? '・最後のルートコーズを倒した' : '・最後のルートコーズはまだ'}">${crowns}${final}</span>`;
+}
+
 function playerPlate(s: Save) {
   const next = nextRank(s.rank);
   const need = EXAM_POINTS[s.rank];
@@ -309,7 +322,7 @@ function playerPlate(s: Save) {
     ${nameplate()}
     <div class="m-plate-rank">${rankBadge(s.rank)}<button class="m-plate-open" data-act="card"><img src="${asset(MENU_ICONS.card)}" alt="">ギルドカード<span aria-hidden="true">›</span></button></div>
     <div class="m-points">貢献度 <b>${s.points.toLocaleString()}</b><span class="m-money">${coin()}<b>${gold(s.money)}</b></span></div>
-    <div class="m-next"><div class="bar"><div class="bar-fill m-next-fill" style="width:${need ? Math.min(s.points / need, 1) * 100 : 100}%"></div></div>
+    <div class="m-next"><div class="m-next-row"><div class="bar"><div class="bar-fill m-next-fill" style="width:${need ? Math.min(s.points / need, 1) * 100 : 100}%"></div></div>${bossCrowns(s)}</div>
     <small>${note}</small></div>
   </div>`;
 }
