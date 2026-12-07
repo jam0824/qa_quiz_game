@@ -14,8 +14,17 @@ describe('略語の一覧（問題文の下に出す）', () => {
     expect(abbrNotes('テスト自動化の目的は？', 'auto')).toEqual([]);
   });
 
-  it('言の葉の書庫では出さない（略語の意味そのものを問う場所なので）', () => {
+  it('言の葉の書庫では、答える前には出さない（略語の意味そのものを問う場所なので）。答えたあとの解説では出す', () => {
     expect(abbrNotes('TAE とは？', 'terms')).toEqual([]);
+    expect(abbrNotes('TAE とは？', 'terms', true)).toEqual([['TAE', 'テスト自動化エンジニア']]);
+  });
+
+  it('自動化のほか、分野別・アジャイル・AI などの略語も出す', () => {
+    expect(abbrNotes('ASIL D の HiL テストで、TA が MBT を使う', 'domain').map(([a]) => a)).toEqual(['ASIL', 'HiL', 'TA', 'MBT']);
+  });
+
+  it('長い略語の一部は、短い略語として数えない（CI/CD の CI、CT-TA の TA）', () => {
+    expect(abbrNotes('CI/CD のパイプラインで CT-TA の考えを使う', 'auto')).toEqual([['CI/CD', '継続的インテグレーション／継続的デリバリー']]);
   });
 
   it('正式名がすでに画面に出ているとき（括弧で説明済み・選択肢にある）は出さない', () => {

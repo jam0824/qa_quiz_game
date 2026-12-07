@@ -254,9 +254,12 @@ function shownText(q: QuizQuestion): string {
   return [q.text, ...parts].join(' / ');
 }
 
-/** 説明の無い略語の一覧（「TAS＝テスト自動化ソリューション」）。無ければ空。extra は解説など、ほかに画面に出る文 */
-function abbrLine(q: QuizQuestion, extra = ''): string {
-  const notes = abbrNotes(`${shownText(q)} / ${extra}`, q.genre);
+/**
+ * 説明の無い略語の一覧（「TAS＝テスト自動化ソリューション」）。無ければ空。extra は解説など、ほかに画面に出る文。
+ * answered：答えたあと（解説の画面）。言の葉の書庫では、答えたあとにだけ出す
+ */
+function abbrLine(q: QuizQuestion, extra = '', answered = false): string {
+  const notes = abbrNotes(`${shownText(q)} / ${extra}`, q.genre, answered);
   return notes.length ? `<p class="abbr-note">${notes.map(([a, f]) => `<span>${esc(a)}＝${esc(f)}</span>`).join('')}</p>` : '';
 }
 
@@ -1181,7 +1184,7 @@ function showFeedback() {
     ? `<span class="verdict good">正解！${r.critical && !isTest() ? ' クリティカル！' : ''}${r.streak >= 2 && !isTest() ? ` ${r.streak}問連続正解！` : ''}</span>`
     : `<span class="verdict bad">${r.timedOut ? '時間切れ…' : '不正解…'}</span>`;
   setMessage(`<div class="answer-line">${verdict}${answerLines()}</div>
-    <div class="explain">${esc(q.explain)}</div>${abbrLine(q as QuizQuestion, q.explain)}
+    <div class="explain">${esc(q.explain)}</div>${abbrLine(q as QuizQuestion, q.explain, true)}
     <div class="source">出典：${sourceLink(q.source)}</div>`);
   // 正解のときは解説が目の前に出ているので、吹き出しで言い直さない
   showHint(opts.kind === 'check' && !r.correct ? 'まちがえても大丈夫。解説で覚えよう' : null);
