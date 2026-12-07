@@ -176,6 +176,8 @@
 .m-next .bar { height: .9em; margin: .35em 0 .2em; }
 .m-next-fill { background: linear-gradient(#f1cf6e, #b07e25); }
 .m-next small { color: #6b5a44; font-weight: 700; }
+/* 昇格試験まで足りないもの（「あと 280」「最後のルートコーズ」）は、言葉の途中で折らない */
+.m-need { display: inline-block; white-space: nowrap; }
 /* HPの棒（連戦のルートコーズの前）。3割を切ると赤くなる */
 .m-hp { display: grid; grid-template-columns: auto 1fr auto; gap: .5em; align-items: center; margin-top: .35em; font-weight: 800; }
 .m-hp span { font-family: Georgia, "Times New Roman", serif; color: #2f6b3c; }

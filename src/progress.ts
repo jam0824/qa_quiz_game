@@ -15,6 +15,12 @@ export type Rank = (typeof RANKS)[number];
  * S は最後のルートコーズのあと（18回目のプレイテストの実測から）
  */
 export const EXAM_POINTS: Record<Rank, number | null> = { F: 100, E: 1000, D: 2500, C: 3200, B: 3800, A: 4500, S: null };
+/**
+ * そのランクから次の昇格試験を受けるのに、倒しておく本筋の地域（MAIN_REGIONS）のボスの数。A→S は、さらに最後のルートコーズ。
+ * E→D ははじめの2地域、D→C は D で開く2地域まで、C→B は C で開く地域のどちらか、B→A は6地域すべて。
+ * ボスの前で帰って周回する人は貢献度が早く貯まり、地域を追い越して昇格していたため、貢献度と合わせて地域の進み方でも決める（19回目のプレイテスト）
+ */
+export const EXAM_BOSSES: Record<Rank, number> = { F: 0, E: 2, D: 4, C: 5, B: 6, A: 6, S: 0 };
 /** 昇格試験の問題数と合格ライン（仮の値） */
 export const EXAM = { questions: 10, pass: 7 };
 /**
@@ -159,9 +165,20 @@ export function newSave(name: string): Save {
 
 export const nextRank = (rank: Rank): Rank | null => RANKS[RANKS.indexOf(rank) + 1] ?? null;
 
-export function canTakeExam(s: Save): boolean {
+/**
+ * 昇格試験を受けるまでに足りないもの：貢献度・本筋の地域のボスの数・最後のルートコーズ（A→S だけ）。Sランクは null。
+ * 全部 0／false なら受けられる
+ */
+export function examNeeds(s: Save): { points: number; bosses: number; final: boolean } | null {
   const need = EXAM_POINTS[s.rank];
-  return need !== null && s.points >= need;
+  if (need === null) return null;
+  const beaten = MAIN_REGIONS.filter(g => s.bosses.includes(g)).length;
+  return { points: Math.max(0, need - s.points), bosses: Math.max(0, EXAM_BOSSES[s.rank] - beaten), final: s.rank === 'A' && !s.finalDefeated };
+}
+
+export function canTakeExam(s: Save): boolean {
+  const n = examNeeds(s);
+  return !!n && n.points === 0 && n.bosses === 0 && !n.final;
 }
 
 /** 前（before）と比べて、昇格試験を受けられるようになったら、その試験のランク。そうでなければ null */

@@ -41,12 +41,12 @@ describe('統合テスト：草原を倒しきってから港町が開くまで'
   });
 
   it('ランクが上がると地域が開き、次にギルドへ来たとき一度だけ知らせる', () => {
-    let s: Save = { ...newSave('a'), rank: 'E', points: EXAM_POINTS.E! };
+    let s: Save = { ...newSave('a'), rank: 'E', points: EXAM_POINTS.E!, bosses: ['basic', 'agile'] };
     s = applyExam(s, true);
     expect(s.rank).toBe('D');
     const told = takeNews(s);
-    // 開いた地域と同じ分野の、言の葉の書庫の棚も増える
-    expect(told.news.map(n => n.id).sort()).toEqual(['design', 'mgmt', 'shelf:design', 'shelf:mgmt']);
+    // 開いた地域と同じ分野の、言の葉の書庫の棚も増える（アジャイルのボスを倒して出る特別依頼の知らせは別）
+    expect(told.news.map(n => n.id).filter(id => !id.startsWith('special:')).sort()).toEqual(['design', 'mgmt', 'shelf:design', 'shelf:mgmt']);
     expect(takeNews(told.save).news).toEqual([]);
     expect(REGIONS.filter(r => regionOpen(told.save, r.genre))).toHaveLength(5);
   });

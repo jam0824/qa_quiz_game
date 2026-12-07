@@ -17,6 +17,8 @@ import {
   routeMarks,
   EXAM_MIX,
   EXAM_POINTS,
+  EXAM_BOSSES,
+  examNeeds,
   newSave,
   nextRank,
   canTakeExam,
@@ -105,7 +107,8 @@ type CardPop = { card: Card; mode: 'got' | 'lost' | 'kept'; picked?: boolean };
 /** 地域のバグが止まった・道が開いた などの大きな出来事。カードと同じ並びで、絵と見出しだけを出す */
 type NewsPop = { news: string; image: string };
 /** 昇格試験を受けられるようになった（とてもめでたいので、次のランクの紋章を大きく出して祝う）。points：届いた貢献度 */
-type ExamPop = { exam: Rank; points: number };
+/** bosses：条件にした本筋のボスの数。final：最後のルートコーズも条件（A→S） */
+type ExamPop = { exam: Rank; points: number; bosses?: number; final?: boolean };
 const cardPops: (CardPop | NewsPop | ExamPop)[] = [];
 /** 記録を書きかえて保存する。正解・条件つきのカードの条件を満たしていたら、ここでもらう */
 const persist = (s: Save) => {
@@ -272,6 +275,26 @@ const nameOf = () => esc(playerName());
 /** 名札・ギルドカードの名前。--n は字数（長い名前を1行に収めるよう、CSS で字を縮めるのに使う） */
 const nameplate = () => `<div class="m-plate-name" style="--n: ${[...playerName()].length}">${nameOf()}</div>`;
 
+/** 昇格試験まで足りないものを短く：「あと 660・ボス あと1体」（HTML）。1つずつは途中で折らず、狭いときは「・」のあとで折る。そろっていれば空 */
+function examShort(s: Save): string {
+  const n = examNeeds(s);
+  if (!n) return '';
+  const parts = [
+    ...(n.points ? [`あと ${n.points.toLocaleString()}`] : []),
+    ...(n.bosses ? [`ボス あと${n.bosses}体`] : []),
+    ...(n.final ? ['最後のルートコーズ'] : []),
+  ];
+  return parts.map((p, i) => `<span class="m-need">${p}${i < parts.length - 1 ? '・' : ''}</span>`).join('');
+}
+
+/** まだボスを倒していない、開いている本筋の地域の名前（「火の山の鍛冶場か歯車の町」）。どれか1体で足りるなら「か」、全部なら「と」でつなぐ */
+function bossesToBeat(s: Save): string {
+  const n = examNeeds(s);
+  if (!n?.bosses) return '';
+  const left = REGIONS.filter(r => MAIN_REGIONS.includes(r.genre) && !s.bosses.includes(r.genre) && regionOpen(s, r.genre)).map(r => r.place);
+  return left.length ? left.join(n.bosses < left.length ? 'か' : 'と') : '地域';
+}
+
 function playerPlate(s: Save) {
   const next = nextRank(s.rank);
   const need = EXAM_POINTS[s.rank];
@@ -279,7 +302,7 @@ function playerPlate(s: Save) {
     ? '最高ランクに到達！'
     : canTakeExam(s)
     ? `${next}ランクの昇格試験を受けられる！`
-    : `${next}ランクの昇格試験まで あと ${(need - s.points).toLocaleString()}`;
+    : `${next}ランクの昇格試験まで ${examShort(s)}`;
   return `
   <div class="window m-plate">
     ${soundBtn()}
@@ -437,7 +460,7 @@ function license(i = 0) {
     `お待たせしました。こちらが${nameOf()}さんのギルドカードです！`,
     '最初はみなさん Fランクから。いちばん上は Sランクです。',
     '依頼をこなすと、ギルドへの貢献度が貯まります。',
-    '貢献度が貯まると昇格試験を受けられます。合格すればランクが上がりますよ。',
+    '貢献度を貯めて、地域のボスを倒すと、昇格試験を受けられます。合格すればランクが上がりますよ。',
     'くわしい仕組みは、そのときどきにご案内しますね。',
   ];
   render('license', `
@@ -487,7 +510,13 @@ function lesson(id: LessonId): Promise<void> {
 // ===== 8 ギルド =====
 function guildLine(): string {
   const next = nextRank(save.rank);
-  if (canTakeExam(save) && next) return `貢献度が届きましたね。${next}ランクの昇格試験を受けられますよ。`;
+  if (canTakeExam(save) && next) return `昇格の条件がそろいましたね。${next}ランクの昇格試験を受けられますよ。`;
+  // 貢献度は届いたが、ボスがまだのときは、どこのボスかを教える
+  const needs = examNeeds(save);
+  if (next && needs && !needs.points) {
+    if (needs.bosses) return `貢献度は届いていますね。あとは${bossesToBeat(save)}のボスを倒せば、${next}ランクの昇格試験を受けられますよ。`;
+    if (needs.final) return `貢献度は届いていますね。あとは最後のルートコーズを倒せば、${next}ランクの昇格試験を受けられますよ。`;
+  }
   if (save.finalDefeated) return 'おかえりなさい、英雄さん。……とはいえ小さなバグの依頼は、まだまだ届いていますよ？';
   if (finalUnlocked(save)) return '世界の中心に、最後のルートコーズが現れました。地図から向かえます。どうか、ご無事で。';
   const library = '地図のまん中あたりに、言の葉の書庫があります。シラバスの用語を覚えるなら、あそこがおすすめですよ。';
@@ -818,7 +847,7 @@ const pendingCards = (run: Run) => newCards(save, bankRun(save, run));
 /** 戦いの前と比べて、昇格試験を受けられるようになったら、大きなポップアップで祝う（次に画面を描いたあと、カードのポップアップの後ろに出す） */
 function popExamReady(before: Save) {
   const exam = examUnlocked(before, save);
-  if (exam) cardPops.push({ exam, points: EXAM_POINTS[save.rank]! });
+  if (exam) cardPops.push({ exam, points: EXAM_POINTS[save.rank]!, bosses: EXAM_BOSSES[save.rank], final: save.rank === 'A' });
 }
 
 const battleResult = (out: BattleOutcome, genre: GenreId) => ({
@@ -2258,7 +2287,7 @@ function newsPop({ news, image }: NewsPop, more: boolean): Promise<void> {
 }
 
 /** 昇格試験を受けられるようになったポップアップ。次のランクの紋章を光の中から大きく打ち出し、ファンファーレで祝う */
-function examPop({ exam, points }: ExamPop, more: boolean): Promise<void> {
+function examPop({ exam, points, bosses, final }: ExamPop, more: boolean): Promise<void> {
   const pop = document.createElement('div');
   pop.className = `m-gotpop exam${FX ? '' : ' still'}`;
   playSe('examReady');
@@ -2270,7 +2299,7 @@ function examPop({ exam, points }: ExamPop, more: boolean): Promise<void> {
         <div class="m-gotpop-pic">${rankEmblem(exam)}</div>
         ${popSparkles()}
       </div>
-      <div class="m-gotpop-no">貢献度が ${points} に届いた！</div>
+      <div class="m-gotpop-no">${final ? `貢献度 ${points.toLocaleString()}・最後のルートコーズの条件がそろった！` : bosses ? `貢献度 ${points.toLocaleString()}・ボス ${bosses}体の条件がそろった！` : `貢献度が ${points.toLocaleString()} に届いた！`}</div>
       <h2>${exam}ランクの昇格試験を<br>受けられるようになった！</h2>
       <div class="window m-talk">${face('joy')}<div class="m-talk-body"><b>女神</b><p>やったね！ ギルドの受付で受けられるよ。合格したら${exam}ランクだよ！</p></div></div>
       <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>

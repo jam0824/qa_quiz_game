@@ -26,6 +26,8 @@ import {
   loadSave,
   storeSave,
   EXAM_POINTS,
+  EXAM_BOSSES,
+  examNeeds,
   EXAM,
   EXAM_MIX,
   tallyBattle,
@@ -404,6 +406,51 @@ describe('昇格試験とランク', () => {
     expect(examUnlocked(before, { ...s, points: EXAM_POINTS.F! - 1 })).toBeNull();
     expect(examUnlocked({ ...s, points: EXAM_POINTS.F! }, { ...s, points: EXAM_POINTS.F! + 50 })).toBeNull();
     expect(examUnlocked({ ...s, rank: 'S', points: 0 }, { ...s, rank: 'S', points: 999999 })).toBeNull();
+  });
+
+  describe('昇格試験の条件：貢献度と、地域のボス', () => {
+    const at = (rank: Save['rank'], points: number, bosses: Save['bosses'] = [], finalDefeated = false): Save => ({ ...newSave('a'), rank, points, bosses, finalDefeated });
+
+    it('E→D は、はじめの2地域（テストの基礎・アジャイル）のボスを倒すまで受けられない。貢献度が届いていても', () => {
+      expect(canTakeExam(at('E', 5000, ['basic']))).toBe(false);
+      expect(canTakeExam(at('E', 5000, ['basic', 'agile']))).toBe(true);
+    });
+
+    it('ボスを倒していても、貢献度が届かなければ受けられない', () => {
+      expect(canTakeExam(at('E', EXAM_POINTS.E! - 1, ['basic', 'agile']))).toBe(false);
+    });
+
+    it('本筋の地域のボスの数で決める：D→C は4体、C→B は5体、B→A は6体。港町・水晶の森・書庫のボスは数えない', () => {
+      expect(EXAM_BOSSES).toEqual({ F: 0, E: 2, D: 4, C: 5, B: 6, A: 6, S: 0 });
+      expect(canTakeExam(at('D', 5000, ['basic', 'agile', 'design', 'domain', 'ai', 'terms']))).toBe(false);
+      expect(canTakeExam(at('D', 5000, ['basic', 'agile', 'design', 'mgmt']))).toBe(true);
+      expect(canTakeExam(at('C', 5000, ['basic', 'agile', 'design', 'mgmt', 'auto']))).toBe(true);
+    });
+
+    it('A→S は、最後のルートコーズを倒すまで受けられない', () => {
+      const six = ['basic', 'agile', 'design', 'mgmt', 'tech', 'auto'] as Save['bosses'];
+      expect(canTakeExam(at('A', 9999, six))).toBe(false);
+      expect(canTakeExam(at('A', 9999, six, true))).toBe(true);
+    });
+
+    it('F→E にはボスの条件が無い', () => {
+      expect(canTakeExam(at('F', EXAM_POINTS.F!))).toBe(true);
+    });
+
+    it('足りないもの（貢献度・ボスの数・最後のルートコーズ）を返す。Sランクは null', () => {
+      expect(examNeeds(at('E', 700, ['basic']))).toEqual({ points: EXAM_POINTS.E! - 700, bosses: 1, final: false });
+      expect(examNeeds(at('A', 9999, ['basic', 'agile', 'design', 'mgmt', 'tech', 'auto']))).toEqual({ points: 0, bosses: 0, final: true });
+      expect(examNeeds(at('S', 0))).toBeNull();
+    });
+
+    it('貢献度が先に届いていて、ボスを倒して条件がそろった瞬間にも知らせる', () => {
+      expect(examUnlocked(at('E', 5000, ['basic']), at('E', 5100, ['basic', 'agile']))).toBe('D');
+    });
+
+    it('ボスを倒していなければ、合格を渡してもランクは上がらない', () => {
+      expect(applyExam(at('E', 5000, ['basic']), true).rank).toBe('E');
+      expect(applyExam(at('E', 5000, ['basic', 'agile']), true).rank).toBe('D');
+    });
   });
 
   it('Sランクには昇格試験がない', () => {
