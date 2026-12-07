@@ -9,7 +9,7 @@ import {
   isCorrect,
   cutChoices,
   chooseTactic,
-  tacticFirst,
+  hidesPreview,
   BOSS_RULES,
   VOWS,
   INTENTS,
@@ -22,6 +22,7 @@ import {
   type Tactic,
   type BattleConfig,
   type BattleState,
+  type PresentedQuestion,
   type Response,
 } from './battle';
 import type { GenreId, QuizQuestion } from './questions';
@@ -31,7 +32,7 @@ import { UI_ART } from './uiArt';
 import { syllabusPdf } from './syllabusPdf';
 import { difficulty } from './difficulty';
 import { abbrNotes } from './abbr';
-import { formOf, type Form } from './forms';
+import { formOf, questionPreview, type Form } from './forms';
 import { breakUnits, breaksMidWord, canSegment } from './wordBreak';
 import type { BattleSave } from './journey';
 import { playSe, type MusicId } from './audio';
@@ -132,7 +133,6 @@ const sheet = $('examSheet');
 const hintEl = $('hint');
 const messageEl = $('messageBody');
 const answersEl = $('answers');
-const tacticBox = $('tacticBox');
 const handEl = $('hand');
 const intentEl = $('intent');
 const ruleTag = $('ruleTag');
@@ -357,7 +357,7 @@ async function showQuestion() {
   cutUsed = false;
   timerBox.classList.remove('frozen');
   drawTimer(p.timeLimit, p.timeLimit);
-  // 時計は動き出すときに出す（問題文の前に作戦を選ぶ戦いで、残り秒数から問題の長さが透けないように）
+  // 時計は動き出すときに出す（作戦を選ぶあいだに、残り秒数から問題の長さが透けないように）
   timerBox.hidden = true;
   if (isTest()) updateSheet();
   showIntent();
@@ -368,30 +368,25 @@ async function showQuestion() {
     popText(pops, `${state!.streak}問連続正解！ 難問！`, plate.x, plate.y + plate.height * 1.6, 'rule-pop streak');
   }
   if (usesTactics()) {
-    // 問題文を読んでから作戦を選び、そのあとで選択肢が出る（問題文の前に選ぶボスや誓約もある）
-    const blind = tacticFirst(state.config);
-    const blindLine = state.config.rule === 'blind' ? '何を元にテストするのか分からない……！ 問題文の前に、作戦を決めよう。' : '誓約により、問題文の前に作戦を決める！';
-    // 作戦を選ぶあいだは、問題文に「次の問題」の札を付ける（まだ答える番ではないと分かるように）
-    await say(blind ? blindLine : p.question.text, 18, blind ? '' : '次の問題', blind ? '' : abbrLine(p.question as QuizQuestion));
-    // 問題文が出たら時計を動かす。止めておくと、作戦を選ぶあいだにいくらでも考えられてしまう
-    // （制限時間には、作戦を選ぶぶんが足してある）。問題文の前に選ぶ戦いは、問題文が出てから動かす
-    if (!blind) startTimer(p.timeLimit);
+    // 作戦は問題文の前に選ぶ。問題文の窓には次の問題の札（難しさ・答え方）だけを出し、答えの欄に作戦を並べる。
+    // 問題文を読んでから選べると、分かる問題なら「攻める」が常に正しくなり、作戦を選び分けなくなるため（19回目のプレイテスト）。
+    // 時計は問題文が出てから動かす（作戦を選ぶあいだは問題が見えないので、考える時間にはならない）
+    setMessage(previewCard(p));
     const tactic = await askTactic(!!opts?.tacticHints);
     if (!tactic) {
       await timeUp();
       return;
     }
     state = chooseTactic(state, tactic);
-    messageEl.querySelector('.q-tag')?.remove();
     if (tactic !== 'normal') {
       const c = centerOf(field);
       // 敵の絵に重ならないよう、左寄りに出す
       popText(pops, `${TACTICS[tactic].name}！`, c.left + c.width * 0.22, c.top + c.height * 0.55, `tactic-pop t-${tactic}`);
     }
-    if (blind) await say(p.question.text, 18, '', abbrLine(p.question as QuizQuestion));
+    await say(p.question.text, 18, '', abbrLine(p.question as QuizQuestion));
     renderAnswers();
     teachForm();
-    if (blind) startTimer(p.timeLimit);
+    startTimer(p.timeLimit);
   } else {
     await say(p.question.text, 18, '', abbrLine(p.question as QuizQuestion));
     renderAnswers();
@@ -399,6 +394,17 @@ async function showQuestion() {
     startTimer(p.timeLimit);
   }
   renderHand();
+}
+
+/** 作戦を選ぶあいだ、問題文の窓に出す次の問題の札。ボスのルール・誓約「札が見えない」では伏せる */
+function previewCard(p: PresentedQuestion): string {
+  if (!state || hidesPreview(state.config)) {
+    const why = state?.config.rule === 'blind' ? '何を元にテストするのか分からない……！' : '誓約により、札が見えない！';
+    return `<span class="q-tag">次の問題</span><div class="q-preview blind"><b>？？？</b></div><p class="q-preview-note">${why} 難しさも答え方も分からないまま、作戦を決めよう。</p>`;
+  }
+  const { form, level } = questionPreview(p.question, !!p.ramped);
+  const lv = level === '易しい' ? 'easy' : level === 'ふつう' ? 'normal' : 'hard';
+  return `<span class="q-tag">次の問題</span><div class="q-preview"><b class="q-level lv-${lv}">${level}</b><b class="q-form">${form}</b></div><p class="q-preview-note">作戦を選ぶと、問題が出る</p>`;
 }
 
 /** いまの問題が初めての答え方なら、答え方の案内を出す（この戦闘で1回だけ） */
@@ -422,28 +428,24 @@ function dropFormHint() {
 }
 
 /**
- * 作戦のボタンを戦場に出し、選ばれるのを待つ（数字のキーでも選べる）。
- * 答えの欄に並べると、横の問題文の選択肢に見えるので、答えの欄は空けて「ここに出る」とだけ書く
+ * 作戦のボタンを答えの欄に出し、選ばれるのを待つ（数字のキーでも選べる）。
+ * 問題文はまだ出ていないので、選択肢と取りちがえることはない。戦場（敵の絵と予告）は隠さない
  */
 function askTactic(teach: boolean): Promise<Tactic | null> {
-  answersEl.className = 'window answers waiting';
-  answersEl.innerHTML = '<p class="answers-wait">答えの選択肢は、作戦を選んだあとに、ここに出る</p>';
-  const guide = teach ? '<small>自信があれば攻める、なければ守る</small>' : '';
-  tacticBox.innerHTML = `<p class="tactic-head">作戦を選ぶ${guide}</p>` + TACTIC_IDS.map((id, i) =>
+  answersEl.className = 'window answers tactics';
+  const guide = teach ? '<small>札を見て、自信があれば攻める、なければ守る</small>' : '';
+  answersEl.innerHTML = `<p class="tactic-head">作戦を選ぶ${guide}</p>` + TACTIC_IDS.map((id, i) =>
     `<button class="tactic t-${id}" data-tactic="${id}"><span class="key">${i + 1}</span><span><b>${TACTICS[id].name}</b><small>${TACTICS[id].note}</small></span></button>`).join('');
-  tacticBox.hidden = false;
   return new Promise(resolve => {
     tacticPick = t => {
       tacticPick = null;
       if (t) playSe('tactic');
-      tacticBox.hidden = true;
-      tacticBox.innerHTML = '';
       answersEl.innerHTML = '';
       answersEl.className = 'window answers';
       resolve(t);
     };
-    tacticBox.querySelectorAll<HTMLButtonElement>('[data-tactic]').forEach(b => b.addEventListener('click', () => tacticPick?.(b.dataset.tactic as Tactic)));
-    tacticBox.querySelector<HTMLButtonElement>('[data-tactic="normal"]')?.focus({ preventScroll: true });
+    answersEl.querySelectorAll<HTMLButtonElement>('[data-tactic]').forEach(b => b.addEventListener('click', () => tacticPick?.(b.dataset.tactic as Tactic)));
+    answersEl.querySelector<HTMLButtonElement>('[data-tactic="normal"]')?.focus({ preventScroll: true });
   });
 }
 
@@ -1305,7 +1307,6 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   hand = isTest() ? [] : [...(o.hand ?? [])];
   retryArmed = false;
   tacticPick = null;
-  tacticBox.hidden = true;
   handEl.hidden = true;
   intentEl.hidden = true;
   // ボスのルールと、立てた誓約を札に出す（誓約は短い名前でまとめて1枚に）

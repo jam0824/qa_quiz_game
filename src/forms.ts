@@ -1,6 +1,7 @@
 // 答え方（○×・4択・計算・組み合わせ・並べ替え・2つ選べ）を、いつから出すか（docs/decisions.md「答え方を増やす順と「2つ選べ」」）
 // 草原の1周目（草原のボスを初めて倒すまで）は、敵が進むごとに答え方を1つずつ足す。計算は2周目から。
 // 「2つ選べ」は上級の地域でははじめから、草原と中級の地域ではその地域のボスを倒したあとから出す
+import { difficulty } from './difficulty';
 import type { Question } from './battle';
 import type { GenreId, QuizQuestion } from './questions';
 import type { Save } from './progress';
@@ -13,6 +14,19 @@ export function formOf(q: Question): Form {
   if (q.type !== 'choice') return q.type;
   if (q.choices.length === 2 && q.choices[0] === '○') return 'ox';
   return q.calc ? 'calc' : 'choice';
+}
+
+const FORM_LABEL: Record<Exclude<Form, 'choice'>, string> = { ox: '○×', calc: '計算', match: '組み合わせ', order: '並べ替え', multi: '2つ選べ' };
+const LEVEL_LABEL = { easy: '易しい', normal: 'ふつう', hard: '難しい' } as const;
+
+/**
+ * 作戦を選ぶときに見せる、次の問題の札：答え方（○×・4択・組み合わせ…）と難しさ（易しい・ふつう・難しい）。
+ * 連続正解で前へ出した難問は「難問」。問題文は見せないので、得意・不得意と HP で作戦を賭ける
+ */
+export function questionPreview(q: Question, ramped = false): { form: string; level: string } {
+  const f = formOf(q);
+  const form = f === 'choice' && q.type === 'choice' ? `${q.choices.length}択` : FORM_LABEL[f as Exclude<Form, 'choice'>];
+  return { form, level: ramped ? '難問' : LEVEL_LABEL[difficulty(q.id)] };
 }
 
 /** 草原の1周目か：草原のボスを、まだ一度も倒していない */

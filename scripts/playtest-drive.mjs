@@ -14,14 +14,14 @@
 //
 // 制限時間は「プレイ時間」で進める。エージェントが考えている実時間は数えず（コマンドの外ではページの時計を止める）、
 // 戦闘で答えを押すたびに、人がその問題を読んで答えるのにかかる時間だけ、ページの時計を進めてから押す：
-//   作戦を押すとき（時計が動いていれば）：1秒 ＋ 問題文の文字数 × 0.5 ÷ CPS 秒（作戦を選びながら問題文を半分読む）
+//   作戦を押すとき：作戦は問題文の前に選ぶので、時計は動いていない（進めない）
 //   その問題で最初に答えを押すとき：BASE ＋（問題文の残り ＋ 選択肢・項目の文字数）÷ CPS 秒
-//     問題文の残り：作戦のときに半分読んでいれば文字数 × 0.5、作戦が無い・問題が作戦のあとに出たときは文字数そのまま
+//     問題文の残り：作戦のときに半分読んでいれば文字数 × 0.5（いまのゲームでは起きない）、ふつうは文字数そのまま
 //   同じ問題で2回目からの押下（並べ替え・組み合わせ）：1回につき 0.6 秒
 //   +S を付けると、迷った時間として S 秒を足す（例：keys +8 2 ＝ 8秒迷ってから 2 を押す）
 //   戦闘中の道具（手札）を押すときは、読む時間は足さない（人は問題を見てすぐ押せるので）。1回 0.6 秒＋迷った時間
 // 進めた結果、制限時間を過ぎていれば押す前に時間切れになる。その後のキーは押さない。
-// 作戦を選ぶあいだも制限時間は減る（その分、制限時間に3秒足してある）。問題が作戦のあとに出る戦い（伏せ札）では、作戦のあいだは時計が動かない。
+// 作戦は問題文の前に、答えの欄に並んだボタンで選ぶ（問題文の窓には次の問題の札だけが出る）。作戦のあいだは時計が動かない。
 // 答えている最中のコマンドでは、押し終わるまでページの時計を止める（道具が動く実時間を数えないため）。
 // 作戦と答えは別のコマンドで押す。作戦を選ぶキーのあとに続けてキーを書いても、作戦だけ押して止まる
 // 時計を進めるには、ページの開発用の __battle() を使う（npm run dev で開いたときだけ）
@@ -69,7 +69,7 @@ const VIEWPORT_KEY = '__pt_viewport';
 const ANSWER_TIME = (extraSec, item = false) => `(() => {
   const b = window.__battle?.();
   const answers = document.getElementById('answers');
-  if (!b || b.phase !== 'question' || !answers || !answers.querySelector('button')) return null;
+  if (!b || b.phase !== 'question' || !answers || answers.classList.contains('tactics') || !answers.querySelector('button')) return null;
   const pace = Object.assign(${JSON.stringify(PACE_DEFAULT)}, JSON.parse(localStorage.getItem('${PACE_KEY}') || '{}'));
   const q = b.current.question;
   const key = q.id + ':' + b.answeredCount;
@@ -93,8 +93,8 @@ const ANSWER_TIME = (extraSec, item = false) => `(() => {
  */
 const TACTIC_TIME = extraSec => `(() => {
   const b = window.__battle?.();
-  const box = document.getElementById('tacticBox');
-  if (!b || b.phase !== 'question' || !box || box.hidden || !box.querySelector('button')) return null;
+  const box = document.getElementById('answers');
+  if (!b || b.phase !== 'question' || !box || !box.classList.contains('tactics') || !box.querySelector('[data-tactic]')) return null;
   const pt = window.__ptc;
   const key = b.current.question.id + ':' + b.answeredCount;
   if (pt.qid !== key) { pt.qid = key; pt.spent = 0; pt.read = false; pt.halfRead = false; }
@@ -108,9 +108,9 @@ const TACTIC_TIME = extraSec => `(() => {
 })()`;
 const IN_QUESTION = `(() => { const b = window.__battle?.(); return !!b && b.phase === 'question'; })()`;
 /** 作戦を選んでいるところか */
-const CHOOSING_TACTIC = `(() => { const t = document.getElementById('tacticBox'); return !!t && !t.hidden && !!t.querySelector('button'); })()`;
+const CHOOSING_TACTIC = `(() => { const t = document.getElementById('answers'); return !!t && t.classList.contains('tactics') && !!t.querySelector('[data-tactic]'); })()`;
 /** 選択肢が出ていて、答えている最中か（このあいだは押し終わるまで時計を止める） */
-const ANSWERING = `(() => { const b = window.__battle?.(); const a = document.getElementById('answers'); return !!b && b.phase === 'question' && !!a && !!a.querySelector('button'); })()`;
+const ANSWERING = `(() => { const b = window.__battle?.(); const a = document.getElementById('answers'); return !!b && b.phase === 'question' && !!a && !a.classList.contains('tactics') && !!a.querySelector('button'); })()`;
 
 /** +S（迷った秒数）を引数から取り出す */
 function splitThink(list) {

@@ -270,22 +270,12 @@ button { font: inherit; color: inherit; }
 .choice.ox:hover:not(:disabled) .ox-mark { transform: scale(1.06); }
 .answers.window.ox { grid-template-rows: minmax(0, 1fr); }
 
-/* 作戦：問題文を読んでから、選択肢の前に選ぶ。
-   答えの欄に並べると問題の選択肢に見えるので、戦場の左に出し、答えの欄は空けておく */
-/* 作戦を選ぶあいだは、問題文が長くても戦場は縮めない（作戦の札が敵の予告の札に重なる）。
-   縦持ちでは、そのとき空いている答えの欄のほうを問題文に回す */
-.game:has(#tacticBox:not([hidden])) { --battle-min: var(--battle); }
-.tactic-box {
-  /* 左上の時計（作戦を選ぶあいだも動く）の右に置き、上は敵のHPバー（左端から減る）にかからない高さから */
-  position: absolute; left: calc(2.5% + 5.3em); top: 12%; z-index: 6; width: 31%; max-height: 86%;
-  display: grid; gap: .3em; padding: .45em .55em .5em;
-  background: rgba(20, 14, 32, .84); border: 2px solid #d9a93f; border-radius: 10px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, .45);
-}
-.tactic-head { margin: 0 0 .1em; font-weight: 900; color: #fff3a8; line-height: 1.3; }
-.tactic-head small { display: block; font-weight: 700; font-size: .78em; color: #e6dcc6; }
+/* 作戦：問題文の前に選ぶ。問題文の窓に次の問題の札、答えの欄に作戦のボタンを出す（戦場の敵と予告は隠さない） */
+.answers.window.tactics { grid-template-columns: 1fr; grid-auto-rows: minmax(0, 1fr); grid-template-rows: auto; gap: .45em; }
+.tactic-head { margin: 0; font-weight: 900; color: #5a3418; line-height: 1.3; }
+.tactic-head small { margin-left: .8em; font-weight: 700; font-size: .82em; color: #6b5a44; }
 .tactic {
-  display: flex; align-items: center; gap: .55em; text-align: left; padding: .2em .55em; cursor: pointer;
+  display: flex; align-items: center; gap: .55em; text-align: left; padding: .2em .8em; cursor: pointer;
   color: #fff6dc; font-weight: 800; line-height: 1.25; text-shadow: 0 1px 0 rgba(0, 0, 0, .45);
   background: #4b4f5c; border: 2px solid rgba(255, 246, 220, .35); border-radius: 8px;
   box-shadow: 0 3px 0 rgba(0, 0, 0, .5); transition: transform .06s, filter .15s;
@@ -294,12 +284,20 @@ button { font: inherit; color: inherit; }
 .tactic:active { transform: translateY(2px); }
 .tactic:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
 .tactic .key { flex: none; display: grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%; background: rgba(0, 0, 0, .35); color: #f6dc8c; font-size: .85em; font-weight: 900; }
-.tactic b { font-size: 1.1em; }
-.tactic small { display: block; font-weight: 700; font-size: .78em; color: #e6dcc6; }
+.tactic b { font-size: 1.15em; }
+.tactic > span:last-child { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: .9em; }
+.tactic small { font-weight: 700; font-size: .85em; color: #e6dcc6; }
 .tactic.t-guard { background: #2c5d9c; }
 .tactic.t-attack { background: #a3322a; }
-.answers.window.waiting { grid-template-columns: 1fr; place-items: center; }
-.answers-wait { margin: 0; padding: 0 1em; text-align: center; font-weight: 800; color: #8a7656; }
+/* 作戦を選ぶあいだ、問題文の窓に出す次の問題の札（難しさ・答え方） */
+.q-preview { display: flex; flex-wrap: wrap; gap: .5em; margin: .35em 0 .25em; }
+.q-preview b { padding: .15em .8em; border-radius: 6px; font-size: 1.35em; font-weight: 900; color: #fff; background: #5a4630; }
+.q-preview .lv-easy { background: #2f7a4e; }
+.q-preview .lv-normal { background: #8a6a1f; }
+.q-preview .lv-hard { background: #a3322a; }
+.q-preview .q-form { color: #3a1c08; background: #f1dfae; border: 2px solid #c9a35a; }
+.q-preview.blind b { letter-spacing: .3em; background: #3a2c4a; }
+.message .window-body p.q-preview-note { font-size: .9em; font-weight: 700; color: #6b5a44; }
 
 /* 組み合わせ問題：左右の項目を線で結ぶ */
 .answers.window.match { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); }
@@ -523,11 +521,7 @@ button { font: inherit; color: inherit; }
   .battle-tags { right: auto; left: 3%; top: calc(3% + 4.8em + env(safe-area-inset-top)); align-items: flex-start; font-size: .85em; max-width: 94%; }
   /* 敵のHPバーと「敵の予告」の札のあいだの右側に置く（解説が出て戦場が縮んでも、札の裏に隠れないよう、上から測る） */
   .combo { top: 1.5em; right: 2%; font-size: 1.45em; }
-  /* 縦持ちでは敵が横いっぱいなので、作戦は戦場の下に横並びで出す */
-  .tactic-box { left: 2%; right: 2%; top: auto; bottom: 2%; width: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35em; }
-  .tactic-head { grid-column: 1 / -1; }
-  .tactic { flex-direction: column; align-items: flex-start; gap: .15em; padding: .3em .45em; }
-  .tactic small { font-size: max(10.5px, .7em); line-height: 1.3; }
+  .tactic small { font-size: max(11px, .8em); line-height: 1.3; }
   /* 敵の予告は毎問読むので、スマホでも読める大きさにする */
   .battle-tags { font-size: 1em; }
   .intent b, .intent small, .intent .ramp { font-size: max(11px, .78em); }

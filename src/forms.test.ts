@@ -3,7 +3,9 @@ import { newSave } from './progress';
 import { questionsFor } from './pool';
 import type { Question } from './battle';
 import type { QuizQuestion } from './questions';
-import { formOf, firstLap, multiOpen, openToPlayer, firstLapStage, leadsWithNewForm, unseenForms, runQuestions } from './forms';
+import { formOf, firstLap, multiOpen, openToPlayer, firstLapStage, leadsWithNewForm, unseenForms, runQuestions, questionPreview } from './forms';
+import { ALL_QUESTIONS } from './pool';
+import { difficulty } from './difficulty';
 
 const q = (id: string, over: Partial<QuizQuestion> & { type: Question['type'] }): QuizQuestion =>
   ({ id, genre: 'basic', text: id, explain: '', source: '', ...over }) as QuizQuestion;
@@ -19,6 +21,20 @@ const beaten = (...genres: QuizQuestion['genre'][]) => ({ ...newSave('a'), bosse
 describe('答え方の見分け', () => {
   it('○×・4択・計算・組み合わせ・並べ替え・2つ選べを見分ける', () => {
     expect([ox('1'), four('2'), calc('3'), match('4', 3), order('5'), multi('6')].map(formOf)).toEqual(['ox', 'choice', 'calc', 'match', 'order', 'multi']);
+  });
+});
+
+describe('作戦を選ぶときに見せる、次の問題の札', () => {
+  it('答え方を、○×・N択・計算・組み合わせ・並べ替え・2つ選べで出す', () => {
+    const three = q('3c', { type: 'choice', choices: ['a', 'b', 'c'], answer: 0 });
+    expect([ox('1'), four('2'), three, calc('3'), match('4', 3), order('5'), multi('6')].map(x => questionPreview(x).form))
+      .toEqual(['○×', '4択', '3択', '計算', '組み合わせ', '並べ替え', '2つ選べ']);
+  });
+
+  it('難しさを、易しい・ふつう・難しいで出す。連続正解で前へ出した難問は「難問」', () => {
+    const of = (d: string) => ALL_QUESTIONS.find(x => difficulty(x.id) === d)!;
+    expect(['easy', 'normal', 'hard'].map(d => questionPreview(of(d)).level)).toEqual(['易しい', 'ふつう', '難しい']);
+    expect(questionPreview(of('easy'), true).level).toBe('難問');
   });
 });
 

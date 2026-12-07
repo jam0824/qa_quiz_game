@@ -9,13 +9,12 @@ import {
   cutChoices,
   chooseTactic,
   pickIntent,
-  tacticFirst,
+  hidesPreview,
   isExhausted,
   readSeconds,
   VOWS,
   VOW_IDS,
   READ_CPS,
-  TACTIC_SECONDS,
   GRACE_RATIO,
   partialResponse,
   thinkSeconds,
@@ -492,16 +491,16 @@ describe('制限時間（問題の長さで決まる）', () => {
 
   it('せかすで縮むのは考える時間だけ。読む時間は削らない（長い4択でも、読む時間＋6秒は残る）', () => {
     const shown = Array.from({ length: 40 }, (_, i) => createBattle([longQ('1')], { ...config, intents: true }, fixedRng(i / 40)).current);
-    expect(shown.find(p => p.intent === 'rush')!.paceLimit).toBe(Math.ceil(120 / READ_CPS + 6) + TACTIC_SECONDS);
+    expect(shown.find(p => p.intent === 'rush')!.paceLimit).toBe(Math.ceil(120 / READ_CPS + 6));
   });
 
   it('せかす・急ぐボス・時間の誓約が重なっても、かかるのは強いほう（6割）だけ', () => {
     for (let i = 0; i < 20; i++) {
       const p = createBattle([longQ('1')], { ...config, intents: true, rule: 'hurry', vows: ['quick'] }, fixedRng(i / 20)).current;
-      expect(p.paceLimit).toBe(shrunk(longQ('1'), 0.6) + TACTIC_SECONDS);
+      expect(p.paceLimit).toBe(shrunk(longQ('1'), 0.6));
     }
     const shown = Array.from({ length: 40 }, (_, i) => createBattle([longQ('1')], { ...config, intents: true, vows: ['quick'] }, fixedRng(i / 40)).current);
-    expect(shown.find(p => p.intent === 'rush')!.paceLimit).toBe(shrunk(longQ('1'), 0.6) + TACTIC_SECONDS);
+    expect(shown.find(p => p.intent === 'rush')!.paceLimit).toBe(shrunk(longQ('1'), 0.6));
   });
 
   it('計算問題には「せかす」を出さない（ほかの問題には出る）', () => {
@@ -512,34 +511,20 @@ describe('制限時間（問題の長さで決まる）', () => {
     expect(new Set(intents(calcQ))).toEqual(new Set(['strike', 'heavy', 'guard']));
   });
 
-  describe('作戦を選ぶ時間（時計は問題文が出たときから動く）', () => {
+  describe('作戦は問題文の前に選ぶ（時計は問題文が出てから動く）', () => {
     const strikeOf = (c: Partial<BattleConfig>) =>
       Array.from({ length: 40 }, (_, i) => createBattle([longQ('1')], { ...config, ...c }, fixedRng(i / 40)).current).find(p => p.intent === 'strike')!;
 
-    it('作戦を選ぶ戦いでは、作戦を選ぶぶんとして制限時間に3秒足す', () => {
-      expect(TACTIC_SECONDS).toBe(3);
-      expect(strikeOf({ intents: true }).paceLimit).toBe(plainLimit(longQ('1')) + 3);
-    });
-
-    it('せかすで縮めても、作戦を選ぶ3秒は削らない', () => {
-      const shown = Array.from({ length: 40 }, (_, i) => createBattle([longQ('1')], { ...config, intents: true }, fixedRng(i / 40)).current);
-      expect(shown.find(p => p.intent === 'rush')!.paceLimit).toBe(shrunk(longQ('1'), 0.6) + 3);
-    });
-
-    it('問題文の前に作戦を選ぶ戦い（ボスのルール・誓約）では足さない。時計は問題文が出てから動くので', () => {
+    it('作戦を選ぶ戦いでも、制限時間に作戦の時間は足さない（作戦を選ぶあいだは問題文が見えず、時計も止まっている）', () => {
+      expect(strikeOf({ intents: true }).paceLimit).toBe(plainLimit(longQ('1')));
       expect(strikeOf({ intents: true, rule: 'blind' }).paceLimit).toBe(plainLimit(longQ('1')));
-      expect(strikeOf({ intents: true, vows: ['blind'] }).paceLimit).toBe(plainLimit(longQ('1')));
-    });
-
-    it('作戦を選ばない戦い（予告の無い試験・手配書・はじめてのクエスト）では足さない', () => {
-      expect(start([longQ('1')]).current.paceLimit).toBe(plainLimit(longQ('1')));
     });
   });
 
   it('組み合わせ・並べ替えも、せかすで考える時間が6割になる（時間の誓約が効く）', () => {
     const p = createBattle([matchQ('1')], { ...config, intents: true, rule: 'hurry' }, fixedRng()).current;
-    expect(p.paceLimit).toBe(Math.ceil(readSeconds(matchQ('1')) + 3 * 5 * 0.6) + TACTIC_SECONDS);
-    expect(p.paceLimit).toBeLessThan(plainLimit(matchQ('1')) + TACTIC_SECONDS);
+    expect(p.paceLimit).toBe(Math.ceil(readSeconds(matchQ('1')) + 3 * 5 * 0.6));
+    expect(p.paceLimit).toBeLessThan(plainLimit(matchQ('1')));
   });
 
   it('時間切れのダメージは、作戦で増えも減りもしない（答えていないので）', () => {
@@ -578,8 +563,8 @@ describe('敵の予告', () => {
   it('せかす：制限時間が6割になる', () => {
     const q = choiceQ('1');
     const shown = Array.from({ length: 40 }, (_, i) => createBattle([q], { ...config, intents: true }, fixedRng(i / 40)).current);
-    expect(shown.find(p => p.intent === 'rush')!.paceLimit).toBe(shrunk(q, 0.6) + TACTIC_SECONDS);
-    expect(shown.find(p => p.intent === 'strike')!.paceLimit).toBe(plainLimit(q) + TACTIC_SECONDS);
+    expect(shown.find(p => p.intent === 'rush')!.paceLimit).toBe(shrunk(q, 0.6));
+    expect(shown.find(p => p.intent === 'strike')!.paceLimit).toBe(plainLimit(q));
   });
 });
 
@@ -605,7 +590,7 @@ describe('ボスのルール', () => {
     for (let i = 0; i < 20; i++) {
       const p = createBattle([choiceQ('1')], { ...config, intents: true, rule: 'hurry' }, fixedRng(i / 20)).current;
       expect(p.intent).not.toBe('rush');
-      expect(p.paceLimit).toBe(shrunk(choiceQ('1'), 0.6) + TACTIC_SECONDS);
+      expect(p.paceLimit).toBe(shrunk(choiceQ('1'), 0.6));
     }
   });
 
@@ -753,7 +738,7 @@ describe('誓約（出発前に自分で危険を足す）', () => {
   it('時間が短い：制限時間が7割になる', () => {
     for (let i = 0; i < 20; i++) {
       const p = createBattle([choiceQ('1')], { ...config, intents: true, vows: ['quick'] }, fixedRng(i / 20)).current;
-      expect(p.paceLimit).toBe(shrunk(choiceQ('1'), p.intent === 'rush' ? 0.6 : 0.7) + TACTIC_SECONDS);
+      expect(p.paceLimit).toBe(shrunk(choiceQ('1'), p.intent === 'rush' ? 0.6 : 0.7));
     }
   });
 
@@ -762,10 +747,10 @@ describe('誓約（出発前に自分で危険を足す）', () => {
     expect(proceed(answerCorrectly(vowed(['dark']))).current.shownIntent).toBe('unknown');
   });
 
-  it('問題文の前に作戦：問題文を見る前に作戦を選ぶ（「テストベースはどこ」と同じ）', () => {
-    expect(tacticFirst({ ...config, vows: ['blind'] })).toBe(true);
-    expect(tacticFirst({ ...config, rule: 'blind' })).toBe(true);
-    expect(tacticFirst({ ...config, vows: ['dark'] })).toBe(false);
+  it('札が見えない：作戦を選ぶときに、次の問題の札（難しさ・答え方）も伏せる（「テストベースはどこ」と同じ）', () => {
+    expect(hidesPreview({ ...config, vows: ['blind'] })).toBe(true);
+    expect(hidesPreview({ ...config, rule: 'blind' })).toBe(true);
+    expect(hidesPreview({ ...config, vows: ['dark'] })).toBe(false);
   });
 
   it('敵が硬い：敵のHPが1.5倍になる', () => {

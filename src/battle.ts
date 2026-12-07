@@ -120,7 +120,7 @@ export type BossRule = 'revive' | 'hidden' | 'blind' | 'hurry' | 'regen' | 'stre
 export const BOSS_RULES: Record<BossRule, { tag: string; line: string }> = {
   revive: { tag: '一度だけ起き上がる', line: 'そいつは倒しても1回だけ「直りました！」って起き上がってくるよ！ 本当に直ったか、最後まで確認してね！' },
   hidden: { tag: '予告が見えない', line: 'そいつの次の行動は、そいつの頭の中にしか無いの！ 予告が見えないから、作戦は読みで選んでね！' },
-  blind: { tag: '問題文の前に作戦', line: 'そいつの前だと、何を元にするか分からないまま動くことになるよ！ 問題文を見る前に作戦を決めなきゃいけないの！' },
+  blind: { tag: '次の問題の札が見えない', line: 'そいつの前だと、何を元にするか分からないまま動くことになるよ！ 次の問題の難しさも答え方も見えないまま、作戦を決めなきゃいけないの！' },
   hurry: { tag: '制限時間が6割', line: 'そいつの前だと、何をするにも時間が足りないよ！ 制限時間はいつもの6割だから、急いでね！' },
   regen: { tag: 'まちがえると回復', line: 'そいつは、まちがえるたびに自動で直ってHPが回復しちゃうよ！ まちがえないのが一番、自信がなければ守ってね！' },
   streak: { tag: '2問続けて正解でダメージ', line: 'そいつは1問の正解じゃびくともしないよ！ 2問続けて正解して、やっとダメージが通るの！' },
@@ -135,14 +135,14 @@ export type VowId = 'quick' | 'dark' | 'blind' | 'pain' | 'tough';
 export const VOWS: Record<VowId, { name: string; short: string; note: string }> = {
   quick: { name: '時間が短い', short: '時短', note: '制限時間が7割' },
   dark: { name: '予告が見えない', short: '予告なし', note: '次の行動が「？？？」' },
-  blind: { name: '作戦が先', short: '作戦が先', note: '問題文の前に作戦を選ぶ' },
+  blind: { name: '札が見えない', short: '札なし', note: '次の問題の難しさと答え方が見えない' },
   pain: { name: '痛手', short: '痛手', note: '食らうダメージ1.5倍' },
   tough: { name: '敵が硬い', short: '敵HP増', note: '敵のHPが1.5倍' },
 };
 export const VOW_IDS = Object.keys(VOWS) as VowId[];
 const hasVow = (c: BattleConfig, v: VowId) => c.vows?.includes(v) ?? false;
-/** 問題文を見る前に作戦を選ぶ戦いか（ボスのルールか、誓約） */
-export const tacticFirst = (c: BattleConfig) => c.rule === 'blind' || hasVow(c, 'blind');
+/** 作戦を選ぶときに、次の問題の札（難しさ・答え方）も伏せる戦いか（ボスのルールか、誓約）。作戦はいつも問題文の前に選ぶ */
+export const hidesPreview = (c: BattleConfig) => c.rule === 'blind' || hasVow(c, 'blind');
 /** 受けるダメージの倍率（誓約「痛手」） */
 const takeRate = (c: BattleConfig) => (hasVow(c, 'pain') ? 1.5 : 1);
 /** 誓約「時間が短い」の制限時間の倍率・「敵が硬い」の敵のHPの倍率 */
@@ -157,11 +157,6 @@ const REGEN_HP = 12;
 const LIE_RATIO = 0.35;
 /** 時間が短くなるときの割合（せかす・制限時間が6割のボス） */
 const HURRY_RATIO = 0.6;
-/**
- * 作戦を選ぶ時間（秒）。作戦を選ぶ戦いでは、時計は問題文が出たときから動く（止めておくと、作戦を選ぶあいだに
- * いくらでも考えられてしまう。○×なら問題文だけで答えが決まる）。そのぶんを制限時間に足す
- */
-export const TACTIC_SECONDS = 3;
 /**
  * 本当の制限時間は、ふつうの時間（読む時間＋考える時間）の何倍か。読むのが遅い人・操作に手間取る人も、
  * 答えが分かっていれば間に合うように延ばす。せかす・時間の誓約・急ぐボスは、ふつうの時間の考える時間を縮める
@@ -319,9 +314,8 @@ function present(question: Question, config: BattleConfig, rng: () => number, en
   const { intent, shownIntent } = decideIntent(config, enemyHp, rng, question);
   // 制限時間は読む時間＋考える時間。せかす・急ぐボス・時間の誓約で縮めるのは考える時間だけで、重なっても強いほうだけかける
   const ratio = Math.min(INTENTS[intent].time, config.rule === 'hurry' ? HURRY_RATIO : 1, hasVow(config, 'quick') ? QUICK_RATIO : 1);
-  // 問題文を見てから作戦を選ぶ戦いでは、作戦を選ぶぶんも足す（問題文の前に選ぶ戦いは、問題文が出てから時計が動くので足さない）
-  const tacticTime = config.intents && !tacticFirst(config) ? TACTIC_SECONDS : 0;
-  const paceLimit = Math.ceil(readSeconds(question) + thinkSeconds(question, config) * ratio) + tacticTime;
+  // 作戦は問題文の前に選び、時計は問題文が出てから動くので、作戦を選ぶ時間は足さない
+  const paceLimit = Math.ceil(readSeconds(question) + thinkSeconds(question, config) * ratio);
   const timeLimit = Math.ceil(paceLimit * GRACE_RATIO);
   const base = { question, choiceOrder: [], orderItems: [], matchLeft: [], matchRight: [], intent, shownIntent, paceLimit };
   if (question.type === 'order') {
