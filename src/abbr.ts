@@ -17,6 +17,7 @@ export const ABBREVIATIONS: Record<string, string> = {
   'CI/CD': '継続的インテグレーション／継続的デリバリー',
   CI: '継続的インテグレーション',
   ROI: '投資対効果',
+  IDE: '統合開発環境',
   // 役割・開発のやり方
   TA: 'テストアナリスト',
   TTA: 'テクニカルテストアナリスト',
@@ -24,7 +25,7 @@ export const ABBREVIATIONS: Record<string, string> = {
   MBT: 'モデルベースドテスト',
   TDD: 'テスト駆動開発',
   ATDD: '受け入れテスト駆動開発',
-  BDD: 'ビヘイビア駆動開発',
+  BDD: '振る舞い駆動開発',
   SBE: '実例による仕様',
   DSL: 'ドメイン固有言語',
   CoP: 'プラクティスコミュニティ',
@@ -33,6 +34,9 @@ export const ABBREVIATIONS: Record<string, string> = {
   GQM: 'ゴール・クエスチョン・メトリクス',
   CRUD: '作成・読み取り・更新・削除',
   'MC/DC': '改良条件判定カバレッジ',
+  UAT: 'ユーザー受け入れテスト',
+  DDP: '欠陥検出率',
+  DRE: '欠陥除去効率',
   // 自動車（CT-AuT）
   ASIL: '自動車用安全度水準',
   HiL: 'ハードウェアインザループ',
@@ -42,7 +46,7 @@ export const ABBREVIATIONS: Record<string, string> = {
   'SW-C': 'AUTOSAR のソフトウェアコンポーネント',
   BSW: 'AUTOSAR の基盤ソフトウェア',
   RTE: 'AUTOSAR のランタイム環境',
-  ASPICE: 'Automotive SPICE',
+  ASPICE: 'Automotive SPICE（自動車の開発プロセスの標準）',
   // ゲーム（CT-GaMe）
   LoD: 'レベルオブディテール',
   HP: 'ヘルスポイント',
@@ -55,6 +59,20 @@ export const ABBREVIATIONS: Record<string, string> = {
   ROC: '受信者動作特性',
   MT: 'メタモルフィックテスト',
   MR: 'メタモルフィック関係',
+  SVM: 'サポートベクターマシン',
+  TP: '真陽性',
+  TN: '真陰性',
+  FP: '偽陽性',
+  FN: '偽陰性',
+  // Web
+  W3C: 'World Wide Web Consortium（Web の標準を決める団体）',
+};
+
+/** 同じ略語のほかの訳（シラバスによって訳が違う）。どれかが画面にあれば、一覧は出さない（同じ画面で呼び名を2つにしない） */
+const ALIASES: Record<string, string[]> = {
+  BDD: ['ビヘイビア駆動開発'],
+  ASPICE: ['Automotive SPICE'],
+  W3C: ['World Wide Web Consortium'],
 };
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
@@ -74,7 +92,8 @@ export function abbrNotes(shown: string, genre: GenreId, answered = false): [str
     // 長い正式名（汎用テスト自動化アーキテクチャ）の中にある短い正式名（テスト自動化アーキテクチャ）は、説明済みと数えない
     const longer = Object.values(ABBREVIATIONS).filter(f => f !== full && f.includes(full));
     const rest = longer.reduce((t, f) => t.split(f).join(''), shown);
-    if (!rest.includes(full)) hits.push({ at: m.index, end: m.index + abbr.length, abbr, full });
+    const names = [full, ...(ALIASES[abbr] ?? [])];
+    if (!names.some(n => rest.includes(n))) hits.push({ at: m.index, end: m.index + abbr.length, abbr, full });
   }
   // 別の略語の中に入っているもの（CI/CD の中の CI）は外す
   const kept = hits.filter(h => !hits.some(o => o !== h && o.at <= h.at && h.end <= o.end && o.abbr.length > h.abbr.length));

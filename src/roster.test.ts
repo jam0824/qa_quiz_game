@@ -79,6 +79,11 @@ describe('ギルド名簿の並べ方', () => {
       expect(v.me).toMatchObject({ no: 125, member: { name: 'あなた' } });
     });
 
+    it('区切り（⋮）は、上位10人と自分のあいだに人がいるときだけ出す（11位ちょうどなら出さない）', () => {
+      expect(rosterTop([...many(10), me(0, 0)], 10)).toMatchObject({ me: { no: 11 }, gap: false });
+      expect(rosterTop([...many(11), me(0, 0)], 10)).toMatchObject({ me: { no: 12 }, gap: true });
+    });
+
     it('自分が載っていないタブ（殿堂入りに入る前）では、自分の行を付けない', () => {
       expect(rosterTop(many(15), 10).me).toBeUndefined();
     });

@@ -2042,7 +2042,7 @@ function roster(tab: RosterTab = 'points') {
     return `
       <div class="m-roster-head"><span>#</span><span>名前</span><span>ランク</span><span>${valueHead}</span><span>カード</span></div>
       ${view.top.map(row).join('')}
-      ${view.me ? `<div class="m-roster-gap" aria-hidden="true">⋮</div>${row(view.me)}` : ''}`;
+      ${view.me ? `${view.gap ? '<div class="m-roster-gap" aria-hidden="true">⋮</div>' : ''}${row(view.me)}` : ''}`;
   };
   // 殿堂入りは、まだ誰もいないときも表の形のまま、空いていることと載る条件を出す
   const fameEmpty = `<div class="m-roster-empty">まだ誰もいない。カードを ${total} 枚すべて集めると載る（いま ${owned} / ${total} 枚）</div>`;

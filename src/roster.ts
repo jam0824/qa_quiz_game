@@ -37,9 +37,12 @@ export function rosterRows(tab: RosterTab, others: Member[], me: Member, total: 
   return [...rest, me].sort((a, b) => b.cards - a.cards || b.points - a.points || meLast(a, b));
 }
 
-/** 名簿に出す行：上位 limit 人と、自分がその外にいるときだけ自分の行（no は本当の順位） */
-export function rosterTop(rows: Member[], limit: number): { top: { no: number; member: Member }[]; me?: { no: number; member: Member } } {
+/**
+ * 名簿に出す行：上位 limit 人と、自分がその外にいるときだけ自分の行（no は本当の順位）。
+ * gap は、上位と自分のあいだに人がいて、区切り（⋮）を出すとき（11位ちょうどなら出さない）
+ */
+export function rosterTop(rows: Member[], limit: number): { top: { no: number; member: Member }[]; me?: { no: number; member: Member }; gap?: boolean } {
   const ranked = rows.map((member, i) => ({ no: i + 1, member }));
   const mine = ranked.find(x => x.member.me);
-  return { top: ranked.slice(0, limit), ...(mine && mine.no > limit ? { me: mine } : {}) };
+  return { top: ranked.slice(0, limit), ...(mine && mine.no > limit ? { me: mine, gap: mine.no > limit + 1 } : {}) };
 }

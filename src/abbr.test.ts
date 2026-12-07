@@ -23,6 +23,16 @@ describe('略語の一覧（問題文の下に出す）', () => {
     expect(abbrNotes('ASIL D の HiL テストで、TA が MBT を使う', 'domain').map(([a]) => a)).toEqual(['ASIL', 'HiL', 'TA', 'MBT']);
   });
 
+  it('BDD は「振る舞い駆動開発」と出し、選択肢や問題文に「振る舞い駆動開発」「ビヘイビア駆動開発」のどちらかがあれば出さない（同じ画面で呼び名を2つにしない）', () => {
+    expect(abbrNotes('BDD のシナリオを書く', 'agile')).toEqual([['BDD', '振る舞い駆動開発']]);
+    expect(abbrNotes('BDD を使う / 振る舞い駆動開発（BDD）', 'agile')).toEqual([]);
+    expect(abbrNotes('BDD を使う / ビヘイビア駆動開発', 'agile')).toEqual([]);
+  });
+
+  it('20回目のプレイテストで抜けていた略語も出す（DDP・DRE・UAT・SVM・IDE・TP・FN）', () => {
+    expect(abbrNotes('DDP と DRE、UAT、SVM、IDE、TP÷(TP＋FN)', 'design').map(([a]) => a)).toEqual(['DDP', 'DRE', 'UAT', 'SVM', 'IDE', 'TP', 'FN']);
+  });
+
   it('長い略語の一部は、短い略語として数えない（CI/CD の CI、CT-TA の TA）', () => {
     expect(abbrNotes('CI/CD のパイプラインで CT-TA の考えを使う', 'auto')).toEqual([['CI/CD', '継続的インテグレーション／継続的デリバリー']]);
   });
