@@ -820,7 +820,7 @@
 .m-spot.locked .m-mark, .m-item.locked .m-mark { height: 1.6em; margin: 0; opacity: .8; }
 /* ギルドのメニュー：クエスト・コレクションブック・昇格試験は横いっぱい、ほかは2列 */
 .m-menu { grid-template-columns: 1fr 1fr; }
-.m-menu-btn.main, .m-menu-btn.exam, .m-menu-btn.book { grid-column: 1 / -1; }
+.m-menu-btn.main, .m-menu-btn.exam, .m-menu-btn.book, .m-menu-btn.wide { grid-column: 1 / -1; }
 .m-menu-btn:not(.main):not(.exam):not(.book) { padding: .45em .9em; }
 .m-menu-btn:not(.main):not(.exam):not(.book) span { font-size: 1.1em; }
 .m-menu-btn:not(.main):not(.exam):not(.book) small { font-size: .8em; }
@@ -1306,3 +1306,28 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-sub, .m-back, .m-pin, .m-place, .m-boss-name, .m-row, .m-accept-head, .m-toast, .m-lv, .m-talk-body b, .m-shop-count, .m-dl.big { font-family: var(--font-display); }
 /* この書体は「行の高さ：normal」が本文の書体より大きいので、ボタンは行の高さを決めて、前と同じ高さにする */
 .m-menu-btn, .mock .big-button, .m-gotpop .big-button { line-height: 1.25; }
+
+/* 見直し：答えた問題と解説を、いまの画面の上に重ねて読み返す窓。1問ずつ押して開く */
+.m-review { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; max-height: 90%; width: min(92%, 36em); padding: 1em 1.2em 1.2em; text-align: left; }
+.m-review h2 { margin: 0 0 .2em; text-align: center; }
+.m-review > .m-note { margin: 0 0 .6em; text-align: center; }
+.m-review-list { display: grid; align-content: start; gap: .45em; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: .2em; }
+.m-review-item { border: 2px solid #c9a35a; border-radius: 6px; background: #fff6dc; color: #3b2a12; }
+.m-review-item summary { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .55em; align-items: start; padding: .5em .7em; cursor: pointer; list-style: none; font-weight: 800; line-height: 1.5; }
+.m-review-item summary::-webkit-details-marker { display: none; }
+.m-review-item summary:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 1px; }
+.m-review-mark { font-size: 1.2em; font-weight: 900; line-height: 1.25; }
+.m-review-item.ok .m-review-mark { color: #1f7a4a; }
+.m-review-item.ng .m-review-mark { color: #b0322a; }
+/* 閉じているあいだは問題文を2行まで。開いたら全部 */
+.m-review-item:not([open]) .m-review-q { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.m-review-body { padding: 0 .8em .7em 2.3em; }
+.m-review-answer { margin: 0 0 .4em; font-weight: 800; }
+.m-review-answer b { display: inline-block; margin-right: .6em; padding: 0 .5em; border-radius: 4px; color: #fff; background: #1f7a4a; font-size: .85em; }
+.m-review-answer .pairs { margin: .2em 0 0; padding-left: 1.2em; font-weight: 700; line-height: 1.5; }
+.m-review-explain { margin: 0 0 .35em; font-weight: 600; line-height: 1.6; }
+.m-review-source { margin: 0; font-size: .85em; color: #5a4630; }
+.m-review-source a { color: inherit; text-decoration: underline; text-underline-offset: .15em; }
+/* 結果の画面の「出た問題を見直す」：いつもの大きいボタンより控えめにする */
+.m-review-open { display: block; margin: .5em auto 0; padding: .3em 1em; font: inherit; font-weight: 800; cursor: pointer; color: #3b2a12; background: #fff6dc; border: 2px solid #c9a35a; border-radius: 6px; }
+.m-review-open:hover { filter: brightness(1.05); }

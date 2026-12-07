@@ -45,6 +45,7 @@ export const MENU_ICONS = {
   card: 'icon_license.webp',
   roster: 'icon_roster.webp',
   exam: 'icon_exam.webp',
+  review: 'icon_review.webp',
 } as const;
 
 /** 結果の表の行の頭に置く記号。項目ごと（賞金は金貨の絵を使い回す） */

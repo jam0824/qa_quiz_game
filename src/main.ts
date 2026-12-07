@@ -6,7 +6,10 @@ import { runBattle, asset, esc, BATTLE_IMAGES, type BattleOptions, type BattleOu
 import { enemyArt, wantedArtId } from './enemyArt';
 import { audioOn, audioPrefs, audioPrefsForQuery, battleMusic, cardSound, installAudioUnlock, playMusic, playSe, screenMusic, setAudioPrefs, stopMusic, toggleAudio } from './audio';
 import { REGIONS, FINAL_BOSS, DUNGEON_BG, FINAL_BG, battleConfigFor, regionOf, type Quest, type Region } from './content';
-import { ALL_QUESTIONS, askedLast, freshOrder, mastery, pickQuestions, questPool, questionsFor, shelfMastery } from './pool';
+import { ALL_QUESTIONS, askedLast, freshOrder, mastery, pickQuestions, questPool, questionsFor, recentAnswered, shelfMastery } from './pool';
+import { GLOSSARY } from './glossary';
+import { withTerms } from './termTip';
+import { syllabusPdf } from './syllabusPdf';
 import { openToPlayer, runQuestions, unseenForms } from './forms';
 import { FL_QUESTIONS } from './questions-fl';
 import type { GenreId, QuizQuestion, ShelfId } from './questions';
@@ -572,9 +575,10 @@ function guild(line?: string) {
         ${menuBtn('map', 'クエストへ', '', 'main', 'data-focus')}
         ${menuBtn('book', 'コレクションブック', `集めたカード ${collectionRate(save).owned} / ${CARD_TOTAL}`, save.unseenCards.length ? 'book has-new' : 'book')}
         ${menuBtn('wanted', '掲示板', specials ? `特別依頼 ${specials}件` : `指名手配 ${save.guildWanted.length + ownPosters().length}件`, specials ? 'hot' : '')}
+        ${menuBtn('review', '見直し', `最近の${REVIEW_COUNT}問`)}
         ${menuBtn('shop', '交換所')}
         ${menuBtn('items', '持ち物', `カード ${save.items.length} / ${save.slots}`)}
-        ${menuBtn('roster', 'ギルド名簿')}
+        ${menuBtn('roster', 'ギルド名簿', '', 'wide')}
       </div>
     </div>
     ${clerk(line)}`, {
@@ -587,9 +591,67 @@ function guild(line?: string) {
     },
     card: () => card(),
     wanted: () => wantedBoard(),
+    review: () => openReview(recentAnswered(save.seen, REVIEW_COUNT), `最近答えた問題（${REVIEW_COUNT}問まで）`),
     shop: () => shop(),
     items: () => itemsView(),
   });
+}
+
+// ===== 見直し（答えた問題と解説を読み返す窓） =====
+/** ギルドの見直しで並べる数。全部の問題を並べると答えの一覧を読むだけになり、クイズで思い出す手間が無くなるので、最近の分だけにする */
+const REVIEW_COUNT = 30;
+
+/** 正解を短く：選択肢・2つ選べはその選択肢、並べ替えは順に、組み合わせは組ごと */
+function correctAnswer(q: QuizQuestion): string {
+  if (q.type === 'choice') return esc(q.choices[q.answer]);
+  if (q.type === 'multi') return q.answers.map(i => esc(q.choices[i])).join(' ／ ');
+  if (q.type === 'order') return q.items.map(esc).join(' → ');
+  return `<ul class="pairs">${q.pairs.map(([l, r]) => `<li>${esc(l)} ― ${esc(r)}</li>`).join('')}</ul>`;
+}
+
+/**
+ * 答えた問題と解説を、いまの画面の上に重ねて読み返す（ギルド・結果の画面から開く。閉じると元の画面に戻る）。
+ * 問題文と解説の用語には点線を引く（答えたあとなので、どの用語の意味も出してよい）。
+ * 答えたときの正誤は ✓／✗ で出す（○×の問題の正解の ○・× と取りちがえないように）
+ */
+function openReview(items: { question: QuizQuestion; ok: boolean }[], heading: string) {
+  const rows = items.map(({ question: q, ok }) => {
+    const url = syllabusPdf(q.source);
+    const source = url ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${esc(q.source)}</a>` : esc(q.source);
+    return `<details class="m-review-item ${ok ? 'ok' : 'ng'}">
+      <summary><span class="m-review-mark" role="img" aria-label="${ok ? '正解' : '不正解'}">${ok ? '✓' : '✗'}</span><span class="m-review-q">${withTerms(q.text, GLOSSARY)}</span></summary>
+      <div class="m-review-body">
+        <div class="m-review-answer"><b>正解</b>${correctAnswer(q)}</div>
+        <p class="m-review-explain">${withTerms(q.explain, GLOSSARY)}</p>
+        <p class="m-review-source">出典：${source}</p>
+      </div>
+    </details>`;
+  });
+  const back = document.activeElement as HTMLElement | null;
+  const wrap = document.createElement('div');
+  wrap.className = 'm-confirm m-review-wrap';
+  wrap.innerHTML = `<div class="window m-card m-review" role="dialog" aria-modal="true" aria-label="見直し">
+    <h2>見直し</h2>
+    <p class="m-note">${esc(heading)}。押すと、正解と解説が出る</p>
+    <div class="m-review-list">${rows.length ? rows.join('') : '<p class="m-note">まだ答えた問題が無い。</p>'}</div>
+    <div class="m-accept-buttons">${btn('close', '閉じる', 'big-button sub')}</div>
+  </div>`;
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && !document.querySelector('.term.open')) close();
+  };
+  const close = () => {
+    wrap.remove();
+    removeEventListener('keydown', onKey, true);
+    back?.focus({ preventScroll: true });
+  };
+  wrap.querySelector('[data-act="close"]')!.addEventListener('click', () => {
+    playSe('select');
+    close();
+  });
+  // 吹き出しが開いていたら、Esc は吹き出しだけ閉じる（termTip.ts が吹き出しを閉じるより先に見るよう、捕捉の段で聞く）
+  addEventListener('keydown', onKey, true);
+  screen.appendChild(wrap);
+  wrap.querySelector<HTMLElement>('[data-act="close"]')!.focus({ preventScroll: true });
 }
 
 // ===== 9 世界地図 =====
@@ -1219,6 +1281,12 @@ function result(out: Fought, o: ResultOpts) {
   }
   if (money) setTimeout(() => playSe('coin'), 600);
   const handlers: Handlers = {};
+  // この戦いで出た問題を、出た順に（聞き返すボスで同じ問題が2回出たときは、あとの正誤で1つにまとめる）
+  const reviewable = [...new Map(out.answers.map(a => [a.id, a])).values()].flatMap(a => {
+    const q = ALL_QUESTIONS.find(x => x.id === a.id);
+    return q ? [{ question: q, ok: a.correct }] : [];
+  });
+  handlers.review = () => openReview(reviewable, 'この戦いで出た問題');
   for (const [act, , , fn] of o.buttons) handlers[act] = fn;
   for (const [act, , fn] of o.tools ?? []) handlers[act] = fn;
   render('result', `
@@ -1231,6 +1299,7 @@ function result(out: Fought, o: ResultOpts) {
       </div>
       ${o.path ?? ''}
       ${o.tools?.length ? `<div class="m-tools">${o.tools.map(([act, label]) => btn(act, label, 'm-tool-btn')).join('')}</div>` : ''}
+      ${reviewable.length ? btn('review', '出た問題を見直す', 'm-review-open') : ''}
       <div class="m-accept-buttons">${o.buttons.map(([act, label, cls], i) => btn(act, label, `big-button ${cls}`, i === o.buttons.length - 1 ? 'data-focus' : '')).join('')}</div>
     </div>`, 'm-result-wrap')}
     ${talk(...o.line)}`, handlers, countUpStats);

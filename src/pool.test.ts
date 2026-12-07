@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst, mastery, shelfMastery, askedLast, stageOrder, questPool, isRevenge } from './pool';
+import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst, mastery, shelfMastery, askedLast, stageOrder, questPool, isRevenge, recentAnswered } from './pool';
 import { REGIONS, FINAL_BOSS, battleConfigFor } from './content';
 import { difficulty } from './difficulty';
 
@@ -320,5 +320,26 @@ describe('リベンジ（前にまちがえた問題がまた出た）', () => {
 
   it('同じ戦いの中で先に正解していれば、記録でまちがえていてもリベンジではない', () => {
     expect(isRevenge('a', true, [{ id: 'a', correct: true }])).toBe(false);
+  });
+});
+
+describe('見直し（最近答えた問題）', () => {
+  const ids = questionsFor('basic').slice(0, 40).map(q => q.id);
+
+  it('最後に答えた順に新しいものから、決めた数まで返す。正誤も付ける', () => {
+    const seen = Object.fromEntries(ids.map((id, i) => [id, { n: i + 1, ok: i % 2 === 0 }]));
+    const got = recentAnswered(seen, 30);
+    expect(got).toHaveLength(30);
+    expect(got[0]).toMatchObject({ question: { id: ids[39] }, ok: false });
+    expect(got[1]).toMatchObject({ question: { id: ids[38] }, ok: true });
+    expect(got.at(-1)!.question.id).toBe(ids[10]);
+  });
+
+  it('いまは無い問題（作り直して消えた問題）の記録は飛ばす', () => {
+    expect(recentAnswered({ 'gone-1': { n: 2, ok: true }, [ids[0]]: { n: 1, ok: false } }, 30).map(x => x.question.id)).toEqual([ids[0]]);
+  });
+
+  it('答えた問題が無ければ空', () => {
+    expect(recentAnswered({}, 30)).toEqual([]);
   });
 });

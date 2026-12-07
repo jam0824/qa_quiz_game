@@ -32,7 +32,8 @@ import { UI_ART } from './uiArt';
 import { syllabusPdf } from './syllabusPdf';
 import { difficulty } from './difficulty';
 import { abbrNotes } from './abbr';
-import { findTerms, termsFor } from './glossary';
+import { termsFor } from './glossary';
+import { withTerms, hideTermTip } from './termTip';
 import { isRevenge } from './pool';
 import { formOf, questionPreview, type Form } from './forms';
 import { breakUnits, breaksMidWord, canSegment } from './wordBreak';
@@ -245,71 +246,7 @@ function setMessage(html: string) {
   messageEl.innerHTML = html;
 }
 
-// ===== 用語の1行の意味（点線の用語を押すと、吹き出しで出す。時計は止めない） =====
-const termTip = $('termTip');
-
-/** 文を、用語に点線を引いた HTML にする（押せる用語は dict にあるものだけ） */
-function withTerms(text: string, dict: Record<string, string>): string {
-  let html = '';
-  let at = 0;
-  for (const h of findTerms(text, dict)) {
-    html += esc(text.slice(at, h.at));
-    html += `<span class="term" role="button" tabindex="0" data-meaning="${esc(h.meaning)}">${esc(h.term)}</span>`;
-    at = h.end;
-  }
-  return html + esc(text.slice(at));
-}
-
-function hideTermTip() {
-  termTip.hidden = true;
-  messageEl.querySelector('.term.open')?.classList.remove('open');
-}
-
-/**
- * 用語の吹き出しを、問題文の窓のすぐ上（戦場の側）に出す。用語の真上に出すと、読んでいる途中の問題文の行を隠すため。
- * 窓の上に入らなければ、用語の下に出す。左右は用語に寄せ、画面からはみ出さない所まで寄せる
- */
-function showTermTip(term: HTMLElement) {
-  const wasOpen = term.classList.contains('open');
-  hideTermTip();
-  if (wasOpen) return;
-  term.classList.add('open');
-  termTip.innerHTML = `<b>${esc(term.textContent ?? '')}</b>${esc(term.dataset.meaning ?? '')}`;
-  termTip.hidden = false;
-  const g = game.getBoundingClientRect();
-  const r = term.getBoundingClientRect();
-  const win = messageEl.closest('.window')!.getBoundingClientRect();
-  const tip = termTip.getBoundingClientRect();
-  const margin = 6;
-  const left = Math.min(Math.max(r.left - g.left + r.width / 2 - tip.width / 2, margin), g.width - tip.width - margin);
-  const above = win.top - g.top - tip.height - margin;
-  termTip.classList.toggle('below', above < margin);
-  termTip.style.left = `${Math.round(left)}px`;
-  termTip.style.top = `${Math.round(above < margin ? r.bottom - g.top + margin : above)}px`;
-  termTip.style.setProperty('--arrow-x', `${Math.round(r.left - g.left + r.width / 2 - left)}px`);
-}
-
-messageEl.addEventListener('click', e => {
-  const term = (e.target as HTMLElement).closest<HTMLElement>('.term');
-  if (term) showTermTip(term);
-});
-messageEl.addEventListener('keydown', e => {
-  const term = (e.target as HTMLElement).closest<HTMLElement>('.term');
-  if (!term || (e.key !== 'Enter' && e.key !== ' ')) return;
-  // 解説の画面の Enter（次へ進む）にしない
-  e.preventDefault();
-  e.stopPropagation();
-  showTermTip(term);
-});
-// 窓の中が流れたら、吹き出しの位置がずれるので閉じる
-messageEl.addEventListener('scroll', hideTermTip);
-// 用語の外を押したら閉じる
-window.addEventListener('pointerdown', e => {
-  if (!termTip.hidden && !(e.target as HTMLElement).closest('.term, #termTip')) hideTermTip();
-});
-window.addEventListener('keydown', e => {
-  if (e.key === 'Escape') hideTermTip();
-});
+// 用語の1行の意味は termTip.ts（点線の用語を押すと、問題文の窓のすぐ上に吹き出しで出す。時計は止めない）
 
 /** 敵の名前をかぎ括弧で囲む。ボスの名前は「ルートコーズの「…」」と括弧を含むので、そのまま出す */
 const quoted = (name: string) => (name.includes('「') ? name : `「${name}」`);
@@ -352,7 +289,6 @@ function makeRoomForText() {
   if (lack > 1) game.style.setProperty('--room', `${lack + 2}px`);
 }
 addEventListener('resize', () => {
-  hideTermTip();
   if (opts) makeRoomForText();
   placeHint();
 });

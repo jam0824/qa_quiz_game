@@ -43,6 +43,22 @@ export function isRevenge(id: string, missedBefore: boolean, earlier: readonly {
   return here ? !here.correct : missedBefore;
 }
 
+const BY_ID = new Map(ALL_QUESTIONS.map(q => [q.id, q]));
+
+/**
+ * 見直し：最近答えた問題を、新しいものから limit 問まで。正誤は最後に答えたときのもの。
+ * いまは無い問題（作り直して消えた問題）の記録は飛ばす
+ */
+export function recentAnswered(seen: Seen, limit: number): { question: QuizQuestion; ok: boolean }[] {
+  return Object.entries(seen)
+    .sort((a, b) => b[1].n - a[1].n)
+    .flatMap(([id, v]) => {
+      const question = BY_ID.get(id);
+      return question ? [{ question, ok: v.ok }] : [];
+    })
+    .slice(0, limit);
+}
+
 const count = (seen: Seen, questions: readonly QuizQuestion[]) => ({ mastered: questions.filter(q => seen[q.id]?.ok).length, total: questions.length });
 
 /**
