@@ -218,6 +218,18 @@ button { font: inherit; color: inherit; }
 /* 作戦を選ぶあいだ、問題文の上に付ける札 */
 .q-tag { display: inline-block; margin-bottom: .3em; padding: .05em .7em; border-radius: 999px; font-size: .82em; font-weight: 900; color: #fff3a8; background: #5a4630; }
 .message .explain { margin-top: .5em; font-size: 1em; font-weight: 600; line-height: 1.6; }
+/* 押すと1行の意味が出る用語。字の色は変えず、点線だけ引く（読む邪魔をしない） */
+.message .term { cursor: pointer; text-decoration: underline dotted #b07a2a; text-decoration-thickness: .12em; text-underline-offset: .22em; border-radius: 3px; }
+.message .term:hover, .message .term.open { background: #fff0b8; }
+.message .term:focus-visible { outline: 2px solid #e0a21c; outline-offset: 1px; }
+/* 用語の1行の意味の吹き出し。位置は battleView.ts の showTermTip で、押した用語の上（入らなければ下）に決める */
+.term-tip {
+  position: absolute; z-index: 30; max-width: min(22em, calc(100% - 12px)); padding: .45em .8em; font-size: .92em; font-weight: 700; line-height: 1.5;
+  color: #3a1c08; background: #fffaf0; border: 2px solid #b07a2a; border-radius: 8px; box-shadow: 0 4px 12px rgba(0, 0, 0, .35); pointer-events: auto;
+}
+.term-tip b { display: block; font-weight: 900; color: #7a4a12; }
+.term-tip::after { content: ""; position: absolute; left: var(--arrow-x, 50%); top: 100%; transform: translateX(-50%); border: .5em solid transparent; border-top-color: #b07a2a; }
+.term-tip.below::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: #b07a2a; }
 /* 説明の無い略語の正式名（TAS＝テスト自動化ソリューション）。問題文・解説より小さく、薄い色で下に添える。1語ずつは折らない */
 .message .window-body p.abbr-note { margin-top: .35em; font-size: .78em; font-weight: 700; line-height: 1.45; color: #6b5a44; white-space: normal; }
 .abbr-note span { display: inline-block; margin-right: 1em; white-space: nowrap; }
