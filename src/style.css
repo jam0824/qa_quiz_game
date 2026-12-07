@@ -218,6 +218,9 @@ button { font: inherit; color: inherit; }
 /* 作戦を選ぶあいだ、問題文の上に付ける札 */
 .q-tag { display: inline-block; margin-bottom: .3em; padding: .05em .7em; border-radius: 999px; font-size: .82em; font-weight: 900; color: #fff3a8; background: #5a4630; }
 .message .explain { margin-top: .5em; font-size: 1em; font-weight: 600; line-height: 1.6; }
+/* 説明の無い略語の正式名（TAS＝テスト自動化ソリューション）。問題文・解説より小さく、薄い色で下に添える。1語ずつは折らない */
+.message .window-body p.abbr-note { margin-top: .35em; font-size: .78em; font-weight: 700; line-height: 1.45; color: #6b5a44; white-space: normal; }
+.abbr-note span { display: inline-block; margin-right: 1em; white-space: nowrap; }
 .message .verdict { font-weight: 900; font-size: 1.1em; }
 .message .verdict.good { color: var(--good); }
 .message .verdict.bad { color: var(--bad); }

@@ -30,6 +30,7 @@ import { enemyArt, type Pose } from './enemyArt';
 import { UI_ART } from './uiArt';
 import { syllabusPdf } from './syllabusPdf';
 import { difficulty } from './difficulty';
+import { abbrNotes } from './abbr';
 import { formOf, type Form } from './forms';
 import { breakUnits, breaksMidWord, canSegment } from './wordBreak';
 import type { BattleSave } from './journey';
@@ -238,13 +239,25 @@ const quoted = (name: string) => (name.includes('「') ? name : `「${name}」`)
 const LONG_TEXT = 70;
 const XLONG_TEXT = 95;
 
-async function say(text: string, msPerChar = 28, tag = '') {
+async function say(text: string, msPerChar = 28, tag = '', note = '') {
   const size = text.length > XLONG_TEXT ? ' class="xlong"' : text.length > LONG_TEXT ? ' class="long"' : '';
-  setMessage(`${tag ? `<span class="q-tag">${tag}</span>` : ''}<p id="messageText"${size}></p>`);
+  setMessage(`${tag ? `<span class="q-tag">${tag}</span>` : ''}<p id="messageText"${size}></p>${note}`);
   // 打ち終わったときの長さで場所を取っておく（打っている途中で戦場が縮むと、画面が揺れる）
   $('messageText').textContent = text;
   makeRoomForText();
   await typewriter($('messageText'), text, msPerChar);
+}
+
+/** 問題で画面に出る文（問題文・選択肢・並べ替えの項目・組み合わせの両側） */
+function shownText(q: QuizQuestion): string {
+  const parts = q.type === 'order' ? q.items : q.type === 'match' ? q.pairs.flat() : q.choices;
+  return [q.text, ...parts].join(' / ');
+}
+
+/** 説明の無い略語の一覧（「TAS＝テスト自動化ソリューション」）。無ければ空。extra は解説など、ほかに画面に出る文 */
+function abbrLine(q: QuizQuestion, extra = ''): string {
+  const notes = abbrNotes(`${shownText(q)} / ${extra}`, q.genre);
+  return notes.length ? `<p class="abbr-note">${notes.map(([a, f]) => `<span>${esc(a)}＝${esc(f)}</span>`).join('')}</p>` : '';
 }
 
 /**
@@ -288,7 +301,8 @@ function updateSheet() {
   const status =
     need === 0 ? '合格ライン到達！' : need > left ? `合格ラインに届かない……` : `合格まで あと${need}問`;
   sheet.className = 'm-exam-sheet';
-  sheet.innerHTML = `<small>${esc(opts.examTitle ?? '昇格試験')}</small><b>第${n}問 <span>/ ${exam.questions}</span></b>正解 ${state.correctCount}問 ― ${status}`;
+  // 「第4問 / 10」と「合格まで あと5問」は途中で折らない。狭い画面では「―」の所でだけ2行に分ける
+  sheet.innerHTML = `<small>${esc(opts.examTitle ?? '昇格試験')}</small><b>第${n}問 <span>/ ${exam.questions}</span></b><span class="m-exam-status"><span>正解 ${state.correctCount}問 ―</span> <span>${status}</span></span>`;
 }
 
 // ===== 制限時間（左上の円が減っていく） =====
@@ -358,7 +372,7 @@ async function showQuestion() {
     const blind = tacticFirst(state.config);
     const blindLine = state.config.rule === 'blind' ? '何を元にテストするのか分からない……！ 問題文の前に、作戦を決めよう。' : '誓約により、問題文の前に作戦を決める！';
     // 作戦を選ぶあいだは、問題文に「次の問題」の札を付ける（まだ答える番ではないと分かるように）
-    await say(blind ? blindLine : p.question.text, 18, blind ? '' : '次の問題');
+    await say(blind ? blindLine : p.question.text, 18, blind ? '' : '次の問題', blind ? '' : abbrLine(p.question as QuizQuestion));
     // 問題文が出たら時計を動かす。止めておくと、作戦を選ぶあいだにいくらでも考えられてしまう
     // （制限時間には、作戦を選ぶぶんが足してある）。問題文の前に選ぶ戦いは、問題文が出てから動かす
     if (!blind) startTimer(p.timeLimit);
@@ -374,12 +388,12 @@ async function showQuestion() {
       // 敵の絵に重ならないよう、左寄りに出す
       popText(pops, `${TACTICS[tactic].name}！`, c.left + c.width * 0.22, c.top + c.height * 0.55, `tactic-pop t-${tactic}`);
     }
-    if (blind) await say(p.question.text, 18);
+    if (blind) await say(p.question.text, 18, '', abbrLine(p.question as QuizQuestion));
     renderAnswers();
     teachForm();
     if (blind) startTimer(p.timeLimit);
   } else {
-    await say(p.question.text, 18);
+    await say(p.question.text, 18, '', abbrLine(p.question as QuizQuestion));
     renderAnswers();
     teachForm();
     startTimer(p.timeLimit);
@@ -1165,7 +1179,7 @@ function showFeedback() {
     ? `<span class="verdict good">正解！${r.critical && !isTest() ? ' クリティカル！' : ''}${r.streak >= 2 && !isTest() ? ` ${r.streak}問連続正解！` : ''}</span>`
     : `<span class="verdict bad">${r.timedOut ? '時間切れ…' : '不正解…'}</span>`;
   setMessage(`<div class="answer-line">${verdict}${answerLines()}</div>
-    <div class="explain">${esc(q.explain)}</div>
+    <div class="explain">${esc(q.explain)}</div>${abbrLine(q as QuizQuestion, q.explain)}
     <div class="source">出典：${sourceLink(q.source)}</div>`);
   // 正解のときは解説が目の前に出ているので、吹き出しで言い直さない
   showHint(opts.kind === 'check' && !r.correct ? 'まちがえても大丈夫。解説で覚えよう' : null);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst, mastery, shelfMastery, askedLast, stageOrder } from './pool';
+import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst, mastery, shelfMastery, askedLast, stageOrder, questPool } from './pool';
 import { REGIONS, FINAL_BOSS, battleConfigFor } from './content';
 import { difficulty } from './difficulty';
 
@@ -277,5 +277,30 @@ describe('昇格試験の出題と答え方の解禁', () => {
     const picked = pickQuestions(['basic', 'agile'], 20, () => 0.4, {}, { hard: 2, normal: 3 }, allow);
     expect(picked).toHaveLength(20);
     expect(picked.filter(q => q.id.startsWith('fl-'))).toEqual([]);
+  });
+});
+
+describe('敵ごとに出す問題の山（クエストの sources）', () => {
+  it('sources が無ければ、地域の問題をそのまま使う', () => {
+    expect(questPool(questionsFor('agile'))).toHaveLength(questionsFor('agile').length);
+  });
+
+  it('sources があれば、ID の頭が合う問題だけに絞る', () => {
+    const pool = questPool(questionsFor('agile'), ['at-']);
+    expect(pool.length).toBeGreaterThan(0);
+    expect(pool.every(q => q.id.startsWith('at-'))).toBe(true);
+  });
+
+  it('風車の村の★1〜2の敵は、CTFL-AT（初級）の問題だけから出す。上級の CTAL-ATT・CT-ATLaS は★3の敵とボスから', () => {
+    const agile = REGIONS.find(r => r.genre === 'agile')!;
+    for (const q of agile.quests) {
+      const pool = questPool(questionsFor('agile'), q.sources);
+      if (q.stars <= 2) {
+        expect(pool.length, q.id).toBeGreaterThanOrEqual(30);
+        expect(pool.filter(x => x.id.startsWith('att-') || x.id.startsWith('atlas-')), q.id).toEqual([]);
+        // 名前に合った問題（focus）は、絞った山の中にある
+        for (const f of q.focus) expect(pool.map(x => x.id), `${q.id} ${f}`).toContain(f);
+      } else expect(pool.some(x => x.id.startsWith('atlas-')), q.id).toBe(true);
+    }
   });
 });

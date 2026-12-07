@@ -27,6 +27,10 @@ export const ALL_QUESTIONS: QuizQuestion[] = [
 
 export const questionsFor = (genre: GenreId) => ALL_QUESTIONS.filter(q => q.genre === genre);
 
+/** 敵に出す問題の山：sources（問題IDの頭＝どのシラバスか）があれば、それに合う問題だけ。無ければそのまま */
+export const questPool = <T extends { id: string }>(questions: readonly T[], sources?: readonly string[]): T[] =>
+  sources ? questions.filter(q => sources.some(p => q.id.startsWith(p))) : questions.slice();
+
 /** 答えた問題の記録：答えた順番（大きいほど最近）と、そのとき正解したか */
 export type Seen = Record<string, { n: number; ok: boolean }>;
 

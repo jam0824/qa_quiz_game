@@ -15,6 +15,8 @@ export type Quest = {
   taunts: string[];
   /** 名前に合った問題のID。戦闘ではこれを先に出す */
   focus: string[];
+  /** 出す問題をしぼるときの、問題IDの頭（どのシラバスか）。無ければ地域の問題の全部から出す */
+  sources?: string[];
 };
 
 export type Region = {
@@ -34,6 +36,9 @@ export type Region = {
   /** line・mood：戦う前に女神が話すことと、そのときの表情 */
   boss: Quest & { line: string; mood: Mood; rule: BossRule };
 };
+
+/** 風車の村（アジャイル）の★1〜2の敵に出す問題：CTFL-AT（agile- と at- の問題） */
+const AGILE_INTRO = ['agile-', 'at-'];
 
 const q = (genre: GenreId, n: number, name: string, enemy: string, stars: Quest['stars'], note: string, taunts: string[], focus: string[]): Quest => ({
   id: `${genre}-${n}`, name, enemy, stars, note, taunts, focus,
@@ -101,9 +106,10 @@ export const REGIONS: Region[] = [
   {
     genre: 'agile', level: '中級', label: 'アジャイル', place: '風車の村', src: 'CTFL-AT ほか', x: 50, y: 70, bg: 'bg_agile.webp',
     quests: [
-      q('agile', 1, 'ふくらむ「ついでにこれも」', 'ついでにこれも', 1, 'スプリントの途中で、やることを増やしていくバグ。', ['ついでにこれも！'], ['agile-4', 'at-2']),
-      q('agile', 2, 'まぼろし「完了の定義？」', '完了の定義？', 2, '何をもって完了かが決まっていないバグ。', ['完了です！ たぶん！'], ['at-4', 'agile-4']),
-      q('agile', 3, '後回し「テストは次のスプリントで」', 'テストは次のスプリントで', 2, 'テストを次へ次へと送り続けるバグ。', ['次のスプリントで！'], ['agile-3', 'agile-1']),
+      // ★1〜2の3体は、初級の CTFL-AT の問題だけ。上級の CTAL-ATT と、大規模アジャイルのリーダー向けの CT-ATLaS は★3の敵とボスから
+      { ...q('agile', 1, 'ふくらむ「ついでにこれも」', 'ついでにこれも', 1, 'スプリントの途中で、やることを増やしていくバグ。', ['ついでにこれも！'], ['agile-4', 'at-2']), sources: AGILE_INTRO },
+      { ...q('agile', 2, 'まぼろし「完了の定義？」', '完了の定義？', 2, '何をもって完了かが決まっていないバグ。', ['完了です！ たぶん！'], ['at-4', 'agile-4']), sources: AGILE_INTRO },
+      { ...q('agile', 3, '後回し「テストは次のスプリントで」', 'テストは次のスプリントで', 2, 'テストを次へ次へと送り続けるバグ。', ['次のスプリントで！'], ['agile-3', 'agile-1']), sources: AGILE_INTRO },
       q('agile', 4, 'すれちがう「それは開発の仕事です」', 'それは開発の仕事です', 3, 'チームの中で品質を押しつけ合うバグ。', ['それはQAの仕事です！'], ['at-5', 'at-1']),
     ],
     boss: boss('agile', '品質はQAの担当', 'streak', '品質をだれか一人に押しつけて生まれたルートコーズ。', ['チームみんなで品質を……耳が痛いなぁ。', 'dodge'], ['品質はQAの担当です！'], ['agile-3', 'at-5']),

@@ -6,7 +6,7 @@ import { runBattle, asset, esc, BATTLE_IMAGES, type BattleOptions, type BattleOu
 import { enemyArt, wantedArtId } from './enemyArt';
 import { audioOn, audioPrefs, audioPrefsForQuery, battleMusic, cardSound, installAudioUnlock, playMusic, playSe, screenMusic, setAudioPrefs, stopMusic, toggleAudio } from './audio';
 import { REGIONS, FINAL_BOSS, DUNGEON_BG, FINAL_BG, battleConfigFor, regionOf, type Quest, type Region } from './content';
-import { ALL_QUESTIONS, askedLast, freshOrder, mastery, pickQuestions, questionsFor, shelfMastery } from './pool';
+import { ALL_QUESTIONS, askedLast, freshOrder, mastery, pickQuestions, questPool, questionsFor, shelfMastery } from './pool';
 import { openToPlayer, runQuestions, unseenForms } from './forms';
 import { FL_QUESTIONS } from './questions-fl';
 import type { GenreId, QuizQuestion, ShelfId } from './questions';
@@ -97,7 +97,11 @@ let save: Save = loadSave() ?? newSave('');
 /** 画面の上に出すお知らせ（道が開いた など）。次に画面を描いたときに出す */
 const toasts: string[] = [];
 /** カードのポップアップ：手に入れた・失った・保険で守った。次に画面を描いたあと、1枚ずつ順に出す */
-type CardPop = { card: Card; mode: 'got' | 'lost' | 'kept' };
+/**
+ * カードのポップアップ。picked は、連戦の途中で敵が落としたカード（持ち帰るまで自分のものではなく、倒れると失う）。
+ * 結果画面の「拾ったカード N枚」と言葉をそろえて「拾った」と出す。正解・条件つきのカードは、その場で自分のものになるので「手に入れた」
+ */
+type CardPop = { card: Card; mode: 'got' | 'lost' | 'kept'; picked?: boolean };
 /** 地域のバグが止まった・道が開いた などの大きな出来事。カードと同じ並びで、絵と見出しだけを出す */
 type NewsPop = { news: string; image: string };
 /** 昇格試験を受けられるようになった（とてもめでたいので、次のランクの紋章を大きく出して祝う）。points：届いた貢献度 */
@@ -824,13 +828,17 @@ const battleResult = (out: BattleOutcome, genre: GenreId) => ({
 /** 連戦の出題：地域のジャンルの問題。言の葉の書庫は、出発のときに選んだ棚（開いている棚だけ）の用語の問題 */
 const stageQuestions = (r: Region, run: Run) => (r.genre === 'terms' ? shelfQuestions(save, run.shelves) : questionsFor(r.genre));
 
-/** 連戦の今の敵に出す問題（草原の1周目は、その敵で出せる答え方に絞り、新しい答え方を1問目に出す） */
-const runOrder = (r: Region, run: Run, focus: string[]) => runQuestions(save, r.genre, stageQuestions(r, run), focus, run.stage, runStages(r.genre).length, run.asked ?? []);
+/**
+ * 連戦の今の敵に出す問題（草原の1周目は、その敵で出せる答え方に絞り、新しい答え方を1問目に出す）。
+ * sources がある敵（風車の村の★1〜2など）は、そのシラバスの問題だけから出す
+ */
+const runOrder = (r: Region, run: Run, focus: string[], sources?: string[]) =>
+  runQuestions(save, r.genre, questPool(stageQuestions(r, run), sources), focus, run.stage, runStages(r.genre).length, run.asked ?? []);
 
 async function questBattle(r: Region, run: Run, first = false, resume?: BattleSave) {
   const q = r.quests[run.stage];
   const before = save;
-  const order = runOrder(r, run, q.focus);
+  const order = runOrder(r, run, q.focus, q.sources);
   const out = await fight({
     resume, onCheckpoint: b => keepRun(run, first, b),
     kind: 'quest', questions: order.questions, fixedFirst: order.fixedFirst, inOrder: true,
@@ -864,9 +872,9 @@ async function questBattle(r: Region, run: Run, first = false, resume?: BattleSa
         ? pick<GoddessLine>([['なんとか倒せたね！ まちがえた問題は、解説をもう一度見ておこう。', 'explain'], ['勝てた！ 次は解説を思い出しながらいこう。', 'smile']])
         : pick<GoddessLine>([['さすがテストのプロ！ ……え、ワタシのコード？ 見なくていいよ!?', 'dodge'], ['やった！ この調子で、ほかのバグもよろしくね〜。', 'point'], ['いい指摘！ ワタシのバグ、ちょっと減った気がする！', 'joy']]);
   const got = d.drop ? pendingCards(won).find(c => c.source === q.id) : undefined;
-  if (got) cardPops.push({ card: got, mode: 'got' });
+  if (got) cardPops.push({ card: got, mode: 'got', picked: true });
   // カードが落ちなかったことは書かない（ポップアップが出ないので分かる）。次に倒せば必ず落ちることだけ知らせる
-  const pity = !d.drop && !save.huntCards.includes(q.id) && (save.huntMiss[q.id] ?? 0) >= DROP_PITY ? ['次に倒せば、カードを必ず落とす！'] : [];
+  const pity = !d.drop && !save.huntCards.includes(q.id) && (save.huntMiss[q.id] ?? 0) >= DROP_PITY ? [`次に${esc(q.name)}を倒せば、カードを必ず落とす！`] : [];
   popExamReady(before);
   const notes = pity;
   // 帰るか進むかを選ぶ画面。応急手当を使うと、HPを回復して同じ画面を出し直す。
@@ -2271,22 +2279,23 @@ function examPop({ exam, points }: ExamPop, more: boolean): Promise<void> {
 }
 
 /** カード1枚のポップアップ。閉じたら終わる */
-function cardPop({ card: c, mode }: CardPop, more: boolean): Promise<void> {
+function cardPop({ card: c, mode, picked }: CardPop, more: boolean): Promise<void> {
   const pop = document.createElement('div');
   pop.className = `m-gotpop ${mode} r${c.rarity}${FX ? '' : ' still'}`;
   if (mode !== 'lost') playSe(cardSound(c.rarity, mode));
-  const line = mode === 'got' ? gotLine(c) : mode === 'kept' ? keptLine(c) : lostLine(c);
+  const line = mode === 'got' ? `${gotLine(c)}${picked ? ' 倒れずにギルドへ持ち帰れば、あなたのものだよ。' : ''}` : mode === 'kept' ? keptLine(c) : lostLine(c);
+  const title = picked ? `「${c.name}」を拾った！` : POP_TITLE[mode](c.name);
   const sparkles = mode === 'lost' ? '' : popSparkles();
   pop.innerHTML = `
     <div class="m-gotpop-shade"></div>
-    <div class="m-gotpop-body" role="dialog" aria-label="${esc(POP_TITLE[mode](c.name))}">
+    <div class="m-gotpop-body" role="dialog" aria-label="${esc(title)}">
       <div class="m-gotpop-card">
         <div class="m-gotpop-rays"></div>
         <div class="m-gotpop-pic"><img src="${asset(c.image!)}" alt=""></div>
         ${sparkles}
       </div>
       <div class="m-gotpop-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span></div>
-      <h2>${esc(POP_TITLE[mode](c.name))}</h2>
+      <h2>${esc(title)}</h2>
       <div class="window m-talk">${face(mode === 'got' ? gotMood(c) : mode === 'kept' ? 'smile' : 'worry')}<div class="m-talk-body"><b>女神</b><p>${esc(line)}</p></div></div>
       <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>
     </div>`;

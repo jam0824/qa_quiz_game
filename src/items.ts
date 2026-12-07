@@ -31,7 +31,7 @@ export const ITEMS: Record<ItemId, Item> = {
   },
   retry: {
     name: 'リトライ', timing: 'battle', weight: 18, image: 'items/retry.webp',
-    effect: '次にまちがえたとき1回だけ、ダメージを受けずに答え直せる（時間切れは守れない）。まちがえないまま戦闘が終われば、カードは残る',
+    effect: '戦闘中に押して準備しておくと、そのあと最初にまちがえたとき1回だけ、ダメージを受けずに答え直せる（時間切れは守れない）。まちがえないまま戦闘が終われば、カードは残る',
   },
   firstaid: {
     name: '応急手当', timing: 'between', weight: 16, image: 'items/firstaid.webp',
