@@ -3,7 +3,8 @@
 // 部屋は、ふつうの敵・強敵・休憩所・商人・宝箱・イベント（女神が事情を話す）・分野の扉。
 // 強敵と宝箱からは、その潜りのあいだだけ効く「遺物」が手に入る（地上へは持ち帰れない）。
 // 賞金は帰るまで預かりで、倒れるとなくなる。毎回1階から（スナップショットは使えない）
-import { BOSS_RULES, DEFAULT_CONFIG, type BattleConfig, type BossRule } from './battle';
+import { BOSS_RULES, DEFAULT_CONFIG, VOWS, type BattleConfig, type BossRule, type VowId } from './battle';
+import { VOW_BOUNTY } from './wanted';
 import { MAX_HP, type Save } from './progress';
 import { drawItem, type ItemId } from './items';
 import type { GenreId } from './questions';
@@ -24,7 +25,8 @@ export const DUNGEON_LORD = {
 /** n階の敵の強さ。降りるほど硬く、攻撃が痛い。10階は迷宮の主 */
 export function floorConfig(floor: number): BattleConfig {
   if (floor >= DUNGEON_FLOORS) return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 110, enemyAttack: 30, clearBonus: 150 };
-  return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 30 + 5 * floor, enemyAttack: 10 + 2 * floor, clearBonus: 10 + 5 * floor };
+  // 攻撃は 10+階。10+2×階だった時は、正答率75%の遊び手の踏破が3割に届かず、多くは主の手前で削り倒されていた（試算。dungeonSim.ts）
+  return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 30 + 5 * floor, enemyAttack: 10 + floor, clearBonus: 10 + 5 * floor };
 }
 
 // ===== 部屋・遺物・イベント =====
@@ -86,15 +88,25 @@ export type Delve = {
   /** 分野の扉で選べる分野（読み込み直しても変わらないよう、入ったときに決めて残す）と、選んだ分野 */
   genres?: GenreId[];
   genre?: GenreId;
+  /** 出発の前に立てた誓約（その潜りのあいだ、どの階の戦いにも効く） */
+  vows?: VowId[];
 };
 
-export const startDelve = (): Delve => ({ floor: 1, hp: MAX_HP, money: 0 });
+export const startDelve = (vows: VowId[] = []): Delve => ({ floor: 1, hp: MAX_HP, money: 0, ...(vows.length ? { vows } : {}) });
+/** 地下迷宮の誓約は、一度10階を倒してから選べる（はじめて潜る人は今までどおり） */
+export const dungeonVowsOpen = (s: Save) => s.tally.dungeonBest >= DUNGEON_FLOORS;
+/** 立てた誓約（知らない名前は捨てる） */
+const vowsOf = (d: Delve): VowId[] => (d.vows ?? []).filter(v => v in VOWS);
+/** 誓約1つにつき、賞金が VOW_BOUNTY ふえる（地域の連戦と同じ割合） */
+const vowRate = (d: Delve) => 1 + VOW_BOUNTY * vowsOf(d).length;
 /** 最大HP（リファクタリングの槌でふえる） */
 export const delveMaxHp = (d: Delve) => d.maxHp ?? MAX_HP;
 const has = (d: Delve, r: RelicId) => !!d.relics?.includes(r);
 
 /** リファクタリングの槌：階を突破するたびに、最大HPとHPがこれだけふえる */
 export const HAMMER_HP = 5;
+/** 迷宮の主の手前の休憩所で回復するHP（主の階へ降りるとき、いつも） */
+export const LORD_REST = 30;
 
 /**
  * 階を突破して次の階へ（戦って倒した階も、戦わない部屋も）。部屋ごとの状態は消す。
@@ -104,11 +116,13 @@ export function winFloor(d: Delve, hpLeft: number, asked: string[] = [], streak?
   const battled = d.room === undefined || BATTLE_ROOMS.includes(d.room);
   const grow = has(d, 'hammer') ? HAMMER_HP : 0;
   const maxHp = delveMaxHp(d) + grow;
+  // 迷宮の主の階へ降りるときは、手前の休憩所でひと息つく（主だけが急にきつかったため。21回目のプレイテストと試算）
+  const lordRest = d.floor + 1 === DUNGEON_FLOORS ? LORD_REST : 0;
   const { doors: _doors, room: _room, rule: _rule, event: _event, shop: _shop, genres: _genres, genre: _genre, doubled: _doubled, ...rest } = d;
   return {
     ...rest,
     floor: d.floor + 1,
-    hp: Math.max(0, Math.min(maxHp, hpLeft + (hpLeft > 0 ? grow : 0))),
+    hp: Math.max(0, Math.min(maxHp, hpLeft + (hpLeft > 0 ? grow + lordRest : 0))),
     asked: [...(d.asked ?? []), ...asked],
     ...(grow ? { maxHp } : {}),
     ...(streak !== undefined ? { streak } : {}),
@@ -183,6 +197,7 @@ export function roomConfig(d: Delve): BattleConfig {
     ...(elite && d.rule ? { rule: d.rule } : {}),
     ...(d.next?.trap ? { trap: true } : {}),
     ...(Object.keys(relics).length ? { relics } : {}),
+    ...(vowsOf(d).length ? { vows: vowsOf(d) } : {}),
   };
 }
 
@@ -260,7 +275,9 @@ export type Reward = 'heal' | 'money' | 'item';
 /** 選べるごほうび。持ち枠が埋まっていたら道具のカードは選べない */
 export const rewardOptions = (s: Save): Reward[] => (s.items.length < s.slots ? ['heal', 'money', 'item'] : ['heal', 'money']);
 /** ごほうびの賞金：倒した階×10。本番環境の罠の階を倒したなら2倍 */
-export const rewardMoney = (d: Delve) => floorMoney(d.floor - 1) * (d.doubled ? 2 : 1);
+export const rewardMoney = (d: Delve) => Math.round(floorMoney(d.floor - 1) * (d.doubled ? 2 : 1) * vowRate(d));
+/** 迷宮の主を倒した賞金（誓約でふえる） */
+export const lordMoney = (d: Delve) => Math.round(floorMoney(DUNGEON_FLOORS) * vowRate(d));
 
 /** ごほうびを受け取る。d は次の階へ進んだあとの状態（倒した階は d.floor - 1） */
 export function takeReward(s: Save, d: Delve, r: Reward, rng: () => number = Math.random): { save: Save; delve: Delve; item?: ItemId } {
@@ -272,9 +289,15 @@ export function takeReward(s: Save, d: Delve, r: Reward, rng: () => number = Mat
   return { save: { ...s, items: [...s.items, item] }, delve: rest, item };
 }
 
-/** 倒した階の深さを記録する（浅い階では下がらない）。倒れても、そこまで降りた記録は残る */
-export const noteDepth = (s: Save, d: Delve): Save =>
-  d.floor - 1 > s.tally.dungeonBest ? { ...s, tally: { ...s.tally, dungeonBest: d.floor - 1 } } : s;
+/**
+ * 倒した階の深さを記録する（浅い階では下がらない）。倒れても、そこまで降りた記録は残る。
+ * 踏破したときは、立てた誓約の数も記録する（いちばん多いとき）
+ */
+export function noteDepth(s: Save, d: Delve): Save {
+  const depth = Math.max(s.tally.dungeonBest, d.floor - 1);
+  const vows = d.floor > DUNGEON_FLOORS ? Math.max(s.tally.dungeonVows, vowsOf(d).length) : s.tally.dungeonVows;
+  return depth === s.tally.dungeonBest && vows === s.tally.dungeonVows ? s : { ...s, tally: { ...s.tally, dungeonBest: depth, dungeonVows: vows } };
+}
 
 /** 地上へ帰る：預かりの賞金を受け取る */
 export const bankDelve = (s: Save, d: Delve): Save => ({ ...noteDepth(s, d), money: s.money + d.money });

@@ -1373,6 +1373,8 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-relic small { font-size: .78em; color: #5a4630; line-height: 1.35; }
 /* 次に戦う階だけの効き目・技術的負債 */
 .m-delve-notes { margin: .3em 0; padding-left: 1.2em; text-align: left; font-size: .85em; font-weight: 700; color: #7a2a6e; }
+/* 迷宮の主の手前の休憩所で回復した（主の階へ降りるとき、いつも） */
+.m-lord-rest { margin: .3em 0; padding: .2em .7em; border-radius: 8px; background: rgba(60, 150, 90, .14); color: #1f6a3a; font-weight: 800; }
 /* 部屋の画面・イベントの選ぶボタンは、長い文でも折り返して収める */
 .m-room-buttons { flex-wrap: wrap; }
 .m-room-buttons .big-button { white-space: normal; line-height: 1.35; }

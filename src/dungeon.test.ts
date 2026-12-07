@@ -5,19 +5,26 @@ import {
   DUNGEON_FLOORS, floorConfig, startDelve, winFloor, delveCleared, rewardOptions, takeReward, bankDelve, HEAL_REWARD, floorMoney,
   ROOMS, RELICS, ROOM_IDS, RELIC_IDS, pickDoors, enterRoom, roomConfig, relicChoices, gainRelic, noteAnswers, delveMaxHp,
   restHeal, REST_HEAL, borrowDebt, debtMoney, enterTrap, hirePair, chestTrap, regressionResult, shopOffers, buyShopItem, buyShopRelic,
-  SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, eventsFor, genreChoices, ELITE_HP, DEBT_HP, HAMMER_HP,
+  SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, eventsFor, genreChoices, ELITE_HP, DEBT_HP, HAMMER_HP, LORD_REST,
+  dungeonVowsOpen, rewardMoney, lordMoney, noteDepth,
 } from './dungeon';
 
 describe('地下迷宮の階', () => {
   it('10階まで。降りるほど敵が硬く、攻撃が痛い', () => {
     expect(DUNGEON_FLOORS).toBe(10);
-    expect(floorConfig(1)).toMatchObject({ enemyMaxHp: 35, enemyAttack: 12 });
-    expect(floorConfig(9)).toMatchObject({ enemyMaxHp: 75, enemyAttack: 28 });
+    expect(floorConfig(1)).toMatchObject({ enemyMaxHp: 35, enemyAttack: 11 });
+    expect(floorConfig(9)).toMatchObject({ enemyMaxHp: 75, enemyAttack: 19 });
     expect(floorConfig(3).intents).toBe(true);
   });
 
   it('10階は迷宮の主', () => {
     expect(floorConfig(10)).toMatchObject({ enemyMaxHp: 110, enemyAttack: 30 });
+  });
+
+  it('迷宮の主の階へ降りるときは、手前の休憩所でHPが回復する（最大HPまで）', () => {
+    expect(winFloor({ floor: 9, hp: 40, money: 0 }, 40).hp).toBe(40 + LORD_REST);
+    expect(winFloor({ floor: 9, hp: 90, money: 0 }, 90).hp).toBe(MAX_HP);
+    expect(winFloor({ floor: 8, hp: 40, money: 0 }, 40).hp).toBe(40);
   });
 
   it('1階から、HP満タン・預かりの賞金0で降りる', () => {
@@ -244,5 +251,40 @@ describe('分野の扉', () => {
     const d = { ...enterRoom(at({ floor: 3 }), 'genre', () => 0), genre: 'ai' as const };
     expect(d.genre).toBe('ai');
     expect(winFloor(d, 80).genre).toBeUndefined();
+  });
+});
+
+describe('地下迷宮の誓約（一度踏破すると、出発の前に選べる）', () => {
+  it('一度10階を倒すまでは選べない', () => {
+    expect(dungeonVowsOpen(newSave('a'))).toBe(false);
+    const s = newSave('a');
+    expect(dungeonVowsOpen({ ...s, tally: { ...s.tally, dungeonBest: 9 } })).toBe(false);
+    expect(dungeonVowsOpen({ ...s, tally: { ...s.tally, dungeonBest: 10 } })).toBe(true);
+  });
+
+  it('立てた誓約は、どの階の戦いにも効く', () => {
+    const d = startDelve(['pain', 'tough']);
+    expect(d.vows).toEqual(['pain', 'tough']);
+    expect(roomConfig(d).vows).toEqual(['pain', 'tough']);
+    expect(roomConfig({ ...d, floor: 10 }).vows).toEqual(['pain', 'tough']);
+    expect(startDelve()).toEqual({ floor: 1, hp: MAX_HP, money: 0 });
+    expect(roomConfig(startDelve()).vows).toBeUndefined();
+  });
+
+  it('誓約1つにつき、ごほうびの賞金と踏破の賞金が2割ふえる', () => {
+    const plain = { floor: 5, hp: 50, money: 0 };
+    expect(rewardMoney({ ...plain, vows: ['pain', 'tough'] })).toBe(Math.round(rewardMoney(plain) * 1.4));
+    expect(lordMoney({ ...plain, vows: ['quick'] })).toBe(Math.round(lordMoney(plain) * 1.2));
+    expect(lordMoney(plain)).toBe(floorMoney(DUNGEON_FLOORS));
+  });
+
+  it('踏破したときの誓約の数を、いちばん多いときで記録に残す（踏破しなければ残さない）', () => {
+    let s = newSave('a');
+    s = noteDepth(s, { floor: 11, hp: 10, money: 0, vows: ['pain', 'tough'] });
+    expect(s.tally.dungeonVows).toBe(2);
+    s = noteDepth(s, { floor: 11, hp: 10, money: 0, vows: ['pain'] });
+    expect(s.tally.dungeonVows).toBe(2);
+    s = noteDepth(s, { floor: 8, hp: 10, money: 0, vows: ['pain', 'tough', 'dark'] });
+    expect(s.tally.dungeonVows).toBe(2);
   });
 });

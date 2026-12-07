@@ -57,8 +57,8 @@ import { CARDS, CARD_TOTAL, vowCard, collectionRate, earnCards, gotLine, gotMood
 import { regionOpen, regionHint, openShelves, shelfQuestions, specialsOpen, specialQuestions, winSpecial, MAP_PRICE, buyMap, dungeonOpen, takeNews, type Special } from './unlock';
 import {
   DUNGEON_FLOORS, DUNGEON_LORD, HEAL_REWARD, floorMoney, startDelve, winFloor, rewardOptions, takeReward, noteDepth, bankDelve,
-  ROOMS, ROOM_IDS, RELICS, DEBT_HP, REST_HEAL, RETRY_HEAL, REGRESSION_HEAL, REGRESSION_DAMAGE, SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, HAMMER_HP,
-  pickDoors, enterRoom, roomConfig, relicChoices, gainRelic, noteAnswers, delveMaxHp, restHeal, retryHeal, borrowDebt, debtMoney,
+  ROOMS, ROOM_IDS, RELICS, DEBT_HP, REST_HEAL, RETRY_HEAL, REGRESSION_HEAL, REGRESSION_DAMAGE, SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, HAMMER_HP, LORD_REST,
+  pickDoors, enterRoom, roomConfig, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, restHeal, retryHeal, borrowDebt, debtMoney,
   enterTrap, hirePair, chestTrap, regressionResult, buyShopItem, buyShopRelic, genreChoices, rewardMoney,
   type Delve, type Reward, type Room, type RelicId, type DungeonEvent,
 } from './dungeon';
@@ -731,7 +731,7 @@ function worldMap(selected: MapPin = mapSelected) {
       <div class="m-side-label">ノンジャンル</div>
       <h3>地下迷宮</h3>
       <div class="m-side-place">忘れられた地下迷宮（10階）</div>
-      ${dOpen ? `<dl class="m-dl"><dt>出題</dt><dd>全部のジャンル</dd><dt>最深</dt><dd>${save.tally.dungeonBest ? `地下${save.tally.dungeonBest}階まで突破` : 'まだ'}</dd></dl>
+      ${dOpen ? `<dl class="m-dl"><dt>出題</dt><dd>全部のジャンル</dd><dt>最深</dt><dd>${save.tally.dungeonBest ? `地下${save.tally.dungeonBest}階まで突破${save.tally.dungeonVows ? `（誓約${save.tally.dungeonVows}つで踏破）` : ''}` : 'まだ'}</dd></dl>
       <p class="m-note">階ごとに、2つの扉から次の部屋（敵・休憩所・宝箱・行商人など）を選ぶ。強敵や宝箱で、その潜りのあいだだけ効く遺物が手に入る。HPは持ち越し。賞金は地上へ帰るまで預かりで、倒れるとなくなる</p>
       ${btn('dungeon', 'もぐる', 'big-button', 'data-focus')}`
       : `<p class="m-maphint">入口の場所は、古い地図に描かれているらしい。ギルドの交換所で売られているとか……</p><button class="big-button" disabled>まだ行けない</button>`}`;
@@ -757,7 +757,8 @@ function worldMap(selected: MapPin = mapSelected) {
     pin: el => worldMap(el.dataset.genre as MapPin),
     go: () => r && open && route(r),
     final: () => bossIntro(null),
-    dungeon: () => void floorBattle(startDelve()),
+    // 一度踏破したら、誓約を選ぶ入口の画面を挟む
+    dungeon: () => (dungeonVowsOpen(save) ? dungeonGate() : void floorBattle(startDelve())),
   }, () => {
     // スマホの地図は横に流すので、選んでいる地域が見える位置にしておく
     const scroller = screen.querySelector<HTMLElement>('.m-mapscroll');
@@ -2039,13 +2040,13 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
   const next = winFloor(noted, out.state.playerHp, out.answers.map(a => a.id), out.state.streak);
   persist(noteDepth(save, next));
   if (lord) {
-    const total = next.money + floorMoney(DUNGEON_FLOORS);
+    const total = next.money + lordMoney(next);
     persist(bankDelve(save, { ...next, money: total }));
     clearJourney();
     popExamReady(before);
     result(out, {
       head: '地下迷宮 踏破！',
-      notes: [],
+      notes: next.vows?.length ? [`誓約${next.vows.length}つで踏破！`] : [],
       bounty: total,
       hp: next.hp,
       maxHp: delveMaxHp(next),
@@ -2098,6 +2099,36 @@ function rewardButtons(next: Delve): Choice[] {
   }] as const);
 }
 
+/**
+ * 地下迷宮の入口：誓約を選んでから潜る（一度踏破してから）。選んだ誓約は、地域の連戦と同じく次に出発するときも残る。
+ * 21回目のプレイテストで、慣れた人には簡単すぎて踏破したあと潜る理由が無く、試算でも誓約の「痛手」「敵が硬い」で
+ * 正答率90%の遊び手の踏破が9割から6割まで下がったため、難しさは遊ぶ人が自分で選んで上げる
+ */
+function dungeonGate() {
+  const vows = VOW_IDS.filter(v => vowPick.includes(v));
+  const best = save.tally.dungeonVows;
+  render('delve', `
+    ${dimBg(DUNGEON_BG)}
+    ${center(`<div class="window m-card m-result-card m-delve m-gate">
+      <h2>忘れられた地下迷宮</h2>
+      <p class="m-note">踏破の記録：${best ? `誓約${best}つで踏破` : '誓約なしで踏破'}</p>
+      <div class="m-vows">
+        <div class="m-vows-head">誓約<small>${vows.length ? `${vows.length}つ：賞金 ×${(1 + VOW_BOUNTY * vows.length).toFixed(1)}。踏破すると記録に残る` : `選ぶほど危なくなる。1つにつき、賞金 +${Math.round(VOW_BOUNTY * 100)}%`}</small></div>
+        <div class="m-vow-list">${VOW_IDS.map(v => `<button class="m-vow${vows.includes(v) ? ' on' : ''}" data-act="vow" data-vow="${v}" aria-pressed="${vows.includes(v)}"><b>${VOWS[v].name}</b><small>${VOWS[v].note}</small></button>`).join('')}</div>
+      </div>
+      <div class="m-accept-buttons">${btn('back', '世界地図へ', 'big-button sub')}${btn('go', vows.length ? `誓約${vows.length}つで もぐる` : 'もぐる', 'big-button', 'data-focus')}</div>
+    </div>`, 'm-tall')}
+    ${talk('一度踏破したから、誓約を立てて潜れるよ。立てるほど危ないけど、賞金がふえるの。', 'explain')}`, {
+    vow: el => {
+      const v = el.dataset.vow as VowId;
+      vowPick = vowPick.includes(v) ? vowPick.filter(x => x !== v) : [...vowPick, v];
+      dungeonGate();
+    },
+    back: () => worldMap('dungeon'),
+    go: () => void floorBattle(startDelve(vows)),
+  });
+}
+
 /** 持っている遺物の並び（名前と効き目）。無ければ空 */
 function relicList(d: Delve): string {
   if (!d.relics?.length) return '';
@@ -2109,10 +2140,12 @@ function relicList(d: Delve): string {
 
 /** 次に戦う階だけの効き目と、技術的負債（階のあいだに出す） */
 function delveNotes(d: Delve): string {
+  const vowed = (d.vows ?? []).filter(v => v in VOWS);
   const notes = [
     ...(d.next?.trap ? ['次に戦う階は本番環境：敵の予告が見えない（賞金2倍）'] : []),
     ...(d.next?.pair ? ['ペアテストの仲間：次に戦う階で、選択肢を1つ消してくれる'] : []),
     ...(d.relics?.includes('hammer') ? [`リファクタリングの槌：最大HP ${MAX_HP} → ${delveMaxHp(d)}（階を突破するたびに+${HAMMER_HP}）`] : []),
+    ...(vowed.length ? [`誓約 ${vowed.map(v => VOWS[v].short).join('・')}：どの階にも効く（賞金 ×${(1 + VOW_BOUNTY * vowed.length).toFixed(1)}）`] : []),
     ...(d.debt ? [`技術的負債 ${d.debt}：この先の敵のHPが${Math.round(DEBT_HP * d.debt * 100)}%多い`] : []),
   ];
   return notes.length ? `<ul class="m-delve-notes">${notes.map(n => `<li>${n}</li>`).join('')}</ul>` : '';
@@ -2135,7 +2168,7 @@ function delveBetween(d: Delve, line: GoddessLine) {
       ${relicList(here)}
       ${delveNotes(here)}
       ${lordNext
-        ? routePath(here.floor - 1, DUNGEON_FLOORS, `【ボス】${DUNGEON_LORD.name}`)
+        ? `<p class="m-note m-lord-rest">迷宮の主の手前の休憩所で、ひと息ついた（HP +${LORD_REST}。最大HPまで）</p>${routePath(here.floor - 1, DUNGEON_FLOORS, `【ボス】${DUNGEON_LORD.name}`)}`
         : `<p class="m-door-head">地下${here.floor}階：進む扉を選ぶ</p><div class="m-doors">${doors.map(door).join('')}</div>`}
       <p class="m-note m-delve-note">倒れると預かりの賞金はなくなる。帰れば受け取れる（次はまた地下1階から）</p>
       <div class="m-accept-buttons">${canAid ? btn('aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, 'm-tool-btn') : ''}${btn('home', '地上へ帰る', 'big-button sub')}${lordNext ? btn('down', '迷宮の主に挑む', 'big-button', 'data-focus') : ''}</div>
@@ -2862,6 +2895,10 @@ const DEV_JUMP: Record<string, () => void> = {
   ...Object.fromEntries(ROOM_IDS.map(r => [`room-${r}`, () => goRoom(openRoom(debugDelve(), r))])),
   ...Object.fromEntries((['debt', 'trap', 'pair', 'regression'] as DungeonEvent[]).map(e => [`event-${e}`, () => goRoom({ ...debugDelve(), room: 'event', event: e })])),
   relic: () => relicPick(debugDelve(), relicChoices(debugDelve())),
+  // 地下迷宮の入口（一度踏破したあと、誓約を選ぶ画面）
+  gate: () => dungeonGate(),
+  // 迷宮の主の手前（9階を突破して、休憩所で回復したところ）
+  lord: () => delveBetween(winFloor({ ...debugDelve(), floor: 9, hp: 50 }, 50), ['次はいよいよ迷宮の主だよ！', 'explain']),
   special: () => specialAccept(specialsOpen(save)[0] ?? SPECIALS_FALLBACK()), trueending: () => showTrueEnding(true), license: () => license(),
   // 札がたくさん出たボス撃破の結果（画面に収まるかの確認用）
   clear: () => (cardPops.push({ card: CARDS[5], mode: 'got' }, { news: 'はじまりの草原のバグが止まった！', image: 'bg_field.png' }, { news: '世界の中心への道が開いた！', image: 'pop_world_center.webp' }, { card: CARDS.find(c => c.kind === 'cond')!, mode: 'got' }, { exam: 'E', points: 100 }), result({ won: true, points: 150, answers: [], hunted: [{ id: 'x', bounty: 5 }], state: { correctCount: 5, answeredCount: 5, maxCombo: 5, maxStreak: 5, playerHp: 100, config: DEFAULT_CONFIG } } as unknown as Fought, {
