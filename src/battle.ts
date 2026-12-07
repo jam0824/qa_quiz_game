@@ -235,6 +235,8 @@ export type AnswerResult = {
   echo?: boolean;
   /** 正解したターンの反撃でHPが尽きた（まちがえて倒れたのではなく、力尽きた） */
   exhausted?: boolean;
+  /** 背水で守っていて、HPが尽きるダメージを受けたが、HP1で踏みとどまった */
+  heldOn?: boolean;
 };
 
 export type BattlePhase = 'question' | 'feedback' | 'won' | 'lost';
@@ -256,6 +258,8 @@ export type BattleState = {
   lastResult: AnswerResult | null;
   /** いまの問題の作戦 */
   tactic: Tactic;
+  /** いまの問題で道具「背水」を使ったか（守るとHP1で踏みとどまり、攻めると与えるダメージ3倍。次の問題で切れる） */
+  lastStand?: boolean;
   /** 連続正解の数（戦いをまたいで持ちこせる。まちがえると0） */
   streak: number;
   /** 問題の難しさ。渡されていれば、連続正解に合わせて難しい問題を先に出す */
@@ -453,7 +457,7 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   const lied = shown !== 'unknown' && shown !== state.current.intent;
   if (!correct) {
     // 時間切れは答えていないので、作戦では増えも減りもしない
-    const damageToPlayer = c.exam ? 0 : Math.round(c.enemyAttack * (timedOut ? 1 : tactic.take) * intent.take * takeRate(c));
+    const { damage: damageToPlayer, heldOn } = holdOn(state, c.exam ? 0 : Math.round(c.enemyAttack * (timedOut ? 1 : tactic.take) * intent.take * takeRate(c)));
     // まちがえると自動で直って回復するボス
     const regen = c.rule === 'regen' && state.enemyHp > 0 ? Math.min(REGEN_HP, c.enemyMaxHp - state.enemyHp) : 0;
     // 聞き返すボス：まちがえた問題を、1問はさんでもう一度出す（山が空なら、作り直した山に入れる）
@@ -469,13 +473,14 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
       combo: 0,
       streak: 0,
       answeredCount: state.answeredCount + 1,
-      lastResult: { correct: false, timedOut, critical: false, combo: 0, streak: 0, damageToEnemy: 0, damageToPlayer, ...(regen ? { regen } : {}), ...(lied ? { lied } : {}), ...(echo ? { echo } : {}) },
+      lastResult: { correct: false, timedOut, critical: false, combo: 0, streak: 0, damageToEnemy: 0, damageToPlayer, ...(regen ? { regen } : {}), ...(lied ? { lied } : {}), ...(echo ? { echo } : {}), ...(heldOn ? { heldOn } : {}) },
     };
   }
   const combo = state.combo + 1;
   const bonus = Math.min((combo - 1) * c.comboBonus, c.comboBonusMax);
   const critical = elapsedSec <= state.current.timeLimit * c.criticalRatio;
-  let damageToEnemy = Math.floor((c.baseDamage + bonus) * (critical ? c.criticalMultiplier : 1) * tactic.deal * intent.deal);
+  const deal = state.lastStand && state.tactic === 'attack' ? LAST_STAND_DEAL : tactic.deal;
+  let damageToEnemy = Math.floor((c.baseDamage + bonus) * (critical ? c.criticalMultiplier : 1) * deal * intent.deal);
   // 硬いボスは、クリティカルでないと半分しか通らない
   if (c.rule === 'armor' && !critical) damageToEnemy = Math.floor(damageToEnemy / 2);
   // 2問続けて正解しないと通らないボス
@@ -488,7 +493,7 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   // 敵は予告どおりに動く：倒しきれなければ反撃が来る（起き上がったときは来ない）。
   // 正解したターンの反撃でHPが尽きたら「力尽きた」。まちがい・時間切れで倒れたのとは区別する（連戦では持ち帰れる）
   const counter = c.intents && enemyHp > 0 && !revived ? Math.round(c.enemyAttack * intent.counter * tactic.counter * takeRate(c)) : 0;
-  const damageToPlayer = Math.min(counter, state.playerHp);
+  const { damage: damageToPlayer, heldOn } = holdOn(state, Math.min(counter, state.playerHp));
   const exhausted = counter > 0 && damageToPlayer === state.playerHp;
   return {
     ...state,
@@ -504,9 +509,33 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
     answeredCount: state.answeredCount + 1,
     lastResult: {
       correct: true, timedOut: false, critical, combo, streak: state.streak + 1, damageToEnemy, damageToPlayer,
-      ...(blocked ? { blocked } : {}), ...(revived ? { revived } : {}), ...(lied ? { lied } : {}), ...(exhausted ? { exhausted } : {}),
+      ...(blocked ? { blocked } : {}), ...(revived ? { revived } : {}), ...(lied ? { lied } : {}), ...(exhausted ? { exhausted } : {}), ...(heldOn ? { heldOn } : {}),
     },
   };
+}
+
+// ===== 道具「背水」：HPが少ないときの作戦の選び直し =====
+// HPが少ないと、守ってもまちがえれば倒れるので、作戦が「攻める」一択になる（7回目のプレイテスト）。
+// 背水を使うと、その1問だけ、守るなら倒れずに踏みとどまり、攻めるなら3倍になる（「生き残るか、倒しきるか」を選び直せる）
+/** 背水を使えるHPの割合（HPの棒が赤くなるのと同じ境目） */
+export const LAST_STAND_HP = 0.3;
+/** 背水で攻めたときの、与えるダメージの倍率（ふだんの「攻める」は2倍） */
+export const LAST_STAND_DEAL = 3;
+
+/** 背水を使えるか：問題が出ていて（作戦を選ぶ前）、まだ使っておらず、HPが3割以下 */
+export function canLastStand(state: BattleState): boolean {
+  return state.phase === 'question' && !state.lastStand && state.playerHp > 0 && state.playerHp <= state.config.playerMaxHp * LAST_STAND_HP;
+}
+
+/** 背水を使う。使えないときは何もしない */
+export function useLastStand(state: BattleState): BattleState {
+  return canLastStand(state) ? { ...state, lastStand: true } : state;
+}
+
+/** 背水で守っていて、HPが尽きるダメージなら、HP1が残るように減らす */
+function holdOn(state: BattleState, damage: number): { damage: number; heldOn: boolean } {
+  const held = !!state.lastStand && state.tactic === 'guard' && state.playerHp > 0 && damage >= state.playerHp;
+  return held ? { damage: state.playerHp - 1, heldOn: true } : { damage, heldOn: false };
 }
 
 /** 作戦を選ぶ。問題が出ているあいだだけ選べる */
@@ -562,7 +591,7 @@ export function proceed(state: BattleState): BattleState {
 function nextQuestion(state: BattleState): BattleState {
   const { question, queue, ramped } = drawNext(state.pool, state.queue, state.current.question.id, state.rng, state.streak, { difficultyOf: state.difficultyOf, solved: state.solved, asked: state.asked });
   const current = { ...present(question, state.config, state.rng, state.enemyHp), ...(ramped ? { ramped } : {}) };
-  return { ...state, phase: 'question', queue, current, lastResult: null, tactic: 'normal' };
+  return { ...state, phase: 'question', queue, current, lastResult: null, tactic: 'normal', lastStand: false };
 }
 
 export function calcRewards(state: BattleState) {

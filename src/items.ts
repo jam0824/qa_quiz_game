@@ -5,7 +5,7 @@ import { newCards, type Card } from './cards';
 
 export { SLOTS, SELL_PRICE };
 
-export type ItemId = 'cut' | 'debugger' | 'retry' | 'firstaid' | 'insurance' | 'snapshot';
+export type ItemId = 'cut' | 'debugger' | 'retry' | 'laststand' | 'firstaid' | 'insurance' | 'snapshot';
 
 /** 使う場面：battle 戦闘中に問題が出ているとき、between 連戦で敵を倒したあと、home 連戦の途中でギルドへ帰るとき、passive 持っているだけで効く */
 export type ItemTiming = 'battle' | 'between' | 'home' | 'passive';
@@ -32,6 +32,10 @@ export const ITEMS: Record<ItemId, Item> = {
   retry: {
     name: 'リトライ', timing: 'battle', weight: 18, image: 'items/retry.webp',
     effect: '戦闘中に押して準備しておくと、そのあと最初にまちがえたとき1回だけ、ダメージを受けずに答え直せる（時間切れは守れない）。まちがえないまま戦闘が終われば、カードは残る',
+  },
+  laststand: {
+    name: '背水', timing: 'battle', weight: 12, image: 'items/laststand.webp',
+    effect: 'HPが3割以下のとき、作戦を選ぶ前に使う。その1問だけ、守ると倒れずにHP1で踏みとどまり、攻めると与えるダメージが3倍になる',
   },
   firstaid: {
     name: '応急手当', timing: 'between', weight: 16, image: 'items/firstaid.webp',

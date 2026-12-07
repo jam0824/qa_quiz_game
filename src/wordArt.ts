@@ -21,6 +21,8 @@ export const WORD_ART: Readonly<Record<string, string>> = {
   'デバッガ！': 'words/debugger.webp',
   'リトライ！': 'words/retry.webp',
   'ダメージなし': 'words/no_damage.webp',
+  '背水！': 'words/last_stand.webp',
+  '踏みとどまった！': 'words/held_on.webp',
   // ボスの決まり
   '効いてない！': 'words/no_effect.webp',
   '2問続けて正解しよう': 'words/two_in_a_row.webp',
@@ -32,6 +34,7 @@ export const WORD_ART: Readonly<Record<string, string>> = {
   '自動で修復': 'words/repair.webp',
   '難問！': 'words/hard.webp',
   '問連続正解！': 'words/streak.webp',
+  'リベンジ成功！': 'words/revenge.webp',
   'COMBO!': 'words/combo.webp',
 };
 

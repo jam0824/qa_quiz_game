@@ -236,6 +236,7 @@ button { font: inherit; color: inherit; }
 .message .verdict { font-weight: 900; font-size: 1.1em; }
 .message .verdict.good { color: var(--good); }
 .message .verdict.bad { color: var(--bad); }
+.message .verdict.held { color: #1f4f9a; }
 .message .source { margin-top: .4em; font-size: .88em; color: #5a4630; }
 .message .source a { color: inherit; text-decoration: underline; text-underline-offset: .15em; }
 .message .source a:hover { color: #3d6fa8; }
@@ -589,12 +590,19 @@ button { font: inherit; color: inherit; }
 .hand-card:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
 .hand-card:disabled { opacity: .4; cursor: default; }
 .hand-armed { font-size: .75em; font-weight: 900; color: #fff; background: #2f7f6c; padding: .15em .5em; border-radius: 999px; white-space: nowrap; }
+/* 背水：使えるとき（HPが3割以下で、作戦を選ぶあいだ）だけ、縁を赤橙にゆっくり光らせる */
+.hand-card.ready { border-color: #ff8a3d; animation: hand-ready 1.1s ease-in-out infinite; }
+@keyframes hand-ready { 50% { box-shadow: 0 0 0 2px #ff8a3d, 0 0 .9em #ffb46b; } }
+@media (prefers-reduced-motion: reduce) { .hand-card.ready { animation: none; box-shadow: 0 0 0 2px #ff8a3d; } }
+.hand-armed.laststand { background: #b8461f; }
 .pop-text.item-pop { font-size: 2em; color: #9ff0ff; -webkit-text-stroke: 4px #123a4a; }
 /* 作戦・予告・ボスのルールの表示 */
 .pop-text.tactic-pop { font-size: 2.4em; -webkit-text-stroke: 4px #2b2236; }
 .pop-text.tactic-pop.t-attack { color: #ff8a6b; }
 .pop-text.tactic-pop.t-guard { color: #9cc8ff; }
 .pop-text.rule-pop { font-size: 1.8em; color: #ffd0f6; -webkit-text-stroke: 4px #4a0f45; }
+/* 背水で守って踏みとどまった（守るの色にそろえる。ふだんは書き文字の絵で出す） */
+.pop-text.held-pop { font-size: 2.6em; color: #bfe1ff; -webkit-text-stroke: 4px #12305a; }
 .pop-text.heal-pop { font-size: 2.2em; color: #7cf09a; -webkit-text-stroke: 4px #123a22; }
 .choice.cut { opacity: .15 !important; filter: grayscale(1); text-decoration: line-through; }
 .timer.frozen .timer-fill { stroke: #7fd6ff; }

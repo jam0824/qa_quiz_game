@@ -8,8 +8,8 @@ const rich = (over: Partial<Save> = {}): Save => ({ ...newSave('a'), money: 1000
 const fixed = (v: number) => () => v;
 
 describe('道具のカード', () => {
-  it('6種類あり、どれにも名前・効き目・絵がある', () => {
-    expect(ITEM_IDS).toHaveLength(6);
+  it('7種類あり、どれにも名前・効き目・絵がある', () => {
+    expect(ITEM_IDS).toHaveLength(7);
     for (const id of ITEM_IDS) {
       expect(ITEMS[id].name, id).not.toBe('');
       expect(ITEMS[id].effect, id).not.toBe('');

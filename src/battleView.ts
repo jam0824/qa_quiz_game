@@ -15,6 +15,9 @@ import {
   INTENTS,
   TACTICS,
   TACTIC_IDS,
+  LAST_STAND_DEAL,
+  canLastStand,
+  useLastStand,
   partialResponse,
   multiHits,
   snapshotBattle,
@@ -485,18 +488,28 @@ function askTactic(teach: boolean): Promise<Tactic | null> {
   answersEl.className = 'window answers tactics';
   const guide = teach ? '<small>札を見て、自信があれば攻める、なければ守る</small>' : '';
   answersEl.innerHTML = `<p class="tactic-head">作戦を選ぶ${guide}</p>` + TACTIC_IDS.map((id, i) =>
-    `<button class="tactic t-${id}" data-tactic="${id}"><span class="key">${i + 1}</span><span><b>${TACTICS[id].name}</b><small>${TACTICS[id].note}</small></span></button>`).join('');
+    `<button class="tactic t-${id}" data-tactic="${id}"><span class="key">${i + 1}</span><span><b>${TACTICS[id].name}</b><small>${tacticNote(id)}</small></span></button>`).join('');
   return new Promise(resolve => {
     tacticPick = t => {
       tacticPick = null;
       if (t) playSe('tactic');
       answersEl.innerHTML = '';
       answersEl.className = 'window answers';
+      // 背水は作戦を選ぶあいだだけ使えるので、選んだら手札を押せない形に戻す
+      renderHand();
       resolve(t);
     };
     answersEl.querySelectorAll<HTMLButtonElement>('[data-tactic]').forEach(b => b.addEventListener('click', () => tacticPick?.(b.dataset.tactic as Tactic)));
     answersEl.querySelector<HTMLButtonElement>('[data-tactic="normal"]')?.focus({ preventScroll: true });
+    // 作戦を選ぶあいだは、背水だけが使える（HPが3割以下のとき）
+    renderHand();
   });
+}
+
+/** 作戦のボタンの説明。背水を使ったら、守る・攻めるはその1問だけの効き目に書き換える */
+function tacticNote(id: Tactic): string {
+  if (!state?.lastStand || id === 'normal') return TACTICS[id].note;
+  return id === 'guard' ? '背水：倒れずにHP1で踏みとどまる' : `背水：与えるダメージ${LAST_STAND_DEAL}倍・ミスは2倍`;
 }
 
 /** 敵の予告を出す（予告を使わない戦闘では隠す） */
@@ -516,12 +529,15 @@ function showIntent() {
 }
 
 // ===== 道具のカード（手札） =====
-const BATTLE_ITEMS = new Set<ItemId>(['cut', 'debugger', 'retry']);
+const BATTLE_ITEMS = new Set<ItemId>(['cut', 'debugger', 'retry', 'laststand']);
 
 /** いまその道具を使えるか */
 function canUse(id: ItemId): boolean {
-  // 問題が出ているあいだだけ使える（次の問題を出している途中は busy だが、選択肢が並んだら使ってよい）
-  if (!state || state.phase !== 'question' || tacticPick) return false;
+  if (!state) return false;
+  // 背水だけは、作戦を選ぶあいだ（問題文の前）に使う。HPが3割以下のとき
+  if (id === 'laststand') return !!tacticPick && canLastStand(state);
+  // ほかは問題が出ているあいだだけ使える（次の問題を出している途中は busy だが、選択肢が並んだら使ってよい）
+  if (state.phase !== 'question' || tacticPick) return false;
   if (id === 'cut') return !cutUsed && cutChoices(state.current).length > 0;
   if (id === 'debugger') return !frozen;
   return !retryArmed;
@@ -530,12 +546,16 @@ function canUse(id: ItemId): boolean {
 /** 戦闘で使える道具のカードを、HPの横に並べる。押すと使う */
 function renderHand() {
   const cards = hand.map((id, i) => ({ id, i })).filter(c => BATTLE_ITEMS.has(c.id));
-  handEl.hidden = isTest() || (!cards.length && !retryArmed);
+  const lastStand = !!state?.lastStand;
+  handEl.hidden = isTest() || (!cards.length && !retryArmed && !lastStand);
   handEl.innerHTML =
     cards
-      .map(({ id, i }) => `<button class="hand-card" data-hand="${i}" ${canUse(id) ? '' : 'disabled'} title="${esc(ITEMS[id].effect)}">
+      // 背水は使えるときだけ光らせる（使える場面が「HPが少なく、作戦を選ぶあいだ」に限られ、見落としやすいので）
+      .map(({ id, i }) => `<button class="hand-card${id === 'laststand' && canUse(id) ? ' ready' : ''}" data-hand="${i}" ${canUse(id) ? '' : 'disabled'} title="${esc(ITEMS[id].effect)}">
         <img src="${asset(ITEMS[id].image)}" alt=""><span>${esc(ITEMS[id].name)}</span></button>`)
-      .join('') + (retryArmed ? '<span class="hand-armed">リトライ準備OK</span>' : '');
+      .join('') +
+    (retryArmed ? '<span class="hand-armed">リトライ準備OK</span>' : '') +
+    (lastStand ? '<span class="hand-armed laststand">背水の陣</span>' : '');
   handEl.querySelectorAll<HTMLButtonElement>('[data-hand]').forEach(b => b.addEventListener('click', () => playItem(Number(b.dataset.hand))));
 }
 
@@ -570,6 +590,14 @@ function playItem(index: number) {
     timerBox.classList.add('frozen');
     $('timeText').textContent = '∞';
   } else if (id === 'retry') retryArmed = true;
+  else if (id === 'laststand') {
+    state = useLastStand(state);
+    checkpoint();
+    // 作戦のボタンの説明を、背水の効き目に書き換える
+    answersEl.querySelectorAll<HTMLElement>('[data-tactic]').forEach(b => {
+      b.querySelector('small')!.textContent = tacticNote(b.dataset.tactic as Tactic);
+    });
+  }
   renderHand();
 }
 
@@ -1126,6 +1154,11 @@ async function enemyStrike(damage: number, line: string, regen = 0) {
   shake(game, 14, 420);
   const hp = centerOf($('hpFill').parentElement!);
   popText(pops, `-${damage}`, hp.left + hp.width * 0.3, hp.y - hp.height * 1.5, 'player-damage');
+  // 背水で守っていて、HPが尽きるところを踏みとどまった
+  if (state?.lastResult?.heldOn) {
+    const c = centerOf(field);
+    popText(pops, '踏みとどまった！', c.x, c.top + c.height * 0.55, 'rule-pop held-pop');
+  }
   if (regen) {
     const plate = centerOf(enemyPlate);
     popText(pops, `+${regen} 自動で修復`, plate.x, plate.y + plate.height * 0.8, 'heal-pop');
@@ -1237,7 +1270,9 @@ function showFeedback() {
   const verdict = r.correct
     ? `<span class="verdict good">正解！${revenge ? ' リベンジ成功！' : ''}${r.critical && !isTest() ? ' クリティカル！' : ''}${r.streak >= 2 && !isTest() ? ` ${r.streak}問連続正解！` : ''}</span>`
     : `<span class="verdict bad">${r.timedOut ? '時間切れ…' : '不正解…'}</span>`;
-  setMessage(`<div class="answer-line">${verdict}${answerLines()}</div>
+  // 背水で守って、HPが尽きるところを踏みとどまった（演出の文字はすぐ消えるので、解説の行にも残す）
+  const held = r.heldOn ? '<span class="verdict held">背水で踏みとどまった！</span>' : '';
+  setMessage(`<div class="answer-line">${verdict}${held}${answerLines()}</div>
     <div class="explain">${withTerms(q.explain, termsFor(q as QuizQuestion, true))}</div>${abbrLine(q as QuizQuestion, q.explain, true)}
     <div class="source">出典：${sourceLink(q.source)}</div>`);
   // 正解のときは解説が目の前に出ているので、吹き出しで言い直さない

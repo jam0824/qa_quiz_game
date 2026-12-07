@@ -8,6 +8,8 @@ import {
   isOxQuestion,
   cutChoices,
   chooseTactic,
+  useLastStand,
+  canLastStand,
   pickIntent,
   hidesPreview,
   isExhausted,
@@ -1038,5 +1040,67 @@ describe('読み込み直しても続きから戦えるよう、戦いの状態�
   it('壊れた保存データは戻せない（null）', () => {
     expect(restoreBattle({} as never, find)).toBeNull();
     expect(restoreBattle(null as never, find)).toBeNull();
+  });
+});
+
+describe('背水（道具のカード）：HPが3割以下のとき、作戦を選ぶ前に使う', () => {
+  const low = (hp = 20, qs = [choiceQ('1'), choiceQ('2')]) => ({ ...start(qs), playerHp: hp });
+
+  it('HPが3割以下のときだけ使える。3割を超えていれば何も変わらない', () => {
+    expect(canLastStand(low(30))).toBe(true);
+    expect(canLastStand(low(31))).toBe(false);
+    expect(useLastStand(low(31)).lastStand).toBeFalsy();
+    expect(useLastStand(low(30)).lastStand).toBe(true);
+  });
+
+  it('1問に1回だけ。答えたあと（解説の場面）には使えない', () => {
+    expect(canLastStand(useLastStand(low()))).toBe(false);
+    expect(canLastStand(answerCorrectly(low()))).toBe(false);
+  });
+
+  it('攻める：与えるダメージが3倍になる（ふだんは2倍）。まちがえたときのダメージは攻めると同じ', () => {
+    const s = chooseTactic(useLastStand(low(30)), 'attack');
+    expect(answerCorrectly(s).lastResult!.damageToEnemy).toBe(30);
+    expect(answerWrongly(s).lastResult!.damageToPlayer).toBe(50);
+    expect(answerWrongly(s).playerHp).toBe(0);
+  });
+
+  it('守る：まちがえてHPが尽きるダメージを受けても、HP1で踏みとどまる', () => {
+    const s = chooseTactic(useLastStand(low(5)), 'guard');
+    const r = answerWrongly(s);
+    expect(r.playerHp).toBe(1);
+    expect(r.lastResult!.damageToPlayer).toBe(4);
+    expect(r.lastResult!.heldOn).toBe(true);
+  });
+
+  it('守る：時間切れでも、正解したあとの反撃でも、HP1で踏みとどまる', () => {
+    const s = chooseTactic(useLastStand(low(1)), 'guard');
+    expect(timeoutQuestion(s).playerHp).toBe(1);
+    const hit = answerCorrectly(withIntent(chooseTactic(useLastStand({ ...start([choiceQ('1'), choiceQ('2')], { enemyMaxHp: 999 }), playerHp: 1 }), 'guard'), 'heavy'));
+    expect(hit.playerHp).toBe(1);
+    expect(hit.lastResult!.exhausted).toBeFalsy();
+  });
+
+  it('守る：HPが尽きないダメージなら、いつもの守ると同じ（踏みとどまりは出ない）', () => {
+    const r = answerWrongly(chooseTactic(useLastStand(low(30)), 'guard'));
+    expect(r.lastResult!.damageToPlayer).toBe(13);
+    expect(r.lastResult!.heldOn).toBeFalsy();
+  });
+
+  it('ふつう：何も変わらない（まちがえれば倒れる）', () => {
+    const r = answerWrongly(useLastStand(low(5)));
+    expect(r.playerHp).toBe(0);
+  });
+
+  it('効き目はその1問だけ。次の問題に進むと切れる', () => {
+    const next = proceed(answerCorrectly(chooseTactic(useLastStand(low(30)), 'attack')));
+    expect(next.phase).toBe('question');
+    expect(next.lastStand).toBeFalsy();
+  });
+
+  it('途中を保存して戻しても、使ったことは残る（使ったカードは戻らないので）', () => {
+    const s = useLastStand(low(30));
+    const back = restoreBattle(snapshotBattle(s), id => s.pool.find(q => q.id === id));
+    expect(back!.lastStand).toBe(true);
   });
 });
