@@ -7,6 +7,7 @@ import {
   restHeal, REST_HEAL, borrowDebt, debtMoney, enterTrap, hirePair, chestTrap, regressionResult, shopOffers, buyShopItem, buyShopRelic,
   SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, eventsFor, genreChoices, ELITE_HP, DEBT_HP, HAMMER_HP, LORD_REST,
   dungeonVowsOpen, rewardMoney, lordMoney, noteDepth,
+  SHOP_FLOOR, SHOP_SELL_PRICE, sellShopItem, ELITE_RELICS, chestRelic, retryResult, RETRY_HEAL, RETRY_MISS_HEAL, keyQuestion,
 } from './dungeon';
 
 describe('地下迷宮の階', () => {
@@ -116,8 +117,17 @@ describe('地下迷宮の分かれ道', () => {
     }
   });
 
-  it('預かりの賞金で道具を1枚も買えないときは、商人の扉を出さない', () => {
-    for (let i = 0; i < 40; i++) expect(pickDoors(at({ floor: 3, money: SHOP_ITEM_PRICE - 1 }), seq(i / 40, ((i * 13) % 40) / 40))).not.toContain('shop');
+  it('預かりの賞金が無くても、行商人の扉は出る（店ではカードを売れるので）', () => {
+    const doors = Array.from({ length: 40 }, (_, i) => pickDoors(at({ floor: 3, money: 0 }), seq(i / 40, ((i * 13) % 40) / 40))).flat();
+    expect(doors).toContain('shop');
+  });
+
+  it('5階では、片方の扉が必ず行商人（ほかの階は出やすさのとおり）', () => {
+    for (let i = 0; i < 40; i++) {
+      const [a, b] = pickDoors(at({ floor: SHOP_FLOOR, money: 0 }), seq(i / 40, ((i * 13) % 40) / 40));
+      expect([a, b]).toContain('shop');
+      expect(a).not.toBe(b);
+    }
   });
 
   it('この潜りでまちがえた問題が無ければ、回帰の部屋のイベントは出ない', () => {
@@ -213,6 +223,10 @@ describe('地下迷宮の遺物', () => {
 });
 
 describe('地下迷宮の商人', () => {
+  it('道具のカードは3枚ともちがう（同じカードが並ばない）', () => {
+    for (let i = 0; i < 20; i++) expect(new Set(shopOffers(at(), seq(i / 20, 0.1, 0.1, 0.1, 0.5, 0.9)).items).size).toBe(3);
+  });
+
   it('道具のカード3枚と、まだ持っていない遺物1つを並べる', () => {
     const o = shopOffers(at(), () => 0);
     expect(o.items).toHaveLength(3);
@@ -230,6 +244,18 @@ describe('地下迷宮の商人', () => {
     expect(buyShopItem(bought.save, { ...bought.delve, money: 999 }, 1)).toBeNull();
     expect(buyShopItem(s, { ...d, money: SHOP_ITEM_PRICE - 1 }, 0)).toBeNull();
     expect(buyShopItem({ ...s, items: Array(s.slots).fill('cut') as ItemId[] }, d, 0)).toBeNull();
+  });
+
+  it('持っている道具のカードを売ると、預かりの賞金が入る（記録の持ち物から減る）', () => {
+    const s = { ...newSave('a'), items: ['cut', 'retry'] as ItemId[] };
+    const got = sellShopItem(s, at({ money: 5 }), 1)!;
+    expect(got.save.items).toEqual(['cut']);
+    expect(got.delve.money).toBe(5 + SHOP_SELL_PRICE);
+    expect(sellShopItem(s, at(), 2)).toBeNull();
+  });
+
+  it('値段：道具のカード30G・遺物60G、売るのは20G', () => {
+    expect([SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, SHOP_SELL_PRICE]).toEqual([30, 60, 20]);
   });
 
   it('遺物も預かりの賞金で買える', () => {
@@ -286,5 +312,36 @@ describe('地下迷宮の誓約（一度踏破すると、出発の前に選べ�
     expect(s.tally.dungeonVows).toBe(2);
     s = noteDepth(s, { floor: 8, hp: 10, money: 0, vows: ['pain', 'tough', 'dark'] });
     expect(s.tally.dungeonVows).toBe(2);
+  });
+});
+
+describe('強敵と宝箱のごほうびの差', () => {
+  it('強敵を倒すと、遺物を3つから選べる', () => {
+    expect(ELITE_RELICS).toBe(3);
+    const got = relicChoices(at(), () => 0, ELITE_RELICS);
+    expect(got).toHaveLength(3);
+    expect(new Set(got).size).toBe(3);
+  });
+
+  it('宝箱の遺物は1つで、選べない（まだ持っていないものから）', () => {
+    expect(chestRelic(at({ relics: ['harness', 'assertion', 'hammer', 'log', 'lamp'] }), () => 0.5)).toBe('toggle');
+    expect(chestRelic(at({ relics: [...RELIC_IDS] }), () => 0)).toBeUndefined();
+  });
+
+  it('宝箱の鍵の問題に○×は出さない（当てずっぽうで半分当たるので）', () => {
+    const ox = { id: 'ox', type: 'choice', text: 'x', choices: ['○', '×'], answer: 0, explain: '', genre: 'basic' } as const;
+    const four = { id: 'c4', type: 'choice', text: 'y', choices: ['a', 'b', 'c', 'd'], answer: 0, explain: '', genre: 'basic' } as const;
+    expect(keyQuestion([ox, four] as never, [])?.id).toBe('c4');
+    expect(keyQuestion([ox, four] as never, ['c4'])?.id).toBe('c4');
+  });
+});
+
+describe('休憩所の解き直し', () => {
+  it('正解でHP+40、まちがえてもHP+15（休むのは+30）', () => {
+    expect([RETRY_HEAL, RETRY_MISS_HEAL, REST_HEAL]).toEqual([40, 15, 30]);
+    const d = at({ hp: 40, missed: ['q1', 'q2'] });
+    expect(retryResult(d, 'q2', true)).toMatchObject({ hp: 80, missed: ['q1'] });
+    expect(retryResult(d, 'q2', false)).toMatchObject({ hp: 55, missed: ['q1', 'q2'] });
+    expect(retryResult(at({ hp: 90, missed: ['q1'] }), 'q1', true).hp).toBe(MAX_HP);
   });
 });

@@ -1,9 +1,10 @@
 // 地下迷宮の試算：決まった腕前の遊び手に、本物の戦闘と迷宮の決まりで何度も潜らせ、何階で倒れるか・迷宮の主に何問かかるかを数える。
 // 難しさのつり合いを、プレイテスト（AI のペルソナは正答率が高すぎる）だけに頼らずに決めるための道具。
-// 道具のカード・時間切れ・遺物「ログ」「フィーチャートグル」・地上へ帰る判断は数えない（遊び手は10階まで降り続ける）
+// 道具のカード（買う・売る・使う）・時間切れ・遺物「ログ」「フィーチャートグル」・地上へ帰る判断は数えない（遊び手は10階まで降り続ける）
 import { answerQuestion, chooseTactic, createBattle, proceed, type BattleState, type Response, type Tactic, type VowId } from './battle';
 import {
-  DUNGEON_FLOORS, delveMaxHp, enterRoom, gainRelic, noteAnswers, pickDoors, relicChoices, restHeal, retryHeal, roomConfig, winFloor,
+  DUNGEON_FLOORS, delveMaxHp, enterRoom, gainRelic, noteAnswers, pickDoors, relicChoices, restHeal, retryResult, roomConfig, winFloor,
+  chestRelic, keyQuestion, ELITE_RELICS, SHOP_RELIC_PRICE,
   borrowDebt, enterTrap, hirePair, chestTrap, regressionResult, buyShopRelic, takeReward,
   type Delve, type Room,
 } from './dungeon';
@@ -51,6 +52,10 @@ export type DelveRun = {
   relics: number;
   /** 入った部屋の数（戦わない部屋も） */
   rooms: Partial<Record<Room, number>>;
+  /** 扉を選ぶときの預かりの賞金（階ごと。添字は階） */
+  moneyAt: number[];
+  /** 行商人の扉が一度でも出たか */
+  shopOffered: boolean;
 };
 
 /** 決まった種から乱数を作る（同じ種なら同じ結果） */
@@ -126,7 +131,7 @@ export function chooseDoor(d: Delve, doors: Room[]): Room {
   const ratio = d.hp / delveMaxHp(d);
   const low: Record<Room, number> = { rest: 10, chest: 5, event: 4, shop: 4, genre: 3, enemy: 2, elite: 0 };
   const high: Record<Room, number> = {
-    elite: ratio > 0.7 ? 8 : 3, chest: 7, genre: 5, enemy: 5, event: 4, rest: ratio < 0.8 ? 6 : 1, shop: d.money >= 100 ? 6 : 2,
+    elite: ratio > 0.7 ? 8 : 3, chest: 7, genre: 5, enemy: 5, event: 4, rest: ratio < 0.8 ? 6 : 1, shop: d.money >= SHOP_RELIC_PRICE ? 6 : 2,
   };
   const score = ratio < 0.45 ? low : high;
   return doors.reduce((a, b) => (score[b] > score[a] ? b : a));
@@ -144,7 +149,7 @@ export type Variant = {
 export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): DelveRun {
   let d: Delve = { floor: 1, hp: 100, money: 0 };
   let save = newSave('試算');
-  const run: DelveRun = { fellAt: null, battles: 0, lordHp: null, lordQuestions: null, hpLeft: null, relics: 0, rooms: {} };
+  const run: DelveRun = { fellAt: null, battles: 0, lordHp: null, lordQuestions: null, hpLeft: null, relics: 0, rooms: {}, moneyAt: [], shopOffered: false };
   const battle = (room: Delve): Delve | null => {
     run.battles++;
     const out = fight(room, p, rng, v);
@@ -164,26 +169,34 @@ export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): De
       if (!lord) d = reward(d);
       continue;
     }
-    const room = chooseDoor(d, pickDoors(d, rng));
+    const doors = pickDoors(d, rng);
+    run.moneyAt[d.floor] = d.money;
+    if (doors.includes('shop')) run.shopOffered = true;
+    const room = chooseDoor(d, doors);
     run.rooms[room] = (run.rooms[room] ?? 0) + 1;
     const r = enterRoom(d, room, rng);
     if (room === 'enemy' || room === 'elite' || room === 'genre') {
       const next = battle(r);
       if (!next) return { ...run, fellAt: d.floor, relics: d.relics?.length ?? 0 };
-      const offers = room === 'elite' ? relicChoices(next, rng) : [];
-      d = offers.length ? gainRelic(next, offers[0]) : reward(next);
+      // 強敵は遺物（3つから1つ）と、ふつうのごほうびの両方
+      const offers = room === 'elite' ? relicChoices(next, rng, ELITE_RELICS) : [];
+      d = reward(offers.length ? gainRelic(next, offers[0]) : next);
     } else if (room === 'rest') {
-      const missed = r.missed ?? [];
-      if (r.hp >= delveMaxHp(r) - 15 && missed.length) {
-        const a = quiz(r, p, rng, missed[missed.length - 1]);
-        const after = a.correct ? retryHeal(r, a.id) : r;
+      // 解き直しは、その問題が6割以上解けそうなら選ぶ（正解+40・まちがい+15。休むのは+30）
+      const id = (r.missed ?? []).at(-1);
+      const q = id ? ALL_QUESTIONS.find(x => x.id === id) : undefined;
+      if (q && chance(p, q) >= 0.6) {
+        const a = quiz(r, p, rng, q.id);
+        const after = retryResult(r, a.id, a.correct);
         d = winFloor(after, after.hp, [a.id]);
       } else {
         d = winFloor(r, restHeal(r).hp);
       }
     } else if (room === 'chest') {
-      const a = quiz(r, p, rng);
-      const after = a.correct ? gainRelic(r, relicChoices(r, rng)[0] ?? 'harness') : chestTrap(r);
+      const key = keyQuestion(shuffled(ALL_QUESTIONS, rng), r.asked ?? [])!;
+      const a = quiz(r, p, rng, key.id);
+      const relic = chestRelic(r, rng);
+      const after = a.correct ? (relic ? gainRelic(r, relic) : r) : chestTrap(r);
       d = winFloor(after, after.hp, [a.id]);
     } else if (room === 'shop') {
       const bought = buyShopRelic(r) ?? r;

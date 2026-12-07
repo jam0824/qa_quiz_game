@@ -3,11 +3,12 @@
 // 部屋は、ふつうの敵・強敵・休憩所・商人・宝箱・イベント（女神が事情を話す）・分野の扉。
 // 強敵と宝箱からは、その潜りのあいだだけ効く「遺物」が手に入る（地上へは持ち帰れない）。
 // 賞金は帰るまで預かりで、倒れるとなくなる。毎回1階から（スナップショットは使えない）
-import { BOSS_RULES, DEFAULT_CONFIG, VOWS, type BattleConfig, type BossRule, type VowId } from './battle';
+import { BOSS_RULES, DEFAULT_CONFIG, VOWS, isOxQuestion, type BattleConfig, type BossRule, type VowId } from './battle';
+import { askedLast } from './pool';
 import { VOW_BOUNTY } from './wanted';
 import { MAX_HP, type Save } from './progress';
-import { drawItem, type ItemId } from './items';
-import type { GenreId } from './questions';
+import { drawItem, ITEMS, ITEM_IDS, type ItemId } from './items';
+import type { GenreId, QuizQuestion } from './questions';
 
 export const DUNGEON_FLOORS = 10;
 /** ごほうびのHP回復の量 */
@@ -143,16 +144,21 @@ function weighted<T>(items: T[], weight: (x: T) => number, rng: () => number): T
   return items[items.length - 1];
 }
 
-/** 道具のカードの値段（商人） */
-export const SHOP_ITEM_PRICE = 40;
-/** 遺物の値段（商人） */
-export const SHOP_RELIC_PRICE = 100;
+/**
+ * 商人の値段：道具のカード30G・遺物60G、カードを売ると20G。
+ * 40G・100G で売れなかったころは、試算で5階の預かりの賞金が平均17〜48Gしかなく、遺物はほぼ買えなかった（21回目のプレイテストでも行商人に会えない・買えない）
+ */
+export const SHOP_ITEM_PRICE = 30;
+export const SHOP_RELIC_PRICE = 60;
+export const SHOP_SELL_PRICE = 20;
+/** この階では、片方の扉に必ず行商人を出す（潜りの途中で一度は会えるように） */
+export const SHOP_FLOOR = 5;
 
-/** 次の部屋の扉を2つ選ぶ（ちがう部屋）。預かりの賞金で道具を1枚も買えなければ、商人は出さない */
+/** 次の部屋の扉を2つ選ぶ（ちがう部屋）。5階は片方が必ず行商人 */
 export function pickDoors(d: Delve, rng: () => number = Math.random): Room[] {
-  const pool = ROOM_IDS.filter(r => r !== 'shop' || d.money >= SHOP_ITEM_PRICE);
-  const first = weighted(pool, r => ROOMS[r].weight, rng);
-  const second = weighted(pool.filter(r => r !== first), r => ROOMS[r].weight, rng);
+  const first = weighted(ROOM_IDS, r => ROOMS[r].weight, rng);
+  const second = weighted(ROOM_IDS.filter(r => r !== first), r => ROOMS[r].weight, rng);
+  if (d.floor === SHOP_FLOOR && first !== 'shop' && second !== 'shop') return [first, 'shop'];
   return [first, second];
 }
 
@@ -201,13 +207,22 @@ export function roomConfig(d: Delve): BattleConfig {
   };
 }
 
-/** 選べる遺物：まだ持っていないものから2つまで */
-export function relicChoices(d: Delve, rng: () => number = Math.random): RelicId[] {
+/** 選べる遺物：まだ持っていないものから n つまで */
+export function relicChoices(d: Delve, rng: () => number = Math.random, n = 2): RelicId[] {
   const left = RELIC_IDS.filter(r => !has(d, r));
   const out: RelicId[] = [];
-  while (out.length < 2 && left.length) out.push(left.splice(Math.floor(rng() * left.length), 1)[0]);
+  while (out.length < n && left.length) out.push(left.splice(Math.floor(rng() * left.length), 1)[0]);
   return out;
 }
+/**
+ * 強敵を倒したら、遺物を3つから選べる（そのうえ、ふつうのごほうびも1つ）。宝箱の遺物は1つで選べない。
+ * どちらも「2つから1つ」だったころは、1問で済む宝箱のほうが得だった（21回目のプレイテスト）
+ */
+export const ELITE_RELICS = 3;
+export const chestRelic = (d: Delve, rng: () => number = Math.random): RelicId | undefined => relicChoices(d, rng, 1)[0];
+/** 宝箱の鍵の問題：まだ出ていない問題から、○×でないものを1問（当てずっぽうで半分当たるので） */
+export const keyQuestion = (order: readonly QuizQuestion[], asked: readonly string[]): QuizQuestion | undefined =>
+  askedLast(order.filter(q => !isOxQuestion(q)), asked)[0];
 export const gainRelic = (d: Delve, r: RelicId): Delve => (has(d, r) ? d : { ...d, relics: [...(d.relics ?? []), r] });
 
 /** 戦いの答えを覚える：まちがえた問題（回帰の部屋・休憩所の解き直し）と、正解した数（アサーション） */
@@ -220,9 +235,16 @@ export function noteAnswers(d: Delve, answers: readonly { id: string; correct: b
 /** 休憩所で休んだときの回復 */
 export const REST_HEAL = 30;
 export const restHeal = (d: Delve): Delve => ({ ...d, hp: Math.min(delveMaxHp(d), d.hp + REST_HEAL) });
-/** 休憩所で解き直して正解したときの回復 */
-export const RETRY_HEAL = 15;
-export const retryHeal = (d: Delve, id: string): Delve => ({ ...d, hp: Math.min(delveMaxHp(d), d.hp + RETRY_HEAL), missed: (d.missed ?? []).filter(x => x !== id) });
+/**
+ * 休憩所で解き直したときの回復：正解で40、まちがえても15（休むのは30）。解ける問題なら休むより得、解けなければ損という賭けにする。
+ * 正解で15・まちがいで0だったころは、休むより必ず損で選ぶ理由が無かった（21回目のプレイテスト）
+ */
+export const RETRY_HEAL = 40;
+export const RETRY_MISS_HEAL = 15;
+export function retryResult(d: Delve, id: string, correct: boolean): Delve {
+  const hp = Math.min(delveMaxHp(d), d.hp + (correct ? RETRY_HEAL : RETRY_MISS_HEAL));
+  return correct ? { ...d, hp, missed: (d.missed ?? []).filter(x => x !== id) } : { ...d, hp };
+}
 
 /** 技術的負債で、すぐ入る賞金 */
 export const debtMoney = (floor: number) => 30 + floor * 10;
@@ -244,7 +266,9 @@ export function regressionResult(d: Delve, id: string, correct: boolean): Delve 
 
 /** 商人の品：道具のカード3枚と、まだ持っていない遺物1つ */
 export function shopOffers(d: Delve, rng: () => number = Math.random): NonNullable<Delve['shop']> {
-  const items = Array.from({ length: 3 }, () => drawItem(rng));
+  // 3枚ともちがうカードにする（出やすさの重みは束と同じ。同じカードが2枠・3枠並んでいた。21回目のプレイテスト）
+  const items: ItemId[] = [];
+  while (items.length < 3) items.push(weighted(ITEM_IDS.filter(id => !items.includes(id)), id => ITEMS[id].weight, rng));
   const relic = relicChoices(d, rng)[0];
   return { items, ...(relic ? { relic } : {}), sold: [] };
 }
@@ -254,6 +278,11 @@ export function buyShopItem(s: Save, d: Delve, index: number): { save: Save; del
   const item = shop?.items[index];
   if (!shop || !item || shop.sold.includes(index) || d.money < SHOP_ITEM_PRICE || s.items.length >= s.slots) return null;
   return { save: { ...s, items: [...s.items, item] }, delve: { ...d, money: d.money - SHOP_ITEM_PRICE, shop: { ...shop, sold: [...shop.sold, index] } } };
+}
+/** 持っている道具のカードを商人に売る（記録の持ち物から減り、預かりの賞金に入る）。無いカードなら null */
+export function sellShopItem(s: Save, d: Delve, index: number): { save: Save; delve: Delve } | null {
+  if (index < 0 || index >= s.items.length) return null;
+  return { save: { ...s, items: s.items.filter((_, i) => i !== index) }, delve: { ...d, money: d.money + SHOP_SELL_PRICE } };
 }
 /** 商人から遺物を買う。足りない・売り切れなら null */
 export function buyShopRelic(d: Delve): Delve | null {

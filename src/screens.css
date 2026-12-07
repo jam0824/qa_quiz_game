@@ -1380,6 +1380,8 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-room-buttons .big-button { white-space: normal; line-height: 1.35; }
 /* 遺物を選ぶ */
 .m-relic-choices { display: grid; grid-template-columns: 1fr 1fr; gap: .6em; margin: .4em 0; }
+/* 強敵の遺物は3つから選ぶので、横長の画面では3列に並べる */
+@media (orientation: landscape) { .m-relic-choices:has(> :nth-child(3)) { grid-template-columns: repeat(3, 1fr); } }
 .m-relic-choice {
   display: grid; justify-items: center; gap: .25em; padding: .6em .5em .7em; font: inherit; cursor: pointer;
   color: #3b2a12; background: #f4efff; border: 2px solid #8a6ac9; border-radius: 8px; box-shadow: 0 3px 0 #4a3480;
@@ -1427,3 +1429,20 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-dshop .m-shop-rows { gap: .3em; margin: .3em 0; }
 .m-dshop .m-shop-row { padding: .25em .45em; }
 .m-dshop .m-accept-buttons { margin-top: .4em; }
+/* 品が多くて窓の中を流すときも、「店を出る」はいつも窓の下に見えるようにする */
+.m-dshop .m-accept-buttons { position: sticky; bottom: -1em; z-index: 1; padding: .4em 0 .2em; background: linear-gradient(rgba(250, 240, 215, 0), rgba(250, 240, 215, .96) 35%); }
+/* 買えない（賞金が足りない・持ち枠が埋まっている・売り切れ）ボタンは、押せるボタンと見分けが付くよう灰色にする（21回目のプレイテスト） */
+.m-dshop .m-tool-btn:disabled { opacity: .45; filter: grayscale(1); cursor: default; }
+/* 持っているカードを売る（小さな札を並べる） */
+.m-shop-sell { margin: .3em 0 0; }
+.m-shop-sell-head { font-weight: 900; color: #5a4630; font-size: .9em; display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5em; margin-right: .2em; }
+.m-shop-sell-head small { font-size: .78em; font-weight: 700; color: #6b5a44; }
+.m-shop-sell-list { display: flex; flex-wrap: wrap; align-items: center; gap: .3em; }
+.m-sell-card {
+  display: inline-flex; align-items: center; gap: .3em; padding: .15em .55em .15em .25em; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: .82em; font-weight: 800; color: #3b2a12; background: #fff3cf; border: 1.5px solid #d9a93c;
+}
+.m-sell-card img { width: 1.6em; height: 1.6em; object-fit: contain; }
+.m-sell-card b { color: #8a5a10; }
+.m-sell-card:hover { filter: brightness(1.05); }
+.m-sell-card:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }

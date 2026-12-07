@@ -26,8 +26,8 @@ export type Journey =
    * 部屋の中（休憩所・行商人・宝箱・イベント・分野の扉。delve.room の部屋）
    */
   | { kind: 'dungeon'; step: 'reward' | 'between' | 'room'; delve: Delve }
-  /** 地下迷宮：強敵や宝箱のあと、遺物を選ぶところ。offers は選べる遺物 */
-  | { kind: 'dungeon'; step: 'relic'; delve: Delve; offers: RelicId[] }
+  /** 地下迷宮：強敵のあと、遺物を選ぶところ。offers は選べる遺物、reward なら選んだあとにふつうのごほうびも選ぶ */
+  | { kind: 'dungeon'; step: 'relic'; delve: Delve; offers: RelicId[]; reward?: boolean }
   /** 地下迷宮の戦いの途中。enemy は絵と名前に使ったクエストの敵のID（読み込み直しで敵が替わらないように） */
   | { kind: 'dungeon'; step: 'battle'; delve: Delve; enemy: string; battle: BattleSave };
 

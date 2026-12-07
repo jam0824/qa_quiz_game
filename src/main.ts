@@ -58,7 +58,8 @@ import { regionOpen, regionHint, openShelves, shelfQuestions, specialsOpen, spec
 import {
   DUNGEON_FLOORS, DUNGEON_LORD, HEAL_REWARD, floorMoney, startDelve, winFloor, rewardOptions, takeReward, noteDepth, bankDelve,
   ROOMS, ROOM_IDS, RELICS, DEBT_HP, REST_HEAL, RETRY_HEAL, REGRESSION_HEAL, REGRESSION_DAMAGE, SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, HAMMER_HP, LORD_REST,
-  pickDoors, enterRoom, roomConfig, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, restHeal, retryHeal, borrowDebt, debtMoney,
+  pickDoors, enterRoom, roomConfig, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, restHeal, retryResult, borrowDebt, debtMoney,
+  ELITE_RELICS, chestRelic, keyQuestion, sellShopItem, SHOP_SELL_PRICE, RETRY_MISS_HEAL,
   enterTrap, hirePair, chestTrap, regressionResult, buyShopItem, buyShopRelic, genreChoices, rewardMoney,
   type Delve, type Reward, type Room, type RelicId, type DungeonEvent,
 } from './dungeon';
@@ -1099,21 +1100,14 @@ function resumeDelve(j: Extract<Journey, { kind: 'dungeon' }>) {
     return;
   }
   if (j.step === 'relic') {
-    relicPick(d, j.offers);
+    relicPick(d, j.offers, !!j.reward);
     return;
   }
-  const stats: Stat[] = [['HP', `${j.step === 'battle' ? j.battle.state.playerHp : d.hp} / ${delveMaxHp(d)}`, 'heart'], ['預かりの賞金', gold(d.money), 'coin']];
   if (j.step !== 'battle') {
-    pauseScreen('delve', {
-      bg: DUNGEON_BG,
-      head: `地下${d.floor - 1}階 突破！`,
-      stats,
-      note: rewardOptions(save).includes('item') ? '倒した階のごほうびを1つ選ぶ' : FULL_SLOTS.replace('<br>', ''),
-      line: ['おかえり！ ごほうびを選ぶところだったよ。1つだけ持っていけそう。どれにする？', 'smile'],
-      buttons: rewardButtons(d),
-    });
+    rewardScreen(d, ['おかえり！ ごほうびを選ぶところだったよ。1つだけ持っていけそう。どれにする？', 'smile']);
     return;
   }
+  const stats: Stat[] = [['HP', `${j.battle.state.playerHp} / ${delveMaxHp(d)}`, 'heart'], ['預かりの賞金', gold(d.money), 'coin']];
   const lord = d.floor >= DUNGEON_FLOORS;
   const resume = { enemy: j.enemy, battle: j.battle };
   pauseScreen('delve', {
@@ -2056,18 +2050,18 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
     return;
   }
   popExamReady(before);
-  // 強敵を倒したら、ごほうびのかわりに遺物を選ぶ（もう全部持っていれば、ふつうのごほうび）
-  const offers = elite ? relicChoices(next) : [];
+  // 強敵を倒したら、遺物を3つから選び、そのあとふつうのごほうびも選ぶ（もう全部持っていれば、ふつうのごほうびだけ）
+  const offers = elite ? relicChoices(next, Math.random, ELITE_RELICS) : [];
   if (offers.length) {
-    storeJourney({ kind: 'dungeon', step: 'relic', delve: next, offers });
+    storeJourney({ kind: 'dungeon', step: 'relic', delve: next, offers, reward: true });
     result(out, {
       head: `強敵を倒した！`,
       notes: [],
       hp: next.hp,
       maxHp: delveMaxHp(next),
       more: [['預かりの賞金', gold(next.money), 'coin']],
-      line: ['強敵が何か落としていったよ！ この迷宮でだけ効く「遺物」みたい。', 'joy'],
-      buttons: [['relic', '遺物を選ぶ', '', () => relicPick(next, offers)]],
+      line: ['強敵が何か落としていったよ！ この迷宮でだけ効く「遺物」みたい。ふつうのごほうびも、あとで1つ選べるよ。', 'joy'],
+      buttons: [['relic', '遺物を選ぶ', '', () => relicPick(next, offers, true)]],
     });
     return;
   }
@@ -2267,12 +2261,12 @@ function restRoom(d: Delve) {
   roomScreen(d, {
     head: `地下${d.floor}階 休憩所`,
     body: `<p class="m-note">たき火のそばで、ひと休みできる。${q ? 'この潜りでまちがえた問題を、解き直すこともできる。' : ''}</p>`,
-    line: ['ちょっと休んでいこう。……それとも、さっきまちがえた問題、もう一回やってみる？', 'smile'],
+    line: q ? ['ちょっと休んでいこう。……それとも、さっきまちがえた問題、もう一回やってみる？ 解けたら、休むより元気になれるよ。', 'smile'] : ['ちょっと休んでいこう。たき火があったかいね。', 'smile'],
     buttons: [
-      ...(q ? [['retry', `解き直す（正解で HP +${RETRY_HEAL}）`, 'sub', async () => {
+      ...(q ? [['retry', `解き直す（正解で HP +${RETRY_HEAL}・まちがいでも +${RETRY_MISS_HEAL}）`, 'sub', async () => {
         const got = await roomQuiz(d, q, { enemy: 'まちがえた問題のバグ', art: wantedArtId(q.id, q.genre), found: 'まちがえた問題のバグが、たき火のそばに出てきた！', won: '今度は正解！ バグが消えて、気持ちが軽くなった。', miss: 'まだ手強い……。解説を読んで、次に生かそう。' });
-        const after = got.won ? retryHeal(got.delve, q.id) : got.delve;
-        leaveRoom(after, n => (got.won ? [`解き直せたね！ HPが ${n.hp} になったよ。`, 'joy'] : ['惜しかった……。でも解説を読んだから、次は大丈夫。', 'worry']), [q.id]);
+        const after = retryResult(got.delve, q.id, got.won);
+        leaveRoom(after, n => (got.won ? [`解き直せたね！ HPが ${n.hp} になったよ。`, 'joy'] : [`惜しかった……。でも少し休めて、HPは ${n.hp}。解説を読んだから、次は大丈夫。`, 'worry']), [q.id]);
       }] as const] : []),
       ['rest', `休む（HP +${REST_HEAL}）`, '', () => {
         const after = restHeal(d);
@@ -2282,12 +2276,17 @@ function restRoom(d: Delve) {
   });
 }
 
-/** 遺物を1つ選ぶ（強敵・宝箱のあと）。d は次の階へ進んだあとの状態 */
-function relicPick(d: Delve, offers: RelicId[]) {
-  storeJourney({ kind: 'dungeon', step: 'relic', delve: d, offers });
+/** 遺物を1つ選ぶ（強敵のあと）。d は次の階へ進んだあとの状態。reward なら、選んだあとにふつうのごほうびも選ぶ */
+function relicPick(d: Delve, offers: RelicId[], reward = false) {
+  storeJourney({ kind: 'dungeon', step: 'relic', delve: d, offers, ...(reward ? { reward } : {}) });
   const handlers: Handlers = {};
   offers.forEach((r, i) => {
-    handlers[`relic${i}`] = () => delveBetween(gainRelic(d, r), [`${RELICS[r].name}を手に入れたよ！ この迷宮にいるあいだは、ずっと効くからね。`, 'joy']);
+    handlers[`relic${i}`] = () => {
+      const got = gainRelic(d, r);
+      const line = `${RELICS[r].name}を手に入れたよ！ この迷宮にいるあいだは、ずっと効くからね。`;
+      if (reward) rewardScreen(got, [`${line}それと、ごほうびも1つ持っていけるよ。`, 'joy']);
+      else delveBetween(got, [line, 'joy']);
+    };
   });
   render('relic', `
     ${dimBg(DUNGEON_BG)}
@@ -2297,19 +2296,32 @@ function relicPick(d: Delve, offers: RelicId[]) {
       <div class="m-relic-choices">${offers.map((r, i) => `<button class="m-relic-choice" data-act="relic${i}"${i === 0 ? ' data-focus' : ''}><img src="${asset(RELICS[r].image)}" alt=""><b>${RELICS[r].name}</b><small>${RELICS[r].effect}</small></button>`).join('')}</div>
       ${relicList(d)}
     </div>`, 'm-tall')}
-    ${talk('どっちにする？ 組み合わせ次第で、もっと深くまで行けるかも！', 'explain')}`, handlers);
+    ${talk('どれにする？ 組み合わせ次第で、もっと深くまで行けるかも！', 'explain')}`, handlers);
+}
+
+/** 倒した階のごほうびを1つ選ぶ画面（強敵の遺物を選んだあと・読み込み直したとき）。d は次の階へ進んだあと */
+function rewardScreen(d: Delve, line: GoddessLine) {
+  storeJourney({ kind: 'dungeon', step: 'reward', delve: d });
+  pauseScreen('delve', {
+    bg: DUNGEON_BG,
+    head: `地下${d.floor - 1}階 突破！`,
+    stats: [['HP', `${d.hp} / ${delveMaxHp(d)}`, 'heart'], ['預かりの賞金', gold(d.money), 'coin']],
+    note: rewardOptions(save).includes('item') ? '倒した階のごほうびを1つ選ぶ' : FULL_SLOTS.replace('<br>', ''),
+    line,
+    buttons: rewardButtons(d),
+  });
 }
 
 /** 宝箱：鍵の問題に答える。正解で遺物（全部持っていれば賞金）、まちがえると罠（倒れはしない） */
 function chestRoom(d: Delve) {
   roomScreen(d, {
     head: `地下${d.floor}階 宝箱`,
-    body: '<p class="m-note">鍵のかかった宝箱。鍵の問題に正解すれば開き、遺物が入っている。まちがえると罠が作動する（罠では倒れない）。</p>',
+    body: '<p class="m-note">鍵のかかった宝箱。鍵の問題に正解すれば開き、遺物が1つ入っている（何が入っているかは開けてのお楽しみ）。まちがえると罠が作動する（罠では倒れない）。</p>',
     line: ['宝箱だ！ ……でも、鍵穴に問題が書いてある。開ける？', 'explain'],
     buttons: [
       ['skip', '開けずに先へ', 'sub', () => leaveRoom(d, ['無理しないのも大事だよね。先へ進もう。', 'smile'])],
       ['open', '鍵の問題に答える', '', async () => {
-        const q = askedLast(fresh(ALL_QUESTIONS), d.asked ?? [])[0];
+        const q = keyQuestion(fresh(ALL_QUESTIONS), d.asked ?? [])!;
         const got = await roomQuiz(d, q, { enemy: '鍵のかかった宝箱', art: 'dungeon-chest', found: '鍵のかかった宝箱。鍵の問題に答えよう！', won: 'カチッ。宝箱が開いた！', miss: '罠だ！ 針が飛び出した……！' });
         if (!got.won) {
           const hurt = chestTrap(got.delve);
@@ -2318,8 +2330,9 @@ function chestRoom(d: Delve) {
         }
         const next = winFloor(got.delve, got.delve.hp, [q.id]);
         persist(noteDepth(save, next));
-        const offers = relicChoices(next);
-        if (offers.length) return relicPick(next, offers);
+        // 宝箱の遺物は1つで、選べない（強敵は3つから選べる）
+        const relic = chestRelic(next);
+        if (relic) return delveBetween(gainRelic(next, relic), [`宝箱の中身は「${RELICS[relic].name}」！ ${RELICS[relic].effect}。`, 'joy']);
         const money = floorMoney(d.floor) * 2;
         delveBetween({ ...next, money: next.money + money }, [`遺物はもう全部持ってるね。かわりに ${gold(money)} 入ってたよ（預かり）。`, 'joy']);
       }],
@@ -2364,6 +2377,19 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO)) {
     };
     rows.push(`<div class="m-shop-row relic${sold ? ' sold' : ''}"><img src="${asset(RELICS[r].image)}" alt=""><span><b>遺物：${RELICS[r].name}</b><small>${RELICS[r].effect}</small></span>${btn('relic', sold ? '売り切れ' : `${gold(SHOP_RELIC_PRICE)}`, 'm-tool-btn', sold || d.money < SHOP_RELIC_PRICE ? 'disabled' : '')}</div>`);
   }
+  // 持っている道具のカードを売れる（預かりの賞金に入るので、倒れるとなくなる）。持ち枠が埋まって買えないときも、売れば空く
+  save.items.forEach((id, i) => {
+    handlers[`sell${i}`] = () => {
+      const got = sellShopItem(save, d, i);
+      if (!got) return;
+      persist(got.save);
+      storeJourney({ kind: 'dungeon', step: 'room', delve: got.delve });
+      shopRoom(got.delve, `${ITEMS[id].name}か、${gold(SHOP_SELL_PRICE)}で引き取ろう。がっはっは、ええ品じゃわい！`);
+    };
+  });
+  const sells = save.items.length
+    ? `<div class="m-shop-sell"><div class="m-shop-sell-list"><span class="m-shop-sell-head">カードを売る<small>1枚 ${gold(SHOP_SELL_PRICE)}・預かりの賞金に入る${full ? '。持ち枠が埋まっていて買えないので、売ると空く' : ''}</small></span>${save.items.map((id, i) => `<button class="m-sell-card" data-act="sell${i}" title="${ITEMS[id].effect}"><img src="${asset(ITEMS[id].image)}" alt=""><span>${ITEMS[id].name}</span><b>+${gold(SHOP_SELL_PRICE)}</b></button>`).join('')}</div></div>`
+    : '';
   render('shop-dungeon', `
     ${dimBg(DUNGEON_BG)}
     <img class="m-clerk-stand m-merchant-stand" src="${asset('merchant_stand.webp')}" alt="">
@@ -2371,7 +2397,7 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO)) {
       <h2>行商人の店</h2>
       <p class="m-dshop-purse">${coin()}預かりの賞金 <b>${gold(d.money)}</b><span>持ち枠 <b>${save.items.length} / ${save.slots}</b></span></p>
       <div class="m-shop-rows">${rows.join('')}</div>
-      ${full ? '<p class="m-note">持ち枠が埋まっているので、道具のカードは買えない</p>' : ''}
+      ${sells}
       <div class="m-accept-buttons">${btn('leave', '店を出る', 'big-button', 'data-focus')}</div>
     </div>`, 'with-clerk m-tall')}
     ${merchant(said)}`, handlers);
@@ -2894,7 +2920,7 @@ const DEV_JUMP: Record<string, () => void> = {
   // #event-debt などはイベントを決めて、#relic は遺物を選ぶ画面から。どれも地下4階・HP70・預かり200G・遺物1つ・まちがえた問題2つ
   ...Object.fromEntries(ROOM_IDS.map(r => [`room-${r}`, () => goRoom(openRoom(debugDelve(), r))])),
   ...Object.fromEntries((['debt', 'trap', 'pair', 'regression'] as DungeonEvent[]).map(e => [`event-${e}`, () => goRoom({ ...debugDelve(), room: 'event', event: e })])),
-  relic: () => relicPick(debugDelve(), relicChoices(debugDelve())),
+  relic: () => relicPick(debugDelve(), relicChoices(debugDelve(), Math.random, ELITE_RELICS), true),
   // 地下迷宮の入口（一度踏破したあと、誓約を選ぶ画面）
   gate: () => dungeonGate(),
   // 迷宮の主の手前（9階を突破して、休憩所で回復したところ）
