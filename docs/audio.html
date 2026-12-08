@@ -59,7 +59,7 @@ td.src a { font-size: .85em; }
   <p>正解の音だけは<b>効果音ラボ</b>の素材（<a href="https://soundeffect-lab.info/agreement/" target="_blank" rel="noopener">利用規約</a>：クレジットは任意、加工した音の配布と効果音集にすることは禁止）。なので加工せずダウンロードしたままの mp3 を入れている。このページは手元で聴き比べるためのもので、外には出さない</p>
   <p>ランクアップ・昇格試験を受けられる・ルートコーズ撃破・レアカードの音は、このゲームのために書いた曲。楽譜は scripts/jingles.py で、オーケストラの音色 <b>FluidR3_GM</b>（MIT）で鳴らして書き出した。ファンファーレのあいだは曲を小さくする</p>
   <p>ゲームでは、最初に画面を押したときから鳴り始める（ブラウザの決まりで、押す前は鳴らせない）。タイトルとギルドの名札の「🔊 音」で、まとめてオン・オフできる</p>
-  <h2>曲（10曲）</h2>
+  <h2>曲（13曲）</h2>
   <p id="offline" class="warn" hidden>この開き方だと音のファイルを読めなくて、▶ が押せない。ゲームの開発サーバー（npm run dev）を動かして、<a href="http://localhost:5173/docs/audio.html">http://localhost:5173/docs/audio.html</a> で開いてね</p>
   <table><thead><tr><th>使う場面</th><th>試聴</th><th>元の素材</th></tr></thead><tbody><tr>
   <td class="name"><b>タイトル・名前の登録</b><small><code>title</code>・くり返す</small></td>
@@ -97,6 +97,18 @@ td.src a { font-size: .85em; }
   <td class="name"><b>エンディング・スタッフロール</b><small><code>ending</code>・くり返す</small></td>
   <td class="play"><audio controls preload="none" src="../public/assets/audio/bgm/ending.mp3"></audio><small>ゲームの中の音量 45%</small></td>
   <td class="src"><b>Next to You</b><small>Joth・CC0</small><a href="https://opengameart.org/content/next-to-you" target="_blank" rel="noopener">元のページ</a></td>
+</tr><tr>
+  <td class="name"><b>闘技場の入口・説明・記録</b><small><code>arenaLobby</code>・くり返す</small></td>
+  <td class="play"><audio controls preload="none" src="../public/assets/audio/bgm/arena_lobby.mp3"></audio><small>ゲームの中の音量 45%</small></td>
+  <td class="src"><b>Medieval: King's Feast（Loop）</b><small>RandomMind・CC0</small><a href="https://opengameart.org/content/medieval-kings-feast" target="_blank" rel="noopener">元のページ</a></td>
+</tr><tr>
+  <td class="name"><b>闘技場の入場・予選・予選の結果</b><small><code>arenaPrelim</code>・くり返す</small></td>
+  <td class="play"><audio controls preload="none" src="../public/assets/audio/bgm/arena_prelim.mp3"></audio><small>ゲームの中の音量 20%</small></td>
+  <td class="src"><b>A Knight's Challenge</b><small>Umplix・CC0</small><a href="https://opengameart.org/content/a-knights-challenge" target="_blank" rel="noopener">元のページ</a></td>
+</tr><tr>
+  <td class="name"><b>闘技場の決勝</b><small><code>arenaFinal</code>・くり返す</small></td>
+  <td class="play"><audio controls preload="none" src="../public/assets/audio/bgm/arena_final.mp3"></audio><small>ゲームの中の音量 20%</small></td>
+  <td class="src"><b>Determined Pursuit (epic orchestra loop)</b><small>Emma_MA・CC0</small><a href="https://opengameart.org/content/determined-pursuit-epic-orchestra-loop" target="_blank" rel="noopener">元のページ</a></td>
 </tr><tr>
   <td class="name"><b>勝って結果を見るとき（1回だけ流す）</b><small><code>victory</code>・1回だけ流す</small></td>
   <td class="play"><audio controls preload="none" src="../public/assets/audio/bgm/victory.mp3"></audio><small>ゲームの中の音量 45%</small></td>

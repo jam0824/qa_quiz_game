@@ -18,7 +18,7 @@ import type { Save } from './progress';
 import { pickLine } from './lines';
 import { gold } from './gold';
 import { UI_ART } from './uiArt';
-import { playMusic, playSe, stopMusic, type MusicId } from './audio';
+import { arenaMusic, playMusic, playSe, stopMusic, type MusicId } from './audio';
 import { wait, reducedMotion } from './effects';
 
 export type ArenaCtx = {
@@ -416,7 +416,7 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
   const seats = seatsOverlay(t, kind);
   updateSeats(seats, t, kind, done);
   const fx = ctx.fx();
-  const music: MusicId = final ? 'boss' : 'exam';
+  const music: MusicId = arenaMusic(kind);
   let lastLeader = roundRows(t, kind, done)[0]?.id;
   const out = ctx.fight({
     kind: 'arena', questions: ids.map(questionOf), enemy: '', taunts: [], inOrder: true,

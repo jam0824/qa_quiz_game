@@ -37,6 +37,10 @@ export const MUSIC = {
   dungeonBattle: { file: 'audio/bgm/dungeon_battle.mp3', use: '地下迷宮の戦闘（ふつうの階）', name: 'Battle Theme', author: 'Wolfgang_', license: 'CC0', page: `${OGA}battle-theme-0`, volume: 0.4, loop: true },
   dungeon: { file: 'audio/bgm/dungeon.mp3', use: '地下迷宮', name: 'Dark Shrine Loop', author: 'qubodup', license: 'CC0', page: `${OGA}dark-shrine-loop`, volume: 0.45, loop: true },
   ending: { file: 'audio/bgm/ending.mp3', use: 'エンディング・スタッフロール', name: 'Next to You', author: 'Joth', license: 'CC0', page: `${OGA}next-to-you`, volume: 0.45, loop: true },
+  // 闘技場。予選と決勝の曲は元の音が大きい（ほかの曲より7dBほど）ので、volume を下げてそろえる
+  arenaLobby: { file: 'audio/bgm/arena_lobby.mp3', use: '闘技場の入口・説明・記録', name: "Medieval: King's Feast（Loop）", author: RANDOM_MIND, license: 'CC0', page: `${OGA}medieval-kings-feast`, volume: 0.45, loop: true },
+  arenaPrelim: { file: 'audio/bgm/arena_prelim.mp3', use: '闘技場の入場・予選・予選の結果', name: "A Knight's Challenge", author: 'Umplix', license: 'CC0', page: `${OGA}a-knights-challenge`, volume: 0.2, loop: true },
+  arenaFinal: { file: 'audio/bgm/arena_final.mp3', use: '闘技場の決勝', name: 'Determined Pursuit (epic orchestra loop)', author: 'Emma_MA', license: 'CC0', page: `${OGA}determined-pursuit-epic-orchestra-loop`, volume: 0.2, loop: true },
   victory: { file: 'audio/bgm/victory.mp3', use: '勝って結果を見るとき（1回だけ流す）', name: 'Medieval: Victory Theme', author: RANDOM_MIND, license: 'CC0', page: `${OGA}medieval-victory-theme`, volume: 0.45, loop: false },
 } satisfies Record<string, MusicDef>;
 export type MusicId = keyof typeof MUSIC;
@@ -91,8 +95,8 @@ const SCREEN_MUSIC: Record<string, MusicId> = {
   map: 'map', quests: 'map', accept: 'map', resume: 'map',
   boss: 'boss',
   delve: 'dungeon', void: 'dungeon',
-  // 闘技場：入口・説明・記録は明るい曲、入場と予選の結果は試験の曲を続ける（結果は勝てば勝利の曲）
-  arena: 'title', 'arena-talk': 'title', 'arena-records': 'title', 'arena-entrance': 'exam', 'arena-prelim': 'exam',
+  // 闘技場：入口・説明・記録はロビーの曲、入場と予選の結果は予選の曲を続ける（結果は勝てば勝利の曲）
+  arena: 'arenaLobby', 'arena-talk': 'arenaLobby', 'arena-records': 'arenaLobby', 'arena-entrance': 'arenaPrelim', 'arena-prelim': 'arenaPrelim',
 };
 
 /** その画面で流す曲。講座や結果のように、前の曲を続ける画面では undefined */
@@ -100,10 +104,14 @@ export const screenMusic = (screen: string): MusicId | undefined =>
   // エンディングの場面（ending:絵の名前）はエンディングの曲。ギルドの場面だけギルドの曲
   screen.startsWith('ending:') ? (screen === 'ending:bg_guild.png' ? 'guild' : 'ending') : SCREEN_MUSIC[screen];
 
+/** 闘技場の戦い（予選・決勝）で流す曲 */
+export const arenaMusic = (kind: 'prelim' | 'final'): MusicId => (kind === 'final' ? 'arenaFinal' : 'arenaPrelim');
+
 /** 戦闘で流す曲。dungeon は地下迷宮の階（主の階はボスの曲） */
 export function battleMusic(kind: BattleKind, dungeon = false): MusicId {
   if (kind === 'boss' || kind === 'final') return 'boss';
-  if (kind === 'exam' || kind === 'check' || kind === 'arena') return 'exam';
+  if (kind === 'arena') return arenaMusic('prelim');
+  if (kind === 'exam' || kind === 'check') return 'exam';
   return dungeon ? 'dungeonBattle' : 'battle';
 }
 

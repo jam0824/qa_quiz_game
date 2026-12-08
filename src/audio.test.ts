@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MUSIC, SOUNDS, screenMusic, battleMusic, parseAudioPrefs, toggleAudio, audioPrefsForQuery, musicLevel, cardSound, type MusicId } from './audio';
+import { MUSIC, SOUNDS, screenMusic, battleMusic, parseAudioPrefs, toggleAudio, audioPrefsForQuery, musicLevel, cardSound, arenaMusic, type MusicId } from './audio';
 
 // public/assets/audio にあるファイル（読み込みはせず、名前だけ見る）
 const present = new Set(Object.keys(import.meta.glob('../public/assets/audio/**/*.{mp3,wav}')).map(k => k.replace('../public/assets/', '')));
@@ -124,6 +124,19 @@ describe('場面ごとの曲', () => {
     expect(screenMusic('ending:credits')).toBe('ending');
     expect(screenMusic('ending:fin')).toBe('ending');
     expect(screenMusic('ending:bg_guild.png')).toBe('guild');
+  });
+
+  it('闘技場は闘技場だけの曲：入口・説明・記録はロビーの曲、入場と予選の結果は予選の曲（ほかの場面の曲を借りない）', () => {
+    for (const id of ['arena', 'arena-talk', 'arena-records']) expect(screenMusic(id), id).toBe('arenaLobby');
+    for (const id of ['arena-entrance', 'arena-prelim']) expect(screenMusic(id), id).toBe('arenaPrelim');
+    const others = Object.entries(MUSIC).filter(([id]) => !id.startsWith('arena')).map(([, m]) => m.file);
+    for (const id of ['arenaLobby', 'arenaPrelim', 'arenaFinal'] as const) expect(others, id).not.toContain(MUSIC[id].file);
+  });
+
+  it('闘技場の戦いの曲：予選は予選の曲、決勝は決勝の曲', () => {
+    expect(arenaMusic('prelim')).toBe('arenaPrelim');
+    expect(arenaMusic('final')).toBe('arenaFinal');
+    expect(battleMusic('arena')).toBe('arenaPrelim');
   });
 
   it('講座や結果のように、前の曲を続ける画面では何も返さない', () => {
