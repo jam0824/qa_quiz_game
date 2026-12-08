@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { newSave } from './progress';
 import { DEFAULT_CONFIG, TACTICS, TACTIC_IDS } from './battle';
 import { battleConfigFor } from './content';
-import { lessonBefore, lessonAfter, learn, LESSONS, firstQuestConfig, routeTalkDue, heardRouteTalk, ROUTE_LINES, routeStand } from './lessons';
+import { lessonBefore, lessonAfter, learn, LESSONS, firstQuestConfig, routeTalkDue, heardRouteTalk, ROUTE_LINES, routeStand, unseenNotes, seeNotes } from './lessons';
 import { MOODS } from './goddess';
 
 const s0 = () => newSave('a');
@@ -86,5 +86,20 @@ describe('連戦の決まり（はじめて連戦に出るときだけ、女神�
 describe('女神の講座の表情', () => {
   it('女神が話す講座は、台詞に合わせた表情で話す', () => {
     for (const l of Object.values(LESSONS)) expect(MOODS, l.title).toContain(l.mood);
+  });
+});
+
+describe('初めてのときだけ出す注（毎回出すと、何十回も同じ説明を読ませていた。2026-12-08）', () => {
+  it('まだ見せていない注だけを返し、見せたら次からは返さない', () => {
+    const s = s0();
+    expect(unseenNotes(s, ['room:shop', 'room:chest'])).toEqual(['room:shop', 'room:chest']);
+    const s1 = seeNotes(s, ['room:shop']);
+    expect(unseenNotes(s1, ['room:shop', 'room:chest'])).toEqual(['room:chest']);
+  });
+
+  it('同じ注を2つ並べても1つとして数え、見せ済みなら記録を変えない', () => {
+    const s1 = seeNotes(s0(), ['relic', 'relic']);
+    expect(s1.notified.filter(k => k.endsWith('relic'))).toHaveLength(1);
+    expect(seeNotes(s1, ['relic'])).toBe(s1);
   });
 });

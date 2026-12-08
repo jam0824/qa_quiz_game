@@ -72,7 +72,7 @@ import {
 import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, crowCard, buyCrowCard, offerOf } from './clues';
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { difficulty } from './difficulty';
-import { BASICS, LESSONS, ROUTE_LINES, firstQuestConfig, heardRouteTalk, learn, lessonAfter, lessonBefore, routeStand, routeTalkDue, type Lesson, type LessonId } from './lessons';
+import { BASICS, LESSONS, ROUTE_LINES, firstQuestConfig, heardRouteTalk, learn, lessonAfter, lessonBefore, routeStand, routeTalkDue, seeNotes, unseenNotes, type Lesson, type LessonId } from './lessons';
 import { FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, RANK_EMBLEMS, STAT_ICONS, UI_ART, type StatIcon } from './uiArt';
 import { VOID_TALK, type GoddessLine, type Mood } from './goddess';
 import { pickLine } from './lines';
@@ -2326,8 +2326,12 @@ function delveBetween(d: Delve, line: GoddessLine) {
   const max = delveMaxHp(here);
   const canAid = save.items.includes('firstaid') && here.hp < max;
   const doors = here.doors ?? [];
+  // 部屋の説明と、倒れたときに失うものの説明は、初めてのときだけ出す（毎階出していて、同じ説明を何十回も読ませていた。2026-12-08）。
+  // 扉の絵と部屋の名前で、何の部屋かは分かる
+  const fresh = unseenNotes(save, [...doors.map(r => `room:${r}`), 'delve-risk']);
+  persist(seeNotes(save, fresh));
   // 扉は、開いた扉の向こうに部屋の中身が見える絵のカードにする（小さな印と文字だけでは、選ぶ楽しさが無かった）
-  const door = (r: Room, i: number) => `<button class="m-door" data-act="door${i}" data-room="${r}"><img class="m-door-art" src="${asset(ROOMS[r].door)}" alt=""><span><b>${ROOMS[r].name}</b><small>${ROOMS[r].note}</small></span></button>`;
+  const door = (r: Room, i: number) => `<button class="m-door" data-act="door${i}" data-room="${r}"><img class="m-door-art" src="${asset(ROOMS[r].door)}" alt=""><span><b>${ROOMS[r].name}</b>${fresh.includes(`room:${r}`) ? `<small>${ROOMS[r].note}</small>` : ''}</span></button>`;
   render('delve', `
     ${dimBg(lordNext ? DUNGEON_PLACE_BG.rest : DUNGEON_BG)}
     ${center(`<div class="window m-card m-result-card m-delve">
@@ -2343,7 +2347,7 @@ function delveBetween(d: Delve, line: GoddessLine) {
           ? `<div class="m-delve-pick"><p class="m-note m-lord-rest">迷宮の主の手前の休憩所で、ひと息ついた（HP +${LORD_REST}。最大HPまで）</p>${routePath(here.floor - 1, DUNGEON_FLOORS, `【ボス】${DUNGEON_LORD.name}`)}</div>`
           : `<div class="m-delve-pick"><p class="m-door-head">地下${here.floor}階：進む扉を選ぶ</p><div class="m-doors">${doors.map(door).join('')}</div>${here.ahead ? `<p class="m-ahead">迷宮の地図：地下${here.floor + 1}階の扉は ${here.ahead.map(r => `<b>${ROOMS[r].name}</b>`).join('・')}</p>` : ''}</div>`}
         <div class="m-delve-act">
-          <p class="m-note m-delve-note">倒れると預かりの賞金はなくなる。帰れば受け取れる（次はまた地下1階から）</p>
+          <p class="m-note m-delve-note">${fresh.includes('delve-risk') ? '倒れると預かりの賞金はなくなる。帰れば受け取れる（次はまた地下1階から）' : '倒れると預かりの賞金を失う'}</p>
           <div class="m-accept-buttons">${canAid ? btn('aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, 'm-tool-btn') : ''}${btn('home', '地上へ帰る', 'big-button sub')}${lordNext ? btn('down', '迷宮の主に挑む', 'big-button', 'data-focus') : ''}</div>
         </div>
       </div>
@@ -2496,15 +2500,18 @@ function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward' | 'st
       else delveBetween(restBeforeLord(got), [line, 'joy']);
     };
   });
+  // 遺物の決まり（この潜りのあいだだけ効く）は、初めて選ぶときだけ言う（選ぶたびに出していた。2026-12-08）
+  const first = unseenNotes(save, ['relic']).length > 0;
+  persist(seeNotes(save, ['relic']));
   render('relic', `
     ${dimBg(DUNGEON_BG)}
     ${center(`<div class="window m-card m-result-card m-relic-pick">
       <h2>遺物を1つ選ぶ</h2>
-      <p class="m-note">遺物は、この潜りのあいだだけ効く。地上へは持ち帰れない</p>
+      ${first ? '<p class="m-note">遺物は、この潜りのあいだだけ効く。地上へは持ち帰れない</p>' : ''}
       <div class="m-relic-choices">${offers.map((r, i) => `<button class="m-relic-choice" data-act="relic${i}"${i === 0 ? ' data-focus' : ''}><img src="${asset(RELICS[r].image)}" alt=""><b>${RELICS[r].name}</b><small>${RELICS[r].effect}</small></button>`).join('')}</div>
       ${relicList(d)}
     </div>`, 'm-tall')}
-    ${talk('どれにする？ 組み合わせ次第で、もっと深くまで行けるかも！', 'explain')}`, handlers);
+    ${talk(first ? 'どれにする？ 組み合わせ次第で、もっと深くまで行けるかも！' : 'どれにする？', 'explain')}`, handlers);
 }
 
 /** 倒した階のごほうびを1つ選ぶ画面（強敵の遺物を選んだあと・読み込み直したとき）。d は次の階へ進んだあと */

@@ -63,6 +63,18 @@ export function learn(s: Save, id: LessonId): Save {
   return learned(s, id) ? s : { ...s, notified: [...s.notified, key(id)] };
 }
 
+/**
+ * 初めてのときだけ出す注（迷宮の扉の部屋の説明・遺物の決まり・倒れたときに失うもの）。まだ見せていないものを返す。
+ * 毎回出していたころは、同じ説明を何十回も読ませていた（docs/usability.md の「説明の入れすぎの見直し」、2026-12-08）
+ */
+export const unseenNotes = (s: Save, keys: readonly string[]): string[] => [...new Set(keys)].filter(k => !s.notified.includes(`note:${k}`));
+
+/** 注を見せた記録をつける（もう出さない） */
+export function seeNotes(s: Save, keys: readonly string[]): Save {
+  const add = unseenNotes(s, keys);
+  return add.length ? { ...s, notified: [...s.notified, ...add.map(k => `note:${k}`)] } : s;
+}
+
 /** 最初の依頼は、予告も作戦も反撃もない基本だけの戦いにする */
 export const firstQuestConfig = (c: BattleConfig): BattleConfig => ({ ...c, intents: false });
 

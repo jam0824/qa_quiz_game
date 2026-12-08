@@ -613,7 +613,9 @@ function previewCard(p: PresentedQuestion): string {
   const again = revenge ? '<b class="q-revenge">リベンジ</b>' : '';
   // 連続正解で来た難問は、札の下に知らせる（正解で回復することも、作戦を選ぶ判断に使えるよう先に）
   const ramp = p.ramped && state ? `<p class="q-preview-note ramp">${state.streak}問連続正解の難問。正解するとHP+${RAMP_HEAL}</p>` : '';
-  return `<span class="q-tag">次の問題</span><div class="q-preview"><b class="q-level lv-${lv}">${level}</b><b class="q-form">${form}</b>${again}</div>${ramp}<p class="q-preview-note">${revenge ? '前にまちがえた問題。' : ''}作戦を選ぶと、問題が出る</p>`;
+  // 「作戦を選ぶと、問題が出る」は、作戦を習った戦いでだけ言う（毎ターン出していた。2026-12-08）
+  const note = [revenge ? '前にまちがえた問題' : '', opts?.tacticHints ? '作戦を選ぶと、問題が出る' : ''].filter(Boolean).join('。');
+  return `<span class="q-tag">次の問題</span><div class="q-preview"><b class="q-level lv-${lv}">${level}</b><b class="q-form">${form}</b>${again}</div>${ramp}${note ? `<p class="q-preview-note">${note}</p>` : ''}`;
 }
 
 /** いまの問題が初めての答え方なら、答え方の案内を出す（この戦闘で1回だけ） */
@@ -772,7 +774,8 @@ function intentDetail(): string {
   if (!state || !state.config.intents) return '';
   const p = state.current;
   const id = p.shownIntent;
-  const head = id === 'unknown' ? '<b>敵の予告 ？？？</b>次の行動が読めない' : `<b>敵の予告 ${INTENTS[id].name}</b>${INTENTS[id].note}`;
+  // 予告の名前は戦場の敵の上の札に出ているので、ここでは効き目だけを言う（同じ画面で二度言っていた。2026-12-08）
+  const head = id === 'unknown' ? '<b>予告</b>次の行動が読めない' : `<b>予告</b>${INTENTS[id].note}`;
   const notes = [
     ...(p.revealed ? ['モニタリングの灯で見えた'] : []),
     // テストハーネスは、その階の最初の1問で、正解したあとの反撃を止める（帯が「正解しても敵が反撃」のままで、効いたのが分からなかった）
