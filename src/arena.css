@@ -52,15 +52,19 @@
 
 /* 称号の札：絵（横長の札）の上に、名前の字を重ねる */
 .a-plate {
-  display: inline-grid; place-items: center; width: 14em; aspect-ratio: 6 / 1; padding: 0 2.1em; box-sizing: border-box;
+  display: inline-grid; place-items: center; width: 14em; aspect-ratio: 6 / 1; padding: 0 1.6em; box-sizing: border-box;
   background: var(--plate) center / 100% 100% no-repeat; font-family: var(--font-display); font-weight: 800; color: #fff;
   text-shadow: 0 1px 0 #2a1a0a, 0 0 .25em rgba(0, 0, 0, .8), 1px 0 0 #2a1a0a, -1px 0 0 #2a1a0a;
   vertical-align: middle; line-height: 1;
 }
-.a-plate > span { white-space: nowrap; font-size: 1em; }
+/* 札の幅（両端の飾りを除くおよそ72%）に、字の数で割った大きさで入れる。短い名前は元の大きさのまま */
+.a-plate { container-type: inline-size; }
+.a-plate > span { white-space: nowrap; font-size: min(1em, calc(72cqw / var(--len, 6))); }
 .a-plate.t-rainbow { filter: drop-shadow(0 0 .35em rgba(255, 255, 255, .7)); }
-.a-plate.small { width: 10em; font-size: .9em; }
-.a-plate.tiny { width: 8.5em; font-size: .7em; }
+.a-plate.small { width: 10em; padding: 0 1.15em; font-size: .9em; }
+.a-plate.tiny { width: 8.5em; padding: 0 .95em; font-size: .7em; }
+/* 入場の札の中では、札の幅に合わせる（スマホの縦持ちでは札が狭い） */
+.a-card .a-plate.tiny { width: 100%; max-width: 8.5em; padding: 0 .9em; font-size: .8em; }
 .a-plate.locked { background: rgba(60, 50, 40, .25); border: 2px dashed rgba(107, 90, 68, .5); border-radius: .4em; color: #8a7a62; text-shadow: none; }
 
 /* ===== 入場 ===== */
@@ -227,7 +231,7 @@ button.a-title-row:hover { background: rgba(255, 240, 200, .6); }
 
 /* ===== 共有 ===== */
 .a-share { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(10, 6, 14, .7); }
-.a-share-card { width: min(92%, 40em); max-height: 94%; overflow: auto; }
+.a-share-card { width: min(92%, 40em); max-height: 94%; overflow: hidden auto; box-sizing: border-box; }
 .a-share-img { display: block; width: 100%; height: auto; border-radius: .4em; box-shadow: 0 4px 12px rgba(0, 0, 0, .4); }
 .a-share-text { font-weight: 800; font-size: .9em; text-align: left; margin: .6em 0; overflow-wrap: anywhere; }
 .a-share .m-accept-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: .5em; }

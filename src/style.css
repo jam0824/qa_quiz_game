@@ -36,6 +36,8 @@ button { font: inherit; color: inherit; }
      ただし敵が見えなくならないよう、--battle-min より小さくはしない */
   --battle: 56%; --battle-min: 28%; --room: 0px;
   grid-template-rows: max(min(var(--battle), var(--battle-min)), calc(var(--battle) - var(--room))) minmax(0, 1fr);
+  /* 列の幅は画面の幅に固定する（長い語の組み合わせ問題などで、中身に押し広げられて画面の右がはみ出さないように。25回目のプレイテスト） */
+  grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
   background: var(--night);
   font-size: clamp(12px, 1.55vw, 20px);
@@ -194,6 +196,8 @@ button { font: inherit; color: inherit; }
 /* ===== 下の操作パネル ===== */
 .hud {
   display: grid; grid-template-rows: auto 1fr; gap: .45em; padding: .55em 1em .8em;
+  /* 中身（長い語の組み合わせ問題など）に押し広げられて、画面の右がはみ出さないように */
+  grid-template-columns: minmax(0, 1fr);
   --corner-size: 4.2em;
 }
 /* 画面の端で切れないよう、下のパネルの飾りは内側に置く */
@@ -234,7 +238,9 @@ button { font: inherit; color: inherit; }
 .term-tip.below::after { top: auto; bottom: 100%; border-top-color: transparent; border-bottom-color: #b07a2a; }
 /* 説明の無い略語の正式名（TAS＝テスト自動化ソリューション）。問題文・解説より小さく、薄い色で下に添える。1語ずつは折らない */
 .message .window-body p.abbr-note { margin-top: .35em; font-size: .78em; font-weight: 700; line-height: 1.45; color: #6b5a44; white-space: normal; }
-.abbr-note span { display: inline-block; margin-right: 1em; white-space: nowrap; }
+/* 1つの注は1かたまりで並べ、窓より長い注（「ASPICE＝Automotive SPICE（…）」など）だけ中で折り返す（スマホで横にはみ出していた。25回目のプレイテスト） */
+.abbr-note span { display: inline-block; max-width: 100%; margin-right: 1em; white-space: nowrap; }
+.abbr-note span.long { white-space: normal; }
 .message .verdict { font-weight: 900; font-size: 1.1em; }
 .message .verdict.good { color: var(--good); }
 .message .verdict.bad { color: var(--bad); }
@@ -548,7 +554,7 @@ button { font: inherit; color: inherit; }
   .slam-text { font-size: 3.4em; -webkit-text-stroke-width: 4px; }
   /* 答えのボタンは親指の届く下側に、押しやすい大きさで並べる */
   .hud { padding: .5em .7em calc(.7em + env(safe-area-inset-bottom)); --corner-size: 3em; }
-  .panel-row { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: .55em; }
+  .panel-row { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: .55em; }
   /* 問題文の窓は高さを決めておき、入りきらない分（--room）だけ伸ばす。そのぶん戦場が縮むので、答えの欄の広さは変わらない */
   .message .window-body { max-height: calc(9.5em + var(--room)); }
   .panel-row:has(.answers.feedback) .message .window-body { max-height: none; }
@@ -569,7 +575,7 @@ button { font: inherit; color: inherit; }
   .game:has(.answers.feedback) { --battle: 26%; }
   .match { column-gap: 1.1em; grid-template-columns: minmax(var(--col-min-0, 0px), var(--col-fr-0, .85fr)) minmax(var(--col-min-1, 0px), var(--col-fr-1, 1.4fr)); }
   .match-item { font-size: .8em; padding: .15em .4em; }
-  .panel-row:has(.answers.match:not(.feedback)), .panel-row:has(.answers.multi:not(.feedback)) { grid-template-columns: 1fr; }
+  .panel-row:has(.answers.match:not(.feedback)), .panel-row:has(.answers.multi:not(.feedback)) { grid-template-columns: minmax(0, 1fr); }
   /* 解説のあとの「次へ」は毎問押すので、指で押しやすい高さにする */
   .answers.window.feedback .next { min-height: 48px; font-size: 1.1em; }
   /* 解説は毎問読む。解説のときは下の窓が広がって余白があるので、字を少し大きくする */

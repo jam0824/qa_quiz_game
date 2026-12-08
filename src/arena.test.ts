@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   LEAGUES, LEAGUE_IDS, CONTESTANTS, PLAYER, PRELIM_QUESTIONS, FINAL_QUESTIONS, SEATS, FINALISTS, ROOT_IDS,
   scoreOf, limitOf, npcAnswer, startTournament, markOf, roundRows, finalists, placing, settle, newArena, arenaOf,
-  canEnter, entryFee, contestant, questionOf, seededRng, recordTimes, SHORT_NAMES,
+  canEnter, entryFee, contestant, questionOf, seededRng, recordTimes, SHORT_NAMES, afterReload,
   type Tournament, type Mark, type ArenaRecord,
 } from './arena';
 import { TITLES, TITLE_IDS, titleOf, wearable } from './arenaTitles';
@@ -197,6 +197,29 @@ describe('予選と決勝', () => {
     const p = placing(t);
     expect(p.place).toBe(1);
     expect(p.finalist).toBe(true);
+  });
+});
+
+describe('読み込み直し', () => {
+  const t = startTournament('unit', 31, {});
+
+  it('問題が出ているあいだに読み込み直したら、その問題は時間切れ（0点）にする', () => {
+    const asked = { ...t, player: [ok(3), ok(4)], asking: 2 };
+    const r = afterReload(asked);
+    expect(r.player).toHaveLength(3);
+    expect(r.player[2]).toEqual({ correct: false, elapsed: limitOf(questionOf(t.questions[2])), timedOut: true });
+    expect(r.asking).toBeUndefined();
+  });
+
+  it('答えたあと（次の問題が出る前）に読み込み直したなら、何も変えない', () => {
+    const answered = { ...t, player: [ok(3), ok(4)] };
+    expect(afterReload(answered)).toEqual(answered);
+  });
+
+  it('出ていた問題をもう答えていたら、何も足さない', () => {
+    const r = afterReload({ ...t, player: [ok(3), ok(4), ok(5)], asking: 2 });
+    expect(r.player).toHaveLength(3);
+    expect(r.asking).toBeUndefined();
   });
 });
 

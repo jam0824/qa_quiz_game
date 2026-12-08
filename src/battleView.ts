@@ -334,7 +334,8 @@ function abbrLine(q: QuizQuestion, extra = '', answered = false): string {
   // 書庫の問題は、答える前は選択肢と問う用語に入っている略語だけ伏せる（答えを教えないように）。問題文のほかの略語は説明する
   const parts = q.type === 'order' ? q.items : q.type === 'match' ? q.pairs.flat() : q.choices;
   const notes = abbrNotes(`${shownText(q)} / ${extra}`, q.genre, answered, [...parts, ...(q.terms ?? [])]);
-  return notes.length ? `<p class="abbr-note">${notes.map(([a, f]) => `<span>${esc(a)}＝${esc(f)}</span>`).join('')}</p>` : '';
+  // 長い注は折り返してよい印を付ける（短い注は途中で折らず、1かたまりで並べる）
+  return notes.length ? `<p class="abbr-note">${notes.map(([a, f]) => `<span${a.length + f.length > 16 ? ' class="long"' : ''}>${esc(a)}＝${esc(f)}</span>`).join('')}</p>` : '';
 }
 
 /**

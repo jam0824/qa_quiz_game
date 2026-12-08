@@ -222,7 +222,21 @@ export type Tournament = {
   questions: string[];
   /** 自分の答え（答えた順） */
   player: Mark[];
+  /** いま出している問題（何問目か）。答えたら外す。読み込み直したときに、出ていた問題を時間切れにするため */
+  asking?: number;
 };
+
+/**
+ * 読み込み直したあと：問題が出ているあいだに読み込み直していたら、その問題は時間切れ（0点）にする。
+ * 速さが点になる闘技場で、問題を見てから読み込み直し、考えてから時計ゼロで答え直せないように（25回目のプレイテスト）
+ */
+export function afterReload(t: Tournament): Tournament {
+  const { asking, ...rest } = t;
+  if (asking === undefined) return t;
+  if (asking !== t.player.length) return rest;
+  const limit = limitOf(questionOf(t.questions[asking]));
+  return { ...rest, player: [...t.player, { correct: false, elapsed: limit, timedOut: true }] };
+}
 
 /**
  * 大会を組む：組の候補から相手を7人選び、問題を14問選ぶ。問題は言の葉の書庫の用語も入れた全部のジャンルから、
