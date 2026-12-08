@@ -1,4 +1,4 @@
-// 音楽と効果音。素材は OpenGameArt の CC0 と、正解・攻撃が当たった・クリティカル・敵を倒した・コレクションブックを開く・白い空間へ行く音は効果音ラボ（作者・元のページは下の一覧と docs/audio.html）
+// 音楽と効果音。素材は OpenGameArt の CC0 と、正解・攻撃が当たった・クリティカル・敵の攻撃を食らった・敵を倒した・ボスが起き上がる・カードや賞金を受け取る・倒れる・コレクションブックを開く・白い空間へ行く音は効果音ラボ（作者・元のページは下の一覧と docs/audio.html）
 // ランクアップ・昇格試験を受けられる・ルートコーズ撃破・レアカードの音は、このゲームのために書いた曲。オーケストラの音色 FluidR3_GM（MIT）で鳴らして書き出した
 // 効果音ラボの規約：クレジットは任意。加工した音の配布と、音を自由に鳴らせる効果音集にすることは禁止。
 // なので効果音ラボの音はダウンロードしたまま入れ、音量はここの volume で合わせる（docs/audio.html は手元で聴く用で、公開しない）
@@ -21,6 +21,7 @@ const RETRO512 = { author: JUNKALA, license: 'CC0', page: `${OGA}512-sound-effec
 const KENNEY_RPG = { author: KENNEY, license: 'CC0', page: `${OGA}50-rpg-sound-effects` } as const;
 const LAB = { author: '効果音ラボ', license: '効果音ラボの利用規約' } as const;
 const LAB_BATTLE = { ...LAB, page: 'https://soundeffect-lab.info/sound/battle/' } as const;
+const LAB_ANIME = { ...LAB, page: 'https://soundeffect-lab.info/sound/anime/' } as const;
 const KENNEY_UI = { author: KENNEY, license: 'CC0', page: `${OGA}51-ui-sound-effects-buttons-switches-and-clicks` } as const;
 /** このゲームのために書いた曲。元のページは、書き出しに使った音色（FluidR3_GM）の配布元 */
 const ORIGINAL = { author: 'このゲームのオリジナル', license: 'オリジナル（音色は FluidR3_GM・MIT）', page: 'https://packages.debian.org/sid/fluid-soundfont-gm' } as const;
@@ -50,12 +51,12 @@ export const SOUNDS = {
   slash: { file: 'audio/se/slash.wav', use: 'こちらの攻撃（斬撃）', name: 'blade_01', ...RPG80, volume: 0.6 },
   hit: { file: 'audio/se/剣で斬る1.mp3', use: '攻撃が敵に当たる', name: '剣で斬る1', ...LAB_BATTLE, volume: 0.6 },
   critical: { file: 'audio/se/大剣で斬る.mp3', use: 'クリティカル', name: '大剣で斬る', ...LAB_BATTLE, volume: 0.6 },
-  damage: { file: 'audio/se/damage.wav', use: '敵の攻撃・反撃を食らう', name: 'sfx_damage_hit3', ...RETRO512, volume: 0.5 },
+  damage: { file: 'audio/se/軽いキック2.mp3', use: '敵の攻撃・反撃を食らう', name: '軽いキック2', ...LAB_BATTLE, volume: 0.6 },
   defeat: { file: 'audio/se/聖魔法.mp3', use: '敵を倒す', name: '聖魔法', ...LAB_BATTLE, volume: 0.8 },
-  revive: { file: 'audio/se/revive.wav', use: 'ボスが起き上がる', name: 'creature_roar_01', ...RPG80, volume: 0.6 },
+  revive: { file: 'audio/se/ライオンの鳴き声2.mp3', use: 'ボスが起き上がる', name: 'ライオンの鳴き声2', ...LAB, page: 'https://soundeffect-lab.info/sound/animal/', volume: 0.8 },
   item: { file: 'audio/se/item.wav', use: '道具のカードを使う', name: 'spell_01', ...RPG80, volume: 0.55 },
-  card: { file: 'audio/se/card.wav', use: 'カードを手に入れる', name: 'item_gem_01', ...RPG80, volume: 0.6 },
-  coin: { file: 'audio/se/coin.wav', use: '賞金を受け取る', name: 'handleCoins', ...KENNEY_RPG, volume: 0.6 },
+  card: { file: 'audio/se/宝箱を開ける.mp3', use: 'カードを手に入れる', name: '宝箱を開ける', ...LAB_ANIME, volume: 0.8 },
+  coin: { file: 'audio/se/アイテムを入手1.mp3', use: '賞金を受け取る', name: 'アイテムを入手1', ...LAB_ANIME, volume: 0.7 },
   // 元の音が小さいので、1 より上げて前の音（bookOpen）と同じくらいの大きさにする
   book: { file: 'audio/se/カードを扇状に開く.mp3', use: 'コレクションブックを開く', name: 'カードを扇状に開く', ...LAB, page: 'https://soundeffect-lab.info/sound/various/various3.html', volume: 1.4 },
   rankup: { file: 'audio/se/rankup.mp3', use: '昇格試験の合格・ランクアップ', name: 'ランクアップのファンファーレ', ...ORIGINAL, volume: 0.55, duck: true },
@@ -63,7 +64,7 @@ export const SOUNDS = {
   bossDown: { file: 'audio/se/boss_down.mp3', use: 'ルートコーズを倒す', name: 'ルートコーズ撃破のファンファーレ', ...ORIGINAL, volume: 0.5, duck: true },
   rareCard: { file: 'audio/se/rare_card.mp3', use: '★4・★5のカードを手に入れる', name: 'レアカードのきらめき', ...ORIGINAL, volume: 0.4 },
   aura: { file: 'audio/se/オーラ2.mp3', use: 'オープニングで白い空間へ行く（画面が白くなる）', name: 'オーラ2', ...LAB, page: 'https://soundeffect-lab.info/sound/battle/battle2.html', volume: 0.6 },
-  lose: { file: 'audio/se/lose.wav', use: '倒れる・試験に落ちる', name: 'sfx_sounds_negative2', ...RETRO512, volume: 0.5 },
+  lose: { file: 'audio/se/ガラスが割れる1.mp3', use: '倒れる・試験に落ちる', name: 'ガラスが割れる1', ...LAB_BATTLE, volume: 0.8 },
 } satisfies Record<string, SoundDef>;
 export type SoundId = keyof typeof SOUNDS;
 

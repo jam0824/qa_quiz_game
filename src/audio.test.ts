@@ -33,6 +33,19 @@ describe('音の一覧', () => {
     for (const s of [SOUNDS.hit, SOUNDS.critical]) expect(s.license).toBe('効果音ラボの利用規約');
   });
 
+  it('敵の攻撃・反撃を食らう音は効果音ラボの「軽いキック2」を、加工しない mp3 のまま使う', () => {
+    expect(SOUNDS.damage.file).toBe('audio/se/軽いキック2.mp3');
+    expect(SOUNDS.damage.license).toBe('効果音ラボの利用規約');
+  });
+
+  it('ボスが起き上がる・カードを手に入れる・賞金を受け取る・倒れる音は、効果音ラボの音を加工しない mp3 のまま使う', () => {
+    expect(SOUNDS.revive.file).toBe('audio/se/ライオンの鳴き声2.mp3');
+    expect(SOUNDS.card.file).toBe('audio/se/宝箱を開ける.mp3');
+    expect(SOUNDS.coin.file).toBe('audio/se/アイテムを入手1.mp3');
+    expect(SOUNDS.lose.file).toBe('audio/se/ガラスが割れる1.mp3');
+    for (const s of [SOUNDS.revive, SOUNDS.card, SOUNDS.coin, SOUNDS.lose]) expect(s.license, s.file).toBe('効果音ラボの利用規約');
+  });
+
   it('敵を倒した音は効果音ラボの「聖魔法」を、加工しない mp3 のまま使う', () => {
     expect(SOUNDS.defeat.file).toBe('audio/se/聖魔法.mp3');
     expect(SOUNDS.defeat.license).toBe('効果音ラボの利用規約');
