@@ -1,6 +1,7 @@
 // 記録の置き場の統合テスト：手元の D1（wrangler の getPlatformProxy）に表を作り、Worker の入り口から SQL まで通す
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { getPlatformProxy } from 'wrangler';
 import { handle, GHOST_SQL, GHOST_FILL_SQL, type Env } from '../src/app';
 import { HIDDEN_NAME, type Upload } from '../../src/shared/record';
@@ -20,7 +21,7 @@ beforeEach(async () => {
   await env.DB.prepare('DROP TABLE IF EXISTS players').run();
   await env.DB.prepare('DROP TABLE IF EXISTS board').run();
   await env.DB.prepare('DROP INDEX IF EXISTS players_pick').run();
-  const sql = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8').replace(/--.*$/gm, '');
+  const sql = readFileSync(fileURLToPath(new URL('../schema.sql', import.meta.url).href), 'utf8').replace(/--.*$/gm, '');
   for (const stmt of sql.split(';').map(s => s.trim()).filter(Boolean)) await env.DB.prepare(stmt).run();
 });
 
