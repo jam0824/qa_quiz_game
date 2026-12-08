@@ -256,7 +256,7 @@ function enter() {
   void ctx.ghosts(r.league, base.questions, seed).catch(() => []).then(ghosts => {
     entering = false;
     if (screen) screen.inert = false;
-    const t = seatGhosts(base, ghosts);
+    const t = seatGhosts(base, ghosts, playerName());
     storeMatch(t);
     if (entranceAfterWait(from, ctx.screen())) entrance(t, 0);
   });
@@ -537,6 +537,8 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
           'rise-in': () => pick('rise-in', AL.REACT_RISE_IN, { who: me, rank: meRank }),
           'pass-ghost': () => pick('pass-ghost', AL.REACT_PASS_GHOST, { who: me, rival: seatName(passed!) }),
           // 決勝の途中のトップ争い（30回目）
+          // 決勝の自分のいるトップ争いで、僅差で首位が入れ替わった（31回目）
+          'duel-take': () => pick('duel-take', AL.REACT_DUEL_TAKE, { lead: seatName(rows[0].id), chase: seatName(rows[1].id), gap: rows[0].points - rows[1].points }),
           duel: () => {
             const gap = rows[0].points - rows[1].points;
             return pick(gap ? 'duel' : 'duel-tie', gap ? AL.REACT_DUEL : AL.REACT_DUEL_TIE, { lead: seatName(rows[0].id), chase: seatName(rows[1].id), gap });
@@ -583,9 +585,18 @@ function standings(t: Tournament, kind: 'prelim' | 'final', cutAt = 0) {
 function prelimResult(t: Tournament) {
   const p = placing(t);
   const pass = p.finalist;
-  const line = pass
-    ? (p.prelimPlace === FINALISTS ? pick('pass-edge', AL.PRELIM_PASS_EDGE) : pick('pass', AL.PRELIM_PASS))
-    : p.prelimPlace === FINALISTS + 1 ? pick('out-edge', AL.PRELIM_OUT_EDGE) : pick('out', AL.PRELIM_OUT);
+  // 正しく答えたこと（予選を全問正解・正解の数で決勝の人を上回った）を先に言う（31回目）
+  const prelimRows = roundRows(t, 'prelim');
+  const correct = t.player.slice(0, PRELIM_QUESTIONS).filter(m => m.correct).length;
+  const scene = AL.prelimResultScene({
+    pass, place: p.prelimPlace, correct, total: PRELIM_QUESTIONS,
+    finalistMinCorrect: Math.min(...prelimRows.slice(0, FINALISTS).map(r => r.correct)),
+  });
+  const line = {
+    'pass-perfect': () => pick('pass-perfect', AL.PRELIM_PASS_PERFECT), 'pass-edge': () => pick('pass-edge', AL.PRELIM_PASS_EDGE), pass: () => pick('pass', AL.PRELIM_PASS),
+    'out-perfect': () => pick('out-perfect', AL.PRELIM_OUT_PERFECT), 'out-more': () => pick('out-more', AL.PRELIM_OUT_MORE, { n: correct }),
+    'out-edge': () => pick('out-edge', AL.PRELIM_OUT_EDGE), out: () => pick('out', AL.PRELIM_OUT),
+  }[scene]();
   playSe(pass ? 'examReady' : 'lose');
   ctx.render('arena-prelim', `
     ${bgPicture('prelim')}${shade()}
@@ -645,6 +656,8 @@ function result(t: Tournament, r: Settled) {
   } else if (opening === 'rest') lines.push(pick('rest', AL.FINAL_REST, { place: r.place }));
   // 予選で落ちたときは、予選の結果の画面で慰めているので、ここでは結果を見せる言葉から始める
   else lines.push(pick('out-result', AL.PRELIM_OUT_RESULT));
+  // 決勝で全問正解したのに優勝を逃したら、正しさを褒める（全問正解で2〜4位のとき、何も触れなかった。31回目）
+  if (r.finalist && r.place > 1 && t.player.length === PRELIM_QUESTIONS + FINAL_QUESTIONS && t.player.every(m => m.correct)) lines.push(pick('perfect-not-win', AL.PERFECT_NOT_WIN));
   // 決勝の点が自己ベストを超えたら言う
   if (r.newBest) lines.push(pick('new-best', AL.NEW_BEST, { points: pointsOf(t).final ?? 0 }));
   if (r.defended) lines.push(pick('defended', AL.DEFENDED));

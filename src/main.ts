@@ -1782,12 +1782,20 @@ function shop(line = pick(SHOP_LINES)) {
       const a = autoArrange(start);
       packOpen(a, { fresh: a.slots.flatMap((c, i) => (c && !start.slots[i] ? [i] : [])) });
     },
-    invite: () => {
-      const s = buyInvite(save);
-      if (!s) return;
-      persist(s);
-      shop('闘技場の招待状、お買い上げありがとうございます。ギルドのメニューに「ギルド闘技場」が出ていますよ。');
-    },
+    // 一度きりの、いちばん高い品なので、買う前に確かめる（押しまちがいで 500G が消えた。31回目のプレイテスト）。はじめは「やめる」を選んでおく
+    invite: () => overlay(`
+      <div class="window m-hintview m-sell-left">
+        <h2>闘技場の招待状を買う？</h2>
+        <p class="m-note">賞金 ${coin()}${gold(save.money)} → ${coin()}${gold(save.money - INVITE_PRICE)}</p>
+        <div class="m-accept-buttons"><button class="big-button sub" data-pop="close" data-focus>やめる</button><button class="big-button" data-pop="ok">買う（${coin()}${gold(INVITE_PRICE)}）</button></div>
+      </div>`, '', {
+      ok: () => {
+        const s = buyInvite(save);
+        if (!s) return;
+        persist(s);
+        shop('闘技場の招待状、お買い上げありがとうございます。ギルドのメニューに「ギルド闘技場」が出ていますよ。');
+      },
+    }),
     map: () => {
       const s = buyMap(save);
       if (!s) return;

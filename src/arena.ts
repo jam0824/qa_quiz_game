@@ -9,6 +9,7 @@ import { DEFAULT_CONFIG, GRACE_RATIO, readSeconds, thinkSeconds } from './battle
 import type { Rank } from './progress';
 import { newTitles, TITLES, type TitleId } from './arenaTitles';
 import type { GhostData, Known } from './shared/record';
+import { ABBREVIATIONS } from './abbr';
 
 // ===== 組 =====
 export type LeagueId = 'unit' | 'integration' | 'system';
@@ -22,6 +23,8 @@ export const FINALISTS = 4;
 export const FINAL_MULTIPLIER = 1.5;
 /** 2回続けて予選で落ちたら、1つ下の組へ */
 export const DEMOTE_OUTS = 2;
+/** 上がったばかりの組で、予選落ちを数えない大会の数（31回目のプレイテストのあと） */
+export const DEMOTE_GRACE = 2;
 /** 自分の席の ID */
 export const PLAYER = 'you';
 
@@ -258,17 +261,31 @@ export function afterReload(t: Tournament): Tournament {
 }
 
 // ===== 同じ大会に入れない、近すぎる問題 =====
-/** 出典の節（「CTAL-ATT 3.1.1」まで）。節の番号が無ければ空 */
-const sectionOf = (source: string) => {
+/** 出典のシラバスと節の番号（「CTAL-ATT」と「3.1.1」）。節の番号が無ければ null */
+const sectionOf = (source: string): { book: string; num: string } | null => {
   const m = /^(.*?)\s(\d+(?:\.\d+)+)\s/.exec(source);
-  return m ? `${m[1]} ${m[2]}` : '';
+  return m ? { book: m[1], num: m[2] } : null;
 };
-/** 正解の言葉（括弧の補足を除き、3字以上のもの）。○×・並べ替え・組み合わせは比べない */
+/** 同じシラバスで、同じ節か、片方がもう片方の中の節（8.3 と 8.3.2）か */
+const sameSection = (a: { book: string; num: string } | null, b: { book: string; num: string } | null) =>
+  !!a && !!b && a.book === b.book && (a.num === b.num || a.num.startsWith(`${b.num}.`) || b.num.startsWith(`${a.num}.`));
+/** 略語 ↔ 正式名（「BDD」と「振る舞い駆動開発」を同じ言葉として比べる） */
+const ABBR_OF = new Map(Object.entries(ABBREVIATIONS).map(([abbr, full]) => [full, abbr] as const));
+/**
+ * 正解の言葉（括弧の補足を除き、3字以上のもの）と、その別の呼び方（括弧の中の略語・略語の一覧の略語と正式名）。
+ * ○×・並べ替え・組み合わせは比べない
+ */
 function answerWords(q: QuizQuestion): string[] {
   const picked = q.type === 'choice' ? [q.choices[q.answer]] : q.type === 'multi' ? q.answers.map(i => q.choices[i]) : [];
-  return picked.map(w => (w ?? '').replace(/[（(][^）)]*[）)]/g, '').trim()).filter(w => [...w].length >= 3);
+  const out = new Set<string>();
+  for (const raw of picked) {
+    const w = (raw ?? '').replace(/[（(][^）)]*[）)]/g, '').trim();
+    const inner = [...(raw ?? '').matchAll(/[（(]([^）)]*)[）)]/g)].map(m => m[1].trim());
+    for (const x of [w, ...inner, ABBR_OF.get(w), ABBREVIATIONS[w]]) if (x && [...x].length >= 3) out.add(x);
+  }
+  return [...out];
 }
-const RELATED_CACHE = new WeakMap<QuizQuestion, { section: string; words: string[]; hay: string }>();
+const RELATED_CACHE = new WeakMap<QuizQuestion, { section: ReturnType<typeof sectionOf>; words: string[]; hay: string }>();
 const relatedInfo = (q: QuizQuestion) => {
   let v = RELATED_CACHE.get(q);
   if (!v) RELATED_CACHE.set(q, (v = { section: sectionOf(q.source), words: answerWords(q), hay: `${q.text} ${q.explain}` }));
@@ -281,7 +298,10 @@ const relatedInfo = (q: QuizQuestion) => {
  */
 export function related(a: QuizQuestion, b: QuizQuestion): boolean {
   const x = relatedInfo(a), y = relatedInfo(b);
-  if (x.section && x.section === y.section) return true;
+  // 同じ節か、親と子の節（CTEL-TM 8.3 と 8.3.2 が同じ大会に入った。31回目）
+  if (sameSection(x.section, y.section)) return true;
+  // 正解が同じ（「振る舞い駆動開発」の2問。前の解説は略語の BDD で書いてあり、言葉が合わずにすり抜けた。31回目）
+  if (x.words.some(w => y.words.includes(w))) return true;
   return x.words.some(w => y.hay.includes(w)) || y.words.some(w => x.hay.includes(w));
 }
 /** list から、選んだものと近すぎない問題を n 問まで足す */
@@ -436,8 +456,9 @@ export function useGhosts(t: Tournament): void {
  * 同じ組のゴーストを、GHOST_SEATS 席まで NPC の席と入れかえる。入れかえるのは名簿の転生者から（後ろの席から）、
  * 足りなければルートコーズ。ルートコーズを残すのは「根本原因を断つ者」とルートコーズの性格を大会に残すため
  */
-export function seatGhosts(t: Tournament, ghosts: GhostData[]): Tournament {
-  const take = ghosts.slice(0, GHOST_SEATS);
+export function seatGhosts(t: Tournament, ghosts: GhostData[], playerName = ''): Tournament {
+  // 自分と同じ名前のゴーストは座らせない（実況の「テスト太郎がトップ！」が自分のことか分からず、順位と食い違って聞こえた。31回目）
+  const take = ghosts.filter(g => !playerName || g.name !== playerName).slice(0, GHOST_SEATS);
   if (!take.length) return t;
   const others = t.seats.filter(s => s !== PLAYER);
   const order = [...others.filter(s => contestant(s).kind === 'npc').reverse(), ...others.filter(s => contestant(s).kind !== 'npc').reverse()];
@@ -557,6 +578,11 @@ export type ArenaRecord = {
   /** 続けて予選で落ちた回数（2回で組が下がる） */
   outs: number;
   /**
+   * いまの組で出た大会の数（上がる・下がると0から）。上がったばかりの組では、最初の DEMOTE_GRACE 回の予選落ちは数えない
+   * （単体組で優勝して結合組に上がり、2回続けて予選落ちしてすぐ下がった。31回目のプレイテスト）
+   */
+  leagueEntries: number;
+  /**
    * 決勝の点のいちばん高い記録（決勝に出ていなければ0）。順位は決勝の点で決まるので、記録もそれで数える
    * （予選＋決勝の合計を記録していたころは、結果の画面と共有の「決勝の点」と食い違った。27回目のプレイテスト）
    */
@@ -585,7 +611,7 @@ export type ArenaRecord = {
 
 export function newArena(): ArenaRecord {
   return {
-    league: 'unit', best: 'unit', entries: 0, wins: 0, runnerUps: 0, streak: 0, bestStreak: 0, streakLeague: null, outs: 0, bestFinal: 0, fastest: 0,
+    league: 'unit', best: 'unit', entries: 0, wins: 0, runnerUps: 0, streak: 0, bestStreak: 0, streakLeague: null, outs: 0, leagueEntries: 0, bestFinal: 0, fastest: 0,
     genre: {}, beaten: [], titles: [], wearing: null, champion: false, trialUsed: false, toldIntro: false, pace: {},
   };
 }
@@ -612,7 +638,7 @@ export function arenaOf(s: { arena?: unknown }): ArenaRecord {
     league: league(d.league), best: league(d.best),
     entries: num(d.entries), wins: num(d.wins), runnerUps: num(d.runnerUps), streak: num(d.streak), bestStreak: num(d.bestStreak),
     streakLeague: num(d.streak) > 0 && LEAGUE_IDS.includes(d.streakLeague as LeagueId) ? (d.streakLeague as LeagueId) : null,
-    outs: num(d.outs), bestFinal: num(d.bestFinal), fastest: num(d.fastest),
+    outs: num(d.outs), leagueEntries: num(d.leagueEntries), bestFinal: num(d.bestFinal), fastest: num(d.fastest),
     genre, pace, titles, wearing,
     beaten: Array.isArray(d.beaten) ? d.beaten.filter((x): x is string => typeof x === 'string' && ROOT_IDS.includes(x)) : [],
     champion: d.champion === true && titles.includes('guardian'),
@@ -690,7 +716,8 @@ export function settle(rec: ArenaRecord, t: Tournament): {
   });
   const beaten = new Set(rec.beaten);
   for (const id of p.order.slice(p.place)) if (ROOT_IDS.includes(id)) beaten.add(id);
-  const outs = p.finalist ? 0 : rec.outs + 1;
+  // 上がったばかりの組の最初の DEMOTE_GRACE 回は、予選落ちを数えない
+  const outs = p.finalist || rec.leagueEntries < DEMOTE_GRACE ? 0 : rec.outs + 1;
   let league = rec.league;
   let promoted: LeagueId | undefined;
   let demoted: LeagueId | undefined;
@@ -720,6 +747,7 @@ export function settle(rec: ArenaRecord, t: Tournament): {
     bestStreak: Math.max(rec.bestStreak, streak),
     streakLeague: streak > 0 ? t.league : null,
     outs: nextOuts,
+    leagueEntries: league === t.league ? rec.leagueEntries + 1 : 0,
     bestFinal: Math.max(rec.bestFinal, finalPoints),
     fastest: rec.fastest + fast,
     genre,

@@ -402,3 +402,59 @@ describe('クリア前に入った人への台詞', () => {
     for (const [t] of [...AL.ENTRANCE_GHOST, ...AL.REACT_PASS_GHOST]) expect(t).not.toMatch(hero);
   });
 });
+
+// 31回目のプレイテスト：褒める台詞や点差の実況が、ほかの人の首位交代の台詞に負けた。決勝の1点差・9点差のトップ争いで点差を言わなかった
+describe('自分のことを先に言う', () => {
+  const final = { kind: 'final' as const, count: 6, seats: 4, index: 2, correctCount: 3, meCorrect: true, fastest: { me: false, ratio: 0.3 } };
+  it('決勝で自分のいるトップ争いの首位が10点差までで入れ替わったら、点差つきで言う（自分が奪っても、奪われても）', () => {
+    expect(chooseReaction({ ...final, standings: [474, 473, 300, 200], meRank: 1, leaderChanged: true })).toBe('duel-take');
+    expect(chooseReaction({ ...final, standings: [372, 363, 300, 200], meRank: 2, leaderChanged: true })).toBe('duel-take');
+    // 差が大きければ、これまでどおり
+    expect(chooseReaction({ ...final, standings: [474, 400, 300, 200], meRank: 1, leaderChanged: true })).toBe('lead-me');
+  });
+  it('ほかの人の首位交代より、自分の連続正解・浮上・ゴーストを抜いた・いちばんに正解を先に言う', () => {
+    expect(chooseReaction(base({ leaderChanged: true, meRank: 3, meStreak: 5 }))).toBe('streak-me');
+    expect(chooseReaction(base({ leaderChanged: true, meRank: 4, prevMeRank: 5 }))).toBe('rise-in');
+    expect(chooseReaction(base({ leaderChanged: true, meRank: 3, passedGhost: true }))).toBe('pass-ghost');
+    expect(chooseReaction(base({ leaderChanged: true, meRank: 3, fastest: { me: true, ratio: 0.1 } }))).toBe('fast-me');
+    // 自分に何も無ければ、首位交代を言う
+    expect(chooseReaction(base({ leaderChanged: true, meRank: 3 }))).toBe('lead');
+  });
+  it('首位が入れ替わった台詞（点差つき）は、点差と新しい首位を言う', () => {
+    for (const [t] of AL.REACT_DUEL_TAKE) {
+      expect(t).toMatch(/\{gap\}点/);
+      expect(t).toMatch(/\{lead\}/);
+    }
+    expect(AL.REACT_DUEL_TAKE.length).toBeGreaterThanOrEqual(6);
+  });
+});
+
+describe('事実と食い違わない台詞（31回目）', () => {
+  it('最後の問題の前の「届かない」台詞で、首位の決着や全問正解を決めつけない（2問まちがえたあとに「全問正解で締めましょう」、19点差で「結果はほぼ見えました」）', () => {
+    for (const [t] of [...AL.LAST_FINAL_LOCKED_LAST, ...AL.LAST_FINAL_LOCKED_OTHER]) expect(t).not.toMatch(/濃厚|全問正解|ほぼ見え/);
+  });
+  it('トップに立った台詞で「抜け出した」と言わない（4点差でも出た）', () => {
+    for (const [t] of AL.REACT_LEAD_ME) expect(t).not.toMatch(/抜け出/);
+  });
+  it('逆転で負けた決着・準優勝のわずかな差も、点差を言う', () => {
+    for (const [t] of AL.FINAL_END_OTHER_REVERSAL) expect(t).toMatch(/\{gap\}点/);
+    for (const [t] of AL.RUNNER_UP_CLOSE) expect(t).toMatch(/わずか\{gap\}点|\{gap\}点.*わずか/);
+  });
+});
+
+// 31回目のプレイテスト：正解の数で上回ったのに速さで予選落ち・全問正解で負けたときに、結果の画面がそこに触れなかった
+describe('正しく答えたことを褒める', () => {
+  it('予選の結果：全問正解・正解の数で決勝の人を上回った、を言い分ける', () => {
+    expect(AL.prelimResultScene({ pass: true, place: 4, correct: 8, total: 8, finalistMinCorrect: 7 })).toBe('pass-perfect');
+    expect(AL.prelimResultScene({ pass: true, place: 4, correct: 7, total: 8, finalistMinCorrect: 7 })).toBe('pass-edge');
+    expect(AL.prelimResultScene({ pass: true, place: 2, correct: 7, total: 8, finalistMinCorrect: 6 })).toBe('pass');
+    expect(AL.prelimResultScene({ pass: false, place: 5, correct: 8, total: 8, finalistMinCorrect: 8 })).toBe('out-perfect');
+    expect(AL.prelimResultScene({ pass: false, place: 5, correct: 7, total: 8, finalistMinCorrect: 6 })).toBe('out-more');
+    expect(AL.prelimResultScene({ pass: false, place: 5, correct: 6, total: 8, finalistMinCorrect: 6 })).toBe('out-edge');
+    expect(AL.prelimResultScene({ pass: false, place: 7, correct: 5, total: 8, finalistMinCorrect: 6 })).toBe('out');
+  });
+  it('その台詞はくり返し遊べる本数があり、正解の数を言う', () => {
+    for (const list of [AL.PRELIM_PASS_PERFECT, AL.PRELIM_OUT_PERFECT, AL.PRELIM_OUT_MORE, AL.PERFECT_NOT_WIN]) expect(list.length).toBeGreaterThanOrEqual(6);
+    for (const [t] of AL.PRELIM_OUT_MORE) expect(t).toMatch(/\{n\}問/);
+  });
+});

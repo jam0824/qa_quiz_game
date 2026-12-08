@@ -75,6 +75,12 @@ describe('大会の組み立て', () => {
     // 同じシラバスの同じ節
     expect(related(q('c', { source: 'CTAL-ATT 3.1.1 テスト自動化（p.30）' }), q('d', { source: 'CTAL-ATT 3.1.1 テスト自動化（p.31）' }))).toBe(true);
     expect(related(q('c', { source: 'CTAL-ATT 3.1.1 テスト自動化（p.30）' }), q('d', { source: 'CTAL-ATT 3.1.2 別の節（p.31）' }))).toBe(false);
+    // 31回目のプレイテスト：答えが同じ「振る舞い駆動開発」の2問（前の解説は略語の BDD）、親と子の節（CTEL-TM 8.3 と 8.3.2）が同じ大会に入った
+    expect(related(q('g', { choices: ['振る舞い駆動開発', 'TDD'] }), q('h', { choices: ['振る舞い駆動開発', 'ATDD'] }))).toBe(true);
+    expect(related(q('i', { explain: 'BDDは振る舞いを Given/When/Then で書く' }), q('j', { choices: ['振る舞い駆動開発', 'ATDD'] }))).toBe(true);
+    expect(related(q('k', { source: 'CTEL-TM 8.3 保守（p.80）' }), q('l', { source: 'CTEL-TM 8.3.2 メンテナンス（p.81）' }))).toBe(true);
+    expect(related(q('m', { source: 'CTEL-TM 8.3 保守（p.80）' }), q('n', { source: 'CTEL-TM 8.31 別の節（p.90）' }))).toBe(false);
+    expect(related(q('o', { source: 'CTEL-TM 8.3 保守（p.80）' }), q('p', { source: 'CTAL-TM 8.3.2 別のシラバス（p.81）' }))).toBe(false);
     // 正解が短い（○×・2字まで）ときは比べない
     expect(related(q('e', { choices: ['○', '×'], text: '○か×か' }), q('f', { text: '○をつける' }))).toBe(false);
   });
@@ -312,12 +318,29 @@ describe('組の上がり下がり', () => {
     expect(r.promoted).toBeUndefined();
   });
 
-  it('2回続けて予選で落ちたら1つ下の組へ', () => {
-    const a = finish({ ...newArena(), league: 'integration' }, 'integration', 'out');
+  it('2回続けて予選で落ちたら1つ下の組へ（その組で3回目の大会から数える）', () => {
+    const a = finish({ ...newArena(), league: 'integration', leagueEntries: 2 }, 'integration', 'out');
     expect(a.record.league).toBe('integration');
     const b = finish(a.record, 'integration', 'out', 6);
     expect(b.record.league).toBe('unit');
     expect(b.demoted).toBe('unit');
+  });
+
+  // 31回目のプレイテスト：単体組で優勝して結合組に上がり、2回続けて予選落ちしてすぐ単体組へ下がった（挑戦料100G×2が数分で消えた）
+  it('上がったばかりの組では、最初の2回の大会の予選落ちは数えない', () => {
+    const up = finish({ ...newArena(), league: 'unit' }, 'unit', 'win').record;
+    expect(up.league).toBe('integration');
+    expect(up.leagueEntries).toBe(0);
+    const a = finish(up, 'integration', 'out');
+    const b = finish(a.record, 'integration', 'out', 6);
+    expect(b.record.league).toBe('integration');
+    expect(b.demoted).toBeUndefined();
+    expect(b.record.leagueEntries).toBe(2);
+    // 3回目からは数える
+    const c = finish(b.record, 'integration', 'out', 7);
+    const d = finish(c.record, 'integration', 'out', 8);
+    expect(d.demoted).toBe('unit');
+    expect(d.record.leagueEntries).toBe(0);
   });
 
   it('単体組より下には下がらない', () => {
@@ -639,6 +662,12 @@ describe('本物の転生者のゴースト', () => {
     // 入れかえたのは、名簿の転生者から（足りなければルートコーズ）
     const npcBefore = before.filter(s => contestant(s).kind === 'npc').length;
     expect(kept.filter(s => contestant(s).kind === 'root').length).toBe(before.filter(s => contestant(s).kind === 'root').length - Math.max(0, 4 - npcBefore));
+  });
+  // 31回目のプレイテスト：自分と同じ名前のゴースト（テスト太郎）が座り、実況の「テスト太郎がトップ！」が自分のことか分からなかった
+  it('自分と同じ名前のゴーストは座らせない', () => {
+    const t = seatGhosts(base(), [ghost('テスト太郎', all(1)), ghost('品質の門番', all(1))], 'テスト太郎');
+    const names = t.seats.filter(s => s.startsWith('ghost-')).map(s => contestant(s).name);
+    expect(names).toEqual(['品質の門番']);
   });
   it('ゴーストがいなければ、席はそのまま', () => {
     expect(seatGhosts(base(), [])).toEqual(base());
