@@ -39,6 +39,8 @@ export type ArenaCtx = {
   sync: () => void;
   /** 記録の置き場がある版か（最初の説明で、ほかの転生者の記録が出ることを知らせる） */
   online: () => boolean;
+  /** いま出している画面の ID */
+  screen: () => string | undefined;
 };
 let ctx: ArenaCtx;
 export const installArena = (c: ArenaCtx) => (ctx = c);
@@ -249,7 +251,8 @@ function enter() {
     entering = false;
     const t = seatGhosts(base, ghosts);
     storeMatch(t);
-    entrance(t, 0);
+    // 待っているあいだにギルドへ戻っていたら、入場は出さない（次に入ると「大会の続きから」）
+    if (ctx.screen() === 'arena') entrance(t, 0);
   });
 }
 /** ゴーストを取っているあいだ（長くて2.5秒）に、もう一度挑戦を押せないように */

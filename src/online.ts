@@ -43,6 +43,8 @@ export type MeState = {
   sent: string;
   /** 置き場が、名前をほかの人に出せると言ったか（NG の言葉なら false） */
   nameShown: boolean;
+  /** 「見せない」にしたが、置き場からまだ消してもらえていない（次の機会に消し直す） */
+  unshare: boolean;
 };
 
 const hex = (bytes: Uint8Array) => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -51,12 +53,15 @@ export function meState(store: Store): MeState {
   try {
     const d = JSON.parse(store.getItem(ME_KEY) ?? 'null');
     if (d && typeof d.id === 'string' && typeof d.secret === 'string') {
-      return { id: d.id, secret: d.secret, share: d.share !== false, sentAt: Number(d.sentAt) || 0, sent: typeof d.sent === 'string' ? d.sent : '', nameShown: d.nameShown !== false };
+      return {
+        id: d.id, secret: d.secret, share: d.share !== false, sentAt: Number(d.sentAt) || 0, sent: typeof d.sent === 'string' ? d.sent : '',
+        nameShown: d.nameShown !== false, unshare: d.unshare === true,
+      };
     }
   } catch {
     // 読めなければ作り直す
   }
-  const me: MeState = { id: crypto.randomUUID(), secret: hex(crypto.getRandomValues(new Uint8Array(32))), share: true, sentAt: 0, sent: '', nameShown: true };
+  const me: MeState = { id: crypto.randomUUID(), secret: hex(crypto.getRandomValues(new Uint8Array(32))), share: true, sentAt: 0, sent: '', nameShown: true, unshare: false };
   saveMe(store, me);
   return me;
 }
@@ -114,7 +119,10 @@ export type SyncResult = 'off' | 'same' | 'wait' | 'sent' | 'failed' | 'busy';
 export async function syncRecord(s: Save, net: Net = defaultNet()): Promise<SyncResult> {
   if (!net.api || !s.name) return 'off';
   const me = meState(net.store);
-  if (!me.share) return 'off';
+  if (!me.share) {
+    if (me.unshare) await unshareRemote(net);
+    return 'off';
+  }
   const u = uploadOf(s, me);
   const { id: _id, secret: _secret, ...content } = u;
   const sent = JSON.stringify(content);
@@ -135,11 +143,17 @@ export async function syncRecord(s: Save, net: Net = defaultNet()): Promise<Sync
   }
 }
 
-/** ほかの転生者に記録を見せるか。見せないなら、置き場の記録を消してもらう */
+/** ほかの転生者に記録を見せるか。見せないなら、置き場の記録を消してもらう（消せなければ次の機会に消し直す） */
 export async function setShare(on: boolean, net: Net = defaultNet()): Promise<void> {
+  saveMe(net.store, { ...meState(net.store), share: on, sent: '', sentAt: 0, unshare: !on });
+  if (!on) await unshareRemote(net);
+}
+/** 置き場から自分の記録を消してもらう。消せたら、消し直しの印を外す */
+async function unshareRemote(net: Net): Promise<void> {
+  if (!net.api) return;
   const me = meState(net.store);
-  saveMe(net.store, { ...me, share: on, sent: '', sentAt: 0 });
-  if (!on && net.api) await request(net, '/me', { method: 'DELETE', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ id: me.id, secret: me.secret }) });
+  const res = await request(net, '/me', { method: 'DELETE', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ id: me.id, secret: me.secret }) });
+  if (res?.ok) saveMe(net.store, { ...meState(net.store), unshare: false });
 }
 
 // ===== 名簿と石碑の一覧 =====
@@ -154,11 +168,21 @@ function boardCache(store: Store): BoardCache | null {
   }
 }
 
-/** 一覧が古ければ取り直す。取り直して変わったら true（名簿を描き直す） */
+let boardLoading: Promise<boolean> | null = null;
+/** 一覧が古ければ取り直す。取り直して変わったら true（名簿を描き直す）。取りに行っているあいだの呼び出しは、通信を重ねない */
 export async function refreshBoard(net: Net = defaultNet()): Promise<boolean> {
   if (!net.api) return false;
   const cache = boardCache(net.store);
   if (cache && net.now() - cache.at < BOARD_TTL) return false;
+  if (boardLoading) return boardLoading.then(() => false);
+  boardLoading = loadBoard(net);
+  try {
+    return await boardLoading;
+  } finally {
+    boardLoading = null;
+  }
+}
+async function loadBoard(net: Net): Promise<boolean> {
   const res = await request(net, '/board');
   if (!res?.ok) return false;
   const body = (await res.json().catch(() => null)) as { rows?: unknown } | null;

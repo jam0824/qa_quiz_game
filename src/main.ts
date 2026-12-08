@@ -651,6 +651,7 @@ installArena({
   ghosts: (league, questions, seed) => fetchGhosts(league, questions, seed),
   sync: () => void syncRecord(save),
   online: () => !!defaultNet().api,
+  screen: () => currentScreen,
   fight: async o => {
     let battle!: Promise<BattleOutcome>;
     const fade = fadeFor(currentScreen, 'battle');
@@ -2768,7 +2769,10 @@ async function hunt(id: string) {
 const ROSTER_TABS: [RosterTab, string][] = [['points', '貢献度'], ['cards', '収集率'], ['fame', '殿堂入り'], ['dungeon', '迷宮']];
 /** 名簿に出すのは上位10人まで。自分がその外なら、区切りの下に自分の行を本当の順位で足す */
 const ROSTER_LIMIT = 10;
+/** いま開いている名簿のタブ（一覧を取り直して描き直すとき、押したタブに戻さないように） */
+let rosterTab: RosterTab = 'points';
 function roster(tab: RosterTab = 'points') {
+  rosterTab = tab;
   const { owned, total } = collectionRate(save);
   const me: Member = meWithDungeon();
   const rows = rosterRows(tab, others(), me, total);
@@ -2800,10 +2804,10 @@ function roster(tab: RosterTab = 'points') {
       ${shareRow()}
     </div>`, {
     back: () => guild(), tab: el => roster(el.dataset.tab as RosterTab),
-    share: () => void setShare(!meState(localStorage).share).then(() => currentScreen === 'roster' && roster(tab)),
+    share: () => void setShare(!meState(localStorage).share).then(() => currentScreen === 'roster' && roster(rosterTab)),
   });
   // 一覧が古ければ取り直し、変わったら描き直す（取れなければ、残っている一覧のまま）
-  void refreshBoard().then(changed => changed && currentScreen === 'roster' && roster(tab));
+  void refreshBoard().then(changed => changed && currentScreen === 'roster' && roster(rosterTab));
 }
 
 /** 名簿の下に置く「ほかの転生者に記録を見せる」の切りかえ（置き場が無い版では出さない） */

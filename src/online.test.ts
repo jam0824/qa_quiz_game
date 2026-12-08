@@ -110,6 +110,19 @@ describe('記録を送る', () => {
     await setShare(true, net);
     expect(await syncRecord(cleared(), net)).toBe('sent');
   });
+  it('「見せない」で消してもらえなかったら、次の機会に消し直す', async () => {
+    let down = true;
+    const { net, calls } = fakeNet(c => (down && c.init?.method === 'DELETE' ? Promise.reject(new Error('offline')) : new Response('{"ok":true}')));
+    await setShare(false, net);
+    expect(calls.filter(c => c.init?.method === 'DELETE')).toHaveLength(1);
+    down = false;
+    expect(await syncRecord(cleared(), net)).toBe('off');
+    expect(calls.filter(c => c.init?.method === 'DELETE')).toHaveLength(2);
+    // 消せたら、もう送らない
+    await syncRecord(cleared(), net);
+    expect(calls.filter(c => c.init?.method === 'DELETE')).toHaveLength(2);
+    expect(calls.some(c => c.init?.method === 'POST')).toBe(false);
+  });
 });
 
 describe('名簿と石碑の一覧', () => {
@@ -126,6 +139,12 @@ describe('名簿と石碑の一覧', () => {
     expect(await refreshBoard(net)).toBe(true);
     expect(calls).toHaveLength(2);
     expect(boardOthers(net.store)).toHaveLength(2);
+  });
+  it('取りに行っているあいだにもう一度呼ばれても、通信は1回', async () => {
+    const { net, calls } = fakeNet(() => new Response(JSON.stringify({ rows, builtAt: 1 })));
+    const [a, b] = await Promise.all([refreshBoard(net), refreshBoard(net)]);
+    expect(calls).toHaveLength(1);
+    expect(a || b).toBe(true);
   });
   it('取れなければ、残っている一覧のまま', async () => {
     const { net, now } = fakeNet(() => new Response(JSON.stringify({ rows, builtAt: 1 })));
