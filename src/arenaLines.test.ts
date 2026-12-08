@@ -182,6 +182,17 @@ describe('台詞の数', () => {
   });
 });
 
+describe('最初の説明と、ほかの転生者の記録', () => {
+  it('記録の置き場がある版だけ、記録がほかの人の大会に出ることを、お試しの前に知らせる', async () => {
+    const { tutorialLines, TUTORIAL, TUTORIAL_GHOST } = await import('./arenaLines');
+    expect(tutorialLines(false)).toEqual(TUTORIAL);
+    const on = tutorialLines(true);
+    expect(on).toHaveLength(TUTORIAL.length + 1);
+    expect(on[on.length - 2]).toBe(TUTORIAL_GHOST);
+    expect(on[on.length - 1]).toBe(TUTORIAL[TUTORIAL.length - 1]);
+  });
+});
+
 describe('実況の言い方をそろえすぎない・事実と食い違わない（2026-12-08 の見直し）', () => {
   const lists = Object.values(AL).filter((v): v is AL.Line[] => Array.isArray(v) && Array.isArray(v[0]) && typeof v[0][0] === 'string');
   const texts = (...ls: AL.Line[][]) => ls.flat().map(([text]) => text);

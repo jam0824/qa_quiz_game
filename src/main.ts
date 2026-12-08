@@ -85,6 +85,9 @@ import { countAt, splitCount } from './countUp';
 import { gold } from './gold';
 import { DIGITS, DIGIT_COLORS, WORD_ART, digitArt } from './wordArt';
 import { OTHERS, rosterRows, rosterTop, type Member, type RosterTab } from './roster';
+import { boardOthers, defaultNet, fetchGhosts, meState, refreshBoard, setShare, syncRecord } from './online';
+import { nameAllowed } from './shared/names';
+import { HIDDEN_NAME } from './shared/record';
 import { installArena, arenaEntry, arenaDebug, clearArenaMatch } from './arenaView';
 import { arenaOf, LEAGUES } from './arena';
 
@@ -452,7 +455,7 @@ function register() {
       <div class="m-accept-head">冒険者 登録用紙</div>
       <label>お名前<input class="m-input" id="nameInput" maxlength="12" autocomplete="off" placeholder="12文字まで" value="${esc(save.name)}"></label>
       <p class="m-error" id="nameError"></p>
-      <p class="m-note">ギルドの名簿に、この名前で載ります</p>
+      <p class="m-note">ギルドの名簿に、この名前で載ります${defaultNet().api ? '（ほかの転生者の名簿にも）' : ''}</p>
       <button class="big-button" type="submit">登録する</button>
     </form>`, 'with-clerk')}
     ${clerk('ようこそ、冒険者ギルドへ。受付のミーナです。新規のご登録ですね。こちらの用紙に、お名前をお願いします。')}`, {}, () => {
@@ -462,8 +465,9 @@ function register() {
       e.preventDefault();
       if (transition.busy) return;
       const name = input.value.trim();
-      if (!name) {
-        document.getElementById('nameError')!.textContent = 'お名前を書いてください';
+      const error = !name ? 'お名前を書いてください' : !nameAllowed(name) ? 'この名前は名簿に載せられません。ほかの名前にしてください' : '';
+      if (error) {
+        document.getElementById('nameError')!.textContent = error;
         input.focus();
         return;
       }
@@ -564,6 +568,9 @@ function guild(said?: string | ClerkLine) {
   // 新しく開いた地域・特別依頼・地下迷宮を知らせる（受付のひと言と、画面の上のお知らせ）
   const { save: told, news } = takeNews(save);
   persist(told);
+  // 記録の置き場へ：名簿・石碑・闘技場に出る値が変わっていれば送り、名簿の一覧が古ければ取り直す（どちらも待たない）
+  void syncRecord(save);
+  void refreshBoard();
   for (const n of news) toasts.push(`<b>${n.text}</b>`);
   const special = specialsOpen(save).find(x => news.some(n => n.id === `special:${x.key}`));
   const [text, mood] = clerkSay(said ?? (special ? special.line : news.length ? [`${news[0].text.replace(/が開いた！$/, 'が開きました').replace(/が増えた！$/, 'が増えました')}よ。地図で確かめてみてくださいね。`, 'joy'] : guildLine()));
@@ -638,6 +645,10 @@ installArena({
   toGuild: () => guild(),
   fx: () => FX,
   allow: q => openToPlayer(save, q),
+  ghosts: (league, questions, seed) => fetchGhosts(league, questions, seed),
+  sync: () => void syncRecord(save),
+  online: () => !!defaultNet().api,
+  screen: () => currentScreen,
   fight: async o => {
     let battle!: Promise<BattleOutcome>;
     const fade = fadeFor(currentScreen, 'battle');
@@ -2243,7 +2254,12 @@ function dungeonGate(said?: GoddessLine) {
 }
 
 /** 石碑の並び：踏破した転生者と自分（誓約が多いほど上、同じなら迷宮の主を早く倒したほど上） */
-const stoneRows = () => rosterRows('dungeon', OTHERS, meWithDungeon(), collectionRate(save).total).map((member, i) => ({ no: i + 1, member }));
+/**
+ * 名簿と石碑に並べるほかの転生者：決まった顔ぶれ（NPC）に、置き場から取った本物の転生者を混ぜる。
+ * NPC は消さない（遊ぶ人が少ないうちに名簿がほぼ空になり、自分がすぐ1位になるため。docs/backend.md）
+ */
+const others = (): Member[] => [...OTHERS, ...boardOthers()];
+const stoneRows = () => rosterRows('dungeon', others(), meWithDungeon(), collectionRate(save).total).map((member, i) => ({ no: i + 1, member }));
 /** 石碑に刻む人数（その外なら、区切りの下に自分） */
 const STONE_LIMIT = 10;
 
@@ -2753,10 +2769,13 @@ async function hunt(id: string) {
 const ROSTER_TABS: [RosterTab, string][] = [['points', '貢献度'], ['cards', '収集率'], ['fame', '殿堂入り'], ['dungeon', '迷宮']];
 /** 名簿に出すのは上位10人まで。自分がその外なら、区切りの下に自分の行を本当の順位で足す */
 const ROSTER_LIMIT = 10;
+/** いま開いている名簿のタブ（一覧を取り直して描き直すとき、押したタブに戻さないように） */
+let rosterTab: RosterTab = 'points';
 function roster(tab: RosterTab = 'points') {
+  rosterTab = tab;
   const { owned, total } = collectionRate(save);
   const me: Member = meWithDungeon();
-  const rows = rosterRows(tab, OTHERS, me, total);
+  const rows = rosterRows(tab, others(), me, total);
   const view = rosterTop(rows, ROSTER_LIMIT);
   const nameCell = (x: Member) => (x.me ? `${nameOf()}（あなた）` : esc(x.name));
   const table = (valueHead: string, value: (x: Member) => string) => {
@@ -2782,7 +2801,21 @@ function roster(tab: RosterTab = 'points') {
     <div class="window m-list m-roster">
       <div class="m-roster-tabs" role="tablist">${ROSTER_TABS.map(([t, label]) => `<button role="tab" data-act="tab" data-tab="${t}" aria-selected="${t === tab}"${t === tab ? ' class="on"' : ''}>${label}</button>`).join('')}</div>
       <div class="m-roster-body">${body}</div>
-    </div>`, { back: () => guild(), tab: el => roster(el.dataset.tab as RosterTab) });
+      ${shareRow()}
+    </div>`, {
+    back: () => guild(), tab: el => roster(el.dataset.tab as RosterTab),
+    share: () => void setShare(!meState(localStorage).share).then(() => currentScreen === 'roster' && roster(rosterTab)),
+  });
+  // 一覧が古ければ取り直し、変わったら描き直す（取れなければ、残っている一覧のまま）
+  void refreshBoard().then(changed => changed && currentScreen === 'roster' && roster(rosterTab));
+}
+
+/** 名簿の下に置く「ほかの転生者に記録を見せる」の切りかえ（置き場が無い版では出さない） */
+function shareRow(): string {
+  if (!defaultNet().api) return '';
+  const me = meState(localStorage);
+  const hidden = me.share && !me.nameShown ? `<p>名前は「${HIDDEN_NAME}」で出ているよ</p>` : '';
+  return `<div class="m-roster-share">${hidden}<button type="button" data-act="share" aria-pressed="${me.share}">ほかの転生者に記録を見せる：<b>${me.share ? '見せる' : '見せない'}</b></button></div>`;
 }
 
 // ===== 17 ギルドカード（コレクションの No.001 を開いた画面） =====

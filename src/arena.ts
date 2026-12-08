@@ -8,6 +8,7 @@ import { formOf, type Form } from './forms';
 import { DEFAULT_CONFIG, GRACE_RATIO, readSeconds, thinkSeconds } from './battle';
 import type { Rank } from './progress';
 import { newTitles, TITLES, type TitleId } from './arenaTitles';
+import type { GhostData, Known } from './shared/record';
 
 // ===== 組 =====
 export type LeagueId = 'unit' | 'integration' | 'system';
@@ -45,8 +46,8 @@ type League = {
 export type Contestant = {
   id: string;
   name: string;
-  /** npc：ギルド名簿の転生者 ／ root：更生して出場してきたルートコーズ */
-  kind: 'npc' | 'root';
+  /** npc：ギルド名簿の転生者 ／ root：更生して出場してきたルートコーズ ／ ghost：本物の転生者のゴースト */
+  kind: 'npc' | 'root' | 'ghost';
   /** ギルドのランク（ルートコーズは無し） */
   rank?: Rank;
   /** 席に出す顔の絵 */
@@ -63,6 +64,8 @@ export type Contestant = {
   weak?: GenreId[];
   /** 入場のときに実況が言う、ひとことの紹介 */
   intro: string;
+  /** ゴーストが名乗っている称号 */
+  wearing?: string | null;
 };
 
 /** 席に出す短い呼び名（スマホの縦持ちでは席が狭く、長い名前は「品質…」のように切れて誰か分からないため） */
@@ -124,7 +127,18 @@ export const CONTESTANTS: Contestant[] = [
 ];
 export const ROOT_IDS = CONTESTANTS.filter(c => c.kind === 'root').map(c => c.id);
 const BY_ID = new Map(CONTESTANTS.map(c => [c.id, c] as const));
-export const contestant = (id: string): Contestant => BY_ID.get(id)!;
+/** 座ったゴーストの席（ID に大会の種を入れるので、大会どうしでまざらない） */
+const GHOST_BY_ID = new Map<string, Contestant>();
+export const contestant = (id: string): Contestant => BY_ID.get(id) ?? GHOST_BY_ID.get(id)!;
+/**
+ * 席に出す短い呼び名。ゴーストは4文字までならそのまま、長ければ頭の3文字に「…」
+ * （4文字で切ると「テストの」「境界の番」のように、切れたことが分からなかった）
+ */
+export function shortName(id: string): string {
+  if (SHORT_NAMES[id]) return SHORT_NAMES[id];
+  const chars = [...contestant(id).name];
+  return chars.length <= 4 ? chars.join('') : `${chars.slice(0, 3).join('')}…`;
+}
 
 export const LEAGUES: Record<LeagueId, League> = {
   unit: {
@@ -227,6 +241,8 @@ export type Tournament = {
   player: Mark[];
   /** いま出している問題（何問目か）。答えたら外す。読み込み直したときに、出ていた問題を時間切れにするため */
   asking?: number;
+  /** 座った本物の転生者のゴースト（席の ID → 記録）。答えはここから決めるので、読み込み直しても置き場に取り直さない */
+  ghosts?: Record<string, GhostData>;
 };
 
 /**
@@ -273,7 +289,89 @@ export function startTournament(league: LeagueId, seed: number, seen: Seen, allo
 export function markOf(t: Tournament, seat: string, i: number): Mark | undefined {
   if (seat === PLAYER) return t.player[i];
   const q = questionOf(t.questions[i]);
-  return npcAnswer(contestant(seat), q, limitOf(q), seededRng(hash(`${t.seed}:${seat}:${i}`)));
+  const rng = seededRng(hash(`${t.seed}:${seat}:${i}`));
+  const g = t.ghosts?.[seat];
+  if (g) return ghostAnswer(g, q, g.known[i] ?? null, limitOf(q), rng);
+  return npcAnswer(contestant(seat), q, limitOf(q), rng);
+}
+
+// ===== 本物の転生者のゴースト（docs/backend.md） =====
+/** ゴーストに渡す席の数。残りの席は NPC（全部をゴーストにすると、総合組でルートコーズが席に出ず「根本原因を断つ者」が取れなくなるため） */
+export const GHOST_SEATS = 4;
+/** ゴーストの席の顔（名簿の20人と見分けのつく絵） */
+export const GHOST_FACE = 'arena/ghost.webp';
+/** 闘技場に出たことの無いゴーストの速さ（NPC の「ふつう」と同じ） */
+const GHOST_DEFAULT_PACE = 0.45;
+/** ジャンルの正答率を使うのに要る、そのジャンルの答えた数（少なければ全部のジャンルを合わせる） */
+const GHOST_GENRE_MIN = 10;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** ゴーストの、そのジャンルの正答率（使うときは 0.05〜0.95 に抑える） */
+function ghostRate(g: GhostData, genre: GenreId): number {
+  const [a, c] = g.stats[genre] ?? [0, 0];
+  if (a >= GHOST_GENRE_MIN) return c / a;
+  const all = Object.values(g.stats).reduce(([sa, sc], [x, y]) => [sa + x, sc + y], [0, 0]);
+  return all[0] > 0 ? all[1] / all[0] : 0.5;
+}
+/** ゴーストの、全部の答え方を合わせた速さの割合 */
+function ghostPace(g: GhostData): number {
+  const [n, sum] = Object.values(g.pace).reduce(([a, b], p) => [a + (p?.[0] ?? 0), b + (p?.[1] ?? 0)], [0, 0]);
+  return n > 0 ? sum / n : GHOST_DEFAULT_PACE;
+}
+
+/**
+ * ゴーストが1問に答える。正誤は、その問題に答えたことがあれば最後の正誤（known）のまま、無ければジャンルの正答率で決める。
+ * 速さは、その答え方の割合の平均（無ければ全部の平均）。まちがえるときの遅れと時間切れは NPC と同じ。
+ * 置き場ではじく境目をすり抜けた記録でもありえない強さにならないよう、正答率は 0.05〜0.95、速さは 0.10 より速くしない
+ */
+export function ghostAnswer(g: GhostData, q: QuizQuestion, known: Known, limit: number, rng: () => number): Mark {
+  const form = formOf(q);
+  const correct = known !== null ? known === 1 : rng() < clamp(ghostRate(g, q.genre), 0.05, 0.95);
+  const own = g.pace[form];
+  let f = own && own[0] > 0 ? own[1] / own[0] : ghostPace(g) + (HEAVY_FORMS.includes(form) ? 0.08 : 0);
+  f *= 1 + 0.6 * (rng() - 0.5);
+  if (!correct) {
+    f += 0.12;
+    if (rng() < 0.3) return { correct: false, elapsed: limit, timedOut: true };
+  }
+  return { correct, elapsed: Math.round(clamp(f, 0.1, 0.97) * limit * 10) / 10 };
+}
+
+/** ゴーストの席に出すもの。得意な分野は、10問以上答えたジャンルでいちばん正答率の高いもの */
+function ghostContestant(id: string, g: GhostData): Contestant {
+  const best = (Object.keys(GENRE_LABEL) as GenreId[])
+    .filter(x => (g.stats[x]?.[0] ?? 0) >= GHOST_GENRE_MIN)
+    .sort((a, b) => ghostRate(g, b) - ghostRate(g, a))[0];
+  return {
+    id, name: g.name, kind: 'ghost', rank: g.rank, face: GHOST_FACE, wearing: g.wearing,
+    accuracy: ghostRate(g, 'basic'), speed: ghostPace(g), jitter: 0.6, fav: best ? [best] : [], intro: '',
+  };
+}
+
+/** 大会のゴーストの席を、名前などを引けるようにする（読み込み直した大会にも使う） */
+export function useGhosts(t: Tournament): void {
+  for (const [id, g] of Object.entries(t.ghosts ?? {})) GHOST_BY_ID.set(id, ghostContestant(id, g));
+}
+
+/**
+ * 同じ組のゴーストを、GHOST_SEATS 席まで NPC の席と入れかえる。入れかえるのは名簿の転生者から（後ろの席から）、
+ * 足りなければルートコーズ。ルートコーズを残すのは「根本原因を断つ者」とルートコーズの性格を大会に残すため
+ */
+export function seatGhosts(t: Tournament, ghosts: GhostData[]): Tournament {
+  const take = ghosts.slice(0, GHOST_SEATS);
+  if (!take.length) return t;
+  const others = t.seats.filter(s => s !== PLAYER);
+  const order = [...others.filter(s => contestant(s).kind === 'npc').reverse(), ...others.filter(s => contestant(s).kind !== 'npc').reverse()];
+  const seats = [...t.seats];
+  const map: Record<string, GhostData> = {};
+  take.forEach((g, i) => {
+    const id = `ghost-${t.seed}-${i}`;
+    seats[seats.indexOf(order[i])] = id;
+    map[id] = g;
+  });
+  const next = { ...t, seats, ghosts: map };
+  useGhosts(next);
+  return next;
 }
 
 export type Row = { id: string; points: number; correct: number; time: number; marks: (Mark | undefined)[] };
@@ -369,14 +467,17 @@ export type ArenaRecord = {
   trialUsed: boolean;
   /** 実況のおねーさんのチュートリアルを聞いた */
   toldIntro: boolean;
-  /** 答え方ごとの、答えた数と秒数の合計（本物の転生者のゴーストを作るときに使う） */
-  times: Partial<Record<Form, { n: number; sum: number }>>;
+  /**
+   * 答え方ごとの、答えた数と速さ（答えた秒数÷制限時間）の合計。本物の転生者のゴーストの答える速さに使う。
+   * 秒数でなく割合にするのは、制限時間が問題の長さで変わるため（短い問題の秒数を長い問題にあてると速すぎる。docs/backend.md）
+   */
+  pace: Partial<Record<Form, { n: number; sum: number }>>;
 };
 
 export function newArena(): ArenaRecord {
   return {
     league: 'unit', best: 'unit', entries: 0, wins: 0, runnerUps: 0, streak: 0, bestStreak: 0, outs: 0, bestFinal: 0, fastest: 0,
-    genre: {}, beaten: [], titles: [], wearing: null, champion: false, trialUsed: false, toldIntro: false, times: {},
+    genre: {}, beaten: [], titles: [], wearing: null, champion: false, trialUsed: false, toldIntro: false, pace: {},
   };
 }
 
@@ -389,10 +490,11 @@ export function arenaOf(s: { arena?: unknown }): ArenaRecord {
   const titles = Array.isArray(d.titles) ? (d.titles.filter(x => typeof x === 'string' && x in TITLES) as TitleId[]) : [];
   const genre: ArenaRecord['genre'] = {};
   if (d.genre && typeof d.genre === 'object') for (const [g, v] of Object.entries(d.genre)) if (g in GENRE_LABEL && typeof v === 'number' && v >= 0) genre[g as GenreId] = Math.floor(v);
-  const times: ArenaRecord['times'] = {};
-  if (d.times && typeof d.times === 'object') {
-    for (const [f, v] of Object.entries(d.times as Record<string, { n?: unknown; sum?: unknown }>)) {
-      if (v && typeof v.n === 'number' && typeof v.sum === 'number') times[f as Form] = { n: v.n, sum: v.sum };
+  // 前の形の秒数（times）は読まない。割合は1問で1を超えないので、合計が数を超える値は捨てる
+  const pace: ArenaRecord['pace'] = {};
+  if (d.pace && typeof d.pace === 'object') {
+    for (const [f, v] of Object.entries(d.pace as Record<string, { n?: unknown; sum?: unknown }>)) {
+      if (v && Number.isInteger(v.n) && (v.n as number) >= 0 && typeof v.sum === 'number' && v.sum >= 0 && v.sum <= (v.n as number)) pace[f as Form] = { n: v.n as number, sum: v.sum };
     }
   }
   const wearing = typeof d.wearing === 'string' && titles.includes(d.wearing as TitleId) ? (d.wearing as TitleId) : null;
@@ -401,7 +503,7 @@ export function arenaOf(s: { arena?: unknown }): ArenaRecord {
     league: league(d.league), best: league(d.best),
     entries: num(d.entries), wins: num(d.wins), runnerUps: num(d.runnerUps), streak: num(d.streak), bestStreak: num(d.bestStreak),
     outs: num(d.outs), bestFinal: num(d.bestFinal), fastest: num(d.fastest),
-    genre, times, titles, wearing,
+    genre, pace, titles, wearing,
     beaten: Array.isArray(d.beaten) ? d.beaten.filter((x): x is string => typeof x === 'string' && ROOT_IDS.includes(x)) : [],
     champion: d.champion === true && titles.includes('guardian'),
     trialUsed: d.trialUsed === true,
@@ -414,13 +516,15 @@ export const entryFee = (rec: ArenaRecord, league: LeagueId): number => (rec.tri
 /** 持っている賞金で、いまの組に挑めるか */
 export const canEnter = (rec: ArenaRecord, money: number): boolean => money >= entryFee(rec, rec.league);
 
-/** 答えた秒数を、答え方ごとに足す */
-export function recordTimes(times: ArenaRecord['times'], t: Tournament): ArenaRecord['times'] {
-  const next = { ...times };
+/** 答えた速さ（答えた秒数÷制限時間）を、答え方ごとに足す */
+export function recordPace(pace: ArenaRecord['pace'], t: Tournament): ArenaRecord['pace'] {
+  const next = { ...pace };
   t.player.forEach((m, i) => {
-    const f = formOf(questionOf(t.questions[i]));
+    const q = questionOf(t.questions[i]);
+    const f = formOf(q);
     const cur = next[f] ?? { n: 0, sum: 0 };
-    next[f] = { n: cur.n + 1, sum: Math.round((cur.sum + m.elapsed) * 10) / 10 };
+    const ratio = Math.min(1, Math.max(0, m.elapsed / limitOf(q)));
+    next[f] = { n: cur.n + 1, sum: Math.round((cur.sum + ratio) * 1000) / 1000 };
   });
   return next;
 }
@@ -508,7 +612,7 @@ export function settle(rec: ArenaRecord, t: Tournament): {
     beaten: ROOT_IDS.filter(id => beaten.has(id)),
     champion,
     trialUsed: true,
-    times: recordTimes(rec.times, t),
+    pace: recordPace(rec.pace, t),
     titles,
     wearing: rec.wearing && (rec.wearing !== 'guardian' || champion) ? rec.wearing : null,
   };

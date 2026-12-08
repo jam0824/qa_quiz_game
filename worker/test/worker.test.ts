@@ -1,0 +1,211 @@
+// 記録の置き場の統合テスト：手元の D1（wrangler の getPlatformProxy）に表を作り、Worker の入り口から SQL まで通す
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { getPlatformProxy } from 'wrangler';
+import { handle, GHOST_SQL, GHOST_FILL_SQL, type Env } from '../src/app';
+import { HIDDEN_NAME, type Upload } from '../../src/shared/record';
+
+const PAGES = 'https://jam0824.github.io';
+let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>>;
+let env: Env;
+
+beforeAll(async () => {
+  proxy = await getPlatformProxy<Env>({ configPath: 'wrangler.toml', persist: false });
+});
+afterAll(async () => {
+  await proxy.dispose();
+});
+beforeEach(async () => {
+  env = { ...proxy.env, ALLOW_ORIGINS: `${PAGES},http://localhost:5173`, OFF: '' };
+  await env.DB.prepare('DROP TABLE IF EXISTS players').run();
+  await env.DB.prepare('DROP TABLE IF EXISTS board').run();
+  await env.DB.prepare('DROP INDEX IF EXISTS players_pick').run();
+  const sql = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8').replace(/--.*$/gm, '');
+  for (const stmt of sql.split(';').map(s => s.trim()).filter(Boolean)) await env.DB.prepare(stmt).run();
+});
+
+/** n 番目の人の ID と鍵 */
+const idOf = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const secretOf = (n: number) => n.toString(16).padStart(64, '0');
+
+function upload(n: number, over: Partial<Upload> = {}): Upload {
+  return {
+    ver: 1, id: idOf(n), secret: secretOf(n), name: `転生者${n}`, rank: 'S', points: 5000, cards: 80,
+    stats: { basic: [60, 48], mgmt: [50, 40], design: [40, 30], tech: [40, 31], auto: [30, 24], agile: [40, 33], ai: [20, 14], domain: [20, 15], terms: [30, 25] },
+    arena: { league: 'unit', wearing: null, seenOk: ['q-1', 'q-2'], seenNg: ['q-3'], pace: { choice: [10, 4] } },
+    ...over,
+  };
+}
+
+/** Worker を呼ぶ。返したあとの仕事（waitUntil）も待つ */
+async function call(method: string, path: string, o: { body?: unknown; origin?: string; now?: number } = {}) {
+  const pending: Promise<unknown>[] = [];
+  const req = new Request(`https://worker.test${path}`, {
+    method,
+    headers: { Origin: o.origin ?? PAGES, ...(o.body !== undefined ? { 'Content-Type': 'text/plain' } : {}) },
+    ...(o.body !== undefined ? { body: typeof o.body === 'string' ? o.body : JSON.stringify(o.body) } : {}),
+  });
+  const res = await handle(req, env, { waitUntil: (p: Promise<unknown>) => void pending.push(p) }, o.now ?? 1_000_000);
+  await Promise.all(pending);
+  const text = await res.text();
+  return { status: res.status, headers: res.headers, json: text ? JSON.parse(text) : null };
+}
+const send = (n: number, over: Partial<Upload> = {}, now = 1_000_000) => call('POST', '/me', { body: upload(n, over), now });
+
+describe('記録を送る（POST /me）', () => {
+  it('新しい ID なら行を作り、名前をほかの人に出せるかを返す', async () => {
+    const r = await send(1);
+    expect(r.status).toBe(200);
+    expect(r.json).toEqual({ ok: true, nameShown: true });
+    const row = await env.DB.prepare('SELECT name, rank, points, league, pick FROM players WHERE id = ?').bind(idOf(1)).first<Record<string, unknown>>();
+    expect(row).toMatchObject({ name: '転生者1', rank: 'S', points: 5000, league: 'unit' });
+    expect(typeof row!.pick).toBe('number');
+  });
+  it('鍵が合わなければ上書きしない', async () => {
+    await send(1);
+    const r = await call('POST', '/me', { body: { ...upload(1, { points: 6000 }), secret: secretOf(2) }, now: 2_000_000 });
+    expect(r.status).toBe(403);
+    const row = await env.DB.prepare('SELECT points FROM players WHERE id = ?').bind(idOf(1)).first<{ points: number }>();
+    expect(row!.points).toBe(5000);
+  });
+  it('同じ ID の上書きは30秒に1回まで', async () => {
+    await send(1, {}, 1_000_000);
+    expect((await send(1, { points: 5100 }, 1_029_999)).status).toBe(429);
+    expect((await send(1, { points: 5100 }, 1_030_000)).status).toBe(200);
+  });
+  it('確かめに通らない記録は、わけを付けてはじく', async () => {
+    const r = await send(1, { rank: 'S', points: 100 });
+    expect(r.status).toBe(400);
+    expect(r.json).toEqual({ ok: false, reason: 'rank' });
+    expect((await call('POST', '/me', { body: '{' })).json).toEqual({ ok: false, reason: 'shape' });
+  });
+  it('大きすぎる体ははじく', async () => {
+    const r = await call('POST', '/me', { body: 'x'.repeat(70_000) });
+    expect(r.status).toBe(413);
+  });
+  it('NG の言葉の名前は、行は作るが名前を出さない', async () => {
+    const r = await send(1, { name: 'バカ' });
+    expect(r.json).toEqual({ ok: true, nameShown: false });
+  });
+  it('はじめて闘技場の記録を送ったときに席の乱数を決め、組が変わったら組を書きかえる', async () => {
+    await send(1, { arena: undefined });
+    const before = await env.DB.prepare('SELECT league, pick FROM players WHERE id = ?').bind(idOf(1)).first<{ league: string | null; pick: number | null }>();
+    expect(before).toEqual({ league: null, pick: null });
+    await send(1, {}, 2_000_000);
+    const first = await env.DB.prepare('SELECT league, pick FROM players WHERE id = ?').bind(idOf(1)).first<{ league: string; pick: number }>();
+    expect(first!.league).toBe('unit');
+    await send(1, { arena: { ...upload(1).arena!, league: 'system' } }, 3_000_000);
+    const next = await env.DB.prepare('SELECT league, pick FROM players WHERE id = ?').bind(idOf(1)).first<{ league: string; pick: number }>();
+    expect(next).toEqual({ league: 'system', pick: first!.pick });
+  });
+});
+
+describe('名簿と石碑の一覧（GET /board）', () => {
+  it('送った人の名簿の行を返す（名前を出せない人は代わりの名前）', async () => {
+    await send(1, { dungeon: { vows: 3, lordQ: 5 } });
+    await send(2, { name: 'バカ', arena: undefined, rank: 'B', points: 3300 });
+    const r = await call('GET', '/board', { now: 1_000_000 });
+    expect(r.status).toBe(200);
+    expect(r.json.rows).toEqual(expect.arrayContaining([
+      [idOf(1), '転生者1', 'S', 5000, 80, 3, 5],
+      [idOf(2), HIDDEN_NAME, 'B', 3300, 80, null, null],
+    ]));
+  });
+  it('10分は同じ一覧を返し、古くなったら返したあとで作り直す', async () => {
+    await send(1);
+    await call('GET', '/board', { now: 1_000_000 });
+    await send(2, {}, 1_100_000);
+    expect((await call('GET', '/board', { now: 1_000_000 + 599_999 })).json.rows).toHaveLength(1);
+    // 10分を過ぎた1回目は古い一覧を返し、そのあとで作り直す
+    expect((await call('GET', '/board', { now: 1_000_000 + 600_000 })).json.rows).toHaveLength(1);
+    expect((await call('GET', '/board', { now: 1_000_000 + 600_001 })).json.rows).toHaveLength(2);
+  });
+  it('管理で止めた人は載せない', async () => {
+    await send(1);
+    await send(2);
+    await env.DB.prepare('UPDATE players SET hidden = 1 WHERE id = ?').bind(idOf(2)).run();
+    expect((await call('GET', '/board')).json.rows.map((r: unknown[]) => r[0])).toEqual([idOf(1)]);
+  });
+});
+
+describe('闘技場のゴースト（GET /ghosts）', () => {
+  const ghosts = (q: string, now = 1_000_000) => call('GET', `/ghosts?${q}`, { now });
+  it('同じ組の人から4人まで、自分を除いて返す。問題ごとの最後の正誤を付ける', async () => {
+    for (let n = 1; n <= 8; n++) await send(n);
+    await send(9, { arena: { ...upload(9).arena!, league: 'system' } });
+    const r = await ghosts(`league=unit&me=${idOf(1)}&q=q-1,q-3,q-9&r=42`);
+    expect(r.status).toBe(200);
+    expect(r.json.ghosts).toHaveLength(4);
+    for (const g of r.json.ghosts) {
+      expect(g.name).not.toBe('転生者1');
+      expect(g.name).not.toBe('転生者9');
+      expect(g.known).toEqual([1, 0, null]);
+      expect(g.stats.basic).toEqual([60, 48]);
+      expect(g.pace).toEqual({ choice: [10, 4] });
+      expect(g).not.toHaveProperty('id');
+    }
+    expect(new Set(r.json.ghosts.map((g: { name: string }) => g.name)).size).toBe(4);
+  });
+  it('人が少なくても、いる人は取りこぼさない', async () => {
+    for (let n = 1; n <= 5; n++) await send(n);
+    for (const r of [1, 2, 3, 42, 99, 12345]) {
+      const got = await ghosts(`league=unit&me=${idOf(1)}&q=q-1&r=${r}`);
+      expect(got.json.ghosts.map((g: { name: string }) => g.name).sort()).toEqual(['転生者2', '転生者3', '転生者4', '転生者5']);
+    }
+  });
+  it('人が少なければ、いる人だけ返す', async () => {
+    await send(1);
+    await send(2);
+    const r = await ghosts(`league=unit&me=${idOf(1)}&q=q-1&r=7`);
+    expect(r.json.ghosts.map((g: { name: string }) => g.name)).toEqual(['転生者2']);
+  });
+  it('名前を出せない人は代わりの名前、止めた人は出さない', async () => {
+    await send(1, { name: 'バカ' });
+    await send(2);
+    await env.DB.prepare('UPDATE players SET hidden = 1 WHERE id = ?').bind(idOf(2)).run();
+    const r = await ghosts(`league=unit&me=${idOf(9)}&q=q-1&r=7`);
+    expect(r.json.ghosts.map((g: { name: string }) => g.name)).toEqual([HIDDEN_NAME]);
+  });
+  it('組や問題の形がおかしければはじく', async () => {
+    expect((await ghosts('league=pro&q=q-1&r=1')).status).toBe(400);
+    expect((await ghosts('league=unit&q=Q 1&r=1')).status).toBe(400);
+  });
+  it('席を選ぶ問い合わせは索引を使う（読む行を増やさない）', async () => {
+    const plan = await env.DB.prepare(`EXPLAIN QUERY PLAN ${GHOST_SQL}`).bind('unit', 0).all<{ detail: string }>();
+    expect(plan.results.map(r => r.detail).join(' ')).toContain('players_pick');
+    const fill = await env.DB.prepare(`EXPLAIN QUERY PLAN ${GHOST_FILL_SQL}`).bind('unit', 8).all<{ detail: string }>();
+    expect(fill.results.map(r => r.detail).join(' ')).toContain('players_pick');
+  });
+});
+
+describe('記録を消す（DELETE /me）', () => {
+  it('鍵が合えば行を消す。合わなければ消さない', async () => {
+    await send(1);
+    expect((await call('DELETE', '/me', { body: { id: idOf(1), secret: secretOf(2) } })).status).toBe(403);
+    expect((await call('DELETE', '/me', { body: { id: idOf(1), secret: secretOf(1) } })).status).toBe(200);
+    expect(await env.DB.prepare('SELECT id FROM players').first()).toBeNull();
+  });
+});
+
+describe('CORS と止めるとき', () => {
+  it('許したオリジンだけを返す', async () => {
+    expect((await call('GET', '/board')).headers.get('Access-Control-Allow-Origin')).toBe(PAGES);
+    expect((await call('GET', '/board', { origin: 'https://evil.example' })).headers.get('Access-Control-Allow-Origin')).toBeNull();
+  });
+  it('前もっての問い合わせ（OPTIONS）に、使ってよいメソッドを返す', async () => {
+    const r = await call('OPTIONS', '/me');
+    expect(r.status).toBe(204);
+    expect(r.headers.get('Access-Control-Allow-Methods')).toContain('DELETE');
+    expect(r.headers.get('Access-Control-Max-Age')).toBe('86400');
+  });
+  it('OFF なら、一覧とゴーストを空で返す', async () => {
+    await send(1);
+    await send(2);
+    env = { ...env, OFF: '1' };
+    expect((await call('GET', '/board')).json.rows).toEqual([]);
+    expect((await call('GET', `/ghosts?league=unit&me=${idOf(1)}&q=q-1&r=1`)).json.ghosts).toEqual([]);
+  });
+  it('知らない道は404', async () => {
+    expect((await call('GET', '/nope')).status).toBe(404);
+  });
+});
