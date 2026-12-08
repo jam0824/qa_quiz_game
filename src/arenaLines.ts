@@ -28,7 +28,7 @@ const QUICK_RATIO = 0.25;
 /** 決勝の途中で、自分のいるトップ争いを実況する点差（1問の最高点 150 よりずっと小さい、競り合いの差） */
 const DUEL_GAP = 10;
 /** 連続正解を褒める節目（毎問言うと、ほかの実況が出なくなる） */
-export const STREAK_MILESTONES = [3, 5, 7, 10, 12];
+export const STREAK_MILESTONES = [3, 7, 12];
 
 /** 自分が答えたあとの1問の場面 */
 export type ReactionCtx = {
@@ -55,12 +55,17 @@ export type ReactionCtx = {
   prevMeRank?: number;
   /** この問題で、自分より上にいた本物の転生者（ゴースト）を抜いたか */
   passedGhost?: boolean;
+  /** ひとつ上の順位の人との点差（自分が1位なら undefined） */
+  aboveGap?: number;
+  /** 自分はまちがえたが、2つ選ぶで1つは合っていた */
+  meNear?: boolean;
 };
 export type Reaction =
   | 'allmiss' | 'lead-me' | 'lead' | 'border' | 'fast-me' | 'quick-me' | 'fast'
   | 'miss-me' | 'miss-me-late' | 'miss-hard' | 'miss-me-top' | 'miss-me-in'
   | 'prelim-end' | 'final-end-me' | 'final-end-other' | 'final-end-me-reversal' | 'final-end-other-reversal' | 'duel'
-  | 'streak-me' | 'perfect-me' | 'rise-in' | 'pass-ghost' | 'duel-take';
+  | 'streak-me' | 'perfect-me' | 'rise-in' | 'pass-ghost' | 'duel-take'
+  | 'correct-me' | 'correct-me-top' | 'correct-me-chase' | 'miss-lost-lead' | 'miss-near' | 'miss-close';
 
 /** 残りの問題を全部いちばんに取れば、target の点に届くか */
 const canCatch = (gap: number, left: number, kind: 'prelim' | 'final') => gap <= left * MAX_POINTS[kind];
@@ -99,6 +104,17 @@ export function chooseReaction(c: ReactionCtx): Reaction {
   }
   // 決勝で、自分が1位か2位のトップ争いが競っていれば、その点差を言う（僅差の山場を拾っていなかった。30回目）
   if (duelRace) return 'duel';
+  // 自分が正解したら、いちばんでなくても自分を褒める。ほかの人の最速・首位交代より先に（プレイヤーびいき。
+  // 本人が首位で11問連続正解中でも、ほかの人の最速を褒めていた。32回目のプレイテスト）
+  if (c.meCorrect) {
+    if (c.meRank === 1) return 'correct-me-top';
+    return c.aboveGap !== undefined && c.aboveGap > 0 && c.aboveGap <= CLOSE_GAP ? 'correct-me-chase' : 'correct-me';
+  }
+  // 自分のミスで首位を明け渡したら、惜しいと寄り添う（ほかの人の首位交代だけを言っていた。32回目）
+  if (c.prevMeRank === 1 && c.meRank > 1 && c.index >= 1) return 'miss-lost-lead';
+  // 2つ選ぶで1つは合っていた・ひとつ上の人と DUEL_GAP 点差までなら「惜しい！」（何も言っていなかった。32回目）
+  if (c.meNear) return 'miss-near';
+  if (c.aboveGap !== undefined && c.aboveGap > 0 && c.aboveGap <= DUEL_GAP && c.index >= 1) return 'miss-close';
   if (leadChanged) return 'lead';
   if (!c.meCorrect) {
     // 半分より多くの人がまちがえた問題なら「難しかった」
@@ -190,7 +206,7 @@ export const TUTORIAL: Line[] = [
   ['同じ点なら、正解の数が多いほうが上。それも同じなら、答えた時間の合計が短いほうが上です！', 'point'],
   ['決勝の点は1.5倍！ 予選の点は持ち越さないので、決勝は一発勝負ですよ！', 'shout'],
   ['大会には「組」があって、最初は単体組から。優勝すると結合組、総合組へと上がっていきます！', 'point'],
-  ['ただし、2回続けて予選で落ちると、組が1つ下がっちゃいます。気をつけて！', 'sorry'],
+  ['ただし、2回続けて予選で落ちると、組が1つ下がっちゃいます。上がったばかりの組では、最初の2回は落ちても大丈夫ですよ！', 'sorry'],
   ['挑戦料は賞金で払います。勝っても負けても返しませんし、賞金も出ません！', 'serious'],
   ['そのかわり！ 勝ち上がると「称号」がもらえます！ 名乗れば、大会の席や結果に出ますよ！', 'cheer'],
   ['結果はSNSで自慢もできます！ ぜひ、わたしの実況ごと広めてくださいね！', 'wink'],
@@ -324,7 +340,23 @@ export const ENTRANCE_PLAYER_HERO: Line[] = [
   ['最後のルートコーズまで倒した英雄に、ルートコーズたちが震えています！ {title}{name}！！', 'shout'],
 ];
 /** 自分の入場の紹介の台詞。hero（最後のルートコーズを倒した）なら英雄の台詞も混ぜる */
-export const entrancePlayerLines = (hero: boolean): Line[] => (hero ? [...ENTRANCE_PLAYER, ...ENTRANCE_PLAYER_HERO] : ENTRANCE_PLAYER);
+/** 入場：最終防衛線を持っている人の紹介（防衛戦なのに「今日の台風の目になるか！？」と挑戦者扱いしていた。32回目） */
+export const ENTRANCE_PLAYER_CHAMPION: Line[] = [
+  ['お待たせしました！ 最終防衛線の防衛戦！ 王者、{title}{name}！！', 'shout'],
+  ['挑戦者たちが狙うのはこの人の首！ 現役の王者、{title}{name}！！', 'surprise'],
+  ['王者の入場です！ 今日も防衛なるか！ {title}{name}！！', 'cheer'],
+  ['総合組の頂点に立つ人！ {title}{name}、防衛戦に登場！！', 'shout'],
+  ['観客席、総立ち！ 最終防衛線を背負って、{title}{name}！！', 'cheer'],
+  ['この人を倒さない限り、王座は動きません！ {title}{name}！！', 'point'],
+  ['王座を守りに来ました！ {title}{name}の入場です！！', 'cheer'],
+  ['防衛戦の幕開けです！ 迎え撃つのは王者、{title}{name}！！', 'shout'],
+  ['現役の最終防衛線！ {title}{name}が、今日もここに立ちます！！', 'cheer'],
+  ['王者の貫禄！ {title}{name}、堂々の入場！！', 'shout'],
+  ['……実況席も緊張の防衛戦！ 王者、{title}{name}！！', 'blush'],
+  ['王座の主のお出ましです！ {title}{name}！！', 'surprise'],
+];
+export const entrancePlayerLines = (hero: boolean, champion = false): Line[] =>
+  champion ? ENTRANCE_PLAYER_CHAMPION : hero ? [...ENTRANCE_PLAYER, ...ENTRANCE_PLAYER_HERO] : ENTRANCE_PLAYER;
 
 
 /** 予選・決勝の始め */
@@ -444,11 +476,11 @@ export const REACT_PERFECT_ME: Line[] = [
   ['ここまでパーフェクト！ {who}、{n}問全部正解です！', 'shout'],
   ['{who}の全問正解が止まりません！ {n}問目もクリア！', 'cheer'],
   ['会場がざわついています……{who}、{n}問全問正解！', 'surprise'],
-  ['{who}、オールグリーンが見えてきました！ {n}問全部正解！', 'point'],
+  ['{who}、{n}問を1問も落とさず！ 見ていて気持ちいいです！', 'point'],
   ['パーフェクトゲームの予感！ {who}、{n}問ノーミス！', 'shout'],
   ['{n}問連続、しかも全問正解！ {who}、すごすぎます！', 'surprise'],
   ['{who}、{n}問全問正解！ ……実況の手が震えてきました！', 'blush'],
-  ['まだ誰も{who}のミスを見ていません！ {n}問全問正解！', 'cheer'],
+  ['{n}問、全部まる！ {who}、今日は冴えわたっています！', 'cheer'],
 ];
 /** 予選で、5位以下から決勝圏内（4位まで）に上がった。{rank} は自分の順位 */
 export const REACT_RISE_IN: Line[] = [
@@ -465,20 +497,138 @@ export const REACT_RISE_IN: Line[] = [
   ['{who}、4枠の中へ！ いま{rank}位です！', 'point'],
   ['逆襲開始！ {who}が{rank}位まで上がりました！', 'shout'],
 ];
+/** 自分が正解した（いちばんではない・ほかに言うことがない）。毎問出るので本数を多く */
+export const REACT_CORRECT_ME: Line[] = [
+  ['{who}、正解！ いいですよ！', 'cheer'],
+  ['{who}もしっかり正解！', 'point'],
+  ['正解！ {who}、落ち着いています！', 'smile'],
+  ['{who}、取りました！ ナイス！', 'cheer'],
+  ['{who}、まる！ 確実に積み上げます！', 'point'],
+  ['さすが{who}！ この問題も正解！', 'cheer'],
+  ['{who}、正解です！ 知識が光っています！', 'smile'],
+  ['よし！ {who}、この1問をものにしました！', 'shout'],
+  ['{who}、正解！ 点が伸びていきます！', 'point'],
+  ['{who}、迷わず正解！', 'cheer'],
+  ['いい判断！ {who}、正解です！', 'point'],
+  ['{who}、ばっちり！ この調子！', 'wink'],
+  ['{who}、正解をつかみました！', 'cheer'],
+  ['これは{who}の得意分野でしょうか！ 正解！', 'smile'],
+  ['{who}、まるです！ 実況席もにっこり！', 'wink'],
+  ['正解ーっ！ {who}、いい流れです！', 'shout'],
+  ['{who}、確かな知識！ 正解です！', 'point'],
+  ['{who}、しっかり取りきりました！', 'cheer'],
+  ['お見事！ {who}、正解！', 'cheer'],
+  ['{who}、点を積みました！ ここから上を狙えます！', 'point'],
+  ['{who}、正解！ 勉強の成果が出ています！', 'smile'],
+  ['{who}、まる！ 会場から拍手です！', 'cheer'],
+  ['ナイス正解、{who}！', 'wink'],
+  ['{who}、ひっかからずに正解！', 'point'],
+  ['{who}、この問題も逃しません！', 'shout'],
+  ['正解です！ {who}、着実に前へ！', 'point'],
+  ['{who}、さすがの一手！', 'cheer'],
+  ['{who}、正解！ 頼もしい！', 'smile'],
+  ['いいぞ{who}！ 正解です！', 'shout'],
+  ['{who}、ぴたりと正解！', 'cheer'],
+  ['{who}、まるをもうひとつ！', 'wink'],
+  ['{who}、正解！ 次もこの調子で！', 'smile'],
+];
+/** 自分が首位で正解した（首位を守った）。毎問出るので本数を多く */
+export const REACT_CORRECT_TOP: Line[] = [
+  ['{who}、正解！ トップの座は譲りません！', 'cheer'],
+  ['首位の{who}、きっちり正解！', 'point'],
+  ['{who}、トップを守りました！', 'cheer'],
+  ['さすが首位！ {who}、この問題も正解！', 'smile'],
+  ['{who}、正解！ トップの貫禄です！', 'point'],
+  ['首位の{who}、崩れません！', 'shout'],
+  ['{who}、トップのまま点を積みます！', 'point'],
+  ['強い！ {who}、首位で正解！', 'shout'],
+  ['{who}、正解！ 追う人たちはたまりません！', 'wink'],
+  ['トップの{who}、今日も安定しています！', 'smile'],
+  ['{who}、正解！ 先頭を走り続けます！', 'cheer'],
+  ['{who}、首位をがっちりキープ！', 'point'],
+  ['トップの{who}、この1問もものにしました！', 'cheer'],
+  ['{who}、正解！ 首位の席が似合います！', 'wink'],
+  ['首位の{who}、隙を見せません！', 'serious'],
+  ['{who}、まる！ トップの背中が遠くなっていきます！', 'shout'],
+  ['{who}、正解！ 王者の戦い方です！', 'cheer'],
+  ['首位の{who}、また正解！ 止まりません！', 'surprise'],
+  ['{who}、トップで正解！ 会場が沸いています！', 'cheer'],
+  ['{who}、首位のまま突き進みます！', 'point'],
+  ['さすがトップの{who}！ 正解です！', 'smile'],
+  ['{who}、正解！ この大会の主役です！', 'cheer'],
+];
+/** 自分が正解し、ひとつ上の人に CLOSE_GAP 点まで迫っている。{rival} はひとつ上の人、{gap} は点差（1以上） */
+export const REACT_CORRECT_CHASE: Line[] = [
+  ['{who}、正解！ {rival}まで、あと{gap}点！', 'point'],
+  ['迫ってきた！ {who}、{rival}との差は{gap}点！', 'shout'],
+  ['{who}、正解！ {rival}の背中が見えます！ その差{gap}点！', 'cheer'],
+  ['あと{gap}点！ {who}、{rival}をとらえられるか！', 'point'],
+  ['{who}、詰めました！ {rival}まで{gap}点！', 'cheer'],
+  ['{who}、正解！ {rival}とはわずか{gap}点差！', 'surprise'],
+  ['射程圏内！ {who}、{rival}まであと{gap}点です！', 'shout'],
+  ['{who}、じわじわ迫ります！ {rival}との差、{gap}点！', 'point'],
+  ['{who}、正解！ 次で{rival}を抜けるかも！ 差は{gap}点！', 'cheer'],
+  ['{rival}、うかうかしていられません！ {who}が{gap}点差まで来ました！', 'surprise'],
+  ['{who}、追い上げ！ {rival}まで{gap}点！', 'shout'],
+  ['正解！ {who}、{rival}のすぐ後ろ！ {gap}点差です！', 'point'],
+  ['{who}、ぴたりとつけています！ {rival}まで{gap}点！', 'cheer'],
+  ['{who}、正解で{rival}に迫る！ あと{gap}点！', 'shout'],
+  ['あと{gap}点で{rival}に並びます！ {who}、いけます！', 'cheer'],
+  ['{who}、正解！ {rival}との{gap}点差、ひっくり返せます！', 'point'],
+  ['{who}、{rival}を追いつめています！ その差{gap}点！', 'surprise'],
+  ['もうひと押し！ {who}、{rival}まで{gap}点！', 'shout'],
+];
+/** 自分がまちがえて、首位を明け渡した。{lead} は新しい首位、{gap} はその人との点差（1以上） */
+export const REACT_MISS_LOST_LEAD: Line[] = [
+  ['惜しい！ {who}、首位を{lead}に明け渡しました！ でも差は{gap}点！', 'sorry'],
+  ['ああっ、惜しい！ トップが{lead}に！ {who}、すぐ取り返しましょう！', 'sorry'],
+  ['惜しかった{who}！ {lead}が前へ、その差{gap}点！', 'serious'],
+  ['{who}、惜しくもトップから一歩後退！ {lead}まで{gap}点です！', 'sorry'],
+  ['惜しい1問！ 首位は{lead}へ！ {who}、まだ{gap}点差！', 'point'],
+  ['{who}、惜しい！ でもトップの{lead}とは{gap}点、すぐ届きます！', 'point'],
+  ['ここは惜しい！ {lead}が首位に！ {who}、取り返しにいきましょう！', 'serious'],
+  ['惜しいっ！ {who}、首位を譲りました！ 差は{gap}点、まだまだ！', 'sorry'],
+  ['{who}、惜しかった！ {lead}に先を越されましたが、勝負はこれから！', 'smile'],
+  ['うーん惜しい！ {who}、{lead}を{gap}点差で追う形に！', 'serious'],
+];
+/** 自分はまちがえたが、2つ選ぶで1つは合っていた */
+export const REACT_MISS_NEAR: Line[] = [
+  ['惜しい！ {who}、1つは合っていました！', 'sorry'],
+  ['あと1つ！ {who}、惜しかった！', 'sorry'],
+  ['惜しいっ！ {who}、半分は正解でしたよ！', 'point'],
+  ['{who}、惜しい！ 1つは見抜いていました！', 'serious'],
+  ['惜しかった！ {who}、ほとんど分かっていましたね！', 'smile'],
+  ['ああっ、惜しい！ {who}、もう1つが合っていれば！', 'sorry'],
+  ['{who}、惜しい！ 片方はばっちりでした！', 'point'],
+  ['惜しい1問！ {who}、次は2つとも当てましょう！', 'smile'],
+  ['うーん、惜しい！ {who}、あと一歩でした！', 'sorry'],
+];
+/** 自分はまちがえたが、ひとつ上の人と DUEL_GAP 点差まで。{rival} はひとつ上の人、{gap} は点差（1以上） */
+export const REACT_MISS_CLOSE: Line[] = [
+  ['惜しい！ でも{who}、{rival}まで、たった{gap}点！', 'point'],
+  ['{who}、惜しい1問！ {rival}とは{gap}点差、すぐ届きます！', 'point'],
+  ['惜しかった{who}！ {rival}の背中まで{gap}点です！', 'serious'],
+  ['ああ、惜しい！ {who}と{rival}、その差わずか{gap}点！', 'surprise'],
+  ['{who}、惜しい！ {rival}まであと{gap}点、次で抜けます！', 'cheer'],
+  ['惜しい！ {rival}とは{gap}点しか離れていません！ {who}、いけます！', 'point'],
+  ['{who}、惜しい！ {gap}点差なら、1問でひっくり返せます！ {rival}を追って！', 'shout'],
+  ['惜しいっ！ {who}、{rival}まで{gap}点！ まだまだ！', 'point'],
+  ['{who}、惜しい！ {rival}のすぐ後ろ、{gap}点差です！', 'serious'],
+];
 /** この問題で、自分より上にいた本物の転生者（ゴースト）を抜いた。{rival} は抜いた人 */
 export const REACT_PASS_GHOST: Line[] = [
   ['{who}、本物の転生者の{rival}を抜きました！！', 'shout'],
   ['{rival}をかわした！ {who}、本物相手に一歩前へ！', 'cheer'],
   ['{who}が{rival}を逆転！ 本物の記録を超えていきます！', 'surprise'],
-  ['本物の転生者{rival}を抜き去った！ {who}、見事です！', 'cheer'],
+  ['本物の転生者、{rival}を抜き去った！ {who}、見事です！', 'cheer'],
   ['{who}、{rival}の上に立ちました！ 本物同士の勝負、熱い！', 'shout'],
   ['{rival}の記録を、{who}が上回りました！', 'point'],
-  ['抜いた！ {who}が本物の転生者{rival}の前へ！', 'shout'],
+  ['抜いた！ {who}が本物の転生者、{rival}の前へ！', 'shout'],
   ['{who}、{rival}を追い越しました！ 観客もどよめいています！', 'surprise'],
   ['本物の転生者にも負けません！ {who}、{rival}を抜きました！', 'cheer'],
   ['{rival}、抜かれた！ {who}の勢いが止まりません！', 'surprise'],
   ['{who}、本物の{rival}をとらえました！ 順位逆転です！', 'point'],
-  ['ほかの世界の腕自慢{rival}を、{who}がかわしました！', 'cheer'],
+  ['ほかの世界の腕自慢、{rival}を{who}がかわしました！', 'cheer'],
 ];
 /** 自分がまちがえたが、まだ追いつける */
 export const REACT_MISS_ME: Line[] = [
@@ -492,7 +642,7 @@ export const REACT_MISS_ME: Line[] = [
   ['落としても大丈夫！ {who}、まだ問題は残っています！', 'point'],
   ['{who}、深呼吸！ ここから巻き返しましょう！', 'smile'],
   ['今の1問は相手が上手でした！ {who}、次いきましょう！', 'serious'],
-  ['{who}、まちがえても順位は動きます！ あきらめないで！', 'point'],
+  ['{who}、1問で流れは変わります！ あきらめないで！', 'point'],
   ['ドンマイ、{who}！ 実況席はまだ期待してますよ！', 'wink'],
 ];
 /** 自分がまちがえ、もう追いつけない（最後の問題・点差が大きい） */
@@ -695,12 +845,14 @@ export const FINAL_END_ME_CLEAR: Line[] = [
 ];
 /** 決勝の最後の問題のあと：ほかの人の優勝が決まった。{winner} は優勝した人、{gap} は自分との差、{rank} は自分の順位 */
 export const FINAL_END_OTHER: Line[] = [
-  ['決着！ 優勝は{winner}！ {who}は{rank}位、その差{gap}点！', 'serious'],
-  ['決勝終了！ 王座は{winner}に！ {who}は{gap}点差の{rank}位！', 'serious'],
+  ['決着！ 優勝は{winner}！ {who}は{rank}位、よく戦いました！', 'serious'],
+  ['決勝終了！ 王座は{winner}に！ {who}、決勝の{rank}位です！', 'serious'],
   ['これで決着！ {winner}の優勝です！ {who}、{rank}位でした！', 'sorry'],
-  ['勝ったのは{winner}！ {who}は{rank}位、{gap}点及びませんでした！', 'sorry'],
+  ['勝ったのは{winner}！ {who}は{rank}位、次こそ王座を！', 'sorry'],
   ['決勝終了です！ {winner}が逃げ切りました！ {who}は{rank}位！', 'serious'],
-  ['決勝が終わりました！ 優勝は{winner}！ {who}は{gap}点差の{rank}位！', 'serious'],
+  ['決勝が終わりました！ 優勝は{winner}！ {who}、決勝まで来たのは立派です！', 'smile'],
+  ['決着です！ 優勝は{winner}！ {who}、くやしさは次の大会でぶつけましょう！', 'serious'],
+  ['決勝終了！ {winner}の優勝！ {who}は{rank}位、決勝の舞台を戦い抜きました！', 'smile'],
 ];
 /** ほかの人の優勝、自分は2位で同点（{by} は決め手） */
 export const FINAL_END_OTHER_TIE: Line[] = [
@@ -790,7 +942,7 @@ export const REACT_BORDER: Line[] = [
 export const LAST_PRELIM: Line[] = [
   ['予選、最後の問題です！ 決勝に進む4人が、これで決まります！', 'serious'],
   ['予選ラスト1問！ 決勝の4枠を勝ち取るのは誰だ！？', 'serious'],
-  ['予選の最後の問題！ 境目の選手は、ここが勝負です！', 'serious'],
+  ['予選の最後の問題！ 最後まで何が起きるかわかりません！', 'serious'],
   ['予選もいよいよ最後の1問！ 決勝への切符をつかめ！', 'shout'],
   ['最後の1問で、決勝の顔ぶれが決まります！', 'serious'],
   ['予選ラスト！ 全員、集中してください！', 'serious'],
@@ -801,7 +953,7 @@ export const LAST_FINAL_OPEN: Line[] = [
   ['いよいよ最後の問題！ 会場が静まり返りました……！', 'serious'],
   ['決勝、最後の問題！ 優勝の行方は、この1問に！', 'serious'],
   ['ラスト1問！ まだ何が起きてもおかしくありません！', 'surprise'],
-  ['最後の問題です！ 1.5倍の点が、すべてを決めます！', 'serious'],
+  ['最後の問題です！ 最後の1問まで、全力でいきましょう！', 'serious'],
 ];
 /** 最後の問題の前、自分がもう逃げ切りを決めている */
 export const LAST_FINAL_LOCKED_ME: Line[] = [
@@ -947,6 +1099,29 @@ export const PERFECT_NOT_WIN: Line[] = [
   ['全問正解、お見事！ 実況席は、ちゃんと見てましたよ！', 'blush'],
 ];
 
+/** 全問正解で優勝した（結果の画面。負けたときだけ褒めて、勝ったときに黙っていた。32回目） */
+export const PERFECT_WIN: Line[] = [
+  ['しかも全14問、ひとつも落とさず！！ 完全優勝です！！', 'cheer'],
+  ['14問全問正解での優勝！！ 文句なしの強さです！！', 'shout'],
+  ['1問もまちがえずに頂点へ！！ これ以上ない勝ち方です！！', 'cheer'],
+  ['全問正解、そして優勝！！ 実況席、鳥肌が立ちました！！', 'surprise'],
+  ['14問ノーミスの優勝！！ これは自慢していいやつです！！', 'wink'],
+  ['予選から決勝まで、全問正解！！ 完璧な大会でした！！', 'cheer'],
+  ['全問正解での優勝！！ 正しさも速さも、今日はあなたのものです！！', 'shout'],
+  ['全問正解の優勝なんて、そうそう見られません！！ ありがとうございます！！', 'blush'],
+  ['14問すべて正解！！ 完全無欠のチャンピオンです！！', 'cheer'],
+];
+/** 決勝の正解の数が優勝した人と同じで、速さで負けた（結果の画面）。{winner} は優勝した人、{n} は決勝の正解の数 */
+export const SAME_CORRECT_LOST: Line[] = [
+  ['決勝の正解は{n}問、優勝の{winner}と同じです！ 差がついたのは速さだけ！', 'serious'],
+  ['正しさでは{winner}と互角！ 決勝で{n}問正解、あとは速さです！', 'point'],
+  ['決勝の{n}問正解は、優勝した{winner}と同じ数！ 知識は負けていません！', 'cheer'],
+  ['{winner}と同じ{n}問正解！ 今日はほんの少し、速さで届きませんでした！', 'sorry'],
+  ['正解の数は優勝と同じ{n}問！ 次は速さで{winner}を超えましょう！', 'point'],
+  ['決勝の正解の数、{winner}と並んでいました！ 胸を張ってください！', 'smile'],
+  ['{n}問正解で、優勝の{winner}と同じ！ 王座はすぐそこです！', 'cheer'],
+];
+
 // ===== 決勝の結果 =====
 export const CHAMPION: Line[] = [
   ['優勝はーーっ！！ {name}！！ おめでとうございまーす！！', 'cheer'],
@@ -994,7 +1169,7 @@ export const RUNNER_UP_FAR: Line[] = [
   ['準優勝！ 表彰台の2段目です！', 'smile'],
   ['準優勝！ 決勝の2番手、誇っていい結果です！', 'smile'],
   ['2位！ 優勝者に食らいついた戦い、見事でした！', 'point'],
-  ['準優勝おめでとうございます！ 2位の席、似合ってますよ！', 'wink'],
+  ['準優勝おめでとうございます！ 堂々の2位です！', 'wink'],
   ['堂々の2位！ 次はあの1位の席を取りにいきましょう！', 'point'],
   ['準優勝！ 今日の決勝を盛り上げたのは、{name}さんです！', 'cheer'],
 ];
@@ -1031,7 +1206,7 @@ export const PROMOTE: Line[] = [
 ];
 /** 総合組へ上がった（いちばん上の組。ルートコーズたちが待つ） */
 export const PROMOTE_SYSTEM: Line[] = [
-  ['ついに総合組へ昇格！！ そこには、更生したルートコーズたちが待っています！', 'surprise'],
+  ['ついに総合組へ昇格！！ そこには、ルートコーズたちが待ち構えています！', 'surprise'],
   ['総合組！ 闘技場のいちばん上の組です！ 最終防衛線の称号を目指しましょう！', 'shout'],
   ['総合組へ昇格！！ 闘技場の頂点まで、あと一歩です！', 'cheer'],
   ['ついに総合組！！ 最強の転生者とルートコーズが待つ舞台です！', 'shout'],
@@ -1051,7 +1226,7 @@ export const DEMOTE: Line[] = [
 /** 称号を手に入れた（ふつう） */
 export const NEW_TITLE: Line[] = [
   ['称号【{title}】を手に入れました！ さっそく名乗ってみませんか！？', 'cheer'],
-  ['出ました、新しい称号！ 【{title}】！ 似合ってますよ！', 'wink'],
+  ['出ました、新しい称号！ 【{title}】！ 胸を張って名乗ってください！', 'wink'],
   ['【{title}】の称号、獲得です！ これは自慢していいやつです！', 'shout'],
   ['称号【{title}】！ 記録の一覧に、新しい名前が並びました！', 'point'],
   ['【{title}】、いただきました！ 札を押せば名乗れますよ！', 'smile'],
@@ -1098,13 +1273,15 @@ export const DEFENDED: Line[] = [
   ['挑戦者たちの壁は高かった！ 王者、防衛です！！', 'shout'],
 ];
 export const LOST_CHAMPION: Line[] = [
-  ['最終防衛線の称号は、いったんお預けです……。取り返しに来てくださいね！', 'sorry'],
-  ['王座は明け渡しに……。でも、また奪い返せます！', 'sorry'],
-  ['王座陥落……！ でも、取り返す物語はここからです！', 'serious'],
-  ['最終防衛線、今回は守れず……。次の挑戦、待ってます！', 'sorry'],
-  ['王者の座はひとまずお休み！ また奪いに来てくださいね！', 'wink'],
-  ['くやしい防衛戦でした……！ 実況席は、王者の帰還を信じてます！', 'sorry'],
+  ['あなたの【最終防衛線】は、いったんお預けです……。総合組で優勝すれば、取り返せます！', 'sorry'],
+  ['防衛ならず……。【最終防衛線】は外れました。でも、また奪い返せます！', 'sorry'],
+  ['王座陥落……！ 【最終防衛線】を取り返す物語は、ここからです！', 'serious'],
+  ['今回は防衛できず、【最終防衛線】は外れました……。次の挑戦、待ってます！', 'sorry'],
+  ['【最終防衛線】はひとまずお休み！ 総合組で優勝して、また名乗りましょう！', 'wink'],
+  ['くやしい防衛戦でした……！ 【最終防衛線】が外れても、実況席は王者の帰還を信じてます！', 'sorry'],
 ];
+/** 最終防衛線が外れて、名乗る称号を替えた（黙って替わっていた。32回目）。{title} は替えた先 */
+export const REWORE: Line = ['名乗る称号は【{title}】にしておきました！ 「称号・記録」で、いつでも変えられます！', 'point'];
 
 /** 決勝の点が自己ベストを超えた（結果の画面）。{points} は決勝の点 */
 export const NEW_BEST: Line[] = [
@@ -1131,6 +1308,9 @@ export const LINES_PER_SCENE: Record<string, number> = {
   finalEndMeReversal: FINAL_END_ME_REVERSAL.length, finalEndOtherReversal: FINAL_END_OTHER_REVERSAL.length,
   duel: REACT_DUEL.length, duelTake: REACT_DUEL_TAKE.length, finalEndOtherClose: FINAL_END_OTHER_CLOSE.length,
   streakMe: REACT_STREAK_ME.length, perfectMe: REACT_PERFECT_ME.length, riseIn: REACT_RISE_IN.length, passGhost: REACT_PASS_GHOST.length,
+  perfectWin: PERFECT_WIN.length, sameCorrectLost: SAME_CORRECT_LOST.length, lostChampion: LOST_CHAMPION.length, entranceChampion: ENTRANCE_PLAYER_CHAMPION.length,
+  missNear: REACT_MISS_NEAR.length, missClose: REACT_MISS_CLOSE.length,
+  correctMe: REACT_CORRECT_ME.length, correctTop: REACT_CORRECT_TOP.length, correctChase: REACT_CORRECT_CHASE.length, missLostLead: REACT_MISS_LOST_LEAD.length,
   prelimEndInClose: PRELIM_END_IN_CLOSE.length, prelimEndInPack: PRELIM_END_IN_PACK.length, prelimEndOutClose: PRELIM_END_OUT_CLOSE.length,
 };
 

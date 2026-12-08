@@ -2945,16 +2945,26 @@ function book() {
 }
 
 /** ブックの上に重ねる窓を出す。外側を押すか Esc で閉じる。data-pop の付いたボタンを押すと、窓を閉じてから handlers の同じ名前の関数を呼ぶ */
+/** 開いている重ねる窓を閉じる（後ろの画面の inert を戻す）。窓を開いたまま次の窓を開くときにも使う */
+let closeOverlay: (() => void) | null = null;
 function overlay(html: string, cls: string, handlers: Record<string, () => void> = {}) {
+  closeOverlay?.();
   screen.querySelector('.m-cardpop')?.remove();
   const pop = document.createElement('div');
   pop.className = `m-cardpop ${cls}`;
   pop.innerHTML = `<div class="m-cardpop-shade" data-pop="close"></div>${html}`;
+  // 開いているあいだは、後ろの画面を押せず、Tab の焦点も入らないようにする
+  // （交換所の招待状の窓を開いたまま、後ろの「束を買う」が押せ、Tab で焦点が窓の外へ出た。32回目のプレイテスト）
+  const behind = [...screen.children].filter((el): el is HTMLElement => el instanceof HTMLElement && !el.inert);
+  for (const el of behind) el.inert = true;
   screen.append(pop);
   const close = () => {
     pop.remove();
+    for (const el of behind) el.inert = false;
     removeEventListener('keydown', onKey);
+    if (closeOverlay === close) closeOverlay = null;
   };
+  closeOverlay = close;
   const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
   addEventListener('keydown', onKey);
   pop.querySelectorAll<HTMLElement>('[data-pop]').forEach(el => el.addEventListener('click', () => {
@@ -3213,6 +3223,7 @@ function fromSlot(view: HTMLElement, no: number): string {
 
 /** カードを1枚ひらいて、名前・レア度・言い伝え・教えを見る。前後の持っているカードへめくれる */
 function openCard(first: Card) {
+  closeOverlay?.();
   screen.querySelector('.m-cardpop')?.remove();
   const pop = document.createElement('div');
   pop.className = 'm-cardpop';

@@ -1371,6 +1371,8 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
   /* 名札の音のボタンは、絵は小さいまま、押せる範囲だけ 44px 四方に広げる */
   .m-plate .m-sound::before { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; translate: -50% -50%; }
   .m-shop-peek summary { display: inline-flex; align-items: center; min-height: 44px; }
+  /* 2つ選ぶの「決める」と、称号の「名乗る」（縦持ちで約25px・約22pxしかなかった。32回目のプレイテスト） */
+  .choice.decide, .a-wear { min-height: 44px; }
 }
 
 /* 賞金と持ち枠の数字の幅をそろえる（増え減りで字がずれない） */

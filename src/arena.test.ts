@@ -3,7 +3,7 @@ import {
   LEAGUES, LEAGUE_IDS, CONTESTANTS, PLAYER, PRELIM_QUESTIONS, FINAL_QUESTIONS, SEATS, FINALISTS, ROOT_IDS,
   scoreOf, limitOf, hasTie, npcAnswer, startTournament, markOf, roundRows, finalists, placing, settle, newArena, arenaOf,
   canEnter, entryFee, contestant, questionOf, seededRng, recordPace, SHORT_NAMES, afterReload, seatGhosts, ghostAnswer, shortName, GHOST_SEATS,
-  GHOST_FACES, ghostFaces, ghostsBeaten, ghostFeat, correctSummary, entranceAfterWait, related,
+  GHOST_FACES, ghostFaces, ghostsBeaten, ghostFeat, correctSummary, entranceAfterWait, related, demoteNote, seatShortNames,
   type Tournament, type Mark, type ArenaRecord,
 } from './arena';
 import { TITLES, TITLE_IDS, titleOf, wearable, ROOT_COUNT, notable, showcase } from './arenaTitles';
@@ -83,6 +83,26 @@ describe('大会の組み立て', () => {
     expect(related(q('o', { source: 'CTEL-TM 8.3 保守（p.80）' }), q('p', { source: 'CTAL-TM 8.3.2 別のシラバス（p.81）' }))).toBe(false);
     // 正解が短い（○×・2字まで）ときは比べない
     expect(related(q('e', { choices: ['○', '×'], text: '○か×か' }), q('f', { text: '○をつける' }))).toBe(false);
+  });
+
+  // 32回目のプレイテスト：シラバスがちがう「国際化」の2問（CT-MAT 3.1.7 と CT-GaMe 7.1.1）で、予選の解説から決勝の誤答が外せた。
+  // 同じシラバスの問題が1大会に3〜4問まとまった（総合組の CT-AuT・CT-AI・CT-PT）
+  it('シラバスがちがっても、問題文が同じ珍しい言葉を話題にしていれば近すぎる', () => {
+    expect(related(questionOf('game-82'), questionOf('mat-47'))).toBe(true);
+    expect(related(questionOf('game-2'), questionOf('mat-47'))).toBe(true);
+  });
+  it('同じ大会に、同じシラバスの問題は2問までにする', () => {
+    const bookOf = (source: string) => /^(.*?)\s\d/.exec(source)?.[1] ?? source;
+    for (const league of LEAGUE_IDS) {
+      for (let seed = 1; seed <= 40; seed++) {
+        const count = new Map<string, number>();
+        for (const id of startTournament(league, seed, {}).questions) {
+          const b = bookOf(questionOf(id).source);
+          count.set(b, (count.get(b) ?? 0) + 1);
+        }
+        for (const [b, n] of count) expect(n, `${league}/${seed}: ${b}`).toBeLessThanOrEqual(2);
+      }
+    }
   });
 
   it('予選8問と決勝6問を、重ならずに選ぶ', () => {
@@ -343,6 +363,18 @@ describe('組の上がり下がり', () => {
     expect(d.record.leagueEntries).toBe(0);
   });
 
+  // 32回目のプレイテスト：猶予が画面に出ず、あと何回で下がるかも分からなかった
+  it('入口に出す降格の知らせ：猶予の残りと、次に落ちると下がること', () => {
+    const r = { ...newArena(), league: 'integration' as const };
+    expect(demoteNote({ ...r, leagueEntries: 0 })).toMatch(/最初の2回/);
+    expect(demoteNote({ ...r, leagueEntries: 1 })).toMatch(/あと1回/);
+    expect(demoteNote({ ...r, leagueEntries: 2, outs: 0 })).toBeNull();
+    expect(demoteNote({ ...r, leagueEntries: 3, outs: 1 })).toMatch(/単体組/);
+    // 単体組はそれより下が無いので言わない
+    expect(demoteNote({ ...newArena(), outs: 1, leagueEntries: 5 })).toBeNull();
+    expect(demoteNote(newArena())).toBeNull();
+  });
+
   it('単体組より下には下がらない', () => {
     const a = finish(newArena(), 'unit', 'out');
     const b = finish(a.record, 'unit', 'out', 6);
@@ -496,6 +528,13 @@ describe('称号', () => {
     expect(b.lostChampion).toBe(true);
     // 名乗っていたら、持っているいちばん珍しい称号に名乗り直す（「なし」に戻すと、席に何も出なくなるため）
     expect(b.record.wearing).toBe('system-win');
+  });
+
+  // 32回目のプレイテスト：負けると【最終防衛線】が黙って外れ、名乗りが替わっていた
+  it('最終防衛線を名乗っていて外れたら、何に名乗り直したかを返す', () => {
+    const a = finish({ ...newArena(), league: 'system' }, 'system', 'win');
+    expect(finish({ ...a.record, wearing: 'guardian' }, 'system', 'out').rewore).toBe('system-win');
+    expect(finish({ ...a.record, wearing: 'first-win' }, 'system', 'out').rewore).toBeUndefined();
   });
 
   it('最終防衛線を持ったまま総合組で優勝したら「防衛」とわかる（共有に防衛・連覇が出なかった。27回目）', () => {
@@ -682,6 +721,20 @@ describe('本物の転生者のゴースト', () => {
     const four = seatGhosts(startTournament('unit', 7, {}), [ghost('四文字だ', all(1))]);
     expect(shortName(four.seats.find(x => x.startsWith('ghost-'))!)).toBe('四文字だ');
     expect(shortName('npc_rin')).toBe(SHORT_NAMES.npc_rin);
+  });
+  // 32回目のプレイテスト：「リグレ」（リグレ職人）と「リグレ…」（ゴーストのリグレッション屋）が見分けられなかった
+  it('同じ大会の席の短い呼び名は、見分けがつくようにゴーストの名前を長くする', () => {
+    const t = seatGhosts(startTournament('integration', 3, {}), [ghost('リグレッション屋', all(1))]);
+    const ids = [...new Set([...t.seats, 'npc_regre'])];
+    const names = seatShortNames(ids);
+    const g = ids.find(x => x.startsWith('ghost-'))!;
+    expect(names.npc_regre).toBe('リグレ');
+    expect(names[g]).toBe('リグレッ…');
+    // 重ならなければ、いつもの呼び名のまま
+    expect(seatShortNames(['npc_rin', g])).toEqual({ npc_rin: SHORT_NAMES.npc_rin, [g]: 'リグレ…' });
+  });
+  it('ルートコーズの短い呼び名は、名前の中の言葉にする（入場と席で呼び方が変わらない）', () => {
+    for (const c of CONTESTANTS.filter(x => x.kind === 'root')) expect(c.name).toContain(SHORT_NAMES[c.id]);
   });
   it('答えたことのある問題は、最後の正誤のまま答える', () => {
     const right = seatGhosts(base(), [ghost('いつも正解', all(1))]);

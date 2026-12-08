@@ -25,6 +25,20 @@ export const FINAL_MULTIPLIER = 1.5;
 export const DEMOTE_OUTS = 2;
 /** 上がったばかりの組で、予選落ちを数えない大会の数（31回目のプレイテストのあと） */
 export const DEMOTE_GRACE = 2;
+/**
+ * 入口に出す降格の知らせ：上がったばかりの組の猶予の残りと、次に予選で落ちると下がること。言うことが無ければ null
+ * （猶予が画面に出ず、あと何回で下がるかも分からなかった。32回目のプレイテスト）
+ */
+export function demoteNote(r: ArenaRecord): string | null {
+  const lower = step(r.league, -1);
+  if (lower === r.league) return null;
+  if (r.leagueEntries < DEMOTE_GRACE) {
+    const left = DEMOTE_GRACE - r.leagueEntries;
+    return left === DEMOTE_GRACE ? `この組の最初の${left}回は、予選で落ちても組は下がりません` : `あと${left}回は、予選で落ちても組は下がりません`;
+  }
+  if (r.outs >= DEMOTE_OUTS - 1) return `次も予選で落ちると${LEAGUES[lower].name}へ下がります。決勝に進めば大丈夫！`;
+  return null;
+}
 /** 自分の席の ID */
 export const PLAYER = 'you';
 
@@ -77,7 +91,7 @@ export const SHORT_NAMES: Record<string, string> = {
   npc_explorer: '旅人', npc_nanashi: '名無し', npc_pairwise: 'ペア', npc_sa_ojisan: '静的', npc_ponzu: 'ぽんず', npc_mikan: 'みかん',
   npc_hajimete: 'はじめ', npc_yakin: '夜勤', npc_checklist: 'チェック', npc_logyomi: 'ログ', npc_minarai: '見習い', npc_tenseitate: '転生',
   npc_hiyoko: 'ひよこ', root_basic: 'つもり', root_mgmt: '頭の中', root_design: 'ベース', root_tech: '性能', root_auto: '自動化',
-  root_agile: '丸投げ', root_ai: 'AI', root_domain: '実機', root_terms: '言葉', final: 'あとで',
+  root_agile: '品質', root_ai: 'AI', root_domain: '実機', root_terms: '言葉', final: 'あとで',
 };
 
 /** 難しさごとの、正解の見込みの上げ下げ */
@@ -139,8 +153,32 @@ export const contestant = (id: string): Contestant => BY_ID.get(id) ?? GHOST_BY_
  */
 export function shortName(id: string): string {
   if (SHORT_NAMES[id]) return SHORT_NAMES[id];
-  const chars = [...contestant(id).name];
-  return chars.length <= 4 ? chars.join('') : `${chars.slice(0, 3).join('')}…`;
+  return clip(contestant(id).name, 3);
+}
+
+const clip = (name: string, n: number) => {
+  const chars = [...name];
+  return chars.length <= n + 1 ? chars.join('') : `${chars.slice(0, n).join('')}…`;
+};
+
+/**
+ * 同じ大会の席の短い呼び名。呼び名が同じか、ゴーストの「…」の前がほかの人の呼び名と同じなら、そのゴーストの名前を1字ずつ長くする
+ * （「リグレ」（リグレ職人）と「リグレ…」（ゴーストのリグレッション屋）が見分けられなかった。32回目のプレイテスト）
+ */
+export function seatShortNames(ids: string[]): Record<string, string> {
+  // 自分の席は「あなた」
+  const out: Record<string, string> = Object.fromEntries(ids.map(id => [id, id === PLAYER ? 'あなた' : shortName(id)]));
+  const stem = (s: string) => s.replace(/…$/, '');
+  for (const id of ids) {
+    if (id === PLAYER || contestant(id).kind !== 'ghost') continue;
+    const name = contestant(id).name;
+    for (let n = 4; n <= [...name].length; n++) {
+      const mine = stem(out[id]);
+      if (!ids.some(o => o !== id && stem(out[o]) === mine)) break;
+      out[id] = clip(name, n);
+    }
+  }
+  return out;
 }
 
 export const LEAGUES: Record<LeagueId, League> = {
@@ -285,12 +323,34 @@ function answerWords(q: QuizQuestion): string[] {
   }
   return [...out];
 }
-const RELATED_CACHE = new WeakMap<QuizQuestion, { section: ReturnType<typeof sectionOf>; words: string[]; hay: string }>();
+/** 問題文の話題になる言葉：漢字3字以上・カタカナ4字以上・英字2字以上のひと続き */
+const TOPIC_RE = /[一-龠々]{3,}|[ァ-ヴー]{4,}|[A-Za-z][A-Za-z0-9]+/g;
+const topicTerms = (q: QuizQuestion) => new Set(q.text.match(TOPIC_RE) ?? []);
+/** 珍しい言葉とみなす、問題文に出てくる問題の数の上限 */
+const RARE_TOPIC = 5;
+let topicCount: Map<string, number> | null = null;
+/** 言葉ごとに、問題文に出てくる問題の数（全部の問題で数える。はじめて使うときに1回だけ） */
+const topicDf = () => {
+  if (!topicCount) {
+    topicCount = new Map();
+    for (const q of ALL_QUESTIONS) for (const w of topicTerms(q)) topicCount.set(w, (topicCount.get(w) ?? 0) + 1);
+  }
+  return topicCount;
+};
+const RELATED_CACHE = new WeakMap<QuizQuestion, { section: ReturnType<typeof sectionOf>; words: string[]; hay: string; topics: string[] }>();
 const relatedInfo = (q: QuizQuestion) => {
   let v = RELATED_CACHE.get(q);
-  if (!v) RELATED_CACHE.set(q, (v = { section: sectionOf(q.source), words: answerWords(q), hay: `${q.text} ${q.explain}` }));
+  if (!v) {
+    const df = topicDf();
+    const topics = [...topicTerms(q)].filter(w => (df.get(w) ?? 0) <= RARE_TOPIC);
+    RELATED_CACHE.set(q, (v = { section: sectionOf(q.source), words: answerWords(q), hay: `${q.text} ${q.explain}`, topics }));
+  }
   return v;
 };
+/** 出典のシラバス（「ゲームテスト（CT-GaMe）v1.0.1」）。節の番号の前まで */
+export const bookOf = (source: string) => /^(.*?)\s\d/.exec(source)?.[1] ?? source;
+/** 1つの大会に入れる、同じシラバスの問題の数の上限（総合組で CT-AI が4問まとまった。32回目のプレイテスト） */
+const PER_BOOK = 2;
 /**
  * 同じ大会に入れない、近すぎる問題か：片方の正解の言葉が、もう片方の問題文か解説に出てくる・同じ出典の節から出ている。
  * 前の問題の解説が後の問題の答えになり、大会の公平さと緊張が下がっていた（30回目のプレイテスト：解説の「実機と同じランタイム環境」と
@@ -302,7 +362,9 @@ export function related(a: QuizQuestion, b: QuizQuestion): boolean {
   if (sameSection(x.section, y.section)) return true;
   // 正解が同じ（「振る舞い駆動開発」の2問。前の解説は略語の BDD で書いてあり、言葉が合わずにすり抜けた。31回目）
   if (x.words.some(w => y.words.includes(w))) return true;
-  return x.words.some(w => y.hay.includes(w)) || y.words.some(w => x.hay.includes(w));
+  if (x.words.some(w => y.hay.includes(w)) || y.words.some(w => x.hay.includes(w))) return true;
+  // シラバスがちがっても、問題文が同じ珍しい言葉を話題にしている（「国際化」の2問で、予選の解説から決勝の誤答が外せた。32回目）
+  return x.topics.some(w => y.topics.includes(w));
 }
 /** list から、選んだものと近すぎない問題を n 問まで足す */
 function pickApart(list: QuizQuestion[], n: number, chosen: QuizQuestion[]): QuizQuestion[] {
@@ -310,7 +372,9 @@ function pickApart(list: QuizQuestion[], n: number, chosen: QuizQuestion[]): Qui
   for (const q of list) {
     if (out.length >= n) break;
     if (chosen.includes(q) || out.includes(q)) continue;
-    if ([...chosen, ...out].some(c => related(c, q))) continue;
+    const picked = [...chosen, ...out];
+    if (picked.some(c => related(c, q))) continue;
+    if (picked.filter(c => bookOf(c.source) === bookOf(q.source)).length >= PER_BOOK) continue;
     out.push(q);
   }
   return out;
@@ -703,6 +767,8 @@ export function settle(rec: ArenaRecord, t: Tournament): {
   defended?: boolean;
   /** 決勝の点が、これまでの最高（自己ベスト）を超えた */
   newBest?: boolean;
+  /** 名乗っていた最終防衛線が外れて、名乗り直した称号（黙って替わっていた。32回目のプレイテスト） */
+  rewore?: TitleId;
 } {
   const p = placing(t);
   const won = p.place === 1;
@@ -774,5 +840,6 @@ export function settle(rec: ArenaRecord, t: Tournament): {
     ...(promoted ? { promoted } : {}), ...(demoted ? { demoted } : {}), ...(lostChampion ? { lostChampion } : {}), ...(defended ? { defended } : {}),
     // 決勝の点が、これまでの最高を超えた（初めての大会は言わない）
     ...(rec.entries > 0 && finalPoints > rec.bestFinal ? { newBest: true as const } : {}),
+    ...(rec.wearing === 'guardian' && !champion && wearing ? { rewore: wearing } : {}),
   };
 }

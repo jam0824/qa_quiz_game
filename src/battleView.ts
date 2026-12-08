@@ -84,7 +84,8 @@ export type ArenaHooks = {
   /** 問題文が出て時計が動いた。i は何問目（0から）、limit は制限時間（秒） */
   onAsk: (i: number, limit: number) => void;
   /** 自分が答えた（時間切れも）。全員の○×と点を見せ終えたら解決する */
-  onAnswer: (r: { i: number; correct: boolean; elapsed: number; limit: number; timedOut: boolean }) => Promise<void>;
+  /** near：まちがえたが、2つ選ぶで1つは合っていた（実況で「惜しい！」と言う） */
+  onAnswer: (r: { i: number; correct: boolean; elapsed: number; limit: number; timedOut: boolean; near?: boolean }) => Promise<void>;
   /** 最後の問題の解説で出す、次へ進むボタンの字（「予選の結果へ ▶」など） */
   endLabel: string;
 };
@@ -1333,7 +1334,9 @@ async function submit(response: Response, chosen: HTMLButtonElement | null) {
 /** 闘技場：自分が答えたら、全員の○×と点を見せる（闘技場の側で演出する） */
 async function arenaReveal(elapsed: number, timedOut: boolean) {
   if (!opts?.arena || !state?.lastResult) return;
-  await opts.arena.onAnswer({ i: state.answeredCount - 1, correct: state.lastResult.correct, elapsed, limit: state.current.timeLimit, timedOut });
+  const q = state.current.question;
+  const near = !timedOut && !state.lastResult.correct && q.type === 'multi' && lastResponse?.type === 'multi' && lastResponse.indices.some(i => q.answers.includes(i));
+  await opts.arena.onAnswer({ i: state.answeredCount - 1, correct: state.lastResult.correct, elapsed, limit: state.current.timeLimit, timedOut, near });
   updateSheet();
 }
 

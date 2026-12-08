@@ -256,6 +256,7 @@
 .a-title-row.wearing { background: rgba(185, 205, 245, .7); }
 /* 賞金が足りずに挑めないときのわけ */
 .a-short { margin: .4em 0 0; font-size: .8em; font-weight: 800; color: #b22a1a; }
+.a-lobby-note { margin: .4em 0 0; font-size: .8em; font-weight: 700; color: #6b4a1a; text-align: center; }
 /* 数を積み上げる称号の進み具合 */
 .a-progress { box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: .4em; padding-left: .3em; font-size: .72em; font-weight: 800; color: #6b5a44; }
 .a-progress-bar { flex: 1; min-width: 4em; max-width: 9em; height: .5em; background: rgba(107, 90, 68, .2); border-radius: 999px; overflow: hidden; }
@@ -313,6 +314,10 @@
   .a-seat-name { grid-area: name; justify-self: center; font-size: .9em; text-overflow: clip; }
   .a-seat-name .full { display: none; }
   .a-seat-name .short { display: inline; }
+  /* 決勝は4席で名前の段に余裕があるので、縮めずに2行まで出す（縮めると入場の名前と見比べにくかった。32回目） */
+  .a-seat-row.n4 .a-seat:not(.me) .a-seat-name { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: .78em; line-height: 1.15; }
+  .a-seat-row.n4 .a-seat:not(.me) .a-seat-name .full { display: inline; }
+  .a-seat-row.n4 .a-seat:not(.me) .a-seat-name .short { display: none; }
   .a-seat-pts { grid-area: pts; justify-self: end; font-size: 1.05em; }
   /* ○×は顔の上に重ねる（名前の頭の字と点の頭の数字にかかり、「311」が「511」に見えた。27回目）。
      顔の中心は、席の左の余白 .3em ＋ 顔の幅 1.45em の半分＝およそ 1em（○×の字の大きさ 1.4em で割って .7em） */
