@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { abbrNotes, ABBREVIATIONS, withoutAnswerOnly } from './abbr';
+import { abbrNotes, ABBREVIATIONS, withoutAnswerOnly, askedOf } from './abbr';
 import { ALL_QUESTIONS } from './pool';
 
 describe('略語の一覧（問題文の下に出す）', () => {
@@ -34,10 +34,30 @@ describe('略語の一覧（問題文の下に出す）', () => {
   });
 
   it('正解の選択肢の略語を伏せるときは、ほかの選択肢にしか出ない略語も伏せる（注の有る無しで答えが分かっていた）', () => {
-    const notes: [string, string][] = [['ECU', '電子制御ユニット'], ['HiL', 'Hardware in the Loop'], ['SiL', 'Software in the Loop'], ['MiL', 'Model in the Loop']];
-    const q = { text: 'ECU の診断機能を確かめるのが不可能とされる環境は？', choices: ['HiL', 'SiL', 'MiL'], answer: 2 };
-    // 問題文の ECU だけ残し、選択肢にしか出ない HiL・SiL・MiL はそろって伏せる
-    expect(withoutAnswerOnly(notes, q)).toEqual([['ECU', '電子制御ユニット']]);
+    const notes: [string, string][] = [['MC/DC', '改良条件判定カバレッジ'], ['SUT', 'テスト対象システム'], ['DC', '判定カバレッジ']];
+    const q = { text: 'SUT の判定の中の各条件が、それぞれ単独で判定結果を変えられることを確かめるカバレッジは？', choices: ['MC/DCカバレッジ', 'DCカバレッジ'], answer: 0 };
+    expect(withoutAnswerOnly(notes, q)).toEqual([['SUT', 'テスト対象システム']]);
+  });
+
+  // 30回目のプレイテスト：「価値主導型の組織での、組織的なテスト戦略の作り方は？」の選択肢の CoP（正解）・DoD に注が無く、不慣れには読めなかった。
+  // 正式名が問題文の言い回しと重ならなければ、注は答えのヒントにならないので、選択肢の略語もそろって説明する
+  it('正解の略語の正式名が問題文の言い回しと重ならなければ、選択肢の略語もそろって説明する', () => {
+    const notes: [string, string][] = [['CoP', 'プラクティスコミュニティ'], ['DoD', '完了の定義']];
+    const q = { text: '価値主導型の組織での、組織的なテスト戦略の作り方として正しいものはどれ？', choices: ['CoPの関係者が起案し、更新し続ける', 'テスト部門が詳細に定め、各チームに配る', 'DoDとは別の文書として固定しておく'], answer: 0 };
+    expect(withoutAnswerOnly(notes, q)).toEqual(notes);
+    // HiL・SiL・MiL も、そろって説明する（どれかだけ注が無いことはない）
+    const ecu: [string, string][] = [['ECU', '電子制御ユニット'], ['HiL', 'Hardware in the Loop'], ['SiL', 'Software in the Loop'], ['MiL', 'Model in the Loop']];
+    expect(withoutAnswerOnly(ecu, { text: 'ECU の診断機能を確かめるのが不可能とされる環境は？', choices: ['HiL', 'SiL', 'MiL'], answer: 2 })).toEqual(ecu);
+  });
+
+  // 30回目のプレイテスト：書庫の組み合わせ問題「テスト自動化フレームワークまわりの用語と…」で、説明の側の TAS・TAF に注が無かった
+  it('書庫の組み合わせ問題で伏せるのは、左の列で問う用語にかかわる略語だけ', () => {
+    const q = { type: 'match' as const, terms: ['テスト自動化フレームワーク', 'テストハーネス'], pairs: [['テスト自動化フレームワーク', 'TASの土台'], ['テストハーネス', 'テストランナーとも呼ばれ、TAFに含まれる']] as [string, string][] };
+    const asked = askedOf(q);
+    // TAS は説明する。TAF の正式名は問う用語そのものなので伏せる
+    expect(abbrNotes('テスト自動化フレームワークまわりの用語と… / TASの土台 / TAFに含まれる', 'terms', false, asked)).toEqual([['TAS', 'テスト自動化ソリューション']]);
+    // 4択では、これまでどおり選択肢も問う用語として扱う
+    expect(askedOf({ type: 'choice', choices: ['TAF', 'TAS'], terms: [] })).toEqual(['TAF', 'TAS']);
   });
 
   it('まちがいの選択肢にも出てくる略語や、問題文に出てくる略語は説明する', () => {

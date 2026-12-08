@@ -475,15 +475,23 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
           if (fx) await wait(70);
         }
         if (fastest) seats.el.querySelector(`[data-seat="${fastest[0]}"]`)?.classList.add('fastest');
+        const before = roundRows(t, kind, done + r.i).map(x => x.id);
         const rows = updateSeats(seats, t, kind, done + r.i + 1);
         // 実況：画面の事実（点差・残りの問題・秒数）から場面を決めて言う（src/arenaLines.ts の chooseReaction）
         const leader = rows[0].id;
         const meRank = rows.findIndex(x => x.id === PLAYER) + 1;
         const qLimit = limitOf(questionOf(t.questions[gi]));
+        // 褒める場面の材料：続けて正解した数（大会の中で）・ここまで全問正解か・前の順位・抜いた本物の転生者
+        let meStreak = 0;
+        for (let k = t.player.length - 1; k >= 0 && t.player[k].correct; k--) meStreak++;
+        const prevMeRank = before.indexOf(PLAYER) + 1;
+        const after = rows.map(x => x.id);
+        const passed = before.slice(0, prevMeRank - 1).find(id => id in (t.ghosts ?? {}) && after.indexOf(id) > meRank - 1);
         const reaction = chooseReaction({
           kind, index: done + r.i, count, seats: ids.length, correctCount: marks.filter(([, m]) => m.correct).length, meCorrect: r.correct,
           fastest: fastest && { me: fastest[0] === PLAYER, ratio: fastest[1].elapsed / qLimit },
           standings: rows.map(x => x.points), meRank, leaderChanged: leader !== lastLeader,
+          meStreak, perfect: t.player.every(m => m.correct), prevMeRank, passedGhost: !!passed,
         });
         const sec = fastest ? fastest[1].elapsed.toFixed(1) : '';
         const me = playerName();
@@ -521,6 +529,11 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
           // 決勝の決着：優勝を決めた点差を言う（2点差・4点差の決着を拾っていなかった。26回目）。自分が2位なら、1位との点差の段階で言う（30回目）
           'final-end-me': () => finalEnd(),
           'final-end-other': () => finalEnd(),
+          // プレイヤーを褒める場面（2026-12-08）
+          'streak-me': () => pick('streak-me', AL.REACT_STREAK_ME, { who: me, n: meStreak }),
+          'perfect-me': () => pick('perfect-me', AL.REACT_PERFECT_ME, { who: me, n: t.player.length }),
+          'rise-in': () => pick('rise-in', AL.REACT_RISE_IN, { who: me, rank: meRank }),
+          'pass-ghost': () => pick('pass-ghost', AL.REACT_PASS_GHOST, { who: me, rival: seatName(passed!) }),
           // 決勝の途中のトップ争い（30回目）
           duel: () => {
             const gap = rows[0].points - rows[1].points;
@@ -630,6 +643,8 @@ function result(t: Tournament, r: Settled) {
   } else if (opening === 'rest') lines.push(pick('rest', AL.FINAL_REST, { place: r.place }));
   // 予選で落ちたときは、予選の結果の画面で慰めているので、ここでは結果を見せる言葉から始める
   else lines.push(pick('out-result', AL.PRELIM_OUT_RESULT));
+  // 決勝の点が自己ベストを超えたら言う
+  if (r.newBest) lines.push(pick('new-best', AL.NEW_BEST, { points: pointsOf(t).final ?? 0 }));
   if (r.defended) lines.push(pick('defended', AL.DEFENDED));
   if (r.lostChampion) lines.push(pick('lost-champ', AL.LOST_CHAMPION));
   if (r.promoted) lines.push(r.promoted === 'system' ? pick('promote-system', AL.PROMOTE_SYSTEM) : pick('promote', AL.PROMOTE, { league: LEAGUES[r.promoted].name }));

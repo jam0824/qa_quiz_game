@@ -142,10 +142,30 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 export function withoutAnswerOnly(notes: [string, string][], q: { text: string; choices: readonly string[]; answer: number }): [string, string][] {
   const answerOnly = ([abbr]: [string, string]) =>
     !!q.choices[q.answer]?.includes(abbr) && !q.text.includes(abbr) && !q.choices.some((c, i) => i !== q.answer && c.includes(abbr));
-  if (!notes.some(answerOnly)) return notes;
+  // 伏せるのは、正式名が問題文の言い回しと重なって答えのヒントになるときだけ（MC/DC＝改良条件判定カバレッジ と「判定の中の各条件…カバレッジ」）。
+  // 重ならなければ（CoP＝プラクティスコミュニティ）、注は選択肢を読むための説明なので、そろって出す
+  // （どの答えでも伏せていたころは、DoD・CoP に注が無く、不慣れの人が読めなかった。30回目のプレイテスト）
+  if (!notes.some(n => answerOnly(n) && echoes(n[1], q.text))) return notes;
   // 正解の略語だけを伏せると、注の無い選択肢が答えだと分かる（HiL・SiL に注があり、正解の MiL にだけ無かった。26回目）。
   // そのときは、選択肢にしか出てこない略語をそろって伏せ、問題文に出てくる略語だけ説明する
   return notes.filter(([abbr]) => q.text.includes(abbr));
+}
+
+/** 正式名の言い回しが問題文に重なるか：正式名の2字のかたまり（かな・漢字）が、問題文に2つ以上出てくる */
+function echoes(full: string, text: string): boolean {
+  const chars = [...full];
+  const pairs = new Set(chars.slice(0, -1).map((c, i) => c + chars[i + 1]).filter(p => /^[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ー]{2}$/u.test(p)));
+  return [...pairs].filter(p => text.includes(p)).length >= 2;
+}
+
+/**
+ * 言の葉の書庫で、答える前に伏せる言葉（問う用語）。4択・並べ替えは選択肢・項目も問う用語として扱う。
+ * 組み合わせは左の列が問う用語で、右の列は説明なので、右の列の略語（TAS など）は説明する
+ * （右の列の略語まで伏せていて、「テスト自動化フレームワークまわりの用語と…」の TAS・TAF に注が無かった。30回目のプレイテスト）
+ */
+export function askedOf(q: { type: string; terms?: readonly string[]; choices?: readonly string[]; items?: readonly string[]; pairs?: readonly (readonly [string, string])[] }): string[] {
+  const parts = q.type === 'match' ? (q.pairs ?? []).map(p => p[0]) : q.type === 'order' ? [...(q.items ?? [])] : [...(q.choices ?? [])];
+  return [...parts, ...(q.terms ?? [])];
 }
 
 export function abbrNotes(shown: string, genre: GenreId, answered = false, asked?: readonly string[]): [string, string][] {

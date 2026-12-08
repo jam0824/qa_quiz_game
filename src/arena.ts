@@ -257,6 +257,45 @@ export function afterReload(t: Tournament): Tournament {
   return { ...rest, player: [...t.player, { correct: false, elapsed: limit, timedOut: true }] };
 }
 
+// ===== 同じ大会に入れない、近すぎる問題 =====
+/** 出典の節（「CTAL-ATT 3.1.1」まで）。節の番号が無ければ空 */
+const sectionOf = (source: string) => {
+  const m = /^(.*?)\s(\d+(?:\.\d+)+)\s/.exec(source);
+  return m ? `${m[1]} ${m[2]}` : '';
+};
+/** 正解の言葉（括弧の補足を除き、3字以上のもの）。○×・並べ替え・組み合わせは比べない */
+function answerWords(q: QuizQuestion): string[] {
+  const picked = q.type === 'choice' ? [q.choices[q.answer]] : q.type === 'multi' ? q.answers.map(i => q.choices[i]) : [];
+  return picked.map(w => (w ?? '').replace(/[（(][^）)]*[）)]/g, '').trim()).filter(w => [...w].length >= 3);
+}
+const RELATED_CACHE = new WeakMap<QuizQuestion, { section: string; words: string[]; hay: string }>();
+const relatedInfo = (q: QuizQuestion) => {
+  let v = RELATED_CACHE.get(q);
+  if (!v) RELATED_CACHE.set(q, (v = { section: sectionOf(q.source), words: answerWords(q), hay: `${q.text} ${q.explain}` }));
+  return v;
+};
+/**
+ * 同じ大会に入れない、近すぎる問題か：片方の正解の言葉が、もう片方の問題文か解説に出てくる・同じ出典の節から出ている。
+ * 前の問題の解説が後の問題の答えになり、大会の公平さと緊張が下がっていた（30回目のプレイテスト：解説の「実機と同じランタイム環境」と
+ * 答えのエミュレーター、解説で説明した契約テストが答えの問題、同じ CTAL-ATT 3.1.1 の2問）
+ */
+export function related(a: QuizQuestion, b: QuizQuestion): boolean {
+  const x = relatedInfo(a), y = relatedInfo(b);
+  if (x.section && x.section === y.section) return true;
+  return x.words.some(w => y.hay.includes(w)) || y.words.some(w => x.hay.includes(w));
+}
+/** list から、選んだものと近すぎない問題を n 問まで足す */
+function pickApart(list: QuizQuestion[], n: number, chosen: QuizQuestion[]): QuizQuestion[] {
+  const out: QuizQuestion[] = [];
+  for (const q of list) {
+    if (out.length >= n) break;
+    if (chosen.includes(q) || out.includes(q)) continue;
+    if ([...chosen, ...out].some(c => related(c, q))) continue;
+    out.push(q);
+  }
+  return out;
+}
+
 /**
  * 大会を組む：組の候補から相手を7人選び、問題を14問選ぶ。問題は言の葉の書庫の用語も入れた全部のジャンルから、
  * 組の答え方と難しさで選び、まだ答えていない問題を先にする。allow は出してよい問題（まだ開いていない答え方を除く）
@@ -272,11 +311,13 @@ export function startTournament(league: LeagueId, seed: number, seen: Seen, allo
   const pool = ALL_QUESTIONS.filter(q => L.forms.includes(formOf(q)) && allow(q) && (L.mix.hard > 0 || difficulty(q.id) !== 'hard'));
   const order = freshOrder(pool, seen, rng);
   const of = (d: Difficulty) => order.filter(q => difficulty(q.id) === d);
-  const hard = of('hard').slice(0, L.mix.hard);
-  const normal = of('normal').slice(0, L.mix.normal);
-  const taken = new Set([...hard, ...normal]);
-  const rest = order.filter(q => !taken.has(q));
-  const chosen = [...hard, ...normal, ...rest].slice(0, total);
+  // 近すぎる問題（片方の解説や問題文がもう片方の答えになる・同じ出典の節）は同じ大会に入れない
+  const hard = pickApart(of('hard'), L.mix.hard, []);
+  const normal = pickApart(of('normal'), L.mix.normal, hard);
+  let chosen = [...hard, ...normal];
+  chosen = [...chosen, ...pickApart(order, total - chosen.length, chosen)];
+  // 近すぎない問題で埋まらなければ（まずないが）、近い問題でも出す順に足す
+  if (chosen.length < total) chosen = [...chosen, ...order.filter(q => !chosen.includes(q)).slice(0, total - chosen.length)];
   // 難しい問題が決勝に寄るよう、予選は易しい順、決勝は残りを混ぜる
   const rank = (q: QuizQuestion) => ({ easy: 0, normal: 1, hard: 2 })[difficulty(q.id)];
   const sorted = [...chosen].sort((a, b) => rank(a) - rank(b));
@@ -508,6 +549,11 @@ export type ArenaRecord = {
   /** 続けて優勝している回数と、いちばん長い連覇 */
   streak: number;
   bestStreak: number;
+  /**
+   * いまの連覇がどの組のものか（連覇していなければ null）。連覇は同じ組で続けて優勝したときだけ数える
+   * （結合組で優勝し、次に総合組で初めて優勝しただけで「2連覇！」と出ていた。30回目のプレイテスト）
+   */
+  streakLeague: LeagueId | null;
   /** 続けて予選で落ちた回数（2回で組が下がる） */
   outs: number;
   /**
@@ -539,7 +585,7 @@ export type ArenaRecord = {
 
 export function newArena(): ArenaRecord {
   return {
-    league: 'unit', best: 'unit', entries: 0, wins: 0, runnerUps: 0, streak: 0, bestStreak: 0, outs: 0, bestFinal: 0, fastest: 0,
+    league: 'unit', best: 'unit', entries: 0, wins: 0, runnerUps: 0, streak: 0, bestStreak: 0, streakLeague: null, outs: 0, bestFinal: 0, fastest: 0,
     genre: {}, beaten: [], titles: [], wearing: null, champion: false, trialUsed: false, toldIntro: false, pace: {},
   };
 }
@@ -565,6 +611,7 @@ export function arenaOf(s: { arena?: unknown }): ArenaRecord {
     ...base,
     league: league(d.league), best: league(d.best),
     entries: num(d.entries), wins: num(d.wins), runnerUps: num(d.runnerUps), streak: num(d.streak), bestStreak: num(d.bestStreak),
+    streakLeague: num(d.streak) > 0 && LEAGUE_IDS.includes(d.streakLeague as LeagueId) ? (d.streakLeague as LeagueId) : null,
     outs: num(d.outs), bestFinal: num(d.bestFinal), fastest: num(d.fastest),
     genre, pace, titles, wearing,
     beaten: Array.isArray(d.beaten) ? d.beaten.filter((x): x is string => typeof x === 'string' && ROOT_IDS.includes(x)) : [],
@@ -628,6 +675,8 @@ export function settle(rec: ArenaRecord, t: Tournament): {
   promoted?: LeagueId; demoted?: LeagueId; lostChampion?: boolean;
   /** 最終防衛線を持ったまま総合組で優勝した（取り返したときは入らない） */
   defended?: boolean;
+  /** 決勝の点が、これまでの最高（自己ベスト）を超えた */
+  newBest?: boolean;
 } {
   const p = placing(t);
   const won = p.place === 1;
@@ -657,7 +706,8 @@ export function settle(rec: ArenaRecord, t: Tournament): {
   const champion = t.league === 'system' ? won : rec.champion;
   const lostChampion = wasChampion && !champion;
   const defended = wasChampion && champion && t.league === 'system';
-  const streak = won ? rec.streak + 1 : 0;
+  // 連覇は同じ組で続けて優勝したときだけ数える。優勝すると上の組へ上がるので、続けて数えられるのは総合組だけ
+  const streak = won ? (rec.streak > 0 && rec.streakLeague === t.league ? rec.streak + 1 : 1) : 0;
   let titles = rec.titles.filter(id => id !== 'guardian' || champion);
   const record: ArenaRecord = {
     ...rec,
@@ -668,6 +718,7 @@ export function settle(rec: ArenaRecord, t: Tournament): {
     runnerUps: rec.runnerUps + (p.place === 2 ? 1 : 0),
     streak,
     bestStreak: Math.max(rec.bestStreak, streak),
+    streakLeague: streak > 0 ? t.league : null,
     outs: nextOuts,
     bestFinal: Math.max(rec.bestFinal, finalPoints),
     fastest: rec.fastest + fast,
@@ -693,5 +744,7 @@ export function settle(rec: ArenaRecord, t: Tournament): {
   return {
     record: { ...record, titles, wearing }, earned, place: p.place, finalist: p.finalist,
     ...(promoted ? { promoted } : {}), ...(demoted ? { demoted } : {}), ...(lostChampion ? { lostChampion } : {}), ...(defended ? { defended } : {}),
+    // 決勝の点が、これまでの最高を超えた（初めての大会は言わない）
+    ...(rec.entries > 0 && finalPoints > rec.bestFinal ? { newBest: true as const } : {}),
   };
 }

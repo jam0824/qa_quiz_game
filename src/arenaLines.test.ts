@@ -317,3 +317,67 @@ describe('自分がいちばんに正解したときの台詞', () => {
     for (const [text] of REACT_QUICKEST_ME) expect(text).not.toMatch(/待って|待った|やっと|ようやく|ゆっくり|のんびり/);
   });
 });
+
+// 2026-12-08（30回目のあと）：闘技場はプレイヤーを気持ちよくするのがいちばん大事。褒める場面を足し、台詞を大きく増やす
+describe('プレイヤーを褒める場面', () => {
+  it('続けて正解したら、3・5・7・10・12問目で連続正解を言う。ここまで全問正解なら（4問目から）全問正解を言う', () => {
+    expect(chooseReaction(base({ meStreak: 3 }))).toBe('streak-me');
+    expect(chooseReaction(base({ meStreak: 5, perfect: true }))).toBe('perfect-me');
+    expect(chooseReaction(base({ meStreak: 3, perfect: true }))).toBe('streak-me');
+    expect(chooseReaction(base({ meStreak: 4 }))).toBe('fast');
+    // まちがえたら言わない
+    expect(chooseReaction(base({ meStreak: 3, meCorrect: false, meRank: 2 }))).not.toMatch(/streak|perfect/);
+    // トップに立ったときは、そちらを先に
+    expect(chooseReaction(base({ meStreak: 3, leaderChanged: true, meRank: 1 }))).toBe('lead-me');
+    // 連続正解は、いちばんに正解した褒め言葉より先に（めったに出ない節目なので）
+    expect(chooseReaction(base({ meStreak: 5, fastest: { me: true, ratio: 0.1 } }))).toBe('streak-me');
+  });
+
+  it('予選で、5位以下から決勝圏内（4位まで）に上がったら言う（最後の問題のあとは予選の終わりを言う）', () => {
+    expect(chooseReaction(base({ index: 4, prevMeRank: 5, meRank: 4 }))).toBe('rise-in');
+    expect(chooseReaction(base({ index: 4, prevMeRank: 4, meRank: 3 }))).not.toBe('rise-in');
+    expect(chooseReaction(base({ index: 7, prevMeRank: 5, meRank: 4 }))).toBe('prelim-end');
+    expect(chooseReaction(base({ kind: 'final', count: 6, seats: 4, index: 2, prevMeRank: 3, meRank: 2, standings: [400, 300, 200, 100] }))).not.toBe('rise-in');
+  });
+
+  it('本物の転生者（ゴースト）を抜いたら言う', () => {
+    expect(chooseReaction(base({ passedGhost: true }))).toBe('pass-ghost');
+    expect(chooseReaction(base({ passedGhost: true, meCorrect: false, meRank: 5 }))).not.toBe('pass-ghost');
+    // 1問目の前は全員0点で順位に意味が無いので、1問目では「抜いた」「浮上」と言わない
+    expect(chooseReaction(base({ index: 0, passedGhost: true }))).not.toBe('pass-ghost');
+    expect(chooseReaction(base({ index: 0, prevMeRank: 6, meRank: 2 }))).not.toBe('rise-in');
+  });
+
+  it('褒める場面の台詞は、くり返し遊んでもかぶりにくい本数がある', () => {
+    const many: [string, AL.Line[], number][] = [
+      ['REACT_LEAD_ME', AL.REACT_LEAD_ME, 20], ['REACT_FASTEST_ME', AL.REACT_FASTEST_ME, 24], ['REACT_QUICKEST_ME', REACT_QUICKEST_ME, 22],
+      ['REACT_STREAK_ME', AL.REACT_STREAK_ME, 16], ['REACT_PERFECT_ME', AL.REACT_PERFECT_ME, 12], ['REACT_RISE_IN', AL.REACT_RISE_IN, 12], ['REACT_PASS_GHOST', AL.REACT_PASS_GHOST, 12],
+      ['ENTRANCE_PLAYER', AL.ENTRANCE_PLAYER, 20], ['CHAMPION', AL.CHAMPION, 20], ['FINAL_END_ME_CLEAR', AL.FINAL_END_ME_CLEAR, 14], ['FINAL_END_ME_CLOSE', AL.FINAL_END_ME_CLOSE, 14],
+      ['FINAL_END_ME_REVERSAL', AL.FINAL_END_ME_REVERSAL, 14], ['PROMOTE', AL.PROMOTE, 14], ['NEW_TITLE', AL.NEW_TITLE, 20], ['NEW_TITLE_RARE', AL.NEW_TITLE_RARE, 10],
+      ['PRELIM_PASS', AL.PRELIM_PASS, 14], ['PRELIM_END_IN', AL.PRELIM_END_IN, 14], ['DEFENDED', AL.DEFENDED, 10], ['NEW_BEST', AL.NEW_BEST, 10], ['LOBBY', AL.LOBBY, 24],
+    ];
+    for (const [name, list, n] of many) expect(list.length, name).toBeGreaterThanOrEqual(n);
+  });
+
+  it('負けた・まちがえた場面も、落ちこませない励ましを用意する', () => {
+    const many: [string, AL.Line[], number][] = [
+      ['REACT_MISS_ME', AL.REACT_MISS_ME, 12], ['REACT_MISS_ME_LATE', AL.REACT_MISS_ME_LATE, 10], ['PRELIM_OUT', AL.PRELIM_OUT, 8], ['RUNNER_UP_FAR', AL.RUNNER_UP_FAR, 8],
+      ['FINAL_REST', AL.FINAL_REST, 10], ['LOST_CHAMPION', AL.LOST_CHAMPION, 6], ['DEMOTE', AL.DEMOTE, 8],
+    ];
+    for (const [name, list, n] of many) expect(list.length, name).toBeGreaterThanOrEqual(n);
+  });
+
+  it('同じ場面の台詞に、同じ文が2本入っていない', () => {
+    const lists = Object.entries(AL).filter((e): e is [string, AL.Line[]] => Array.isArray(e[1]) && Array.isArray(e[1][0]) && typeof e[1][0][0] === 'string');
+    for (const [name, list] of lists) expect(new Set(list.map(([t]) => t)).size, name).toBe(list.length);
+  });
+
+  it('台詞で使う差し込み（{who} など）は、その場面で渡すものだけ', () => {
+    const allowed: [AL.Line[], string[]][] = [
+      [AL.REACT_STREAK_ME, ['who', 'n']], [AL.REACT_PERFECT_ME, ['who', 'n']], [AL.REACT_RISE_IN, ['who', 'rank']], [AL.REACT_PASS_GHOST, ['who', 'rival']],
+      [AL.REACT_LEAD_ME, ['who']], [AL.REACT_FASTEST_ME, ['who', 'sec']], [REACT_QUICKEST_ME, ['who', 'sec']], [AL.ENTRANCE_PLAYER, ['title', 'name']],
+      [AL.CHAMPION, ['name', 'league']], [AL.NEW_BEST, ['points']], [AL.PROMOTE, ['league', 'name']], [AL.PRELIM_PASS, ['name']],
+    ];
+    for (const [list, keys] of allowed) for (const [text] of list) for (const m of text.matchAll(/\{(\w+)\}/g)) expect(keys, text).toContain(m[1]);
+  });
+});

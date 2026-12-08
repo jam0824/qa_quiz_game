@@ -318,6 +318,8 @@
      顔の中心は、席の左の余白 .3em ＋ 顔の幅 1.45em の半分＝およそ 1em（○×の字の大きさ 1.4em で割って .7em） */
   .a-seat-mark { top: .15em; left: .7em; font-size: 1.4em; transform: none; translate: -50% 0; }
   .a-seat.ok .a-seat-mark, .a-seat.ng .a-seat-mark { animation-name: a-mark-face; }
+  /* 「回答！」の札は、顔の上（席の左上）に寄せる。席のまん中に出していたので、点の下半分と顔を隠し、答えながら順位を追えなかった（29・30回目） */
+  .a-seat.answered:not(.ok):not(.ng)::before { content: '回答'; left: .1em; top: .15em; transform: none; padding: 0 .25em; font-size: 11px; }
   .a-seat-rank { display: none; }
   /* 左下の「第N問 / 8」の札に重ならないよう、右に寄せる */
   .a-callout { margin-top: .35em; max-width: 68%; align-self: flex-end; }

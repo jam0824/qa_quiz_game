@@ -3,11 +3,12 @@ import {
   LEAGUES, LEAGUE_IDS, CONTESTANTS, PLAYER, PRELIM_QUESTIONS, FINAL_QUESTIONS, SEATS, FINALISTS, ROOT_IDS,
   scoreOf, limitOf, hasTie, npcAnswer, startTournament, markOf, roundRows, finalists, placing, settle, newArena, arenaOf,
   canEnter, entryFee, contestant, questionOf, seededRng, recordPace, SHORT_NAMES, afterReload, seatGhosts, ghostAnswer, shortName, GHOST_SEATS,
-  GHOST_FACES, ghostFaces, ghostsBeaten, ghostFeat, correctSummary, entranceAfterWait,
+  GHOST_FACES, ghostFaces, ghostsBeaten, ghostFeat, correctSummary, entranceAfterWait, related,
   type Tournament, type Mark, type ArenaRecord,
 } from './arena';
 import { TITLES, TITLE_IDS, titleOf, wearable, ROOT_COUNT, notable, showcase } from './arenaTitles';
 import { ALL_QUESTIONS } from './pool';
+import type { QuizQuestion } from './questions';
 import { formOf } from './forms';
 import { difficulty } from './difficulty';
 import { createBattle, DEFAULT_CONFIG } from './battle';
@@ -52,6 +53,30 @@ describe('大会の組み立て', () => {
       expect(new Set(others).size).toBe(7);
       for (const id of others) expect(LEAGUES[league].seats).toContain(id);
     }
+  });
+
+  // 30回目のプレイテスト：決勝1問目の解説「実機と同じランタイム環境を使える」が3問目（答えはエミュレーター）の答えになり、
+  // 4問目の解説で説明した契約テストが6問目の答えになった。同じ CTAL-ATT 3.1.1 の問題が続けて出た
+  it('同じ大会には、近すぎる問題（片方の正解の言葉がもう片方の問題文か解説に出る・同じ出典の節）を入れない', () => {
+    for (const league of LEAGUE_IDS) {
+      for (let seed = 1; seed <= 40; seed++) {
+        const qs = startTournament(league, seed, {}).questions.map(questionOf);
+        for (let i = 0; i < qs.length; i++) for (let j = i + 1; j < qs.length; j++) expect(related(qs[i], qs[j]), `${league}/${seed}: ${qs[i].id} と ${qs[j].id}`).toBe(false);
+      }
+    }
+  });
+
+  it('近すぎる問題の見分け方：正解の言葉が問題文か解説に出る・同じ出典の節', () => {
+    const q = (id: string, o: Partial<QuizQuestion>) => ({ id, genre: 'design', type: 'choice', text: '', choices: ['A案', 'B案'], answer: 0, explain: '', source: '', ...o }) as QuizQuestion;
+    const emulator = q('a', { text: '実機と同じランタイム環境を使い、テストできるものは？', choices: ['エミュレーター', 'シミュレーター'] });
+    const model = q('b', { text: 'エミュレーターが、モデル化しているものは？', choices: ['実機のハードウェア', '利用者の操作'], explain: '実機と同じランタイム環境を使える。' });
+    expect(related(model, emulator)).toBe(true);
+    expect(related(emulator, model)).toBe(true);
+    // 同じシラバスの同じ節
+    expect(related(q('c', { source: 'CTAL-ATT 3.1.1 テスト自動化（p.30）' }), q('d', { source: 'CTAL-ATT 3.1.1 テスト自動化（p.31）' }))).toBe(true);
+    expect(related(q('c', { source: 'CTAL-ATT 3.1.1 テスト自動化（p.30）' }), q('d', { source: 'CTAL-ATT 3.1.2 別の節（p.31）' }))).toBe(false);
+    // 正解が短い（○×・2字まで）ときは比べない
+    expect(related(q('e', { choices: ['○', '×'], text: '○か×か' }), q('f', { text: '○をつける' }))).toBe(false);
   });
 
   it('予選8問と決勝6問を、重ならずに選ぶ', () => {
@@ -328,6 +353,21 @@ describe('戦績', () => {
     rec = finish(rec, 'integration', 'out').record;
     expect(rec.streak).toBe(0);
     expect(rec.bestStreak).toBe(2);
+  });
+
+  // 30回目のプレイテスト：結合組で優勝し、次に総合組で初めて優勝しただけで「2連覇！」と出た。連覇は同じ王座を守ったときの言葉
+  it('連覇は同じ組で続けて優勝したときだけ数え、組が変わったら1から数える', () => {
+    let rec = finish(newArena(), 'unit', 'win').record;
+    expect(rec.streak).toBe(1);
+    rec = finish(rec, 'integration', 'win').record;
+    expect(rec.streak).toBe(1);
+    rec = finish(rec, 'system', 'win').record;
+    expect(rec.streak).toBe(1);
+    rec = finish(rec, 'system', 'win', 9).record;
+    expect(rec.streak).toBe(2);
+    expect(rec.bestStreak).toBe(2);
+    // 読み込み直しても、どの組の連覇かを覚えている
+    expect(arenaOf({ arena: JSON.parse(JSON.stringify(rec)) }).streakLeague).toBe('system');
   });
 
   it('最高点は決勝の点で数える（予選＋決勝の合計だと、結果の画面と共有の「決勝の点」と食い違った。27回目）', () => {
@@ -720,5 +760,16 @@ describe('本物の転生者のゴースト', () => {
     expect(finalists(t)).toHaveLength(FINALISTS);
     const r = settle(newArena(), t);
     expect(r.place).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('自己ベスト', () => {
+  it('決勝の点がこれまでの最高を超えたら「自己ベスト」と分かる（初めての大会は言わない）', () => {
+    const first = finish(newArena(), 'unit', 'win');
+    expect(first.newBest).toBeUndefined();
+    const low = settle({ ...first.record, league: 'unit', bestFinal: 99999 }, played(startTournament('unit', 8, {}), Array.from({ length: PRELIM_QUESTIONS + FINAL_QUESTIONS }, () => ok(0.1))));
+    expect(low.newBest).toBeUndefined();
+    const high = settle({ ...first.record, league: 'unit', bestFinal: 1 }, played(startTournament('unit', 8, {}), Array.from({ length: PRELIM_QUESTIONS + FINAL_QUESTIONS }, () => ok(0.1))));
+    expect(high.newBest).toBe(true);
   });
 });

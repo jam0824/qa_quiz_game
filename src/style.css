@@ -352,8 +352,9 @@ button { font: inherit; color: inherit; }
    いちばん長い1語が入る幅（--col-min-0・1）だけは取り、残りは文の長さの比（--col-fr-0・1）で分ける。どちらも battleView.ts が測る */
 .match { position: relative; display: grid; grid-template-columns: minmax(var(--col-min-0, 0px), var(--col-fr-0, 1fr)) minmax(var(--col-min-1, 0px), var(--col-fr-1, 1.25fr)); column-gap: 2.2em; min-height: 0; }
 .match-col { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); gap: .35em; min-height: 0; }
-.match-item { font-size: .86em; padding: .15em .5em; gap: .45em; line-height: 1.15; --corner-size: 1.3em; }
-.match-item.long { font-size: .74em; line-height: 1.05; }
+/* 組み合わせの字は 11px より小さくしない（縦持ちの 317幅で、長い項目が約 9.6px になって読みにくかった。30回目のプレイテスト） */
+.match-item { font-size: max(11px, .86em); padding: .15em .5em; gap: .45em; line-height: 1.15; --corner-size: 1.3em; }
+.match-item.long { font-size: max(11px, .74em); line-height: 1.05; }
 /* 文は枠の中で折り返す。字の途中で折れたときは battleView.ts が語の切れ目で折り直し、それでも入らない1語（英単語など）だけ字の途中で折る */
 .match-item > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 /* 列に要る幅を測るあいだだけ、語を1つにまとめて置く */
@@ -596,7 +597,7 @@ button { font: inherit; color: inherit; }
   .answers.window.multi { grid-template-rows: repeat(5, minmax(0, 1fr)) auto; }
   .game:has(.answers.feedback) { --battle: 26%; }
   .match { column-gap: 1.1em; grid-template-columns: minmax(var(--col-min-0, 0px), var(--col-fr-0, .85fr)) minmax(var(--col-min-1, 0px), var(--col-fr-1, 1.4fr)); }
-  .match-item { font-size: .8em; padding: .15em .4em; }
+  .match-item { font-size: max(11px, .8em); padding: .15em .4em; }
   .panel-row:has(.answers.match:not(.feedback)), .panel-row:has(.answers.multi:not(.feedback)) { grid-template-columns: minmax(0, 1fr); }
   /* 解説のあとの「次へ」は毎問押すので、指で押しやすい高さにする */
   .answers.window.feedback .next { min-height: 48px; font-size: 1.1em; }

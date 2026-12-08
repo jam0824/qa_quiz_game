@@ -38,7 +38,7 @@ import { enemyArt, type Pose } from './enemyArt';
 import { UI_ART } from './uiArt';
 import { syllabusPdf } from './syllabusPdf';
 import { difficulty } from './difficulty';
-import { abbrNotes, withoutAnswerOnly } from './abbr';
+import { abbrNotes, askedOf, withoutAnswerOnly } from './abbr';
 import type { CoachId, CoachScene } from './coach';
 import { showCoach } from './coachView';
 import { termsFor } from './glossary';
@@ -355,8 +355,7 @@ function shownText(q: QuizQuestion): string {
  */
 function abbrLine(q: QuizQuestion, extra = '', answered = false): string {
   // 書庫の問題は、答える前は選択肢と問う用語に入っている略語だけ伏せる（答えを教えないように）。問題文のほかの略語は説明する
-  const parts = q.type === 'order' ? q.items : q.type === 'match' ? q.pairs.flat() : q.choices;
-  const all = abbrNotes(`${shownText(q)} / ${extra}`, q.genre, answered, [...parts, ...(q.terms ?? [])]);
+  const all = abbrNotes(`${shownText(q)} / ${extra}`, q.genre, answered, askedOf(q));
   // 答える前は、正解の選択肢にしか出てこない略語は説明しない（答えのヒントになるため）
   const notes = !answered && q.type === 'choice' ? withoutAnswerOnly(all, q) : all;
   // 長い注は折り返してよい印を付ける（短い注は途中で折らず、1かたまりで並べる）
@@ -1066,6 +1065,8 @@ function shrinkToFit(root: HTMLElement) {
   // 出した直後はまだ答えの欄の大きさが決まりきっていないので、次の描画の前に測る
   requestAnimationFrame(() => fitChoices(root));
 }
+/** 選択肢の字のいちばん小さい大きさ（docs/game_uiux.md の、スマホの補助の字の下限） */
+const MIN_CHOICE_PX = 11;
 function fitChoices(root: HTMLElement) {
   const btns = [...root.querySelectorAll<HTMLElement>('.choice:not(.ox)')].filter(b => b.lastElementChild);
   // 測り直すときは、前に縮めた大きさを外してから測る
@@ -1075,10 +1076,11 @@ function fitChoices(root: HTMLElement) {
   });
   // 組み合わせの項目は元から字が小さい（.86em・.74em）ので、em ではなく今の大きさから縮める
   const bases = btns.map(b => parseFloat(getComputedStyle(b).fontSize));
-  // 入りきらないボタンがあれば、全部のボタンを同じ割合で縮める（1つずつ縮めると、同じ問題で選択肢ごとに字の大きさが変わるため）
+  // 入りきらないボタンがあれば、全部のボタンを同じ割合で縮める（1つずつ縮めると、同じ問題で選択肢ごとに字の大きさが変わるため）。
+  // 11px より小さくはしない（スマホの組み合わせの字が約10px になり読みにくかった。30回目のプレイテスト）
   for (let step = 1; step <= 5 && !btns.every(textFits); step++) {
     btns.forEach((b, i) => {
-      b.style.fontSize = `${bases[i] * (1 - step * 0.06)}px`;
+      b.style.fontSize = `${Math.max(MIN_CHOICE_PX, bases[i] * (1 - step * 0.06))}px`;
       b.style.lineHeight = '1.12';
     });
   }
