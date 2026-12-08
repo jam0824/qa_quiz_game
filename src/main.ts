@@ -75,6 +75,8 @@ import { difficulty } from './difficulty';
 import { BASICS, LESSONS, ROUTE_LINES, firstQuestConfig, heardRouteTalk, learn, lessonAfter, lessonBefore, routeStand, routeTalkDue, type Lesson, type LessonId } from './lessons';
 import { FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, RANK_EMBLEMS, STAT_ICONS, UI_ART, type StatIcon } from './uiArt';
 import { VOID_TALK, type GoddessLine, type Mood } from './goddess';
+import { pickLine } from './lines';
+import * as DL from './dungeonLines';
 import { debugBosses, normalEnding, staffRoll, trueEnding, type EndingStep, type Picture, type Prevention } from './ending';
 import { countAt, splitCount } from './countUp';
 import { gold } from './gold';
@@ -1982,6 +1984,8 @@ async function specialBattle(x: Special) {
 }
 
 // ===== 地下迷宮 =====
+/** 地下迷宮の女神の台詞を、場面ごとに「全部を一度ずつ出すまで同じものを出さない」で選ぶ（dungeonLines.ts） */
+const dline = <T>(key: string, list: readonly T[]): T => pickLine(`dungeon.${key}`, list);
 const ALL_ENEMIES = REGIONS.flatMap(r => r.quests.map(q => ({ q, r })));
 const hasRelic = (d: Delve, r: RelicId) => !!d.relics?.includes(r);
 
@@ -2014,7 +2018,7 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
       head: `地下${d.floor}階で力尽きて帰還`,
       notes: d.money ? [`預かりの賞金 ${gold(d.money)} を<br>持ち帰った`] : [],
       stats: [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['獲得した貢献度', `+ ${out.points}`, 'merit'], ['いちばん深く', `地下${save.tally.dungeonBest}階まで突破`]],
-      line: ['正解したのに、反撃でHPが尽きちゃった……。まちがえて倒れたんじゃないから、賞金は持ち帰れたよ。', 'worry'],
+      line: dline('exhausted', DL.DELVE_EXHAUSTED),
       buttons: [['guild', 'ギルドへ戻る', '', () => guild(BACK_HURT)]],
     });
     return;
@@ -2026,7 +2030,7 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
       head: `地下${d.floor}階で力尽きた……`,
       notes: d.money ? [`預かりの賞金 ${gold(d.money)} を<br>落としてしまった……`] : [],
       stats: [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['獲得した貢献度', `+ ${out.points}`, 'merit'], ['いちばん深く', `地下${save.tally.dungeonBest}階まで突破`]],
-      line: ['迷宮は手強いね……。でも、降りた分だけ道は覚えたはず！', 'worry'],
+      line: dline('fallen', DL.DELVE_FALLEN),
       buttons: [['guild', 'ギルドへ戻る', '', () => guild(BACK_HURT)]],
     });
     return;
@@ -2044,7 +2048,7 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
       bounty: total,
       hp: next.hp,
       maxHp: delveMaxHp(next),
-      line: [DUNGEON_LORD.line + ' ……ありがとう。ちゃんと片づけるね。', 'teehee'],
+      line: dline('cleared', DL.DELVE_CLEARED),
       buttons: [['guild', 'ギルドへ', '', () => guild()]],
     });
     return;
@@ -2060,7 +2064,7 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
       hp: next.hp,
       maxHp: delveMaxHp(next),
       more: [['預かりの賞金', gold(next.money), 'coin']],
-      line: ['強敵が何か落としていったよ！ この迷宮でだけ効く「遺物」みたい。ふつうのごほうびも、あとで1つ選べるよ。', 'joy'],
+      line: dline('elite', DL.ELITE_WON),
       buttons: [['relic', '遺物を選ぶ', '', () => relicPick(next, offers, true)]],
     });
     return;
@@ -2073,7 +2077,7 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
     hp: next.hp,
     maxHp: delveMaxHp(next),
     more: [['預かりの賞金', gold(next.money), 'coin']],
-    line: [next.doubled ? '本番環境の階を突破！ 賞金のごほうびは2倍だよ。1つだけ持っていけそう。どれにする？' : 'ごほうびが落ちてる！ 1つだけ持っていけそう。どれにする？', 'joy'],
+    line: next.doubled ? dline('reward2', DL.REWARD_INTRO_DOUBLED) : dline('reward', DL.REWARD_INTRO),
     buttons: rewardButtons(next),
   });
 }
@@ -2089,7 +2093,9 @@ function rewardButtons(next: Delve): Choice[] {
   return rewardOptions(save).map(k => [k, label[k], '', () => {
     const got = takeReward(save, next, k);
     persist(got.save);
-    delveBetween(got.delve, got.item ? [`${ITEMS[got.item].name}のカードを拾ったよ！`, 'joy'] : [k === 'heal' ? 'HPが回復したよ！' : '賞金を預かったよ！', 'smile']);
+    delveBetween(got.delve, got.item
+      ? dline('rewardItem', DL.REWARD_ITEM)(ITEMS[got.item].name)
+      : k === 'heal' ? dline('rewardHeal', DL.REWARD_HEALED)(got.delve.hp) : dline('rewardMoney', DL.REWARD_MONEY)(gold(got.delve.money - next.money)));
   }] as const);
 }
 
@@ -2250,7 +2256,7 @@ function genreRoom(d: Delve) {
   roomScreen(d, {
     head: `地下${d.floor}階 分野の扉`,
     body: '<p class="m-note">扉の向こうのバグは、選んだ分野の問題だけを出してくる。得意な分野で安全に行くか、苦手を鍛えるか。</p>',
-    line: ['扉に分野の名前が書いてあるよ。どの分野のバグと戦う？', 'explain'],
+    line: dline('genre', DL.GENRE_INTRO),
     buttons: genres.map((g, i) => [`g${i}`, regionOf(g).label, i === genres.length - 1 ? '' : 'sub', () => void floorBattle({ ...d, genre: g })] as const),
   });
 }
@@ -2261,16 +2267,16 @@ function restRoom(d: Delve) {
   roomScreen(d, {
     head: `地下${d.floor}階 休憩所`,
     body: `<p class="m-note">たき火のそばで、ひと休みできる。${q ? 'この潜りでまちがえた問題を、解き直すこともできる。' : ''}</p>`,
-    line: q ? ['ちょっと休んでいこう。……それとも、さっきまちがえた問題、もう一回やってみる？ 解けたら、休むより元気になれるよ。', 'smile'] : ['ちょっと休んでいこう。たき火があったかいね。', 'smile'],
+    line: q ? dline('restRetry', DL.REST_INTRO_RETRY) : dline('rest', DL.REST_INTRO),
     buttons: [
       ...(q ? [['retry', `解き直す（正解で HP +${RETRY_HEAL}・まちがいでも +${RETRY_MISS_HEAL}）`, 'sub', async () => {
         const got = await roomQuiz(d, q, { enemy: 'まちがえた問題のバグ', art: wantedArtId(q.id, q.genre), found: 'まちがえた問題のバグが、たき火のそばに出てきた！', won: '今度は正解！ バグが消えて、気持ちが軽くなった。', miss: 'まだ手強い……。解説を読んで、次に生かそう。' });
         const after = retryResult(got.delve, q.id, got.won);
-        leaveRoom(after, n => (got.won ? [`解き直せたね！ HPが ${n.hp} になったよ。`, 'joy'] : [`惜しかった……。でも少し休めて、HPは ${n.hp}。解説を読んだから、次は大丈夫。`, 'worry']), [q.id]);
+        leaveRoom(after, n => (got.won ? dline('retryWon', DL.RETRY_WON)(n.hp) : dline('retryLost', DL.RETRY_LOST)(n.hp)), [q.id]);
       }] as const] : []),
       ['rest', `休む（HP +${REST_HEAL}）`, '', () => {
         const after = restHeal(d);
-        leaveRoom(after, n => [`ゆっくり休めたね。HPが ${n.hp} になったよ。`, 'smile']);
+        leaveRoom(after, n => dline('rested', DL.RESTED)(n.hp));
       }],
     ],
   });
@@ -2283,7 +2289,7 @@ function relicPick(d: Delve, offers: RelicId[], reward = false) {
   offers.forEach((r, i) => {
     handlers[`relic${i}`] = () => {
       const got = gainRelic(d, r);
-      const line = `${RELICS[r].name}を手に入れたよ！ この迷宮にいるあいだは、ずっと効くからね。`;
+      const line = dline('relic', DL.RELIC_GOT)(RELICS[r].name);
       if (reward) rewardScreen(got, [`${line}それと、ごほうびも1つ持っていけるよ。`, 'joy']);
       else delveBetween(got, [line, 'joy']);
     };
@@ -2317,22 +2323,22 @@ function chestRoom(d: Delve) {
   roomScreen(d, {
     head: `地下${d.floor}階 宝箱`,
     body: '<p class="m-note">鍵のかかった宝箱。鍵の問題に正解すれば開き、遺物が1つ入っている（何が入っているかは開けてのお楽しみ）。まちがえると罠が作動する（罠では倒れない）。</p>',
-    line: ['宝箱だ！ ……でも、鍵穴に問題が書いてある。開ける？', 'explain'],
+    line: dline('chest', DL.CHEST_INTRO),
     buttons: [
-      ['skip', '開けずに先へ', 'sub', () => leaveRoom(d, ['無理しないのも大事だよね。先へ進もう。', 'smile'])],
+      ['skip', '開けずに先へ', 'sub', () => leaveRoom(d, dline('chestSkip', DL.CHEST_SKIP))],
       ['open', '鍵の問題に答える', '', async () => {
         const q = keyQuestion(fresh(ALL_QUESTIONS), d.asked ?? [])!;
         const got = await roomQuiz(d, q, { enemy: '鍵のかかった宝箱', art: 'dungeon-chest', found: '鍵のかかった宝箱。鍵の問題に答えよう！', won: 'カチッ。宝箱が開いた！', miss: '罠だ！ 針が飛び出した……！' });
         if (!got.won) {
           const hurt = chestTrap(got.delve);
-          leaveRoom(hurt, n => [`いたた……罠でHPが ${n.hp} に。解説を読んで、先へ進もう。`, 'worry'], [q.id]);
+          leaveRoom(hurt, n => dline('chestTrap', DL.CHEST_TRAP)(n.hp), [q.id]);
           return;
         }
         const next = winFloor(got.delve, got.delve.hp, [q.id]);
         persist(noteDepth(save, next));
         // 宝箱の遺物は1つで、選べない（強敵は3つから選べる）
         const relic = chestRelic(next);
-        if (relic) return delveBetween(gainRelic(next, relic), [`宝箱の中身は「${RELICS[relic].name}」！ ${RELICS[relic].effect}。`, 'joy']);
+        if (relic) return delveBetween(gainRelic(next, relic), dline('chestRelic', DL.CHEST_RELIC)(RELICS[relic].name, RELICS[relic].effect));
         const money = floorMoney(d.floor) * 2;
         delveBetween({ ...next, money: next.money + money }, [`遺物はもう全部持ってるね。かわりに ${gold(money)} 入ってたよ（預かり）。`, 'joy']);
       }],
@@ -2352,7 +2358,7 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO)) {
   const shop = d.shop ?? { items: [], sold: [] };
   const full = save.items.length >= save.slots;
   const handlers: Handlers = {
-    leave: () => leaveRoom(d, ['ベンダさん、いい人だったね。……お酒くさかったけど。先へ進もう！', 'teehee']),
+    leave: () => leaveRoom(d, dline('shopLeave', DL.SHOP_LEAVE)),
   };
   const rows = shop.items.map((id, i) => {
     const sold = shop.sold.includes(i);
@@ -2407,34 +2413,34 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO)) {
 function eventRoom(d: Delve) {
   const e = d.event ?? 'debt';
   const q = e === 'regression' ? lastMissed(d) : undefined;
-  const ev: Record<DungeonEvent, { title: string; text: string; mood: Mood; yes: string; no: string; take: () => void | Promise<void> }> = {
+  const ev: Record<DungeonEvent, { title: string; text: () => string; mood: Mood; yes: string; no: string; take: () => void | Promise<void> }> = {
     debt: {
       title: '技術的負債', mood: 'teehee',
-      text: `あ、ここ……ワタシが「あとで直す」って言って放っておいた部屋だ。直さずに先へ進むなら、${gold(debtMoney(d.floor))}を前借りできるよ。でも借りると、この先のバグがしぶとくなるの……。`,
+      text: () => dline('debt', DL.EVENT_TEXT.debt)(gold(debtMoney(d.floor))),
       yes: `借りる（+${gold(debtMoney(d.floor))}・この先の敵のHP +${Math.round(DEBT_HP * 100)}%）`, no: '借りない',
-      take: () => leaveRoom(borrowDebt(d), ['借りちゃったね……。この先のバグ、ちょっとしぶといよ。気をつけて！', 'worry']),
+      take: () => leaveRoom(borrowDebt(d), dline('debtTaken', DL.EVENT_TAKEN.debt)),
     },
     trap: {
       title: '本番環境の罠', mood: 'panic',
-      text: 'た、大変！ この先、本番環境とつながってる……！ 敵の動きが読めなくなる（予告が見えない）けど、そのぶん倒したときの賞金が2倍だよ。',
+      text: () => dline('trap', DL.EVENT_TEXT.trap)(),
       yes: '入る（次に戦う階：予告が見えない・賞金2倍）', no: '避ける',
-      take: () => leaveRoom(enterTrap(d), ['本番環境に入ったよ！ 次の敵は読めないから、作戦は慎重にね。', 'explain']),
+      take: () => leaveRoom(enterTrap(d), dline('trapTaken', DL.EVENT_TAKEN.trap)),
     },
     pair: {
       title: 'ペアテストの仲間', mood: 'joy',
-      text: `迷っていたテスト仲間が、一緒に行きたいって！ 分け前に預かりの賞金の2割（${gold(d.money - Math.floor(d.money * 0.8))}）がいるけど、次の敵では選択肢を1つ消してくれるよ。`,
+      text: () => dline('pair', DL.EVENT_TEXT.pair)(gold(d.money - Math.floor(d.money * 0.8))),
       yes: '一緒に行く', no: 'ひとりで行く',
-      take: () => leaveRoom(hirePair(d), ['仲間ができたよ！ ふたりで見れば、見落としも減るよね。', 'joy']),
+      take: () => leaveRoom(hirePair(d), dline('pairTaken', DL.EVENT_TAKEN.pair)),
     },
     regression: {
       title: '回帰の部屋', mood: 'worry',
-      text: `この部屋……前にまちがえた問題が、また出てきちゃった。もう一度挑む？ 正解すればHPが${REGRESSION_HEAL}回復、まちがえると${REGRESSION_DAMAGE}のダメージ（倒れはしない）だよ。`,
+      text: () => dline('regression', DL.EVENT_TEXT.regression)(REGRESSION_HEAL, REGRESSION_DAMAGE),
       yes: '挑む', no: '通り過ぎる',
       take: async () => {
         if (!q) return leaveRoom(d, ['……あれ、もう何も出てこないみたい。先へ進もう。', 'smile']);
         const got = await roomQuiz(d, q, { enemy: 'ぶり返したバグ', art: wantedArtId(q.id, q.genre), found: '直したはずのバグが、ぶり返してきた！', won: '今度こそ直した！ もうぶり返さない。', miss: 'またぶり返した……！' });
         const after = regressionResult(got.delve, q.id, got.won);
-        leaveRoom(after, n => (got.won ? [`回帰テスト、合格！ HPが ${n.hp} になったよ。`, 'joy'] : ['まだ残ってたね……。解説を読んで、次こそ直そう。', 'worry']), [q.id]);
+        leaveRoom(after, n => (got.won ? dline('regressionWon', DL.REGRESSION_WON)(n.hp) : dline('regressionLost', DL.REGRESSION_LOST)), [q.id]);
       },
     },
   };
@@ -2446,9 +2452,9 @@ function eventRoom(d: Delve) {
       <h2>${x.title}</h2>
       <div class="m-accept-buttons m-room-buttons">${btn('no', x.no, 'big-button sub')}${btn('yes', x.yes, 'big-button', 'data-focus')}</div>
     </div>
-    ${talk(x.text, x.mood)}`, {
+    ${talk(x.text(), x.mood)}`, {
     yes: () => void x.take(),
-    no: () => leaveRoom(d, ['うん、やめておこう。先へ進もう！', 'smile']),
+    no: () => leaveRoom(d, dline('declined', DL.EVENT_DECLINED)),
   });
 }
 

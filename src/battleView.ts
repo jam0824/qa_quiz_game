@@ -159,7 +159,7 @@ const handEl = $('hand');
 const intentEl = $('intent');
 const ruleTag = $('ruleTag');
 const vowTag = $('vowTag');
-const relicRow = $('relicRow');
+const relicPanel = $('relicPanel');
 const particles = new ParticleLayer($<HTMLCanvasElement>('fx'));
 const ENEMY_COLORS = ['#f0743a', '#ffb36b', '#f6e2b3', '#e04fd0', '#3fe0e0'];
 const GOLD_COLORS = ['#fff3a8', '#ffd24d', '#ffffff', '#7cf09a'];
@@ -324,7 +324,8 @@ const textFits = (btn: HTMLElement) => {
  * 長い選択肢がボタンからはみ出して隣と重なり、読めなかったため（21回目のプレイテスト）。組み合わせは2列で並び方が違うので数えない
  */
 function answersLack(): number {
-  if (answersEl.classList.contains('feedback') || answersEl.classList.contains('tactics') || answersEl.classList.contains('match')) return 0;
+  if (answersEl.classList.contains('tactics')) return tacticsLack();
+  if (answersEl.classList.contains('feedback') || answersEl.classList.contains('match')) return 0;
   const btns = choiceButtons();
   let worst = 0;
   for (const btn of btns) {
@@ -333,6 +334,20 @@ function answersLack(): number {
     worst = Math.max(worst, need - btn.clientHeight);
   }
   return worst > 1 ? Math.ceil(worst * btns.length) : 0;
+}
+/**
+ * 作戦の欄が入りきらない高さ（見出し・敵の予告の説明・3つのボタンの、縮める前の高さの合計と比べる）。
+ * 予告の説明を作戦の欄に移したので、狭い画面で「攻める」が欄の外へ押し出されないよう、足りない分は戦場を縮めて回す
+ */
+function tacticsLack(): number {
+  const cs = getComputedStyle(answersEl);
+  const kids = [...answersEl.children] as HTMLElement[];
+  const gap = parseFloat(cs.rowGap) || 0;
+  // 作戦のボタンは、押しやすい高さ（2.6行ぶん）を下回らないように数える
+  const minButton = parseFloat(cs.fontSize) * 2.6;
+  const need = kids.reduce((n, k) => n + (k.classList.contains('tactic') ? Math.max(k.scrollHeight, minButton) : k.scrollHeight), 0)
+    + gap * Math.max(0, kids.length - 1) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  return Math.max(0, Math.ceil(need - answersEl.clientHeight));
 }
 addEventListener('resize', () => {
   if (opts) makeRoomForText();
@@ -454,8 +469,9 @@ async function showQuestion() {
   if (p.ramped) {
     // 連続正解が続いたので、難しい問題が来た
     rampedCount++;
-    const plate = centerOf(enemyPlate);
-    popText(pops, `${state!.streak}問連続正解！ 難問！`, plate.x, plate.y + plate.height * 1.6, 'rule-pop streak');
+    // 敵のHPの棒にかからないよう、戦場のまん中より少し上に出す（棒の下に潜って字が切れていた。22回目のプレイテスト）
+    const c = centerOf(field);
+    popText(pops, `${state!.streak}問連続正解！ 難問！`, c.x, c.top + c.height * 0.42, 'rule-pop streak');
   }
   if (usesTactics()) {
     // 作戦は問題文の前に選ぶ。問題文の窓には次の問題の札（難しさ・答え方）だけを出し、答えの欄に作戦を並べる。
@@ -520,7 +536,9 @@ function previewCard(p: PresentedQuestion): string {
   const { form, level } = questionPreview(p.question, !!p.ramped);
   const lv = level === '易しい' ? 'easy' : level === 'ふつう' ? 'normal' : 'hard';
   const again = revenge ? '<b class="q-revenge">リベンジ</b>' : '';
-  return `<span class="q-tag">次の問題</span><div class="q-preview"><b class="q-level lv-${lv}">${level}</b><b class="q-form">${form}</b>${again}</div><p class="q-preview-note">${revenge ? '前にまちがえた問題。' : ''}作戦を選ぶと、問題が出る</p>`;
+  // 連続正解で来た難問は、札の下に知らせる（正解で回復することも、作戦を選ぶ判断に使えるよう先に）
+  const ramp = p.ramped && state ? `<p class="q-preview-note ramp">${state.streak}問連続正解の難問。正解するとHP+${RAMP_HEAL}</p>` : '';
+  return `<span class="q-tag">次の問題</span><div class="q-preview"><b class="q-level lv-${lv}">${level}</b><b class="q-form">${form}</b>${again}</div>${ramp}<p class="q-preview-note">${revenge ? '前にまちがえた問題。' : ''}作戦を選ぶと、問題が出る</p>`;
 }
 
 /** いまの問題が初めての答え方なら、答え方の案内を出す（この戦闘で1回だけ） */
@@ -550,7 +568,7 @@ function dropFormHint() {
 function askTactic(teach: boolean): Promise<Tactic | null> {
   answersEl.className = 'window answers tactics';
   const guide = teach ? '<small>札を見て、自信があれば攻める、なければ守る</small>' : '';
-  answersEl.innerHTML = `<p class="tactic-head">作戦を選ぶ${guide}</p>` + TACTIC_IDS.map((id, i) =>
+  answersEl.innerHTML = `<p class="tactic-head">作戦を選ぶ${guide}</p>${intentDetail()}` + TACTIC_IDS.map((id, i) =>
     `<button class="tactic t-${id}" data-tactic="${id}"><span class="key">${i + 1}</span><span><b>${TACTICS[id].name}</b><small>${tacticNote(id)}</small></span></button>`).join('');
   return new Promise(resolve => {
     tacticPick = t => {
@@ -582,12 +600,9 @@ function showIntent() {
   if (intentEl.hidden) return;
   const id = state.current.shownIntent;
   intentEl.className = `intent i-${id}`;
-  // 連続正解で難しい問題が来たときは、予告の札の下に出しておく
-  // 難問に正解すると回復することも、ここで先に知らせる（作戦を選ぶ判断に使えるように）
-  const ramp = state.current.ramped ? `<em class="ramp"><span>${state.streak}問連続正解 → 難問</span><span>（正解でHP+${RAMP_HEAL}）</span></em>` : '';
-  intentEl.innerHTML = (id === 'unknown'
-    ? '<b>敵の予告</b><span>？？？</span><small>次の行動が読めない</small>'
-    : `<b>敵の予告</b><span>${INTENTS[id].name}</span><small>${INTENTS[id].note}</small>`) + ramp;
+  // 戦場の札は名前だけにする。説明は作戦を選ぶ欄に、連続正解の難問は次の問題の札に出す。
+  // 説明と難問の行まで戦場に出していたころは、スマホの縦持ちで札が敵の絵の大半を隠していた（22回目のプレイテスト）
+  intentEl.innerHTML = `<b>敵の予告</b><span>${id === 'unknown' ? '？？？' : INTENTS[id].name}</span>`;
   void intentEl.offsetWidth;
   intentEl.classList.add('pop');
   // 灯は伏せられた戦いでは毎問効くので、一言はその戦いの最初だけにし、あとは光らせるだけにする
@@ -617,7 +632,8 @@ function renderHand() {
   const cards = hand.map((id, i) => ({ id, i })).filter(c => BATTLE_ITEMS.has(c.id));
   const lastStand = !!state?.lastStand;
   const tactic = tacticChip();
-  handEl.hidden = isTest() || (!cards.length && !retryArmed && !lastStand && !tactic);
+  const relics = relicButton();
+  handEl.hidden = isTest() || (!cards.length && !retryArmed && !lastStand && !tactic && !relics);
   handEl.innerHTML =
     cards
       // 背水は使えるときだけ光らせる（使える場面が「HPが少なく、作戦を選ぶあいだ」に限られ、見落としやすいので）
@@ -628,9 +644,13 @@ function renderHand() {
     (lastStand ? '<span class="hand-armed laststand">背水の陣</span>' : '') +
     (opts?.ally ? '<span class="hand-armed ally">仲間</span>' : '') +
     tactic +
-    toggleChips();
+    toggleChips() +
+    relics;
   handEl.querySelectorAll<HTMLButtonElement>('[data-hand]').forEach(b => b.addEventListener('click', () => playItem(Number(b.dataset.hand))));
   handEl.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach(b => b.addEventListener('click', () => flipTactic(b.dataset.toggle as Tactic)));
+  handEl.querySelector<HTMLButtonElement>('[data-relics]')?.addEventListener('click', () => toggleRelicPanel());
+  // 開いている一覧は、手札を描き直したら中身（いまの様子）も描き直す
+  if (!relicPanel.hidden) toggleRelicPanel(true);
   // 手札が折り返して高くなると答えの欄が狭くなるので、戦場の縮め方を測り直す
   if (opts) makeRoomForText();
 }
@@ -666,26 +686,93 @@ function tacticChip(): string {
   return `<span class="hand-tactic t-${t}"><small>作戦</small>${TACTICS[t].name}${held}</span>`;
 }
 
-/** 持っている遺物を、札の下に小さな絵で並べる */
-function showRelics() {
-  const relics = opts?.relics ?? [];
-  relicRow.hidden = !relics.length || isTest();
-  relicRow.innerHTML = relics.map(r => `<img src="${asset(RELICS[r].image)}" alt="${esc(RELICS[r].name)}" data-relic="${r}">`).join('');
+/** 作戦を選ぶ欄に出す、敵の予告の説明（遺物で変わることも書く） */
+function intentDetail(): string {
+  if (!state || !state.config.intents) return '';
+  const p = state.current;
+  const id = p.shownIntent;
+  const head = id === 'unknown' ? '<b>敵の予告 ？？？</b>次の行動が読めない' : `<b>敵の予告 ${INTENTS[id].name}</b>${INTENTS[id].note}`;
+  const notes = [
+    ...(p.revealed ? ['モニタリングの灯で見えた'] : []),
+    // テストハーネスは、その階の最初の1問で、正解したあとの反撃を止める（帯が「正解しても敵が反撃」のままで、効いたのが分からなかった）
+    ...(state.config.relics?.harness && state.answeredCount === 0 && (id === 'unknown' || INTENTS[id].counter > 0) ? ['テストハーネス：この問題は、正解すれば反撃を受けない'] : []),
+  ];
+  return `<p class="tactic-intent i-${id}">${head}${notes.map(n => `<small>${n}</small>`).join('')}</p>`;
+}
+
+/** アサーションで、いま与えるダメージがいくつ増えているか（持っていなければ null） */
+function assertionNow(): number | null {
+  const a = state?.config.relics?.assertion;
+  return a === undefined || !state ? null : a + state.correctCount;
 }
 
 /**
- * 遺物が効いた瞬間に、その絵を光らせ、名前と効き目を戦場の下のほうに一言出す（what が無ければ光らせるだけ）。
- * 持っているだけで何も起きないように見え、効いているのか分からなかったため（21回目のプレイテスト）
+ * 手札の並びに置く遺物のボタン。押すと持っている遺物の名前・効き目・いまの様子を一覧で出す（押しても使われない）。
+ * 戦場に小さな絵だけ並べていたころは、名前も効き目も分からず、答えの欄が大きいと絵が隠れていた（22回目のプレイテスト、5人とも）
+ */
+function relicButton(): string {
+  const relics = opts?.relics ?? [];
+  if (!relics.length || isTest()) return '';
+  const plus = assertionNow();
+  return `<button class="hand-relics" data-relics aria-haspopup="dialog" title="持っている遺物">${relics.map(r => `<img src="${asset(RELICS[r].image)}" alt="" data-relic="${r}">`).join('')}<span>遺物${plus ? `<b>+${plus}</b>` : ''}</span></button>`;
+}
+
+/** 遺物の一覧の、いまの様子 */
+function relicNow(r: RelicId): string {
+  if (!state) return '';
+  if (r === 'assertion') return `いま、与えるダメージ +${assertionNow() ?? 0}`;
+  if (r === 'harness') return state.answeredCount === 0 ? 'この戦いの最初の1問で効く' : 'この戦いではもう効いた';
+  if (r === 'toggle') return toggleLeft ? 'この戦いでまだ使える' : 'この戦いではもう使った';
+  if (r === 'lamp') return state.config.trap || state.config.rule === 'hidden' || state.config.vows?.includes('dark') ? 'この戦いで効いている' : 'この戦いでは予告が見えるので、出番なし';
+  if (r === 'log') return state.lastResult && !state.lastResult.correct ? 'この問題は時間がのびている' : 'まちがえた次の問題で効く';
+  return '階を突破するたびに効く';
+}
+
+function toggleRelicPanel(open = relicPanel.hidden) {
+  relicPanel.hidden = !open || !(opts?.relics?.length);
+  if (relicPanel.hidden) return;
+  relicPanel.innerHTML = `<p class="relic-panel-head">持っている遺物<small>この潜りのあいだだけ効く</small></p>` + (opts?.relics ?? []).map(r =>
+    `<div class="relic-panel-row"><img src="${asset(RELICS[r].image)}" alt=""><span><b>${RELICS[r].name}</b><small>${RELICS[r].effect}</small><em>${relicNow(r)}</em></span></div>`).join('');
+  const b = handEl.querySelector<HTMLElement>('[data-relics]')?.getBoundingClientRect();
+  const g = game.getBoundingClientRect();
+  if (b) {
+    // ボタンの上に開く。上の空きに入りきらなければ、一覧の中を流す（画面の上へはみ出していた）
+    relicPanel.style.right = `${Math.max(4, g.right - b.right)}px`;
+    relicPanel.style.bottom = `${g.bottom - b.top + 6}px`;
+    relicPanel.style.maxHeight = `${Math.max(120, b.top - g.top - 10)}px`;
+  }
+}
+// 一覧は、ほかの場所を押すか Esc で閉じる
+document.addEventListener('pointerdown', e => {
+  if (relicPanel.hidden) return;
+  const t = e.target as HTMLElement;
+  if (!relicPanel.contains(t) && !t.closest('[data-relics]')) relicPanel.hidden = true;
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !relicPanel.hidden) relicPanel.hidden = true;
+});
+
+/**
+ * 遺物が効いた瞬間に、手札の並びの遺物のボタンを光らせ、戦場の右下に名前と効き目を少し長く出す（what が無ければ光らせるだけ）。
+ * 戦場のまん中に1秒ほど出していたころは、5人とも気づかなかった（22回目のプレイテスト）
  */
 function fireRelic(id: RelicId, what?: string) {
-  const icon = relicRow.querySelector<HTMLElement>(`[data-relic="${id}"]`);
-  if (!icon || relicRow.hidden) return;
-  icon.classList.remove('fired');
-  void icon.offsetWidth;
-  icon.classList.add('fired');
+  const button = handEl.querySelector<HTMLElement>('[data-relics]');
+  if (!button || handEl.hidden) return;
+  const icon = button.querySelector<HTMLElement>(`[data-relic="${id}"]`);
+  button.classList.remove('fired');
+  icon?.classList.remove('fired');
+  void button.offsetWidth;
+  button.classList.add('fired');
+  icon?.classList.add('fired');
   if (!what) return;
-  const c = centerOf(field);
-  popText(pops, `${RELICS[id].name}：${what}`, c.x, c.top + c.height * 0.7, 'relic-pop');
+  // 戦場の右下（遺物のボタンのすぐ上）に出す。戦場の中に置くので、解説が出て戦場が縮んでも、解説の文にはかからない。続けて効いたら上へ積む
+  const toast = document.createElement('div');
+  toast.className = 'relic-toast';
+  toast.innerHTML = `<img src="${asset(RELICS[id].image)}" alt=""><span><b>${RELICS[id].name}</b>${what}</span>`;
+  toast.style.bottom = `calc(.4em + ${field.querySelectorAll('.relic-toast').length * 2.9}em)`;
+  field.appendChild(toast);
+  toast.addEventListener('animationend', () => toast.remove(), { once: true });
 }
 
 function playItem(index: number) {
@@ -1484,7 +1571,7 @@ async function knockOut() {
   intentEl.hidden = true;
   ruleTag.hidden = true;
   vowTag.hidden = true;
-  relicRow.hidden = true;
+  relicPanel.hidden = true;
   comboEl.hidden = true;
   const e = centerOf(enemyImg);
   const box = enemyImg.getBoundingClientRect();
@@ -1561,7 +1648,7 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   tacticPick = null;
   handEl.hidden = true;
   intentEl.hidden = true;
-  showRelics();
+  relicPanel.hidden = true;
   // ボスのルールと、立てた誓約を札に出す（誓約は短い名前でまとめて1枚に）
   ruleTag.hidden = !o.config.rule;
   ruleTag.classList.remove('spent');

@@ -122,10 +122,6 @@ button { font: inherit; color: inherit; }
 .intent b, .intent span { white-space: nowrap; }
 .intent b { color: #ffd24d; font-size: .78em; }
 .intent small { color: #e8dcc8; font-weight: 700; font-size: .78em; }
-/* 連続正解でKレベルの高い問題が来た（予告の下に1行で出す） */
-.intent .ramp { flex-basis: 100%; font-style: normal; font-size: .78em; color: #ff9a6b; text-align: left; }
-/* 「N問連続正解 → 難問」と「（正解でHP+10）」は、それぞれの途中では折らない */
-.intent .ramp span { display: inline-block; white-space: nowrap; }
 .intent.i-heavy { border-color: var(--danger); background: rgba(92, 18, 18, .9); }
 .intent.i-rush { border-color: #ffd24d; }
 .intent.i-guard { border-color: #7fb4ff; }
@@ -289,6 +285,8 @@ button { font: inherit; color: inherit; }
 
 /* 作戦：問題文の前に選ぶ。問題文の窓に次の問題の札、答えの欄に作戦のボタンを出す（戦場の敵と予告は隠さない） */
 .answers.window.tactics { grid-template-columns: 1fr; grid-auto-rows: minmax(0, 1fr); grid-template-rows: auto; gap: .45em; }
+/* 敵の予告の説明があるときは、見出しと説明の2行を中身の高さにし、残りを作戦の3つで分ける */
+.answers.window.tactics:has(.tactic-intent) { grid-template-rows: auto auto; }
 .tactic-head { margin: 0; font-weight: 900; color: #5a3418; line-height: 1.3; }
 .tactic-head small { margin-left: .8em; font-weight: 700; font-size: .82em; color: #6b5a44; }
 .tactic {
@@ -543,7 +541,7 @@ button { font: inherit; color: inherit; }
   .tactic small { font-size: max(11px, .8em); line-height: 1.3; }
   /* 敵の予告は毎問読むので、スマホでも読める大きさにする */
   .battle-tags { font-size: 1em; }
-  .intent b, .intent small, .intent .ramp { font-size: max(11px, .78em); }
+  .intent b { font-size: max(11px, .78em); }
   .status #hpText { font-size: max(11px, .85em); }
   .slam-text { font-size: 3.4em; -webkit-text-stroke-width: 4px; }
   /* 答えのボタンは親指の届く下側に、押しやすい大きさで並べる */
@@ -631,17 +629,60 @@ button { font: inherit; color: inherit; }
 .hand-tactic small { font-size: .82em; opacity: .85; }
 .hand-tactic.t-guard { background: #2f5fa8; }
 .hand-tactic.t-attack { background: #a3322a; }
-/* 地下迷宮の遺物：敵の予告の下に小さな絵を並べ、効いたら光らせる（効き目の一言は戦場の下のほうに出す） */
-.relic-row { display: flex; flex-wrap: wrap; align-items: center; gap: .2em; }
-.relic-row img {
-  width: 1.75em; height: 1.75em; object-fit: contain; border-radius: 7px;
-  background: rgba(27, 22, 40, .78); border: 1.5px solid rgba(255, 210, 77, .55); padding: .1em;
+
+/* 作戦を選ぶ欄の、敵の予告の説明（戦場の札は名前だけ。遺物で変わることもここに書く） */
+.tactic-intent {
+  margin: .15em 0 .1em; padding: .2em .6em; border-radius: 8px; font-size: .82em; font-weight: 700; line-height: 1.45;
+  color: #3b2a12; background: rgba(90, 70, 48, .1); border-left: 4px solid #8a7a62;
 }
-.relic-row img.fired { animation: relic-fire 1.1s ease-out; }
+.tactic-intent b { margin-right: .5em; font-weight: 900; }
+.tactic-intent small { display: block; font-size: .92em; color: #1f6a3a; font-weight: 800; }
+.tactic-intent.i-heavy { border-left-color: var(--danger); }
+.tactic-intent.i-rush { border-left-color: #d9a400; }
+.tactic-intent.i-guard { border-left-color: #2f5fa8; }
+/* 次の問題の札：連続正解で来た難問 */
+.message .window-body p.q-preview-note.ramp { color: #b04a1a; font-weight: 900; }
+
+/* 地下迷宮の遺物：手札の並びのボタン。押すと一覧（名前・効き目・いまの様子）が開く。アサーションの増え方も出す */
+.hand-relics {
+  display: inline-flex; align-items: center; gap: .1em; padding: .1em .5em .1em .25em; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: .8em; font-weight: 900; color: #4a3410; background: #fff3cf; border: 1.5px solid #d9a93c;
+}
+.hand-relics img { width: 1.35em; height: 1.35em; object-fit: contain; margin-right: -.35em; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .25)); }
+.hand-relics span { margin-left: .5em; white-space: nowrap; }
+.hand-relics b { margin-left: .25em; color: #b04a1a; }
+.hand-relics.fired { animation: relic-fire 1.2s ease-out; }
+.hand-relics img.fired { animation: relic-icon 1.2s ease-out; }
 @keyframes relic-fire {
-  0% { transform: scale(1); box-shadow: 0 0 0 rgba(255, 214, 77, 0); }
-  20% { transform: scale(1.5); box-shadow: 0 0 14px 4px rgba(255, 214, 77, .95); border-color: #ffd24d; }
-  100% { transform: scale(1); box-shadow: 0 0 0 rgba(255, 214, 77, 0); }
+  0% { box-shadow: 0 0 0 rgba(255, 214, 77, 0); }
+  20% { box-shadow: 0 0 14px 5px rgba(255, 214, 77, .95); border-color: #ffb020; }
+  100% { box-shadow: 0 0 0 rgba(255, 214, 77, 0); }
 }
-.pop-text.relic-pop { font-size: 1.25em; white-space: nowrap; color: #ffe9a8; -webkit-text-stroke: 3px #4a3208; }
-@media (prefers-reduced-motion: reduce) { .relic-row img.fired { animation: none; border-color: #ffd24d; } }
+@keyframes relic-icon { 20% { transform: scale(1.6); } }
+.relic-panel {
+  position: absolute; z-index: 60; width: min(21em, calc(100% - 12px)); overflow-y: auto; padding: .5em .7em;
+  color: #3a1c08; background: #fffaf0; border: 2px solid #b07a2a; border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, .4);
+}
+.relic-panel-head { margin: 0 0 .3em; font-weight: 900; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .6em; }
+.relic-panel-head small { font-size: .78em; font-weight: 700; color: #6b5a44; }
+.relic-panel-row { display: grid; grid-template-columns: 2.2em 1fr; gap: .5em; align-items: center; padding: .25em 0; border-top: 1px dashed rgba(176, 122, 42, .5); }
+.relic-panel-row img { width: 2.2em; height: 2.2em; object-fit: contain; }
+.relic-panel-row span { display: grid; line-height: 1.35; }
+.relic-panel-row b { font-size: .92em; }
+.relic-panel-row small { font-size: .78em; font-weight: 700; color: #5a4630; }
+.relic-panel-row em { font-style: normal; font-size: .78em; font-weight: 900; color: #1f6a3a; }
+/* 遺物が効いた瞬間の一言：戦場の右下（遺物のボタンのすぐ上）に、少し長く出す */
+.relic-toast {
+  position: absolute; z-index: 55; right: 2%; display: flex; align-items: center; gap: .4em; max-width: calc(100% - 12px); padding: .3em .7em .3em .4em;
+  border-radius: 10px; background: rgba(60, 42, 8, .95); border: 2px solid #ffd24d; color: #fff3c4; font-weight: 800; font-size: .9em;
+  pointer-events: none; animation: relic-toast 2.8s ease-out forwards;
+}
+.relic-toast img { width: 1.8em; height: 1.8em; object-fit: contain; }
+.relic-toast span { display: grid; line-height: 1.3; }
+.relic-toast b { color: #ffd24d; font-size: .85em; }
+@keyframes relic-toast {
+  0% { opacity: 0; transform: translateY(6px); }
+  8%, 85% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-4px); }
+}
+@media (prefers-reduced-motion: reduce) { .hand-relics.fired, .hand-relics img.fired { animation: none; } }

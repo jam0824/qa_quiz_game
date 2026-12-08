@@ -5,6 +5,7 @@
 // 賞金は帰るまで預かりで、倒れるとなくなる。毎回1階から（スナップショットは使えない）
 import { BOSS_RULES, DEFAULT_CONFIG, VOWS, isOxQuestion, type BattleConfig, type BossRule, type VowId } from './battle';
 import { askedLast } from './pool';
+import { difficulty } from './difficulty';
 import { VOW_BOUNTY } from './wanted';
 import { MAX_HP, type Save } from './progress';
 import { drawItem, ITEMS, ITEM_IDS, type ItemId } from './items';
@@ -19,7 +20,6 @@ export const floorMoney = (floor: number) => floor * 10;
 /** 10階の主 */
 export const DUNGEON_LORD = {
   name: '迷宮の主「本番で確かめれば十分」',
-  line: 'この迷宮……ワタシが「あとで消す」って言って、消し忘れた試作品の山だ……！',
   taunts: ['本番で確かめれば十分！', '利用者がテストしてくれます！'],
 };
 
@@ -91,6 +91,8 @@ export type Delve = {
   genre?: GenreId;
   /** 出発の前に立てた誓約（その潜りのあいだ、どの階の戦いにも効く） */
   vows?: VowId[];
+  /** この潜りで起きたイベント（まだ起きていないものを先に出すため） */
+  events?: DungeonEvent[];
 };
 
 export const startDelve = (vows: VowId[] = []): Delve => ({ floor: 1, hp: MAX_HP, money: 0, ...(vows.length ? { vows } : {}) });
@@ -175,8 +177,12 @@ export function enterRoom(d: Delve, room: Room, rng: () => number = Math.random)
   const base = { ...d, room, doors: undefined };
   if (room === 'elite') return { ...base, rule: ELITE_RULES[Math.floor(rng() * ELITE_RULES.length)] };
   if (room === 'event') {
-    const list = eventsFor(d);
-    return { ...base, event: list[Math.floor(rng() * list.length)] };
+    // この潜りでまだ起きていないイベントから選ぶ（同じイベントが4回続いた。22回目のプレイテスト）。全部起きたら、また全部から
+    const all = eventsFor(d);
+    const fresh = all.filter(e => !d.events?.includes(e));
+    const list = fresh.length ? fresh : all;
+    const event = list[Math.floor(rng() * list.length)];
+    return { ...base, event, events: [...(fresh.length ? d.events ?? [] : []), event] };
   }
   if (room === 'shop') return { ...base, shop: shopOffers(d, rng) };
   return base;
@@ -220,9 +226,12 @@ export function relicChoices(d: Delve, rng: () => number = Math.random, n = 2): 
  */
 export const ELITE_RELICS = 3;
 export const chestRelic = (d: Delve, rng: () => number = Math.random): RelicId | undefined => relicChoices(d, rng, 1)[0];
-/** 宝箱の鍵の問題：まだ出ていない問題から、○×でないものを1問（当てずっぽうで半分当たるので） */
+/**
+ * 宝箱の鍵の問題：まだ出ていない問題から、○×でなく、難しさが「ふつう」か「難しい」の1問。
+ * ○×は当てずっぽうで半分当たる。易しい問題も混ぜていたころは、1問でほぼ確実に遺物が取れ、扉が「宝箱があれば宝箱」で決まっていた（22回目のプレイテスト）
+ */
 export const keyQuestion = (order: readonly QuizQuestion[], asked: readonly string[]): QuizQuestion | undefined =>
-  askedLast(order.filter(q => !isOxQuestion(q)), asked)[0];
+  askedLast(order.filter(q => !isOxQuestion(q) && difficulty(q.id) !== 'easy'), asked)[0];
 export const gainRelic = (d: Delve, r: RelicId): Delve => (has(d, r) ? d : { ...d, relics: [...(d.relics ?? []), r] });
 
 /** 戦いの答えを覚える：まちがえた問題（回帰の部屋・休憩所の解き直し）と、正解した数（アサーション） */

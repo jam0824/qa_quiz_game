@@ -212,13 +212,14 @@
 .m-vows { margin: .45em .2em 0; }
 .m-vows-head { font-weight: 900; color: #7a2a1e; display: flex; align-items: baseline; gap: .6em; flex-wrap: wrap; }
 .m-vows-head small { font-weight: 700; color: #6b5a44; font-size: .8em; }
-.m-vow-list { display: grid; grid-template-columns: repeat(5, 1fr); gap: .4em; margin-top: .3em; }
+.m-vow-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .4em; margin-top: .3em; }
+/* 説明は欄の幅で折り返す（折り返さないと、地下迷宮の入口のような狭い窓で5つ目が右へはみ出していた。22回目のプレイテスト）。名前と説明は上でそろえる */
 .m-vow {
-  display: grid; gap: 0; text-align: left; padding: .25em .5em; cursor: pointer; font: inherit; line-height: 1.35;
+  display: grid; gap: 0; align-content: start; text-align: left; padding: .25em .5em; cursor: pointer; font: inherit; line-height: 1.35;
   background: #f3e6c8; color: #4a3a26; border: 2px dashed #b9a27a; border-radius: 6px;
 }
 .m-vow b { font-size: .9em; }
-.m-vow small { font-size: .7em; color: #6b5a44; font-weight: 700; white-space: nowrap; }
+.m-vow small { font-size: .7em; color: #6b5a44; font-weight: 700; }
 /* 誓約を選べるときは、敵の一覧を詰めて「出発する」まで1画面に収める */
 .m-route.vowed { gap: .3em; }
 .m-route.vowed .m-row { padding-top: .35em; padding-bottom: .35em; }
@@ -227,10 +228,9 @@
 /* 選んでいる誓約に印を付ける（前の連戦から残っていることに気づけるように） */
 .m-vow.on b::before { content: '✔ '; }
 .m-vow:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
-/* 縦長の画面（スマホ）では3列にし、説明は折り返す（折り返さないと、説明の長さで欄が画面の外へはみ出す） */
+/* 縦長の画面（スマホ）では3列にする */
 @media (max-aspect-ratio: 4/5) {
   .m-vow-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .m-vow small { white-space: normal; }
 }
 /* 言の葉の書庫の棚：押して選ぶ（何も選ばなければ、開いている棚の全部から出る）。閉じた棚は開き方の手がかりを出す */
 .m-shelves { margin: 0 .2em .1em; }
@@ -386,6 +386,8 @@
 /* 13 結果 */
 .m-result { display: grid; grid-template-columns: max-content minmax(0, auto); gap: 1.5em; justify-content: center; align-items: center; margin-bottom: .8em; }
 .m-result-card { width: min(94%, 42em); }
+/* 地下迷宮の入口：誓約5つを1行に並べられるよう、ふつうの結果の窓より広くする */
+.m-result-card.m-gate { width: min(94%, 56em); }
 /* 結果の見出し：帯の絵を敷き、字を帯の真ん中に載せる。帯の両端（折り返しとしっぽ）は伸ばさず、真ん中だけ伸ばす */
 .m-result-card h2.m-ribbon {
   width: fit-content; max-width: 100%; margin: 0 auto .35em; padding: .42em 2.6em 1.28em; line-height: 1.2;

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { newSave, MAX_HP } from './progress';
+import { ALL_QUESTIONS } from './pool';
+import { difficulty } from './difficulty';
 import type { ItemId } from './items';
 import {
   DUNGEON_FLOORS, floorConfig, startDelve, winFloor, delveCleared, rewardOptions, takeReward, bankDelve, HEAL_REWARD, floorMoney,
@@ -133,6 +135,18 @@ describe('地下迷宮の分かれ道', () => {
   it('この潜りでまちがえた問題が無ければ、回帰の部屋のイベントは出ない', () => {
     expect(eventsFor(at())).not.toContain('regression');
     expect(eventsFor(at({ missed: ['q1'] }))).toContain('regression');
+  });
+
+  it('同じ潜りでは、まだ起きていないイベントを先に出す（全部起きたら、また全部から）', () => {
+    let d = at({ missed: ['q1'] });
+    const seen: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const e = enterRoom(d, 'event', () => 0);
+      seen.push(e.event!);
+      d = winFloor(e, e.hp);
+    }
+    expect(new Set(seen).size).toBe(4);
+    expect(enterRoom(d, 'event', () => 0).event).toBeDefined();
   });
 
   it('強敵は、HPが多く、ボスのルールが1つ付く', () => {
@@ -333,6 +347,17 @@ describe('強敵と宝箱のごほうびの差', () => {
     const four = { id: 'c4', type: 'choice', text: 'y', choices: ['a', 'b', 'c', 'd'], answer: 0, explain: '', genre: 'basic' } as const;
     expect(keyQuestion([ox, four] as never, [])?.id).toBe('c4');
     expect(keyQuestion([ox, four] as never, ['c4'])?.id).toBe('c4');
+  });
+
+  it('宝箱の鍵の問題は「ふつう」か「難しい」から出す（易しい1問で遺物が確実に取れていたので）', () => {
+    const choice4 = (lv: string) => ALL_QUESTIONS.find(q => q.type === 'choice' && q.choices.length === 4 && difficulty(q.id) === lv)!;
+    const easy = choice4('easy');
+    const hard = choice4('hard');
+    expect(keyQuestion([easy, hard], [])?.id).toBe(hard.id);
+    for (const q of ALL_QUESTIONS.slice(0, 300)) {
+      const k = keyQuestion([q, hard], []);
+      expect(difficulty(k!.id)).not.toBe('easy');
+    }
   });
 });
 
