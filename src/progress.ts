@@ -80,8 +80,10 @@ export type Tally = {
   vowBest: number;
   /** 地下迷宮を踏破したときに立てていた誓約の数（いちばん多いとき） */
   dungeonVows: number;
+  /** その誓約の数で踏破したとき、迷宮の主を倒すのにかかった問題数の、いちばん少ない記録（踏破していなければ0） */
+  dungeonLordQ: number;
 };
-const newTally = (): Tally => ({ hunts: 0, guildHunts: 0, itemsUsed: 0, maxCombo: 0, perfectBoss: 0, closeWin: 0, fullRuns: 0, dungeonBest: 0, vowBest: 0, dungeonVows: 0 });
+const newTally = (): Tally => ({ hunts: 0, guildHunts: 0, itemsUsed: 0, maxCombo: 0, perfectBoss: 0, closeWin: 0, fullRuns: 0, dungeonBest: 0, vowBest: 0, dungeonVows: 0, dungeonLordQ: 0 });
 
 export type Save = {
   version: 1;

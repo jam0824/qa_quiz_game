@@ -8,9 +8,9 @@ import {
   ROOMS, RELICS, ROOM_IDS, RELIC_IDS, pickDoors, enterRoom, roomConfig, relicChoices, gainRelic, noteAnswers, delveMaxHp,
   restHeal, REST_HEAL, borrowDebt, debtMoney, delvePayout, enterTrap, hirePair, chestTrap, regressionResult, shopOffers, buyShopItem, buyShopRelic,
   SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, eventsFor, genreChoices, ELITE_HP, DEBT_HP, HAMMER_HP, LORD_REST, restBeforeLord,
-  dungeonVowsOpen, rewardMoney, lordMoney, noteDepth,
+  dungeonVowsOpen, rewardMoney, lordMoney,
   SHOP_FLOOR, SHOP_SELL_PRICE, sellShopItem, ELITE_RELICS, chestRelic, retryResult, RETRY_HEAL, RETRY_MISS_HEAL, keyQuestion,
-  sectionOf, retryQuestion,
+  sectionOf, retryQuestion, PREPS, FOOD_HP, VOW_STAKE, prepareDelve, doorsFor, noteClear,
 } from './dungeon';
 
 describe('地下迷宮の階', () => {
@@ -329,21 +329,75 @@ describe('地下迷宮の誓約（一度踏破すると、出発の前に選べ�
     expect(roomConfig(startDelve()).vows).toBeUndefined();
   });
 
-  it('誓約1つにつき、ごほうびの賞金と踏破の賞金が2割ふえる', () => {
+  it('誓約を立てても、ごほうびと踏破の賞金の額は変わらない（誓約の得は賭け金に一本化した）', () => {
     const plain = { floor: 5, hp: 50, money: 0 };
-    expect(rewardMoney({ ...plain, vows: ['pain', 'tough'] })).toBe(Math.round(rewardMoney(plain) * 1.4));
-    expect(lordMoney({ ...plain, vows: ['quick'] })).toBe(Math.round(lordMoney(plain) * 1.2));
-    expect(lordMoney(plain)).toBe(floorMoney(DUNGEON_FLOORS));
+    expect(rewardMoney({ ...plain, vows: ['pain', 'tough'] })).toBe(rewardMoney(plain));
+    expect(lordMoney({ ...plain, vows: ['quick'] })).toBe(floorMoney(DUNGEON_FLOORS));
+  });
+});
+
+describe('地下迷宮の入口：準備と誓約の賭け金', () => {
+  const rich = { ...newSave('a'), money: 500 };
+
+  it('準備は、ギルドの所持金で買う（遺物120G・迷宮の地図50G・携帯食40G）', () => {
+    expect([PREPS.relic.price, PREPS.map.price, PREPS.food.price]).toEqual([120, 50, 40]);
+    const got = prepareDelve(rich, [], ['map', 'food'])!;
+    expect(got.save.money).toBe(500 - 50 - 40);
+    expect(got.delve).toMatchObject({ floor: 1, mapped: true, maxHp: MAX_HP + FOOD_HP, hp: MAX_HP + FOOD_HP });
   });
 
-  it('踏破したときの誓約の数を、いちばん多いときで記録に残す（踏破しなければ残さない）', () => {
+  it('何も買わず、誓約も立てなければタダ（今までどおり）', () => {
+    const got = prepareDelve(rich, [], [])!;
+    expect(got.save.money).toBe(500);
+    expect(got.delve).toEqual(startDelve());
+  });
+
+  it('誓約1つにつき50Gを賭ける。足りなければ出発できない', () => {
+    const got = prepareDelve(rich, ['pain', 'tough'], [])!;
+    expect(got.save.money).toBe(500 - VOW_STAKE * 2);
+    expect(got.delve.stake).toBe(VOW_STAKE * 2);
+    expect(prepareDelve({ ...rich, money: 99 }, ['pain', 'tough'], [])).toBeNull();
+    expect(prepareDelve({ ...rich, money: 100 }, ['pain'], ['relic'])).toBeNull();
+  });
+
+  it('賭け金は踏破したら倍で返る。帰ったり力尽きたりしたら返らない', () => {
+    const d = { ...startDelve(['pain']), stake: VOW_STAKE, money: 30 };
+    expect(bankDelve(newSave('a'), d).money).toBe(newSave('a').money + 30);
+    expect(bankDelve(newSave('a'), { ...d, floor: DUNGEON_FLOORS + 1 }, true).money).toBe(newSave('a').money + 30 + VOW_STAKE * 2);
+  });
+
+  it('迷宮の地図：今の階の扉と、次の階の扉が見える（次の階へ進むと、見えていた扉がそのまま出る）', () => {
+    const d = { ...at({ floor: 3 }), mapped: true };
+    const now = doorsFor(d, seq(0.1, 0.5, 0.9, 0.3));
+    expect(now.doors).toHaveLength(2);
+    expect(now.ahead).toHaveLength(2);
+    const next = winFloor({ ...d, doors: now.doors, ahead: now.ahead }, 80);
+    expect(doorsFor(next, seq(0.7)).doors).toEqual(now.ahead);
+    // 同じ階で描き直しても、見えている次の扉は変わらない
+    expect(doorsFor({ ...d, doors: now.doors, ahead: now.ahead }, seq(0.99)).ahead).toEqual(now.ahead);
+    // 地図が無ければ、次の階は見えない
+    expect(doorsFor(at({ floor: 3 }), seq(0.1, 0.5)).ahead).toBeUndefined();
+    // 次が迷宮の主の階なら、次の扉は無い
+    expect(doorsFor({ ...d, floor: DUNGEON_FLOORS - 1 }, seq(0.1, 0.5)).ahead).toBeUndefined();
+  });
+});
+
+describe('踏破の記録（入口の石碑とギルド名簿）', () => {
+  it('踏破したときの誓約の数を、いちばん多いときで残す。同じ数なら、迷宮の主を倒した問題数の少ないほう', () => {
     let s = newSave('a');
-    s = noteDepth(s, { floor: 11, hp: 10, money: 0, vows: ['pain', 'tough'] });
-    expect(s.tally.dungeonVows).toBe(2);
-    s = noteDepth(s, { floor: 11, hp: 10, money: 0, vows: ['pain'] });
-    expect(s.tally.dungeonVows).toBe(2);
-    s = noteDepth(s, { floor: 8, hp: 10, money: 0, vows: ['pain', 'tough', 'dark'] });
-    expect(s.tally.dungeonVows).toBe(2);
+    s = noteClear(s, { floor: 11, hp: 10, money: 0, vows: ['pain', 'tough'] }, 6);
+    expect([s.tally.dungeonVows, s.tally.dungeonLordQ]).toEqual([2, 6]);
+    s = noteClear(s, { floor: 11, hp: 10, money: 0, vows: ['pain', 'dark'] }, 4);
+    expect([s.tally.dungeonVows, s.tally.dungeonLordQ]).toEqual([2, 4]);
+    s = noteClear(s, { floor: 11, hp: 10, money: 0, vows: ['pain'] }, 2);
+    expect([s.tally.dungeonVows, s.tally.dungeonLordQ]).toEqual([2, 4]);
+    s = noteClear(s, { floor: 11, hp: 10, money: 0, vows: ['pain', 'dark', 'quick'] }, 9);
+    expect([s.tally.dungeonVows, s.tally.dungeonLordQ]).toEqual([3, 9]);
+  });
+
+  it('誓約なしで踏破しても、主の問題数は残る（石碑に載る）', () => {
+    const s = noteClear(newSave('a'), { floor: 11, hp: 10, money: 0 }, 5);
+    expect([s.tally.dungeonVows, s.tally.dungeonLordQ]).toEqual([0, 5]);
   });
 });
 

@@ -128,3 +128,23 @@ describe('ギルド名簿の並べ方', () => {
     });
   });
 });
+
+describe('ギルド名簿の「迷宮」（踏破の記録）', () => {
+  const rec = (name: string, vows: number, lordQ: number, mine = false): Member => ({ ...npc(name, 1000, 10), me: mine, dungeon: { vows, lordQ } });
+
+  it('踏破した人だけを、誓約の多い順、同じなら迷宮の主を倒した問題数の少ない順に並べる', () => {
+    const rows = rosterRows('dungeon', [rec('甲', 2, 5), rec('乙', 3, 7), rec('丙', 2, 3), npc('丁', 9000, 90)], me(0, 0), TOTAL);
+    expect(names(rows)).toEqual(['乙', '丙', '甲']);
+  });
+
+  it('自分も踏破していれば入れる（同じ記録なら、ほかの転生者を先に）', () => {
+    const rows = rosterRows('dungeon', [rec('甲', 2, 5), rec('乙', 3, 7)], rec('あなた', 2, 5, true), TOTAL);
+    expect(names(rows)).toEqual(['乙', '甲', 'あなた']);
+  });
+
+  it('ほかの転生者の中に踏破した人がいて、いちばん上でも誓約5つ全部ではない（全部立てれば一番になれる）', () => {
+    const cleared = OTHERS.filter(o => o.dungeon);
+    expect(cleared.length).toBeGreaterThanOrEqual(5);
+    expect(Math.max(...cleared.map(o => o.dungeon!.vows))).toBeLessThan(5);
+  });
+});

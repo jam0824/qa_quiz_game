@@ -6,7 +6,6 @@
 import { BOSS_RULES, DEFAULT_CONFIG, VOWS, isOxQuestion, type BattleConfig, type BossRule, type VowId } from './battle';
 import { askedLast } from './pool';
 import { difficulty } from './difficulty';
-import { VOW_BOUNTY } from './wanted';
 import { MAX_HP, type Save } from './progress';
 import { drawItem, ITEMS, ITEM_IDS, type ItemId } from './items';
 import type { GenreId, QuizQuestion } from './questions';
@@ -97,6 +96,11 @@ export type Delve = {
   lordRested?: boolean;
   /** 技術的負債で借りた賞金の合計（持ち帰るときに返す） */
   borrowed?: number;
+  /** 誓約の賭け金（踏破したら倍で返る） */
+  stake?: number;
+  /** 入口で迷宮の地図を買った。ahead は、次の階に出る扉（地図で見えている） */
+  mapped?: boolean;
+  ahead?: Room[];
 };
 
 export const startDelve = (vows: VowId[] = []): Delve => ({ floor: 1, hp: MAX_HP, money: 0, ...(vows.length ? { vows } : {}) });
@@ -104,8 +108,11 @@ export const startDelve = (vows: VowId[] = []): Delve => ({ floor: 1, hp: MAX_HP
 export const dungeonVowsOpen = (s: Save) => s.tally.dungeonBest >= DUNGEON_FLOORS;
 /** 立てた誓約（知らない名前は捨てる） */
 const vowsOf = (d: Delve): VowId[] => (d.vows ?? []).filter(v => v in VOWS);
-/** 誓約1つにつき、賞金が VOW_BOUNTY ふえる（地域の連戦と同じ割合） */
-const vowRate = (d: Delve) => 1 + VOW_BOUNTY * vowsOf(d).length;
+/**
+ * 誓約1つにつき、出発のときに賭ける賞金。踏破すれば倍になって返り、帰ったり倒れたり力尽きたりすると返らない。
+ * 地下迷宮では、誓約の得はこの賭け金だけにする（前は地域の連戦と同じく賞金+20%だったが、ルールを1つにしてお金の使い道も作る。2026-12-08）
+ */
+export const VOW_STAKE = 50;
 /** 最大HP（リファクタリングの槌でふえる） */
 export const delveMaxHp = (d: Delve) => d.maxHp ?? MAX_HP;
 const has = (d: Delve, r: RelicId) => !!d.relics?.includes(r);
@@ -350,9 +357,9 @@ export type Reward = 'heal' | 'money' | 'item';
 /** 選べるごほうび。持ち枠が埋まっていたら道具のカードは選べない */
 export const rewardOptions = (s: Save): Reward[] => (s.items.length < s.slots ? ['heal', 'money', 'item'] : ['heal', 'money']);
 /** ごほうびの賞金：倒した階×10。本番環境の罠の階を倒したなら2倍 */
-export const rewardMoney = (d: Delve) => Math.round(floorMoney(d.floor - 1) * (d.doubled ? 2 : 1) * vowRate(d));
-/** 迷宮の主を倒した賞金（誓約でふえる） */
-export const lordMoney = (d: Delve) => Math.round(floorMoney(DUNGEON_FLOORS) * vowRate(d));
+export const rewardMoney = (d: Delve) => floorMoney(d.floor - 1) * (d.doubled ? 2 : 1);
+/** 迷宮の主を倒した賞金 */
+export const lordMoney = (_d: Delve) => floorMoney(DUNGEON_FLOORS);
 
 /** ごほうびを受け取る。d は次の階へ進んだあとの状態（倒した階は d.floor - 1） */
 export function takeReward(s: Save, d: Delve, r: Reward, rng: () => number = Math.random): { save: Save; delve: Delve; item?: ItemId } {
@@ -364,15 +371,72 @@ export function takeReward(s: Save, d: Delve, r: Reward, rng: () => number = Mat
   return { save: { ...s, items: [...s.items, item] }, delve: rest, item };
 }
 
-/**
- * 倒した階の深さを記録する（浅い階では下がらない）。倒れても、そこまで降りた記録は残る。
- * 踏破したときは、立てた誓約の数も記録する（いちばん多いとき）
- */
+/** 倒した階の深さを記録する（浅い階では下がらない）。倒れても、そこまで降りた記録は残る */
 export function noteDepth(s: Save, d: Delve): Save {
   const depth = Math.max(s.tally.dungeonBest, d.floor - 1);
-  const vows = d.floor > DUNGEON_FLOORS ? Math.max(s.tally.dungeonVows, vowsOf(d).length) : s.tally.dungeonVows;
-  return depth === s.tally.dungeonBest && vows === s.tally.dungeonVows ? s : { ...s, tally: { ...s.tally, dungeonBest: depth, dungeonVows: vows } };
+  return depth === s.tally.dungeonBest ? s : { ...s, tally: { ...s.tally, dungeonBest: depth } };
 }
 
-/** 地上へ帰る（力尽きたとき・踏破したときも）：預かりの賞金から、借りた分を返して受け取る */
-export const bankDelve = (s: Save, d: Delve): Save => ({ ...noteDepth(s, d), money: s.money + delvePayout(d) });
+/**
+ * 踏破の記録（入口の石碑・ギルド名簿の「迷宮」）：立てた誓約の数のいちばん多いときと、その数で迷宮の主を倒した問題数のいちばん少ないとき。
+ * lordQuestions は迷宮の主の戦いで答えた数
+ */
+export function noteClear(s: Save, d: Delve, lordQuestions: number): Save {
+  const t = noteDepth(s, d).tally;
+  const vows = vowsOf(d).length;
+  const cleared = t.dungeonLordQ > 0;
+  const better = !cleared || vows > t.dungeonVows || (vows === t.dungeonVows && lordQuestions < t.dungeonLordQ);
+  return better ? { ...s, tally: { ...t, dungeonVows: Math.max(t.dungeonVows, vows), dungeonLordQ: lordQuestions } } : { ...s, tally: t };
+}
+
+/**
+ * 地上へ帰る（力尽きたとき・踏破したときも）：預かりの賞金から、借りた分を返して受け取る。
+ * 踏破したとき（cleared）だけ、誓約の賭け金が倍で返る
+ */
+export const bankDelve = (s: Save, d: Delve, cleared = false): Save =>
+  ({ ...noteDepth(s, d), money: s.money + delvePayout(d) + (cleared ? (d.stake ?? 0) * 2 : 0) });
+
+// ===== 入口：準備と誓約の賭け金 =====
+export type PrepId = 'relic' | 'map' | 'food';
+/**
+ * 入口で、ギルドの所持金で買う準備（どれも任意で、その潜りだけ）。ギルドの束（60G）と古い地図（300G）のあいだの値段。
+ * 道具のカードは今でも持ち込めるので、ここでは迷宮だけの物を売る（お金の使い道を作るため。2026-12-08）
+ */
+export const PREPS: Record<PrepId, { name: string; note: string; price: number }> = {
+  relic: { name: '遺物を1つ持って出る', note: '出発のときに、遺物を3つから1つ選ぶ', price: 120 },
+  map: { name: '迷宮の地図', note: '次の階の扉まで見える', price: 50 },
+  food: { name: '携帯食', note: '最大HP +10 で出発する', price: 40 },
+};
+export const PREP_IDS = Object.keys(PREPS) as PrepId[];
+/** 携帯食で増える最大HP */
+export const FOOD_HP = 10;
+/** 出発にかかる賞金：準備の値段と、誓約の賭け金 */
+export const gateCost = (vows: readonly VowId[], preps: readonly PrepId[]) =>
+  preps.reduce((n, p) => n + PREPS[p].price, 0) + VOW_STAKE * vows.length;
+/**
+ * 入口で払って出発する。足りなければ null。遺物の準備は、呼ぶ側で遺物を選ばせる（ここでは払うだけ）
+ */
+export function prepareDelve(s: Save, vows: VowId[], preps: PrepId[]): { save: Save; delve: Delve } | null {
+  const cost = gateCost(vows, preps);
+  if (s.money < cost) return null;
+  const food = preps.includes('food');
+  const delve: Delve = {
+    ...startDelve(vows),
+    ...(food ? { maxHp: MAX_HP + FOOD_HP, hp: MAX_HP + FOOD_HP } : {}),
+    ...(preps.includes('map') ? { mapped: true } : {}),
+    ...(vows.length ? { stake: VOW_STAKE * vows.length } : {}),
+  };
+  return { save: { ...s, money: s.money - cost }, delve };
+}
+
+/**
+ * 階のあいだに出す扉。迷宮の地図を持っていれば、次の階の扉（ahead）も決めておき、次の階ではそれをそのまま出す。
+ * 次が迷宮の主の階なら、次の扉は無い
+ */
+export function doorsFor(d: Delve, rng: () => number = Math.random): { doors: Room[]; ahead?: Room[] } {
+  // この階の扉がもう決まっていれば（読み込み直し・応急手当で描き直し）、見えている次の扉もそのまま
+  if (d.doors) return { doors: d.doors, ...(d.ahead ? { ahead: d.ahead } : {}) };
+  const doors = d.ahead ?? pickDoors(d, rng);
+  if (!d.mapped || d.floor + 1 >= DUNGEON_FLOORS) return { doors };
+  return { doors, ahead: pickDoors({ ...d, floor: d.floor + 1 }, rng) };
+}

@@ -1448,3 +1448,30 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-sell-card b { color: #8a5a10; }
 .m-sell-card:hover { filter: brightness(1.05); }
 .m-sell-card:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
+
+/* 地下迷宮の入口：踏破者の石碑（名簿の転生者と自分の記録。上位5人と、その外なら自分） */
+.m-stone { margin: .2em 0 .5em; padding: .35em .7em .45em; border-radius: 8px; background: linear-gradient(#6d6a72, #55525a); color: #f3efe6; box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .25); }
+.m-stone-head { margin: 0 0 .2em; font-weight: 900; letter-spacing: .1em; text-align: center; color: #ffe6a8; }
+.m-stone ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .1em; }
+.m-stone li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto; gap: .4em; align-items: baseline; font-size: .88em; }
+.m-stone li span { font-weight: 900; color: #ffd24d; text-align: right; }
+.m-stone li b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.m-stone li small { font-size: .9em; color: #e4ddd0; white-space: nowrap; }
+.m-stone li.me b, .m-stone li.me small { color: #ffe6a8; }
+.m-stone .m-note { margin: .2em 0 0; color: #ddd6c8; text-align: center; font-size: .8em; }
+/* 準備と誓約の、支払いの合計 */
+.m-gate-cost { margin: .45em 0 0; display: flex; justify-content: center; align-items: baseline; gap: 1em; font-weight: 900; color: #3b2a12; }
+.m-gate-cost span { font-size: .85em; color: #6b5a44; }
+.m-gate-cost.short { color: var(--danger); }
+.m-gate-cost.short span { color: var(--danger); }
+/* 迷宮の地図：次の階の扉 */
+.m-ahead { margin: .3em 0 0; font-size: .82em; font-weight: 700; color: #5a4630; text-align: center; }
+.m-ahead b { color: #3d2a6b; }
+/* 支払いと「もぐる」は、窓を流しても下に見えるようにする（スマホで誓約まで並ぶと、窓の外へ押し出されていた） */
+.m-gate-foot { position: sticky; bottom: -1em; z-index: 1; padding: .3em 0 .2em; background: linear-gradient(rgba(250, 240, 215, 0), rgba(250, 240, 215, .97) 30%); }
+.m-gate-foot .m-gate-cost { margin-top: .2em; font-size: .9em; }
+.m-gate-foot .m-accept-buttons { margin-top: .3em; }
+.m-gate-foot .m-accept-buttons { flex-wrap: nowrap; gap: .5em; }
+.m-gate-foot .big-button { font-size: .9em; padding-left: .9em; padding-right: .9em; white-space: nowrap; }
+/* 横に広い画面では、石碑を段組みにして低くする（1列だと名前と記録が離れ、下の支払いの段が誓約にかぶっていた） */
+.m-stone ol { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19em), 1fr)); column-gap: 1.4em; }
