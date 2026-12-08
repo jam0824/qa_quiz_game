@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { newSave } from './progress';
 import { battleConfigFor } from './content';
-import { firstQuestConfig, routeTalkDue, heardRouteTalk, ROUTE_LINES, routeStand, unseenNotes, seeNotes, examClerkLine, EXAM_FIRST_LINE, EXAM_CHEER, EXAM_CHEER_BY_RANK } from './lessons';
+import { tutorialPending, firstQuestConfig, routeTalkDue, heardRouteTalk, ROUTE_LINES, routeStand, unseenNotes, seeNotes, examClerkLine, EXAM_FIRST_LINE, EXAM_CHEER, EXAM_CHEER_BY_RANK } from './lessons';
 import { COACH } from './coach';
 import type { ClerkLine } from './uiArt';
 
@@ -101,5 +101,12 @@ describe('昇格試験を受ける画面の、受付のひと言', () => {
   it('励ましの台詞は、ミーナの表情を何通りも使う（笑顔だけにしない）', () => {
     const moods = new Set([...EXAM_CHEER.map(l => l('C')), ...Object.values(EXAM_CHEER_BY_RANK).flat()].map(([, mood]) => mood));
     expect(moods.size).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('最初の流れ（ギルドカードの説明から最初の依頼まで）', () => {
+  it('最初の依頼を終えるまでは、「つづきから」で最初の流れに戻す（読み込み直すと、説明と最初の依頼が二度と出なかった。28回目）', () => {
+    expect(tutorialPending(s0())).toBe(true);
+    expect(tutorialPending({ ...s0(), clearedQuests: ['basic-1'] })).toBe(false);
   });
 });

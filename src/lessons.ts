@@ -88,6 +88,12 @@ export const EXAM_CHEER_BY_RANK: Readonly<Record<Exclude<Rank, 'F'>, readonly Cl
 export const examClerkLine = (s: Save, next: Exclude<Rank, 'F'>, pick: (list: readonly ClerkLine[]) => ClerkLine): ClerkLine =>
   unseenNotes(s, ['exam']).length ? EXAM_FIRST_LINE : pick([...EXAM_CHEER.map(line => line(next)), ...EXAM_CHEER_BY_RANK[next]]);
 
+/**
+ * まだ最初の依頼を終えていない（登録のあと、ギルドカードの説明・最初の依頼の途中）。「つづきから」では、最初の流れ（ギルドカードの説明）に戻す
+ * （読み込み直すとギルドに出て、説明と作戦なしの最初の依頼が二度と出なかった。28回目のプレイテスト）
+ */
+export const tutorialPending = (s: Save) => s.clearedQuests.length === 0;
+
 /** 最初の依頼は、予告も作戦も反撃もない基本だけの戦いにする */
 export const firstQuestConfig = (c: BattleConfig): BattleConfig => ({ ...c, intents: false });
 

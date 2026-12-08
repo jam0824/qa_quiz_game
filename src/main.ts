@@ -72,14 +72,14 @@ import {
 import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, crowCard, buyCrowCard, offerOf } from './clues';
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { difficulty } from './difficulty';
-import { BASICS_LINE, ROUTE_LINES, examClerkLine, firstQuestConfig, heardRouteTalk, routeStand, routeTalkDue, seeNotes, unseenNotes } from './lessons';
+import { BASICS_LINE, ROUTE_LINES, examClerkLine, tutorialPending, firstQuestConfig, heardRouteTalk, routeStand, routeTalkDue, seeNotes, unseenNotes } from './lessons';
 import { HOWTO, coachDue, coachLearn, howtoOpen } from './coach';
 import { CLERK_FACES, CLERK_STANDS, FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, RANK_EMBLEMS, STAT_ICONS, UI_ART, type ClerkLine, type ClerkMood, type StatIcon } from './uiArt';
 import { VOID_TALK, type GoddessLine, type Mood } from './goddess';
 import { pickLine } from './lines';
 import * as DL from './dungeonLines';
 import * as QL from './questLines';
-import { chooseGuildLine } from './guildLines';
+import { chooseGuildLine, RANK_UP, SPECIAL_ACCEPT } from './guildLines';
 import { debugBosses, normalEnding, staffRoll, trueEnding, type EndingStep, type Picture, type Prevention } from './ending';
 import { countAt, splitCount } from './countUp';
 import { gold } from './gold';
@@ -390,6 +390,7 @@ function title() {
     cont: () => {
       const j = loadJourney();
       if (j) resumeJourney(j);
+      else if (tutorialPending(save)) license();
       else guild();
     },
     new: () => (hasSave ? confirmNew() : prologue()),
@@ -511,7 +512,8 @@ function license(i = 0) {
     `お待たせしました。こちらが${nameOf()}さんのギルドカードです！`,
     '最初はみなさん Fランクから。いちばん上は Sランクです。',
     '依頼をこなすと、ギルドへの貢献度が貯まります。',
-    '貢献度を貯めて、地域のボスを倒すと、昇格試験を受けられます。合格すればランクが上がりますよ。',
+    // Fランクの試験はボスが要らない（貢献度だけ）。ボスの条件は、名札のバーの王冠で見える（28回目：ボスが要ると言っていた）
+    '貢献度を貯めると、昇格試験を受けられます。合格すればランクが上がりますよ。',
     'くわしい仕組みは、そのときどきにご案内しますね。',
   ];
   render('license', `
@@ -998,7 +1000,10 @@ const pendingCards = (run: Run) => newCards(save, bankRun(save, run));
 /** 戦いの前と比べて、昇格試験を受けられるようになったら、大きなポップアップで祝う（次に画面を描いたあと、カードのポップアップの後ろに出す） */
 function popExamReady(before: Save) {
   const exam = examUnlocked(before, save);
-  if (exam) cardPops.push({ exam, points: EXAM_POINTS[save.rank]!, bosses: EXAM_BOSSES[save.rank], final: save.rank === 'A' });
+  if (!exam) return;
+  cardPops.push({ exam, points: EXAM_POINTS[save.rank]!, bosses: EXAM_BOSSES[save.rank], final: save.rank === 'A' });
+  // ポップアップで知らせたので、ギルドの受付は「受けられますよ」をすぐにはくり返さない（知らせずみにする）
+  persist(seeNotes(save, [`guild:exam:${exam}`]));
 }
 
 const battleResult = (out: BattleOutcome, genre: GenreId) => ({
@@ -1451,7 +1456,7 @@ function rankUp() {
       <div class="m-rank-steps">${RANKS.map((r, i) => `<span class="${i < now ? 'past' : i === now ? 'now' : 'next'}">${rankEmblem(r)}</span>`).join('<i>›</i>')}</div>
       ${btn('next', 'つづける', 'big-button', 'data-focus')}
     </div>`)}`, {
-    next: () => guild(save.rank === 'S' ? ['Sランク……！ ギルドの歴史に名前が残りますよ。', 'surprise'] : [`${save.rank}ランクへの昇格、おめでとうございます！ これからも頼りにしていますね。`, 'joy']),
+    next: () => guild(save.rank === 'S' ? ['Sランク……！ ギルドの歴史に名前が残りますよ。', 'surprise'] : pickLine('guild.rankUp', RANK_UP)(save.rank)),
   });
 }
 
@@ -1507,9 +1512,9 @@ async function bossBattle(r: Region, run: Run, resume?: BattleSave) {
   // 道中で拾ったカードは、拾ったときにポップアップで見せているので、ここではボスのカードだけ出す
   const bossCard = newCards(before, save).find(c => c.kind === 'hunt' && c.source === r.boss.id);
   const notes: string[] = [];
-  if (bossCard) cardPops.push({ card: bossCard, mode: 'got' });
-  // 地域のバグが止まったこと・最後の道が開いたことは、結果画面の札ではなくポップアップで大きく出す
-  if (!before.bosses.includes(r.genre)) cardPops.push({ news: `${r.place}のバグが止まった！`, image: r.bg });
+  if (bossCard) cardPops.push({ card: bossCard, mode: 'got', say: qline('bossCard', QL.BOSS_CARD)(r.boss.name, bossCard.name) });
+  // 最後の道が開いたことは、結果画面の札ではなくポップアップで大きく出す。
+  // 地域のバグが止まったことは、見出し（ルートコーズ撃破！）と女神の台詞で言うので、ポップアップにしない（ボスのあとにポップアップが4枚続いていた。28回目）
   if (!finalUnlocked(before) && finalUnlocked(save)) cardPops.push({ news: '世界の中心への道が開いた！', image: 'pop_world_center.webp' });
   popExamReady(before);
   result(out, {
@@ -1519,7 +1524,7 @@ async function bossBattle(r: Region, run: Run, resume?: BattleSave) {
     bounty: done.money,
     line: finalUnlocked(save) && !save.finalDefeated
       ? ['これで全部の地域……！ あとは世界の中心。ワタシの、いちばん古いやらかしが待ってる。', 'dodge']
-      : [`${r.place}、静かになったね……。ほかの地域にも、ワタシの「やらかし」が眠ってるの。`, 'teehee'],
+      : qline('regionClear', QL.REGION_CLEAR)(r.place),
     buttons: [
       ['guild', 'ギルドへ', 'sub', () => guild()],
       ['map', '世界地図へ', '', () => worldMap(finalUnlocked(save) && !save.finalDefeated ? 'final' : r.genre)],
@@ -1994,9 +1999,10 @@ function wantedBoard(toClue = false) {
 // ===== 特別依頼（特殊クエスト） =====
 function specialAccept(x: Special) {
   const r = regionOf(x.genre);
+  const [say, mood] = pickLine('guild.special', SPECIAL_ACCEPT)(r.place);
   render('special', `
     ${dimBg('bg_guild.png')}
-    ${clerkStand()}
+    ${clerkStand('', mood)}
     ${center(`<div class="window m-card m-accept">
       <div class="m-accept-head">特別依頼</div>
       <div class="m-accept-body">
@@ -2009,7 +2015,7 @@ function specialAccept(x: Special) {
       </div>
       <div class="m-accept-buttons">${btn('back', 'あとで', 'big-button sub')}${btn('go', '受ける', 'big-button', 'data-focus')}</div>
     </div>`, 'with-clerk')}
-    ${clerk(`${r.place}の問題の下見にもなりますよ。HPは満タンから、1体だけの勝負です。`)}`, {
+    ${clerk(say, '', mood)}`, {
     back: () => wantedBoard(),
     go: () => void specialBattle(x),
   });
@@ -2037,7 +2043,7 @@ async function specialBattle(x: Special) {
   result(out, {
     head: out.won ? '依頼達成！' : '依頼失敗……',
     notes: [],
-    line: out.won ? [`${x.item}……！ これで${r.place}に行けるね。ワタシのバグ、あっちにもいっぱいいるんだ……。`, 'teehee'] : ['あとちょっと！ 解説を読んだら、もう一回いってみよう。', 'explain'],
+    line: out.won ? qline('specialWon', QL.SPECIAL_WON)(x.item, r.place) : ['あとちょっと！ 解説を読んだら、もう一回いってみよう。', 'explain'],
     buttons: out.won
       ? [['guild', 'ギルドへ', 'sub', () => guild()], ['map', `${r.place}を見に行く`, '', () => worldMap(x.genre)]]
       : [['guild', 'ギルドへ', 'sub', () => guild()], ['retry', 'もう一度受ける', '', () => void specialBattle(x)]],
@@ -2527,7 +2533,8 @@ function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward' | 'st
       const line = dline('relic', DL.RELIC_GOT)(RELICS[r].name);
       // 強敵のあと・階のあいだで選んだ遺物も、手に入れたことを光の中から出す（出発のときは、すぐ戦いが始まるので出さない）
       if (then !== 'start') cardPops.push({ got: 'relic', id: r, title: `「${RELICS[r].name}」を手に入れた！` });
-      if (reward) rewardScreen(got, [`${line}それと、ごほうびも1つ持っていけるよ。`, 'joy']);
+      // ごほうびの画面が続いて出るので、「ごほうびも1つ持っていける」とは言わない（毎回同じ文末だった。28回目）
+      if (reward) rewardScreen(got, [line, 'joy']);
       else if (then === 'start') void floorBattle(got);
       else delveBetween(restBeforeLord(got), [line, 'joy']);
     };
@@ -2536,7 +2543,7 @@ function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward' | 'st
   const first = unseenNotes(save, ['relic']).length > 0;
   persist(seeNotes(save, ['relic']));
   // 女神は、並んだ遺物・持っている遺物との組み合わせ・HP・主までの近さに反応しておしゃべりする（「どれにする？」だけでは面白みがなかった）
-  const said = DL.relicTalk({ offers, held: d.relics ?? [], hp: d.hp, maxHp: delveMaxHp(d), floor: d.floor, first });
+  const said = DL.relicTalk({ offers, held: d.relics ?? [], hp: d.hp, maxHp: delveMaxHp(d), floor: d.floor, first, dark: !!d.vows?.includes('dark') });
   const chat: GoddessLine = said.kind === 'first' ? DL.RELIC_FIRST[0]
     : said.kind === 'pair' ? dline(`relicPair.${said.pair.join('-')}`, DL.RELIC_PAIRS.find(p => p.pair === said.pair)!.lines)
     : said.kind === 'low' ? dline('relicLow', DL.RELIC_LOW_HP)
@@ -2571,7 +2578,8 @@ function rewardScreen(d: Delve, line: GoddessLine) {
 function chestRoom(d: Delve) {
   roomScreen(d, {
     head: `地下${d.floor}階 宝箱`,
-    body: '<p class="m-note">鍵の問題に正解すると遺物が1つ。まちがえると罠</p>',
+    // 正解で遺物・まちがいで罠は、扉の説明で読んでいる（同じ文が2回出ていた。28回目）
+    body: '',
     line: dline('chest', DL.CHEST_INTRO),
     ...(d.quiz ? { auto: 'open' } : {}),
     buttons: [
@@ -2591,7 +2599,7 @@ function chestRoom(d: Delve) {
         const relic = chestRelic(next);
         if (relic) {
           cardPops.push({ got: 'relic', id: relic, title: `「${RELICS[relic].name}」を手に入れた！` });
-          return delveBetween(gainRelic(next, relic), dline('chestRelic', DL.CHEST_RELIC)(RELICS[relic].name, RELICS[relic].effect));
+          return delveBetween(gainRelic(next, relic), dline('chestRelic', DL.CHEST_RELIC)(RELICS[relic].name));
         }
         const money = floorMoney(d.floor) * 2;
         delveBetween({ ...next, money: next.money + money }, [`遺物はもう全部持ってるね。かわりに ${gold(money)} 入ってたよ（預かり）。`, 'joy']);
@@ -3118,14 +3126,16 @@ function examPop({ exam, points, bosses, final }: ExamPop, more: boolean): Promi
       </div>
       <div class="m-gotpop-no">${final ? `貢献度 ${points.toLocaleString()}・最後のルートコーズの条件がそろった！` : bosses ? `貢献度 ${points.toLocaleString()}・ボス ${bosses}体の条件がそろった！` : `貢献度が ${points.toLocaleString()} に届いた！`}</div>
       <h2>${exam}ランクの昇格試験を<br>受けられるようになった！</h2>
-      <div class="window m-talk">${face('joy')}<div class="m-talk-body"><b>女神</b><p>やったね！ ギルドの受付で受けられるよ。合格したら${exam}ランクだよ！</p></div></div>
+      <div class="window m-talk">${face('joy')}<div class="m-talk-body"><b>女神</b><p>${pickLine('quest.examReady', QL.EXAM_READY)(exam)}</p></div></div>
       <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>
     </div>`;
   return openPop(pop);
 }
 
 /** カード1枚のポップアップ。閉じたら終わる */
-function cardPop({ card: c, mode, picked, say }: CardPop, more: boolean): Promise<void> {
+function cardPop({ card: c, mode, picked, say: said }: CardPop, more: boolean): Promise<void> {
+  // つながった問題のカードは、どの分野でも同じ文だったので、何本かから選ぶ（28回目）
+  const say = said ?? (mode === 'got' && c.kind === 'answer' ? qline('answerCard', QL.ANSWER_CARD)(regionOf(c.genre!).label, c.name) : undefined);
   const pop = document.createElement('div');
   pop.className = `m-gotpop ${mode} r${c.rarity}${FX ? '' : ' still'}`;
   if (mode !== 'lost') playSe(cardSound(c.rarity, mode));

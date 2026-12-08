@@ -57,11 +57,14 @@ export const asset = (name: string) => `${import.meta.env.BASE_URL}assets/${name
 const ATTACK_NAMES = ['鋭い指摘', 'バグ報告', '再現手順の提示', 'エビデンス提出', '境界値の一撃', '根本原因の分析'];
 /** ○×問題のボタンに出す画像（choices の添字順） */
 const OX_MARKS = ['ui_maru.png', 'ui_batsu.png'];
-/** 初めての答え方の案内（その形の問題に初めて答えるとき） */
+/**
+ * 初めての答え方の案内（その形の問題に初めて答えるとき）。札・問題文・ボタンで分かること（2つ選ぶ・「決める」・並ぶ場所）は言わず、
+ * 押し方と、見て分からない決まりだけを書く（2つ選ぶは、札・問題文・帯・ボタンで同じことを4回読ませていた。28回目）
+ */
 const FORM_HINTS: Partial<Record<Form, string>> = {
-  match: '左と右を1つずつ押して、線で結ぶ<br><small>全部結ぶと答えになる。結んだ項目を押すと外れる</small>',
-  order: '正しい順に、1つずつ押していく<br><small>押した順に並ぶ。まちがえたら「1つ戻す」</small>',
-  multi: '正しいものを2つ選んで「決める」<br><small>1つだけ合っていても不正解。押し直すと外れる</small>',
+  match: '左と右を1つずつ押して、線で結ぶ<br><small>結んだ項目を押すと外れる</small>',
+  order: '正しい順に、1つずつ押していく<br><small>まちがえたら「1つ戻す」</small>',
+  multi: '1つだけ合っていても不正解<br><small>押し直すと外れる</small>',
 };
 /** 「2つ選べ」で選ぶ数 */
 const MULTI_PICKS = 2;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { chooseGuildLine, GUILD_HERO, GUILD_IDLE, LIBRARY_LINE } from './guildLines';
+import { chooseGuildLine, GUILD_HERO, GUILD_IDLE, LIBRARY_LINE, RANK_UP, SPECIAL_ACCEPT } from './guildLines';
 import type { ClerkLine } from './uiArt';
 
 const first = (list: readonly ClerkLine[]) => list[0];
@@ -38,5 +38,14 @@ describe('ギルドに戻ったときの受付のひと言の選び方（28回�
 
   it('書庫の案内は、地図の書庫の場所と合う言い方にする（書庫は地図のまん中より右。まん中は最後のルートコーズ）', () => {
     expect(LIBRARY_LINE[0]).not.toMatch(/まん中あたり/);
+  });
+});
+
+describe('節目のミーナの台詞（1本の型のままだった。28回目）', () => {
+  it('昇格のお祝いと、特別依頼を受ける前のひと言は、何本かから選ぶ。お祝いはそのランクの名前で言う', () => {
+    expect(RANK_UP.length).toBeGreaterThanOrEqual(6);
+    expect(SPECIAL_ACCEPT.length).toBeGreaterThanOrEqual(6);
+    expect(RANK_UP.some(f => f('C')[0].includes('Cランク'))).toBe(true);
+    for (const f of SPECIAL_ACCEPT) expect(f('PLACE')[0]).not.toMatch(/HPは満タン/);
   });
 });

@@ -21,12 +21,14 @@ export const COACH: Record<CoachId, Coach> = {
   damage: { target: '#hpBox', text: 'まちがえると攻撃を食らうよ。HPが0で倒れちゃう', mood: 'worry' },
   explain: { target: '#messageBody', text: '答えたあとは解説と出典。まちがえた問題こそ読もう', mood: 'explain' },
   tacticsIntro: { target: null, text: 'ここからはバグも反撃してくるの。……ワタシがそう作っちゃったから', mood: 'teehee' },
-  intent: { target: '#intent', text: '敵の上の札は、次の行動の<b>予告</b>', mood: 'point' },
+  // 札は敵の上ではなく、時計の下の左上にある（28回目）
+  intent: { target: '#intent', text: '左上の札は、敵の次の行動の<b>予告</b>', mood: 'point' },
   preview: { target: '#messageBody', text: '次の問題の難しさと答え方。問題文は作戦を選んでから', mood: 'explain' },
   tactics: { target: '#answers', text: '自信があれば<b>攻める</b>、なければ<b>守る</b>', mood: 'point' },
   counter: { target: '#hpBox', text: '倒しきれないと、正解しても反撃が来るの', mood: 'worry' },
   exhaust: { target: '#hpBox', text: '正解のターンの反撃で力尽きたら、拾った物は持ち帰れるよ', mood: 'sincere' },
-  ramp: { target: '#messageBody', text: '3問続けて正解すると<b>難問</b>！ 正解するとHPが回復するよ', mood: 'point' },
+  // 決まり（3問連続・正解でHP回復）は、指している札の文に書いてあるので、ここでは言い直さない（4人が「同じことを2回読む」と言った。28回目）
+  ramp: { target: '#messageBody', text: '<b>難問</b>の札が出たよ。ここが踏んばりどころ！', mood: 'point' },
   rampReset: { target: '#messageBody', text: 'まちがえると、連続正解は0に戻っちゃう', mood: 'worry' },
 };
 
@@ -94,7 +96,7 @@ export const HOWTO: readonly HowtoPage[] = [
   { id: 'explain', title: '解説と出典', coaches: ['explain'], image: 'howto/explain.webp',
     lines: ['答えたあとは解説と出典が出る', '点線の用語は、押すと意味が出る'] },
   { id: 'tactics', title: '予告と作戦', coaches: ['intent', 'preview', 'tactics'], image: 'howto/tactics.webp',
-    lines: ['敵の上の札は次の行動の予告。次の問題の札も見える', '問題文の前に、守る・ふつう・攻めるを選ぶ'] },
+    lines: ['左上の札は敵の次の行動の予告。次の問題の札も見える', '問題文の前に、守る・ふつう・攻めるを選ぶ'] },
   { id: 'counter', title: '反撃と力尽きて帰還', coaches: ['counter', 'exhaust'], image: 'howto/counter.webp',
     lines: ['倒しきれないと、正解しても反撃が来る', '正解のターンの反撃で力尽きたら、拾った物は持ち帰れる'] },
   { id: 'ramp', title: '連続正解と難問', coaches: ['ramp', 'rampReset'], image: 'howto/ramp.webp',

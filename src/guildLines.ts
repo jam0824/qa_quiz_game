@@ -78,3 +78,23 @@ export function chooseGuildLine(o: {
   if (o.library && !o.told.includes('library')) return { line: LIBRARY_LINE, tell: 'library' };
   return { line: o.pick(o.hero ? [...GUILD_HERO, ...GUILD_IDLE] : GUILD_IDLE) };
 }
+
+/** 特別依頼を受ける画面の、受付のひと言（place は行けるようになる地域）。決まり（HPは満タン・1体だけ）は窓の表で分かるので言わない */
+export const SPECIAL_ACCEPT: readonly ((place: string) => ClerkLine)[] = [
+  p => [`${p}の問題の下見にもなりますよ。`, 'smile'],
+  () => ['依頼主さん、困っているみたいです。力を貸してあげてくださいね。', 'worry'],
+  () => ['この依頼の相手、ちょっと手ごわいと聞きました。', 'worry'],
+  () => ['特別依頼は、ギルドでも人気なんですよ。', 'joy'],
+  p => [`${p}の話、わたしも聞いてみたいです。帰ったら教えてくださいね。`, 'shy'],
+  () => ['お礼の品、わたしも見たことがないんです。……ちょっと気になります。', 'surprise'],
+];
+
+/** 昇格したあとの、受付のひと言（rank は上がったランク。S は別の台詞） */
+export const RANK_UP: readonly ((rank: string) => ClerkLine)[] = [
+  r => [`${r}ランクへの昇格、おめでとうございます！`, 'joy'],
+  r => [`${r}ランク、おめでとうございます！ 新しい紋章、よくお似合いです。`, 'joy'],
+  () => ['昇格、おめでとうございます！ ギルドカード、さっそく書き換えますね。', 'joy'],
+  r => [`${r}ランクですね……！ わたしまでうれしくなっちゃいました。`, 'shy'],
+  () => ['おめでとうございます！ 試験官さんも感心していましたよ。', 'surprise'],
+  r => [`${r}ランクの冒険者さん、誕生ですね！`, 'joy'],
+];

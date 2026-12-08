@@ -91,13 +91,15 @@ describe('地下迷宮の女神の台詞', () => {
     for (const [text] of DL.GATE_OPEN) expect(text).not.toMatch(/賭け金|倍で返|所持金/);
   });
 
-  it('イベントの説明には、呼ぶ側の数字が入る', () => {
-    for (const f of DL.EVENT_TEXT.debt) expect(f('70G')).toContain('70G');
+  it('イベントの説明には、ボタンに数字が無いものだけ、呼ぶ側の数字が入る（ボタンに出ているものは、女神が読み上げない。28回目）', () => {
     for (const f of DL.EVENT_TEXT.pair) expect(f('8G')).toContain('8G');
     for (const f of DL.EVENT_TEXT.regression) expect(f(20, 10)).toMatch(/20[\s\S]*10/);
-    for (const f of DL.EVENT_TEXT.review) expect(f(10)).toContain('10');
     for (const f of DL.EVENT_TEXT.outage) expect(f('70G', 10)).toMatch(/70G[\s\S]*10/);
-    for (const f of DL.EVENT_TEXT.flaky) expect(f(5)).toContain('+5秒');
+    for (const f of DL.EVENT_TEXT.debt) expect(f('70G')).not.toMatch(/70G|前借り/);
+    for (const f of DL.EVENT_TEXT.trap) expect(f()).not.toMatch(/2倍|予告/);
+    for (const f of DL.EVENT_TEXT.review) expect(f(10)).not.toMatch(/10|答え直/);
+    for (const f of DL.EVENT_TEXT.flaky) expect(f(5)).not.toMatch(/5秒|半分/);
+    for (const k of ['debt', 'trap', 'review', 'flaky'] as const) for (const [t] of DL.EVENT_TAKEN[k]) expect(t, k).not.toMatch(/次の敵|2倍|答え直|時間がのびる|1回だけ/);
     for (const f of DL.OUTAGE_WON) expect(f('70G')[0]).toContain('70G');
     for (const f of DL.OUTAGE_LOST) expect(f(33)[0]).toContain('33');
   });
@@ -115,6 +117,8 @@ describe('地域の連戦・手配書・ボス・試験の女神の台詞', () =
       ...at(15, QL.QUEST_FALLEN),
       ...at(10, QL.QUEST_EXHAUSTED, QL.BOSS_NEXT, QL.BOSS_NEXT_HURT, QL.BOSS_FALLEN),
       ...at(8, QL.FINAL_FALLEN, QL.EXAM_FAILED_CLOSE, QL.EXAM_FAILED),
+      // 節目（ボス・地域・特別依頼・昇格）は地域の数だけ出るので、地域の数（9）に近い本数（1本の型のままだった。28回目）
+      ...at(8, QL.BOSS_CARD, QL.ANSWER_CARD, QL.REGION_CLEAR, QL.SPECIAL_WON, QL.EXAM_READY),
     ];
     for (const [l, n] of rules) expect(l.length).toBeGreaterThanOrEqual(n);
     expect(rules.length).toBe(Object.keys(QL).length);
@@ -139,6 +143,13 @@ describe('地域の連戦・手配書・ボス・試験の女神の台詞', () =
     expect(said.filter(([text]) => text.includes('ENEMY') || text.includes('CARD')).length).toBeGreaterThanOrEqual(said.length / 2);
   });
 
+  it('節目の台詞は、名前を入れて言う（ボス・カード・地域・お礼の品・ランク）', () => {
+    expect(QL.BOSS_CARD.every(f => /BOSS|CARD/.test(f('BOSS', 'CARD')[0]))).toBe(true);
+    expect(QL.ANSWER_CARD.filter(f => f('FIELD', 'CARD')[0].includes('CARD')).length).toBeGreaterThanOrEqual(QL.ANSWER_CARD.length - 1);
+    expect(QL.REGION_CLEAR.every(f => f('PLACE')[0].includes('PLACE'))).toBe(true);
+    expect(QL.EXAM_READY.every(f => !/合格したら/.test(f('D')))).toBe(true);
+  });
+
   it('ボスの手前で HP が少ないときの台詞は、残りのHPを言う', () => {
     for (const f of QL.BOSS_NEXT_HURT) expect(f(37)[0]).toContain('37');
   });
@@ -147,6 +158,13 @@ describe('地域の連戦・手配書・ボス・試験の女神の台詞', () =
 describe('遺物を選ぶ画面の女神のおしゃべり（「どれにする？」だけでは面白みがなかった。2026-12-08）', () => {
   const ctx = (o: Partial<DL.RelicTalkCtx> = {}): DL.RelicTalkCtx => ({ offers: ['log', 'assertion', 'lamp'], held: [], hp: 80, maxHp: 100, floor: 3, first: false, ...o });
   const kinds = (c: DL.RelicTalkCtx) => new Set(Array.from({ length: 50 }, (_, i) => DL.relicTalk(c, () => i / 50).kind));
+
+  it('誓約で予告を消した潜りでは、モニタリングの灯をすすめない（灯は誓約には効かない。28回目）', () => {
+    const said = Array.from({ length: 50 }, (_, i) => DL.relicTalk(ctx({ held: ['toggle'], dark: true }), () => i / 50));
+    expect(said.some(t => t.kind === 'relic' && t.relic === 'lamp')).toBe(false);
+    expect(said.some(t => t.kind === 'pair' && t.pair.includes('lamp'))).toBe(false);
+    expect(said.some(t => t.kind === 'relic')).toBe(true);
+  });
 
   it('初めて選ぶときは、遺物の決まりにふれる最初の台詞', () => {
     expect(DL.relicTalk(ctx({ first: true }), () => 0.5).kind).toBe('first');

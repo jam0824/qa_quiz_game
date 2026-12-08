@@ -163,9 +163,14 @@ const SEE = `(() => {
     s.style.cssText = 'position:absolute;opacity:0;font-size:1px;pointer-events:none';
     img.after(s);
   });
-  const btns = [...document.querySelectorAll('button, [data-act]')].filter(b => vis(b) && !b.disabled && !b.closest('[inert]'));
+  // 女神の案内（光る輪と吹き出し）が出ているあいだは、人の指は暗い板に当たって後ろのボタンを押せない。
+  // だから押せるのは案内（押すと次へ）と「とばす」だけにする（後ろの答えまで押せてしまい、案内が重なって見えた。28回目のプレイテスト）
+  const coach = document.querySelector('.coach');
+  const btns = coach
+    ? [coach, ...coach.querySelectorAll('button')].filter(vis)
+    : [...document.querySelectorAll('button, [data-act]')].filter(b => vis(b) && !b.disabled && !b.closest('[inert]'));
   // 「2つ選べ」で選んでいる選択肢は光って見えるので、文字でも分かるようにする
-  const list = btns.map((b, i) => { b.dataset.pt = i + 1; return '[' + (i + 1) + '] ' + (b.getAttribute('aria-pressed') === 'true' ? '（選んでいる）' : '') + b.innerText.replace(/\\s+/g, ' ').trim(); });
+  const list = btns.map((b, i) => { b.dataset.pt = i + 1; return '[' + (i + 1) + '] ' + (b === coach ? '（女神の案内。押すと次へ）' + (coach.querySelector('.coach-body p')?.innerText || '').replace(/\\s+/g, ' ').trim() : '') + (b.getAttribute('aria-pressed') === 'true' ? '（選んでいる）' : '') + (b === coach ? '' : b.innerText.replace(/\\s+/g, ' ').trim()); });
   const dis = [...document.querySelectorAll('button:disabled')].filter(vis).map(b => '(押せない) ' + b.innerText.replace(/\\s+/g, ' ').trim());
   const inputs = [...document.querySelectorAll('input')].filter(vis).map(i => '(入力欄) ' + (i.placeholder || i.name) + ' = ' + i.value);
   // ドラッグで動かすカード（d番号）と、置ける場所（t番号）
