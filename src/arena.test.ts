@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   LEAGUES, LEAGUE_IDS, CONTESTANTS, PLAYER, PRELIM_QUESTIONS, FINAL_QUESTIONS, SEATS, FINALISTS, ROOT_IDS,
-  scoreOf, limitOf, npcAnswer, startTournament, markOf, roundRows, finalists, placing, settle, newArena, arenaOf,
+  scoreOf, limitOf, hasTie, npcAnswer, startTournament, markOf, roundRows, finalists, placing, settle, newArena, arenaOf,
   canEnter, entryFee, contestant, questionOf, seededRng, recordTimes, SHORT_NAMES, afterReload,
   type Tournament, type Mark, type ArenaRecord,
 } from './arena';
@@ -284,6 +284,13 @@ describe('組の上がり下がり', () => {
   it('いちばん上まで行った組を覚える', () => {
     const r = finish({ ...newArena(), league: 'integration', best: 'integration' }, 'integration', 'win');
     expect(r.record.best).toBe('system');
+  });
+});
+
+describe('同点', () => {
+  it('同じ点の人がいるときだけ、同点の決め方を出す（いつも出していて、説明が多すぎた）', () => {
+    expect(hasTie([{ points: 452 }, { points: 452 }, { points: 300 }])).toBe(true);
+    expect(hasTie([{ points: 452 }, { points: 451 }, { points: 300 }])).toBe(false);
   });
 });
 

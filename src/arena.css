@@ -192,7 +192,6 @@
 .a-word.inline { display: inline-block; height: 1.8em; margin: 0 0 0 .3em; vertical-align: middle; animation: a-word-in .5s .6s both; }
 @keyframes a-word-in { from { transform: scale(2) rotate(-4deg); opacity: 0; } to { transform: none; opacity: 1; } }
 .a-place-head { margin: 0 0 .2em; font-family: var(--font-display); font-size: 2.6em !important; color: #7a3a12; }
-.a-sub { margin: 0 0 .4em; font-weight: 800; color: #6b5a44; font-size: .9em; }
 .a-standings { list-style: none; margin: 0; padding: 0; display: grid; gap: .15em; }
 .a-standings li {
   display: grid; grid-template-columns: 1.6em 1.8em 1fr auto 4.2em; align-items: center; gap: .5em; padding: .08em .6em; font-size: .95em;
@@ -209,9 +208,17 @@
 .a-correct { font-size: .8em; color: #6b5a44; white-space: nowrap; }
 .a-pts { text-align: right; font-family: var(--font-display); font-variant-numeric: tabular-nums; }
 .a-pts small { font-size: .7em; margin-left: .1em; }
-.a-result-body { display: grid; grid-template-columns: 1.15fr 1fr; gap: 1em; align-items: start; margin-bottom: .8em; }
-.a-result-stats { font-size: 1.02em; }
+.a-result-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: .2em; align-items: start; margin-bottom: .6em; }
 .a-up { color: #1f7f6c; }
+/* 結果の画面で、いちばん大事な数字（決勝の点）を見出しのすぐ下に大きく出す */
+.a-score { margin: 0 0 .2em; font-weight: 800; font-size: 1.05em; }
+.a-score b { font-family: var(--font-display); font-size: 1.8em; color: #7a3a12; font-variant-numeric: tabular-nums; }
+.a-score-sub { margin: 0 0 .3em; font-weight: 800; }
+.a-result-stats { margin: .3em 0 0; font-size: .9em; font-weight: 700; color: #6b5a44; }
+/* 同点の決め方（同じ点の人がいるときだけ） */
+.a-tie { margin: .3em 0 0; font-size: .85em; font-weight: 700; color: #6b5a44; }
+.a-wear-hint { margin: 0; font-size: .8em; font-weight: 800; color: #6b5a44; }
+.a-card[data-act] { cursor: pointer; }
 .a-down { color: #b22a1a; }
 .a-new-titles { display: grid; justify-items: center; gap: .2em; margin: 0 0 .3em; }
 .a-new-plates { display: flex; flex-wrap: wrap; justify-content: center; gap: .3em .6em; }
@@ -237,14 +244,16 @@
 .a-records h4 { margin: .8em 0 .3em; font-size: .95em; color: #7a3a12; border-bottom: 2px solid rgba(184, 134, 46, .5); }
 .a-wearing { display: flex; flex-wrap: wrap; align-items: center; gap: .4em; font-weight: 800; }
 .a-titles { display: grid; grid-template-columns: repeat(auto-fill, minmax(15em, 1fr)); gap: .4em .8em; }
-.a-title-row { display: grid; grid-template-columns: auto; justify-items: start; gap: .1em; padding: .2em .3em; background: none; border: 0; border-radius: .4em; font: inherit; color: var(--ink); text-align: left; position: relative; }
-button.a-title-row { cursor: pointer; }
-button.a-title-row:hover { background: rgba(255, 240, 200, .6); }
+.a-title-row { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: .15em; padding: .2em .3em; border-radius: .4em; color: var(--ink); text-align: left; position: relative; }
+.a-title-pick { display: grid; justify-items: start; gap: .1em; width: 100%; padding: 0; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.a-title-pick:hover, .a-title-row.open { background: rgba(255, 240, 200, .6); }
+/* 条件と「名乗る」は、押したときだけ出す */
+.a-title-more { display: none; justify-items: start; gap: .2em; }
+.a-title-row.open .a-title-more { display: grid; }
 .a-title-row small { font-size: .72em; line-height: 1.35; color: #6b5a44; font-weight: 700; padding-left: .3em; }
 .a-title-row.wearing { background: rgba(185, 205, 245, .7); }
 /* 賞金が足りずに挑めないときのわけ */
 .a-short { margin: .4em 0 0; font-size: .8em; font-weight: 800; color: #b22a1a; }
-.a-forms { color: #6b5a44; font-size: .85em; }
 /* 数を積み上げる称号の進み具合 */
 .a-progress { box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: .4em; padding-left: .3em; font-size: .72em; font-weight: 800; color: #6b5a44; }
 .a-progress-bar { flex: 1; min-width: 4em; max-width: 9em; height: .5em; background: rgba(107, 90, 68, .2); border-radius: 999px; overflow: hidden; }
@@ -259,6 +268,16 @@ button.a-title-row:hover { background: rgba(255, 240, 200, .6); }
 .a-share-text { font-weight: 800; font-size: .9em; text-align: left; margin: .6em 0; overflow-wrap: anywhere; }
 .a-share .m-accept-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: .5em; }
 .a-share a.big-button { text-decoration: none; }
+.a-share-zoom-btn { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.a-share-hint { margin: .3em 0 0; }
+/* 共有の絵を大きく見る窓：スマホでは画面の幅の2倍で出し、左右に動かして見る */
+.a-zoom { position: absolute; inset: 0; z-index: 62; overflow: auto; display: flex; background: rgba(6, 4, 10, .9); cursor: zoom-out; }
+.a-zoom img { display: block; flex: none; margin: auto; width: max(100%, min(200vw, 1200px)); max-width: 1200px; height: auto; }
+.a-zoom-hint { position: fixed; left: 50%; bottom: calc(1em + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; padding: .2em .8em; border-radius: 999px; background: rgba(0, 0, 0, .6); color: #fff; font-size: .9em; font-weight: 800; pointer-events: none; }
+/* 挑戦料を払う前の確かめ */
+.a-confirm-card { width: min(92%, 28em); overflow: visible; }
+.a-confirm-text { margin: .5em 0 .2em; text-align: left; font-weight: 700; }
+.a-confirm-money { margin: 0 0 .6em; font-weight: 800; font-size: 1.1em; }
 
 /* ===== 縦持ちのスマホ ===== */
 @media (max-aspect-ratio: 4/5) {
@@ -277,29 +296,39 @@ button.a-title-row:hover { background: rgba(255, 240, 200, .6); }
   .a-seats { padding: calc(2.5% + env(safe-area-inset-top)) 1.5% 0 17%; }
   .a-seat-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25em; }
   .a-seat-row.n4 { width: 100%; }
-  /* 席が狭いので、顔を小さくして名前に幅を回す（317幅で「あ…」と切れていた） */
-  .a-seat { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'face name' 'face pts'; justify-items: start; align-items: center; column-gap: .2em; padding: .2em .25em; }
-  .a-seat-face { grid-area: face; width: 1.7em; }
-  .a-seat-name { grid-area: name; font-size: .64em; text-overflow: clip; }
+  /* 席が狭いので、上の段に小さい顔と点、下の段に席の幅いっぱいの名前を置く
+     （顔の横に名前と点を積んでいたころは、名前が 8.3px・点が 10.4px で読みにくかった。UI/UX の見直し、2026-12-08） */
+  .a-seat { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'face pts' 'name name'; justify-items: start; align-items: center; column-gap: .2em; row-gap: .05em; padding: .2em .3em; }
+  .a-seat-face { grid-area: face; width: 1.45em; }
+  .a-seat-name { grid-area: name; justify-self: center; font-size: .9em; text-overflow: clip; }
   .a-seat-name .full { display: none; }
   .a-seat-name .short { display: inline; }
-  .a-seat-pts { grid-area: pts; font-size: .8em; }
+  .a-seat-pts { grid-area: pts; justify-self: end; font-size: 1.05em; }
   /* ○×は顔の上に重ねる（名前の頭の字と点の頭の数字にかかり、「311」が「511」に見えた。27回目）。
-     顔の中心は、席の左の余白 .25em ＋ 顔の幅 1.7em の半分＝1.1em（○×の字の大きさ 1.6em で割って .69em） */
-  .a-seat-mark { top: 50%; left: .69em; font-size: 1.6em; transform: none; translate: -50% -50%; }
+     顔の中心は、席の左の余白 .3em ＋ 顔の幅 1.45em の半分＝およそ 1em（○×の字の大きさ 1.4em で割って .7em） */
+  .a-seat-mark { top: .15em; left: .7em; font-size: 1.4em; transform: none; translate: -50% 0; }
   .a-seat.ok .a-seat-mark, .a-seat.ng .a-seat-mark { animation-name: a-mark-face; }
   .a-seat-rank { display: none; }
   /* 左下の「第N問 / 8」の札に重ならないよう、右に寄せる */
   .a-callout { margin-top: .35em; max-width: 68%; align-self: flex-end; }
   .a-callout img { width: 2em; height: 2em; }
-  .a-callout p { font-size: .82em; }
+  /* いちばん長い台詞（約45字）でも下の窓にかからない大きさ（.82em＝10.7px から上げた） */
+  .a-callout p { font-size: .92em; }
+  .a-sheet-rank, .m-arena-sheet small { font-size: 1em; }
+  /* 小さすぎた補助の字（9〜10px）を、11〜12px に上げる（UI/UX の見直し、2026-12-08） */
+  .a-card small { font-size: .85em; }
+  .a-correct { font-size: .95em; }
+  .a-note { font-size: .9em; }
+  .a-wear small { font-size: .85em; }
+  .a-title-row small, .a-progress { font-size: .9em; }
   .a-result-body { grid-template-columns: 1fr; }
   .m-center.a-result-wrap { padding: calc(1% + env(safe-area-inset-top)) 1.5% calc(var(--talk-h, 22%) + 1%); }
   .a-standings li { grid-template-columns: 1.3em 1.9em 1fr auto 3.6em; gap: .35em; padding: .15em .4em; font-size: .92em; }
   .a-standings .a-face { width: 1.9em; height: 1.9em; }
   .a-word.head { height: 3em; }
   .a-records-body { grid-template-columns: 1fr; }
-  .a-titles { grid-template-columns: 1fr; }
+  /* スマホも札は1列（2列にすると札の字が 10px 以下になった）。条件は押したときだけ出すので、並ぶのは札と進み具合の棒だけ */
+  .a-titles { grid-template-columns: minmax(0, 1fr); gap: .15em; }
 }
 @media (prefers-reduced-motion: reduce) {
   .a-entrance.fly .a-card, .a-standings li, .a-word.head, .a-wear, .a-stand.enter, .a-callout.pop, .a-seat-mark, .a-slam, .a-spot-plate { animation: none !important; }

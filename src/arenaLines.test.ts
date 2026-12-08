@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   chooseReaction, lastQuestionLine, runnerUpLine, speaker, finalMargin, CLOSE_GAP, NEW_TITLE, PROMOTE, LINES_PER_SCENE, REACT_FASTEST_OTHER, REACT_QUICKEST_ME,
-  FINAL_END_ME_CLOSE, FINAL_END_OTHER, FINAL_END_ME_REVERSAL, FINAL_END_OTHER_REVERSAL, LAST_FINAL_OPEN, FINAL_REST, type ReactionCtx,
+  FINAL_END_ME_CLOSE, FINAL_END_OTHER, FINAL_START, FINAL_END_ME_REVERSAL, FINAL_END_OTHER_REVERSAL, LAST_FINAL_OPEN, FINAL_REST, type ReactionCtx,
 } from './arenaLines';
 
 /** 予選の途中の1問：自分はふつうに正解、トップは前と同じ */
@@ -161,6 +161,12 @@ describe('名前の呼び方', () => {
   it('ルートコーズの名前は「」で囲み、文が崩れないようにする（「性能はリリース後に」が正解）', () => {
     expect(speaker('性能はリリース後に', true)).toBe('「性能はリリース後に」');
     expect(speaker('りん', false)).toBe('りん');
+  });
+});
+
+describe('決勝の始まりの台詞', () => {
+  it('どの台詞でも「全員0点から」を言う（予選の結果の画面の説明を外し、決勝が始まるときに言うことにした）', () => {
+    for (const text of FINAL_START) expect(text).toMatch(/0点から/);
   });
 });
 

@@ -4,7 +4,7 @@
 import './arena.css';
 import {
   LEAGUES, LEAGUE_IDS, PLAYER, PRELIM_QUESTIONS, FINAL_QUESTIONS, FINALISTS, GENRE_LABEL, SHORT_NAMES,
-  afterReload, arenaOf, canEnter, contestant, entryFee, finalists, limitOf, markOf, placing, questionOf, roundRows, settle, startTournament,
+  afterReload, arenaOf, canEnter, hasTie, contestant, entryFee, finalists, limitOf, markOf, placing, questionOf, roundRows, settle, startTournament,
   type ArenaRecord, type LeagueId, type Mark, type Tournament,
 } from './arena';
 import { TITLES, TITLE_GROUPS, TITLE_IDS, notable, showcase, type Tier, type TitleId } from './arenaTitles';
@@ -93,8 +93,8 @@ export const plate = (id: TitleId, cls = '') => {
   return `<span class="a-plate t-${t.tier} ${cls}" style="--plate: url('${new URL(asset(PLATES[t.tier]), document.baseURI).href}'); --len: ${[...t.name].length}"><span>${esc(t.name)}</span></span>`;
 };
 const titleTag = (id: TitleId | null) => (id ? `【${TITLES[id].name}】` : '');
-/** 賞金が足りずに挑めないとき、ボタンの下にわけを出す */
-const shortNote = (fee: number, money: number) => `<p class="a-short">賞金が足りません（あと ${gold(fee - money)}）。クエストで稼いでから挑戦しよう</p>`;
+/** 賞金が足りずに挑めないとき、いくら足りないかを出す（稼ぎ方はキララが言う） */
+const shortNote = (fee: number, money: number) => `<p class="a-short">賞金があと ${gold(fee - money)} 足りない</p>`;
 const wordImg = (w: keyof typeof WORDS, cls = '') => `<img class="a-word ${cls}" src="${asset(WORDS[w])}" alt="">`;
 
 // ===== 大会の途中（読み込み直しても続きから） =====
@@ -157,7 +157,6 @@ function lobby(line?: Line) {
   const fee = entryFee(r, r.league);
   const can = canEnter(r, s.money);
   line ??= pending ? (pending.asking === pending.player.length ? ['大会の途中ですよ！ 出ていた問題は時間切れになっちゃいますけど、続きからいきましょう！', 'sorry'] : ['大会の途中ですよ！ 続きから戦いましょう！', 'point']) : !can ? pick('poor', AL.LOBBY_POOR) : !r.trialUsed ? say(AL.LOBBY_FIRST[0]) : r.champion ? pick('champ', AL.LOBBY_CHAMPION) : pick('lobby', AL.LOBBY);
-  const forms = r.league === 'unit' ? '4択・○×' : r.league === 'integration' ? '4択・○×・計算・2つ選べ' : 'すべて（並べ替え・組み合わせも）';
   ctx.render('arena', `
     ${bgPicture('prelim')}${shade()}
     ${stand(line[1])}
@@ -170,11 +169,9 @@ function lobby(line?: Line) {
           <div class="a-lobby-info">
             <h2>${L.name}${r.champion ? '<span class="a-champ-tag">最終防衛線</span>' : ''}</h2>
             <dl class="m-dl">
-              <dt>出題</dt><dd>全部の分野から ${PRELIM_QUESTIONS + FINAL_QUESTIONS}問<br><small class="a-forms">答え方：${forms}</small></dd>
               <dt>挑戦料</dt><dd class="a-money">${fee ? `${coin()}${gold(fee)}` : '<b class="a-free">お試し 無料</b>'}</dd>
               <dt>賞金</dt><dd class="a-money${can ? '' : ' short'}">${coin()}${gold(s.money)}</dd>
               <dt>名乗る称号</dt><dd>${r.wearing ? plate(r.wearing, 'small') : '<span class="a-none">なし</span>'}</dd>
-              <dt>戦績</dt><dd>${r.entries}戦 ・ 優勝${r.wins}回 ・ 最長${r.bestStreak}連覇</dd>
             </dl>
           </div>
         </div>
@@ -189,8 +186,37 @@ function lobby(line?: Line) {
     back: () => ctx.toGuild(),
     records: () => records(),
     resume: () => pending && resumeMatch(pending),
-    go: () => enter(),
+    go: () => (fee ? confirmPay(fee, enter) : enter()),
   });
+}
+
+/**
+ * 挑戦料を払う前に確かめる（お試しの無料の1回は確かめない）。押しまちがいで 150G を使った人がいた（27回目のプレイテスト）。
+ * 取り消しではなく先に確かめる：入場のあとに取り消せると、相手の顔ぶれを見て選び直せてしまうため
+ */
+function confirmPay(fee: number, onOk: () => void) {
+  const money = ctx.save().money;
+  const box = document.createElement('div');
+  box.className = 'a-share a-confirm';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', '挑戦料を払う');
+  box.innerHTML = `<div class="window m-card a-share-card a-confirm-card">
+    <div class="m-accept-head">${LEAGUES[rec().league].name}に挑戦する？</div>
+    <p class="a-confirm-money">賞金 ${coin()}${gold(money)} → ${coin()}${gold(money - fee)}</p>
+    <div class="m-accept-buttons">
+      <button class="big-button sub" data-pay="no">やめる</button>
+      <button class="big-button" data-pay="ok">挑戦する（${gold(fee)}）</button>
+    </div>
+  </div>`;
+  document.getElementById('screen')!.appendChild(box);
+  box.addEventListener('click', e => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-pay]');
+    if (!el && e.target !== box) return;
+    playSe('select');
+    box.remove();
+    if (el?.dataset.pay === 'ok') onOk();
+  });
+  box.querySelector<HTMLElement>('[data-pay="no"]')?.focus();
 }
 
 /** 挑戦料を払って大会を組み、入場へ */
@@ -217,7 +243,8 @@ function seatCard(id: string, i: number, spot: boolean) {
   }
   const c = contestant(id);
   const tag = c.kind === 'root' ? '<small class="a-tag root">ルートコーズ</small>' : `<small class="a-tag">${c.rank}ランク</small>`;
-  return `<div class="a-card ${c.kind}" ${attrs}><img class="a-face" src="${asset(c.face)}" alt=""><b>${esc(c.name)}</b>${tag}<small class="a-fav">得意：${c.fav.length > 3 ? '全分野' : c.fav.map(g => GENRE_LABEL[g]).join('・')}</small></div>`;
+  // 得意な分野は、札を押したときだけ出す（札に全部を書くと詰めこみすぎだった。2026-12-08）
+  return `<div class="a-card ${c.kind}" ${attrs} data-act="fav" title="押すと得意な分野"><img class="a-face" src="${asset(c.face)}" alt=""><b>${esc(c.name)}</b>${tag}<small class="a-fav" hidden>得意：${c.fav.length > 3 ? '全分野' : c.fav.map(g => GENRE_LABEL[g]).join('・')}</small></div>`;
 }
 
 /** 入場：8人の札が順に出てくる。step 0 は呼び込み、step 1 は自分の紹介、step 2 で予選へ */
@@ -235,6 +262,7 @@ function entrance(t: Tournament, step: number) {
     </div>
     ${call(line)}`, {
     next: () => entrance(t, 1),
+    fav: el => el.querySelector('.a-fav')?.toggleAttribute('hidden'),
     go: () => void round(t, 'prelim'),
   });
 }
@@ -456,13 +484,15 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
 // ===== 予選の結果 =====
 function standings(t: Tournament, kind: 'prelim' | 'final', cutAt = 0) {
   const rows = roundRows(t, kind);
+  // 同点の決め方は、同じ点の人がいるときだけ出す（いつも出していて、説明が多すぎた）
+  const tie = hasTie(rows) ? '<p class="a-tie">同点は、正解の数 → 答えた時間の合計で決めたよ</p>' : '';
   return `<ol class="a-standings">${rows.map((r, i) => {
     const me = r.id === PLAYER;
     const c = me ? null : contestant(r.id);
     return `<li class="${me ? 'me' : ''}${cutAt && i < cutAt ? ' pass' : ''}${cutAt && i === cutAt - 1 ? ' edge' : ''}" style="--i:${rows.length - 1 - i}">
       <span class="a-place">${i + 1}</span><img class="a-face" src="${asset(me ? PLAYER_SEAT : c!.face)}" alt="">
       <b>${esc(me ? playerName() : c!.name)}</b><span class="a-correct">${r.correct}問正解</span><span class="a-pts">${r.points}<small>点</small></span></li>`;
-  }).join('')}</ol>`;
+  }).join('')}</ol>${tie}`;
 }
 
 function prelimResult(t: Tournament) {
@@ -479,7 +509,6 @@ function prelimResult(t: Tournament) {
       <div class="window m-card a-result">
         <div class="a-result-scroll">
           ${wordImg(pass ? 'pass' : 'out', 'head')}
-          <p class="a-sub">予選の結果（上位${FINALISTS}人が決勝へ。決勝の点は0から）<br><small>同じ点なら、正解の数が多いほう → 答えた時間の合計が短いほうが上</small></p>
           ${standings(t, 'prelim', FINALISTS)}
         </div>
         <div class="a-result-foot"><div class="m-accept-buttons">${pass ? btn('final', '決勝へ！', 'big-button', 'data-focus') : btn('result', '結果へ', 'big-button', 'data-focus')}</div></div>
@@ -552,21 +581,17 @@ function result(t: Tournament, r: Settled) {
       <div class="window m-card a-result final">
         <div class="a-result-scroll">
           ${word ? wordImg(word, 'head') : `<h2 class="a-place-head">${r.place}位</h2>`}
-          ${shown.length ? `<div class="a-new-titles">${wordImg('title', 'small')}<div class="a-new-plates">${shown.map(id => `<button class="a-wear${rec().wearing === id ? ' on' : ''}" data-act="wear" data-title="${id}" title="名乗る">${plate(id)}<small>${rec().wearing === id ? '名乗っている' : '押すと名乗る'}</small></button>`).join('')}</div></div>` : ''}
+          <p class="a-score">${emblem(t.league, 'tiny')}${L.name} ・ ${pts.final !== undefined ? `決勝 <b>${pts.final}</b>点` : `予選 <b>${pts.prelim}</b>点`}</p>
+          ${r.promoted ? `<p class="a-score-sub a-up">${emblem(r.promoted, 'tiny')}${LEAGUES[r.promoted].name}へ昇格！${wordImg('promote', 'inline')}</p>` : ''}
+          ${r.demoted ? `<p class="a-score-sub a-down">${LEAGUES[r.demoted].name}へ降格</p>` : ''}
+          ${/* 新しい称号は珍しい札から3枚まで（5枚並べると、スマホで点と表とボタンが流さないと見えなかった。残りは称号・記録で名乗れる） */ ''}
+          ${shown.length ? `<div class="a-new-titles">${wordImg('title', 'small')}<div class="a-new-plates">${shown.slice(0, 3).map(id => `<button class="a-wear${rec().wearing === id ? ' on' : ''}" data-act="wear" data-title="${id}" title="名乗る">${plate(id)}<small>${rec().wearing === id ? '名乗っている' : ''}</small></button>`).join('')}</div><p class="a-wear-hint">押すと名乗れるよ${shown.length > 3 ? `（ほか${shown.length - 3}個は「称号・記録」で）` : ''}</p></div>` : ''}
           <div class="a-result-body">
             <div class="a-result-left">
               ${standings(t, finalRows ? 'final' : 'prelim', finalRows ? 0 : FINALISTS)}
             </div>
             <div class="a-result-right">
-              <dl class="m-dl a-result-stats">
-                <dt>組</dt><dd>${emblem(t.league, 'tiny')}${L.name}</dd>
-                <dt>順位</dt><dd><b>${r.place}位</b> / ${t.seats.length}人</dd>
-                ${pts.final !== undefined ? `<dt>決勝の点</dt><dd><b>${pts.final}点</b> <small class="a-note">順位はこの点で決まる</small></dd>` : ''}
-                <dt>予選の点</dt><dd>${pts.prelim}点</dd>
-                <dt>正解</dt><dd>${t.player.filter(m => m.correct).length} / ${t.player.length}問</dd>
-                ${r.promoted ? `<dt>昇格</dt><dd class="a-up">${emblem(r.promoted, 'tiny')}${LEAGUES[r.promoted].name}へ！${wordImg('promote', 'inline')}</dd>` : ''}
-                ${r.demoted ? `<dt>降格</dt><dd class="a-down">${LEAGUES[r.demoted].name}へ</dd>` : ''}
-              </dl>
+              <p class="a-result-stats">${pts.final !== undefined ? `予選 ${pts.prelim}点 ・ ` : ''}${t.player.filter(m => m.correct).length}/${t.player.length}問正解</p>
             </div>
           </div>
         </div>
@@ -583,7 +608,7 @@ function result(t: Tournament, r: Settled) {
     ${tapTalk(lines)}`, {
     share: () => void openShare(t, r),
     lobby: () => lobby(),
-    again: () => enter(),
+    again: () => (nextFee ? confirmPay(nextFee, enter) : enter()),
     // 名乗る：画面を描き直さずに札の印だけ替える（描き直すと、キララの台詞が最初からやり直しになっていた）
     wear: el => {
       const id = el.dataset.title as TitleId;
@@ -591,7 +616,7 @@ function result(t: Tournament, r: Settled) {
       document.querySelectorAll<HTMLElement>('.a-wear').forEach(b => {
         const on = b.dataset.title === id;
         b.classList.toggle('on', on);
-        b.querySelector('small')!.textContent = on ? '名乗っている' : '押すと名乗る';
+        b.querySelector('small')!.textContent = on ? '名乗っている' : '';
       });
     },
     talk: el => {
@@ -623,6 +648,15 @@ function confetti() {
 const progressBar = (p?: [number, number]) => (p
   ? `<span class="a-progress"><span class="a-progress-bar"><i style="width:${Math.round((p[0] / p[1]) * 100)}%"></i></span><b>${p[0]} / ${p[1]}</b><span>あと ${p[1] - p[0]}</span></span>`
   : '');
+/** 名乗る称号を変えて描き直す。一覧の流した位置はそのまま */
+function redraw(change: () => void) {
+  const top = document.querySelector('.a-records-body')?.scrollTop ?? 0;
+  change();
+  records();
+  const body = document.querySelector('.a-records-body');
+  if (body) body.scrollTop = top;
+}
+
 function records() {
   const r = rec();
   const owned = r.titles.length;
@@ -652,24 +686,32 @@ function records() {
             ${TITLE_GROUPS.map(g => `<h4>${g.label}</h4><div class="a-titles">${TITLE_IDS.filter(id => TITLES[id].group === g.group).map(id => {
               const t = TITLES[id];
               const has = r.titles.includes(id);
-              if (!has && t.hidden) return '<div class="a-title-row unknown"><span class="a-plate locked"><span>？？？</span></span><small>？？？</small></div>';
-              return has
-                ? `<button class="a-title-row${r.wearing === id ? ' wearing' : ''}" data-act="wear" data-title="${id}">${plate(id)}<small>${esc(t.how)}</small>${r.wearing === id ? '<i class="a-wear-mark">名乗っている</i>' : ''}</button>`
-                : `<div class="a-title-row locked"><span class="a-plate locked"><span>${esc(t.name)}</span></span><small>${esc(t.how)}</small>${progressBar(t.progress?.(r))}</div>`;
+              // 一覧には札と進み具合だけを並べ、押すと条件と「名乗る」を出す（条件の文を全部並べると、スマホで縦に約5画面ぶんあった。2026-12-08）
+              const row = (cls: string, face: string, more: string) =>
+                `<div class="a-title-row ${cls}"><button class="a-title-pick" data-act="pick" aria-expanded="false">${face}</button><div class="a-title-more">${more}</div></div>`;
+              if (!has && t.hidden) return row('unknown', '<span class="a-plate locked"><span>？？？</span></span>', '<small>条件はひみつ</small>');
+              if (!has) return row('locked', `<span class="a-plate locked" style="--len: ${[...t.name].length}"><span>${esc(t.name)}</span></span>${progressBar(t.progress?.(r))}`, `<small>${esc(t.how)}</small>`);
+              const on = r.wearing === id;
+              return row(`has${on ? ' wearing' : ''}`, `${plate(id)}${on ? '<i class="a-wear-mark">名乗っている</i>' : ''}`,
+                `<small>${esc(t.how)}</small>${on ? '' : btn('wear', '名乗る', 'm-tool-btn', `data-title="${id}"`)}`);
             }).join('')}</div>`).join('')}
           </section>
         </div>
       </div>
     </div>`, {
     back: () => lobby(),
-    wear: el => {
-      setRec({ ...rec(), wearing: el.dataset.title as TitleId });
-      records();
+    pick: el => {
+      const row = el.closest<HTMLElement>('.a-title-row')!;
+      const open = !row.classList.contains('open');
+      document.querySelectorAll<HTMLElement>('.a-title-row.open').forEach(x => {
+        x.classList.remove('open');
+        x.querySelector('.a-title-pick')?.setAttribute('aria-expanded', 'false');
+      });
+      row.classList.toggle('open', open);
+      el.setAttribute('aria-expanded', String(open));
     },
-    unwear: () => {
-      setRec({ ...rec(), wearing: null });
-      records();
-    },
+    wear: el => redraw(() => setRec({ ...rec(), wearing: el.dataset.title as TitleId })),
+    unwear: () => redraw(() => setRec({ ...rec(), wearing: null })),
   });
 }
 
@@ -802,7 +844,7 @@ async function openShare(t: Tournament, r: Settled) {
   box.setAttribute('aria-label', '結果を共有');
   box.innerHTML = `<div class="window m-card a-share-card">
     <div class="m-accept-head">結果を共有</div>
-    ${src ? `<img class="a-share-img" src="${src}" alt="結果の絵">` : ''}
+    ${src ? `<button class="a-share-zoom-btn" data-share="zoom" aria-label="結果の絵を大きく見る"><img class="a-share-img" src="${src}" alt="結果の絵"></button><p class="m-note a-share-hint">絵を押すと大きく見られるよ</p>` : ''}
     <p class="a-share-text">${esc(text)}</p>
     <div class="m-accept-buttons">
       ${canFiles ? '<button class="big-button" data-share="native">絵つきで共有</button>' : ''}
@@ -823,9 +865,24 @@ async function openShare(t: Tournament, r: Settled) {
     if (!el) return;
     playSe('select');
     if (el.dataset.share === 'close') close();
+    if (el.dataset.share === 'zoom') zoomShare(src);
     if (el.dataset.share === 'native' && file) void navigator.share({ files: [file], text, url }).catch(() => {});
   });
   box.querySelector<HTMLElement>('[data-share]')?.focus();
+}
+
+/**
+ * 共有の絵を大きく見る：スマホでは共有の窓の中の絵が幅 230px ほどで、称号の札の字が読めず、投稿する前に確かめられなかった（UI/UX の見直し、2026-12-08）。
+ * 画面の幅の2倍（元の 1200px まで）で出し、左右に動かして見る。押すと戻る
+ */
+function zoomShare(src: string) {
+  const box = document.createElement('div');
+  box.className = 'a-zoom';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', '結果の絵');
+  box.innerHTML = `<img src="${src}" alt="結果の絵"><p class="a-zoom-hint">押すと戻る</p>`;
+  document.getElementById('screen')!.appendChild(box);
+  box.addEventListener('click', () => box.remove());
 }
 
 // ===== 確認用（開発中だけ、main.ts の #arena-… から呼ぶ） =====

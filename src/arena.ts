@@ -305,6 +305,9 @@ export function roundRows(t: Tournament, round: 'prelim' | 'final', upTo?: numbe
 }
 
 /** 予選の上位4人（決勝に進む席） */
+/** 同じ点の人がいるか（いるときだけ、同点の決め方を順位の表の下に出す） */
+export const hasTie = (rows: { points: number }[]): boolean => new Set(rows.map(r => r.points)).size < rows.length;
+
 export function finalists(t: Tournament): string[] {
   return roundRows(t, 'prelim').slice(0, FINALISTS).map(r => r.id);
 }

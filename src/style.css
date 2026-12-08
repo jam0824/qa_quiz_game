@@ -244,6 +244,8 @@ button { font: inherit; color: inherit; }
 .message .explain { margin-top: .5em; font-size: 1em; font-weight: 600; line-height: 1.6; }
 /* 押すと1行の意味が出る用語。字の色は変えず、点線だけ引く（読む邪魔をしない） */
 .term { cursor: pointer; text-decoration: underline dotted #b07a2a; text-decoration-thickness: .12em; text-underline-offset: .22em; border-radius: 3px; }
+/* 押せる範囲を上下に広げる（字の並びは動かさない）。高さ 15px ほどで押しにくかった（押す所は 24px 以上。docs/game_uiux.md、2026-12-08） */
+.term, .message .source a { padding: .35em 0; margin: -.35em 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .term:hover, .term.open { background: #fff0b8; }
 .term:focus-visible { outline: 2px solid #e0a21c; outline-offset: 1px; }
 /* 用語の1行の意味の吹き出し。位置は termTip.ts の showTermTip で、押した用語の上（入らなければ下）に決める */
