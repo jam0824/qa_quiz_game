@@ -170,13 +170,18 @@
 /* ===== 予選の結果・結果 ===== */
 /* 会話の窓（高さは main.ts が --talk-h に測る）の上までに収め、入りきらなければ窓の中を流す */
 .m-center.a-result-wrap { padding: 1.5% 2% calc(var(--talk-h, 18%) + 1.2%) 30%; }
-.a-result { width: min(94%, 44em); max-height: 100%; overflow: auto; box-sizing: border-box; padding-top: .7em; padding-bottom: .9em; }
-.a-result.final { width: min(100%, 52em); }
-/* ボタンは、窓の中を流しても下に見えるようにする */
-.a-result .m-accept-buttons {
-  position: sticky; bottom: -.9em; margin: .5em -1.6em -.9em; padding: .5em 1em .7em; z-index: 2;
-  background: linear-gradient(rgba(250, 240, 220, 0), var(--paper) 30%);
+.a-result {
+  width: min(94%, 44em); max-height: 100%; overflow: hidden; box-sizing: border-box; padding-top: .7em; padding-bottom: .9em;
+  display: flex; flex-direction: column;
 }
+.a-result.final { width: min(100%, 52em); }
+/* 中身だけを流し、ボタンと「賞金が足りない」の札は流れる中身と重ねず下に置く
+   （ボタンを中身の上に重ねていたころは、表の下の行や札の字がボタンに隠れて読めなかった。26回目） */
+.a-result-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.a-result-foot { flex: none; padding-top: .4em; border-top: 1px solid rgba(122, 58, 18, .25); }
+.a-result-foot .m-accept-buttons { margin-top: .3em; }
+.a-result-foot .a-short { margin: 0; }
+.a-note { display: block; font-size: .72em; color: #6b5a44; font-weight: 800; }
 .a-word { display: block; margin: -.2em auto .2em; width: auto; max-width: 100%; }
 .a-word.head { height: 3.4em; animation: a-word-in .55s cubic-bezier(.2, 1.4, .4, 1) both; }
 .a-word.small { height: 2.2em; margin: 0 auto .3em; }

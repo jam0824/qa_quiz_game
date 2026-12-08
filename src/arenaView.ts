@@ -7,9 +7,9 @@ import {
   afterReload, arenaOf, canEnter, contestant, entryFee, finalists, limitOf, markOf, placing, questionOf, roundRows, settle, startTournament,
   type ArenaRecord, type LeagueId, type Mark, type Tournament,
 } from './arena';
-import { TITLES, TITLE_GROUPS, TITLE_IDS, type Tier, type TitleId } from './arenaTitles';
+import { TITLES, TITLE_GROUPS, TITLE_IDS, notable, showcase, type Tier, type TitleId } from './arenaTitles';
 import * as AL from './arenaLines';
-import { ANNOUNCER, ANNOUNCER_FACES, ANNOUNCER_STANDS, fill, chooseReaction, lastQuestionLine, runnerUpLine, speaker, type Cheer, type Line } from './arenaLines';
+import { ANNOUNCER, ANNOUNCER_FACES, ANNOUNCER_STANDS, fill, chooseReaction, lastQuestionLine, runnerUpLine, speaker, finalMargin, type Cheer, type Line } from './arenaLines';
 import { asset, esc, type BattleOptions, type BattleOutcome } from './battleView';
 import { DEFAULT_CONFIG } from './battle';
 import type { QuizQuestion } from './questions';
@@ -356,7 +356,10 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
           const rows = roundRows(t, kind, done + i);
           const meRank = rows.findIndex(x => x.id === PLAYER) + 1;
           const which = lastQuestionLine(kind, rows.map(x => x.points), meRank);
-          const list = which === 'prelim-last' ? AL.LAST_PRELIM : which === 'final-open' ? AL.LAST_FINAL_OPEN : which === 'final-locked-me' ? AL.LAST_FINAL_LOCKED_ME : AL.LAST_FINAL_LOCKED_OTHER;
+          const list = {
+            'prelim-last': AL.LAST_PRELIM, 'final-open': AL.LAST_FINAL_OPEN, 'final-locked-me': AL.LAST_FINAL_LOCKED_ME,
+            'final-locked-other': AL.LAST_FINAL_LOCKED_OTHER, 'final-locked-last': AL.LAST_FINAL_LOCKED_LAST,
+          }[which];
           callout(seats, pick(which, list, { who: which === 'final-locked-me' ? playerName() : seatName(rows[0].id) }));
           if (fx) void slamWord('last', 1000);
         } else seats.el.querySelector<HTMLElement>('.a-callout')!.hidden = true;
@@ -414,9 +417,18 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
           'miss-me': () => pick('miss-me', AL.REACT_MISS_ME, { who: me }),
           'miss-me-late': () => pick('miss-me-late', AL.REACT_MISS_ME_LATE, { who: me }),
           'miss-hard': () => pick('miss-hard', AL.REACT_MISS_HARD),
+          'miss-me-top': () => pick('miss-me-top', AL.REACT_MISS_ME_TOP, { who: me }),
+          'miss-me-in': () => pick('miss-me-in', AL.REACT_MISS_ME_IN, { who: me, rank: meRank }),
+          'prelim-end': () => meRank <= FINALISTS ? pick('prelim-end-in', AL.PRELIM_END_IN, { who: me, rank: meRank }) : pick('prelim-end-out', AL.PRELIM_END_OUT, { who: me, rank: meRank }),
+          // 決勝の決着：優勝を決めた点差を言う（2点差・4点差の決着を拾っていなかった。26回目）
+          'final-end-me': () => {
+            const gap = rows[0].points - (rows[1]?.points ?? 0);
+            return finalMargin(rows.map(x => x.points)) === 'close' ? pick('final-end-close', AL.FINAL_END_ME_CLOSE, { who: me, gap }) : pick('final-end-clear', AL.FINAL_END_ME_CLEAR, { who: me, gap });
+          },
+          'final-end-other': () => pick('final-end-other', AL.FINAL_END_OTHER, { who: me, winner: seatName(leader), rank: meRank, gap: rows[0].points - rows[meRank - 1].points }),
         }[reaction]();
         // 決勝の後半で、自分が単独のトップを奪ったら「大逆転！」
-        const reversal = final && reaction === 'lead-me' && done + r.i + 1 >= count - 2;
+        const reversal = final && done + r.i + 1 >= count - 2 && leader === PLAYER && lastLeader !== PLAYER && rows[0].points > (rows[1]?.points ?? 0);
         lastLeader = leader;
         callout(seats, line);
         if (reversal && fx) {
@@ -460,10 +472,12 @@ function prelimResult(t: Tournament) {
     ${stand(line[1])}
     <div class="m-center with-clerk a-result-wrap">
       <div class="window m-card a-result">
-        ${wordImg(pass ? 'pass' : 'out', 'head')}
-        <p class="a-sub">予選の結果（上位${FINALISTS}人が決勝へ）<br><small>同じ点なら、正解の数が多いほう → 答えた時間の合計が短いほうが上</small></p>
-        ${standings(t, 'prelim', FINALISTS)}
-        <div class="m-accept-buttons">${pass ? btn('final', '決勝へ！', 'big-button', 'data-focus') : btn('result', '結果へ', 'big-button', 'data-focus')}</div>
+        <div class="a-result-scroll">
+          ${wordImg(pass ? 'pass' : 'out', 'head')}
+          <p class="a-sub">予選の結果（上位${FINALISTS}人が決勝へ。決勝の点は0から）<br><small>同じ点なら、正解の数が多いほう → 答えた時間の合計が短いほうが上</small></p>
+          ${standings(t, 'prelim', FINALISTS)}
+        </div>
+        <div class="a-result-foot"><div class="m-accept-buttons">${pass ? btn('final', '決勝へ！', 'big-button', 'data-focus') : btn('result', '結果へ', 'big-button', 'data-focus')}</div></div>
       </div>
     </div>
     ${call(line)}`, {
@@ -483,6 +497,16 @@ function finish(t: Tournament) {
 
 type Settled = ReturnType<typeof settle>;
 
+/**
+ * 自分の予選の点と決勝の点（決勝に出ていなければ決勝の点は無し）。順位は決勝の点だけで決まるので、結果と共有では決勝の点を主に出す
+ * （予選＋決勝の合計を出していたころは、合計の低い人に負けたように見えた。26回目のプレイテスト）
+ */
+function pointsOf(t: Tournament): { prelim: number; final?: number } {
+  const prelim = roundRows(t, 'prelim').find(x => x.id === PLAYER)!.points;
+  if (!finalists(t).includes(PLAYER) || t.player.length <= PRELIM_QUESTIONS) return { prelim };
+  return { prelim, final: roundRows(t, 'final').find(x => x.id === PLAYER)!.points };
+}
+
 function result(t: Tournament, r: Settled) {
   const L = LEAGUES[t.league];
   const champ = r.place === 1;
@@ -500,7 +524,9 @@ function result(t: Tournament, r: Settled) {
   if (r.lostChampion) lines.push(pick('lost-champ', AL.LOST_CHAMPION));
   if (r.promoted) lines.push(r.promoted === 'system' ? pick('promote-system', AL.PROMOTE_SYSTEM) : pick('promote', AL.PROMOTE, { league: LEAGUES[r.promoted].name }));
   if (r.demoted) lines.push(pick('demote', AL.DEMOTE, { league: LEAGUES[r.demoted].name }));
-  for (const id of r.earned) lines.push(TITLES[id].tier === 'rainbow' ? pick('title-rare', AL.NEW_TITLE_RARE, { title: TITLES[id].name }) : pick('title', AL.NEW_TITLE, { title: TITLES[id].name }));
+  // 知らせる称号：同じ組の精鋭・双璧・覇者は、いちばん上の1つだけ（下の称号も持ち物には入る）。珍しい札から
+  const shown = showcase(notable(r.earned));
+  for (const id of shown) lines.push(TITLES[id].tier === 'rainbow' ? pick('title-rare', AL.NEW_TITLE_RARE, { title: TITLES[id].name }) : pick('title', AL.NEW_TITLE, { title: TITLES[id].name }));
   if (champ) {
     playMusic('victory');
     playSe('rankup');
@@ -510,6 +536,7 @@ function result(t: Tournament, r: Settled) {
     playSe('lose');
   }
   const finalRows = r.finalist && t.player.length > PRELIM_QUESTIONS;
+  const pts = pointsOf(t);
   const nextFee = entryFee(r.record, r.record.league);
   const can = canEnter(r.record, ctx.save().money);
   ctx.render('arena-result', `
@@ -518,29 +545,34 @@ function result(t: Tournament, r: Settled) {
     ${stand(lines[0][1])}
     <div class="m-center with-clerk a-result-wrap">
       <div class="window m-card a-result final">
-        ${word ? wordImg(word, 'head') : `<h2 class="a-place-head">${r.place}位</h2>`}
-        ${r.earned.length ? `<div class="a-new-titles">${wordImg('title', 'small')}<div class="a-new-plates">${r.earned.map(id => `<button class="a-wear${rec().wearing === id ? ' on' : ''}" data-act="wear" data-title="${id}" title="名乗る">${plate(id)}<small>${rec().wearing === id ? '名乗っている' : '押すと名乗る'}</small></button>`).join('')}</div></div>` : ''}
-        <div class="a-result-body">
-          <div class="a-result-left">
-            ${standings(t, finalRows ? 'final' : 'prelim', finalRows ? 0 : FINALISTS)}
-          </div>
-          <div class="a-result-right">
-            <dl class="m-dl a-result-stats">
-              <dt>組</dt><dd>${emblem(t.league, 'tiny')}${L.name}</dd>
-              <dt>順位</dt><dd><b>${r.place}位</b> / ${t.seats.length}人</dd>
-              <dt>合計点</dt><dd>${r.score}点</dd>
-              <dt>正解</dt><dd>${t.player.filter(m => m.correct).length} / ${t.player.length}問</dd>
-              ${r.promoted ? `<dt>昇格</dt><dd class="a-up">${emblem(r.promoted, 'tiny')}${LEAGUES[r.promoted].name}へ！${wordImg('promote', 'inline')}</dd>` : ''}
-              ${r.demoted ? `<dt>組</dt><dd class="a-down">${LEAGUES[r.demoted].name}へ</dd>` : ''}
-            </dl>
+        <div class="a-result-scroll">
+          ${word ? wordImg(word, 'head') : `<h2 class="a-place-head">${r.place}位</h2>`}
+          ${shown.length ? `<div class="a-new-titles">${wordImg('title', 'small')}<div class="a-new-plates">${shown.map(id => `<button class="a-wear${rec().wearing === id ? ' on' : ''}" data-act="wear" data-title="${id}" title="名乗る">${plate(id)}<small>${rec().wearing === id ? '名乗っている' : '押すと名乗る'}</small></button>`).join('')}</div></div>` : ''}
+          <div class="a-result-body">
+            <div class="a-result-left">
+              ${standings(t, finalRows ? 'final' : 'prelim', finalRows ? 0 : FINALISTS)}
+            </div>
+            <div class="a-result-right">
+              <dl class="m-dl a-result-stats">
+                <dt>組</dt><dd>${emblem(t.league, 'tiny')}${L.name}</dd>
+                <dt>順位</dt><dd><b>${r.place}位</b> / ${t.seats.length}人</dd>
+                ${pts.final !== undefined ? `<dt>決勝の点</dt><dd><b>${pts.final}点</b> <small class="a-note">順位はこの点で決まる</small></dd>` : ''}
+                <dt>予選の点</dt><dd>${pts.prelim}点</dd>
+                <dt>正解</dt><dd>${t.player.filter(m => m.correct).length} / ${t.player.length}問</dd>
+                ${r.promoted ? `<dt>昇格</dt><dd class="a-up">${emblem(r.promoted, 'tiny')}${LEAGUES[r.promoted].name}へ！${wordImg('promote', 'inline')}</dd>` : ''}
+                ${r.demoted ? `<dt>降格</dt><dd class="a-down">${LEAGUES[r.demoted].name}へ</dd>` : ''}
+              </dl>
+            </div>
           </div>
         </div>
-        <div class="m-accept-buttons">
-          ${btn('share', '結果を共有', 'big-button sub a-share-btn')}
-          ${btn('lobby', '闘技場へ', 'big-button sub')}
-          ${btn('again', `${r.record.league === t.league ? 'もう一度' : `${LEAGUES[r.record.league].name}に挑戦`}（${gold(nextFee)}）`, 'big-button', `data-focus${can ? '' : ' disabled'}`)}
+        <div class="a-result-foot">
+          ${can ? '' : shortNote(nextFee, ctx.save().money)}
+          <div class="m-accept-buttons">
+            ${btn('share', '結果を共有', 'big-button sub a-share-btn')}
+            ${btn('lobby', '闘技場へ', 'big-button sub')}
+            ${btn('again', `${r.record.league === t.league ? 'もう一度' : `${LEAGUES[r.record.league].name}に挑戦`}（${gold(nextFee)}）`, 'big-button', `data-focus${can ? '' : ' disabled'}`)}
+          </div>
         </div>
-        ${can ? '' : shortNote(nextFee, ctx.save().money)}
       </div>
     </div>
     ${tapTalk(lines)}`, {
@@ -650,8 +682,10 @@ const GAME_NAME = 'クイズ異世界テスト無双';
 const shareText = (t: Tournament, r: Settled) => {
   const L = LEAGUES[t.league].name;
   const head = r.place === 1 ? `闘技場の${L}で優勝！` : r.place === 2 ? `闘技場の${L}で準優勝！` : `闘技場の${L}で${r.place}位！`;
-  const titles = r.earned.length ? ` 称号${r.earned.map(id => `【${TITLES[id].name}】`).join('')}を手に入れた！` : '';
-  return `${head}（${r.score}点）${titles} #${GAME_NAME}`;
+  const shown = showcase(notable(r.earned));
+  const titles = shown.length ? ` 称号${shown.map(id => `【${TITLES[id].name}】`).join('')}を手に入れた！` : '';
+  const pts = pointsOf(t);
+  return `${head}（${pts.final !== undefined ? `決勝 ${pts.final}点` : `予選 ${pts.prelim}点`}）${titles} #${GAME_NAME}`;
 };
 
 /** 結果の絵（1200×630）：台紙・組の紋章・順位・名前と称号・点 */
@@ -704,8 +738,9 @@ async function shareImage(t: Tournament, r: Settled): Promise<Blob | null> {
   outline(head, 280, 170, fit(head, 36, 540), '#fff');
   const placeText = r.place === 1 ? '優勝！' : r.place === 2 ? '準優勝！' : `${r.place}位`;
   outline(placeText, 280, 262, r.place <= 2 ? 92 : 80, r.place === 1 ? '#ffd24d' : '#fff');
-  outline(`${r.score}点 ・ ${t.player.filter(m => m.correct).length}/${t.player.length}問正解`, 280, 316, 30, '#fff');
-  outline(playerName(), LEFT, 382, fit(playerName(), 48, TEXT_W), '#fff');
+  const pts = pointsOf(t);
+  outline(`${pts.final !== undefined ? `決勝 ${pts.final}点` : `予選 ${pts.prelim}点`} ・ ${t.player.filter(m => m.correct).length}/${t.player.length}問正解`, 280, 316, 30, '#fff');
+  outline(playerName(), LEFT, 374, fit(playerName(), 46, TEXT_W), '#fff');
   /** 称号の札を絵で描き、名前を札の中に収める */
   const drawPlate = (id: TitleId, x: number, y: number, w: number, h: number, px: number) => {
     const img = plateOf(id);
@@ -713,14 +748,16 @@ async function shareImage(t: Tournament, r: Settled): Promise<Blob | null> {
     outline(TITLES[id].name, x + w / 2, y + h / 2 + px * 0.36, fit(TITLES[id].name, px, w * 0.7, 14), '#fff', 'center');
   };
   const worn = rec().wearing;
-  if (worn) drawPlate(worn, LEFT, 398, 400, 66, 32);
-  // 新しい称号：札を3枚まで横に並べ、それより多ければ「ほか N個」
-  if (r.earned.length) {
-    const y = worn ? 478 : 404;
+  if (worn) drawPlate(worn, LEFT, 388, 360, 58, 30);
+  // 新しい称号：珍しい札から3枚まで横に並べ、それより多ければ「ほか N個」。同じ組の精鋭・双璧・覇者はいちばん上の1つだけ
+  // （一覧の順で並べていたころは、虹の【最終防衛線】【神速】が「ほか N個」に隠れた。名乗っている札の下で、内枠の金の線にかからない高さに置く。26回目）
+  const fresh = showcase(notable(r.earned));
+  if (fresh.length) {
+    const y = worn ? 458 : 396;
     outline('新しい称号', LEFT, y + 6, 22, '#ffe9a8');
-    const shown = r.earned.slice(0, 3);
-    shown.forEach((id, i) => drawPlate(id, LEFT + i * 232, y + 14, 222, 40, 22));
-    if (r.earned.length > shown.length) outline(`ほか${r.earned.length - shown.length}個`, LEFT + 3 * 232 - 8, y + 6, 22, '#ffe9a8', 'right');
+    const shown = fresh.slice(0, 3);
+    shown.forEach((id, i) => drawPlate(id, LEFT + i * 232, y + 14, 222, 38, 21));
+    if (fresh.length > shown.length) outline(`ほか${fresh.length - shown.length}個`, LEFT + 3 * 232 - 8, y + 6, 22, '#ffe9a8', 'right');
   }
   return new Promise(resolve => c.toBlob(b => resolve(b), 'image/png'));
 }

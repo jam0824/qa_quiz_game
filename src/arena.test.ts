@@ -5,7 +5,7 @@ import {
   canEnter, entryFee, contestant, questionOf, seededRng, recordTimes, SHORT_NAMES, afterReload,
   type Tournament, type Mark, type ArenaRecord,
 } from './arena';
-import { TITLES, TITLE_IDS, titleOf, wearable, ROOT_COUNT } from './arenaTitles';
+import { TITLES, TITLE_IDS, titleOf, wearable, ROOT_COUNT, notable, showcase } from './arenaTitles';
 import { ALL_QUESTIONS } from './pool';
 import { formOf } from './forms';
 import { difficulty } from './difficulty';
@@ -331,12 +331,12 @@ describe('称号', () => {
     expect(TITLE_IDS.filter(id => TITLES[id].hidden)).toHaveLength(3);
   });
 
-  it('組×順位：単体組で優勝すると、精鋭・次席・覇者とファーストリリース（次席は2位以内。優勝で組が上がると、もう取れなくなるため）', () => {
+  it('組×順位：単体組で優勝すると、精鋭・双璧・覇者とファーストリリース（双璧は2位以内。優勝で組が上がると、もう取れなくなるため）', () => {
     const r = finish(newArena(), 'unit', 'win');
     expect(r.earned).toEqual(expect.arrayContaining(['unit-final', 'unit-second', 'unit-win', 'first-win']));
   });
 
-  it('準優勝なら次席', () => {
+  it('準優勝なら双璧', () => {
     // 決勝で自分が2位になる大会を探して確かめる
     let found = false;
     for (let seed = 1; seed < 200 && !found; seed++) {
@@ -475,6 +475,22 @@ describe('称号', () => {
     expect(TITLES.mukan.progress).toBeUndefined();
     // 1回の大会で決まる称号には進み具合が無い
     expect(TITLES.perfect.progress).toBeUndefined();
+  });
+
+  it('2位以内の称号は「双璧」（「次席」は2番目の意味で、優勝でも取れる条件と合わなかった）', () => {
+    expect(titleOf('unit-second').name).toBe('単体組の双璧');
+    expect(titleOf('system-second').name).toBe('総合組の双璧');
+  });
+
+  it('同じ大会で同じ組の称号がいくつも取れたら、いちばん上の1つだけを知らせる（下の称号も持ち物には入る）', () => {
+    expect(notable(['unit-final', 'unit-second', 'unit-win', 'first-win'])).toEqual(['unit-win', 'first-win']);
+    expect(notable(['unit-final', 'unit-second'])).toEqual(['unit-second']);
+    expect(notable(['integration-final', 'perfect'])).toEqual(['integration-final', 'perfect']);
+  });
+
+  it('共有の絵に載せる称号は、珍しい札（虹 → 金 → 銀 → 銅）から並べる', () => {
+    expect(showcase(['unit-win', 'first-win', 'perfect', 'shinsoku'])).toEqual(['shinsoku', 'perfect', 'unit-win', 'first-win']);
+    expect(showcase(['system-win', 'guardian', 'system-final'])).toEqual(['guardian', 'system-win', 'system-final']);
   });
 
   it('名乗れるのは持っている称号だけ', () => {

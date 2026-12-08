@@ -44,8 +44,9 @@ const placeIn = (league: LeagueId, ok: (o: Outcome) => boolean) => (_: ArenaReco
 
 const leagueTitles = Object.fromEntries((['unit', 'integration', 'system'] as LeagueId[]).flatMap(l => [
   [`${l}-final`, { name: `${LEAGUE_NAME[l]}の精鋭`, how: `${LEAGUE_NAME[l]}で決勝に進む`, tier: LEAGUE_TIER[l], group: 'league', check: placeIn(l, o => o.finalist) }],
-  // 次席は2位以内（優勝で組が上がると、その組の準優勝はもう取れなくなるため。25回目のプレイテスト）
-  [`${l}-second`, { name: `${LEAGUE_NAME[l]}の次席`, how: `${LEAGUE_NAME[l]}で2位以内に入る`, tier: LEAGUE_TIER[l], group: 'league', check: placeIn(l, o => o.place <= 2) }],
+  // 双璧は2位以内（優勝で組が上がると、その組の準優勝はもう取れなくなるため。25回目のプレイテスト）。
+  // はじめ「次席」（2番目）だったが、優勝でも取れる条件と名前が合わないので「双璧」（並び立つ2人）にした（26回目のプレイテスト）
+  [`${l}-second`, { name: `${LEAGUE_NAME[l]}の双璧`, how: `${LEAGUE_NAME[l]}で2位以内に入る`, tier: LEAGUE_TIER[l], group: 'league', check: placeIn(l, o => o.place <= 2) }],
   [`${l}-win`, { name: `${LEAGUE_NAME[l]}の覇者`, how: `${LEAGUE_NAME[l]}で優勝する`, tier: LEAGUE_TIER[l], group: 'league', check: placeIn(l, o => o.place === 1) }],
 ])) as unknown as Record<`${LeagueId}-${'final' | 'second' | 'win'}`, Title>;
 
@@ -98,6 +99,27 @@ export const TITLE_GROUPS: { group: Title['group']; label: string }[] = [
 export function newTitles(r: ArenaRecord, o: Outcome | null): TitleId[] {
   return TITLE_IDS.filter(id => !r.titles.includes(id) && TITLES[id].check(r, o));
 }
+
+/**
+ * 同じ大会で取った称号のうち、知らせるもの：同じ組の「精鋭・双璧・覇者」がいくつも取れたら、いちばん上の1つだけ。
+ * 下の称号も持ち物には入るが、結果の画面・実況・共有の絵では並べない（初優勝で4〜6個まとめて出て、ありがたみが薄かった。26回目のプレイテスト）
+ */
+export function notable(earned: TitleId[]): TitleId[] {
+  const rank = { final: 0, second: 1, win: 2 } as const;
+  return earned.filter(id => {
+    const m = /^(unit|integration|system)-(final|second|win)$/.exec(id);
+    if (!m) return true;
+    const [, league, step] = m;
+    return !earned.some(o => {
+      const n = /^(unit|integration|system)-(final|second|win)$/.exec(o);
+      return n && n[1] === league && rank[n[2] as keyof typeof rank] > rank[step as keyof typeof rank];
+    });
+  });
+}
+
+const TIER_RANK: Record<Tier, number> = { rainbow: 0, gold: 1, silver: 2, bronze: 3 };
+/** 共有の絵に載せる順：珍しい札（虹 → 金 → 銀 → 銅）から。同じ格なら取った順（共有の絵で虹の称号が「ほか N個」に隠れていた。26回目） */
+export const showcase = (ids: TitleId[]): TitleId[] => [...ids].sort((a, b) => TIER_RANK[TITLES[a].tier] - TIER_RANK[TITLES[b].tier]);
 
 /** その称号を名乗れるか（持っている称号だけ） */
 export const wearable = (r: ArenaRecord, id: TitleId): boolean => r.titles.includes(id);

@@ -33,6 +33,13 @@ describe('略語の一覧（問題文の下に出す）', () => {
     expect(withoutAnswerOnly(notes, q)).toEqual([['SUT', 'テスト対象システム']]);
   });
 
+  it('正解の選択肢の略語を伏せるときは、ほかの選択肢にしか出ない略語も伏せる（注の有る無しで答えが分かっていた）', () => {
+    const notes: [string, string][] = [['ECU', '電子制御ユニット'], ['HiL', 'Hardware in the Loop'], ['SiL', 'Software in the Loop'], ['MiL', 'Model in the Loop']];
+    const q = { text: 'ECU の診断機能を確かめるのが不可能とされる環境は？', choices: ['HiL', 'SiL', 'MiL'], answer: 2 };
+    // 問題文の ECU だけ残し、選択肢にしか出ない HiL・SiL・MiL はそろって伏せる
+    expect(withoutAnswerOnly(notes, q)).toEqual([['ECU', '電子制御ユニット']]);
+  });
+
   it('まちがいの選択肢にも出てくる略語や、問題文に出てくる略語は説明する', () => {
     const notes: [string, string][] = [['SUT', 'テスト対象システム']];
     expect(withoutAnswerOnly(notes, { text: 'どれ？', choices: ['SUT を見る', 'SUT を見ない'], answer: 0 })).toEqual(notes);

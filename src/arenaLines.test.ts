@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { chooseReaction, lastQuestionLine, runnerUpLine, speaker, NEW_TITLE, PROMOTE, LINES_PER_SCENE, type ReactionCtx } from './arenaLines';
+import { chooseReaction, lastQuestionLine, runnerUpLine, speaker, finalMargin, NEW_TITLE, PROMOTE, LINES_PER_SCENE, REACT_FASTEST_OTHER, REACT_QUICKEST_ME, type ReactionCtx } from './arenaLines';
 
 /** 予選の途中の1問：自分はふつうに正解、トップは前と同じ */
 const base = (o: Partial<ReactionCtx> = {}): ReactionCtx => ({
@@ -36,12 +36,38 @@ describe('実況の台詞の選び方（画面の事実と食い違わない）'
   });
 
   it('最後の問題でまちがえたら「挽回できる」とは言わない', () => {
-    expect(chooseReaction(base({ index: 7, meCorrect: false, meRank: 6 }))).toBe('miss-me-late');
+    expect(chooseReaction(base({ index: 7, meCorrect: false, meRank: 6 }))).not.toBe('miss-me');
   });
 
   it('残りの問題を全部取っても追いつけないなら「挽回できる」とは言わない', () => {
     // 決勝の5問目（残り1問、1問の最高150点）で、トップと200点差
     expect(chooseReaction(base({ kind: 'final', index: 4, count: 6, seats: 4, meCorrect: false, meRank: 2, standings: [500, 300, 200, 100] }))).toBe('miss-me-late');
+  });
+
+  it('予選の最後の問題のあとは、境目の争いでなく予選の終わりを言う（「次の1問が勝負」と言わない）', () => {
+    expect(chooseReaction(base({ index: 7, meRank: 5, standings: [400, 380, 360, 330, 320, 200, 150, 100] }))).toBe('prelim-end');
+  });
+
+  it('決勝の最後の問題のあとは、決着を言う（「追いかけろ」と言わない）', () => {
+    const last = { kind: 'final' as const, index: 5, count: 6, seats: 4 };
+    expect(chooseReaction(base({ ...last, meRank: 1, leaderChanged: true, standings: [741, 737, 500, 400] }))).toBe('final-end-me');
+    expect(chooseReaction(base({ ...last, meRank: 2, leaderChanged: true, standings: [741, 737, 500, 400] }))).toBe('final-end-other');
+  });
+
+  it('自分が1位のときにまちがえても「追い上げられる」と言わない', () => {
+    expect(chooseReaction(base({ meCorrect: false, meRank: 1, correctCount: 6 }))).toBe('miss-me-top');
+  });
+
+  it('予選で決勝に残れる順位（4位まで）にいるときにまちがえたら、「まだ決勝圏内」と言う', () => {
+    expect(chooseReaction(base({ meCorrect: false, meRank: 3, correctCount: 6 }))).toBe('miss-me-in');
+  });
+
+  it('全体のトップでない人に「リード」と言わない（いちばん速い人の台詞にリードを含めない）', () => {
+    for (const [text] of REACT_FASTEST_OTHER) expect(text).not.toMatch(/リード|抜け出/);
+  });
+
+  it('遅めにいちばんに正解したときの台詞は「最速」「慎重」「じっくり」を言わない（褒め方が中で食い違っていた）', () => {
+    for (const [text] of REACT_QUICKEST_ME) expect(text).not.toMatch(/最速|慎重|じっくり|正確さで/);
   });
 
   it('半分より多くの人がまちがえた問題でだけ「難しかった」と言う', () => {
@@ -64,12 +90,28 @@ describe('最後の問題の前の台詞', () => {
     expect(lastQuestionLine('final', [500, 400, 300, 200], 2)).toBe('final-open');
   });
 
-  it('決勝で自分が逆転できない点差なら「逆転もありえる」とは言わない', () => {
-    expect(lastQuestionLine('final', [500, 300, 200, 100], 2)).toBe('final-locked-other');
+  it('決勝で自分が1位に届かない点差なら「逆転もありえる」とは言わない（ひとつ上には届くなら「順位を上げにいこう」）', () => {
+    expect(lastQuestionLine('final', [500, 300, 200, 100], 3)).toBe('final-locked-other');
+    // 2位で1位と200点差：ひとつ上（1位）にも届かない
+    expect(lastQuestionLine('final', [500, 300, 200, 100], 2)).toBe('final-locked-last');
   });
 
   it('決勝で自分が逃げ切りなら「優勝が見えた」', () => {
     expect(lastQuestionLine('final', [500, 300, 200, 100], 1)).toBe('final-locked-me');
+  });
+});
+
+describe('決勝の決着の言い方', () => {
+  it('1位と2位の差が小さければ「わずか N点差」で決着を言う', () => {
+    expect(finalMargin([741, 737, 500])).toBe('close');
+    expect(finalMargin([900, 600, 500])).toBe('clear');
+  });
+});
+
+describe('最後の問題の前（届かない差）', () => {
+  it('決勝で自分が1位に届かず、ひとつ上の順位にも届かないなら「順位を上げにいこう」と言わない', () => {
+    // 4位：1位まで300、3位まで164（1問の最高150）
+    expect(lastQuestionLine('final', [484, 400, 348, 184], 4)).toBe('final-locked-last');
   });
 });
 

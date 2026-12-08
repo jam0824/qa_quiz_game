@@ -140,11 +140,12 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
  * 問題文やまちがいの選択肢にも出てくる略語は、読むのに要るので説明する
  */
 export function withoutAnswerOnly(notes: [string, string][], q: { text: string; choices: readonly string[]; answer: number }): [string, string][] {
-  return notes.filter(([abbr]) => {
-    const inAnswer = q.choices[q.answer]?.includes(abbr);
-    const elsewhere = q.text.includes(abbr) || q.choices.some((c, i) => i !== q.answer && c.includes(abbr));
-    return !inAnswer || elsewhere;
-  });
+  const answerOnly = ([abbr]: [string, string]) =>
+    !!q.choices[q.answer]?.includes(abbr) && !q.text.includes(abbr) && !q.choices.some((c, i) => i !== q.answer && c.includes(abbr));
+  if (!notes.some(answerOnly)) return notes;
+  // 正解の略語だけを伏せると、注の無い選択肢が答えだと分かる（HiL・SiL に注があり、正解の MiL にだけ無かった。26回目）。
+  // そのときは、選択肢にしか出てこない略語をそろって伏せ、問題文に出てくる略語だけ説明する
+  return notes.filter(([abbr]) => q.text.includes(abbr));
 }
 
 export function abbrNotes(shown: string, genre: GenreId, answered = false, asked?: readonly string[]): [string, string][] {
