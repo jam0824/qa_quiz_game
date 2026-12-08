@@ -246,11 +246,18 @@ describe('地下迷宮の遺物', () => {
     expect(d.hp).toBe(60 + HAMMER_HP);
   });
 
-  it('戦いの遺物は、戦いの決まりに渡す（アサーションは、それまでに正解した数）', () => {
+  it('戦いの遺物は、戦いの決まりに渡す', () => {
     let d = at({ hits: 7, room: 'enemy' });
     for (const r of ['harness', 'assertion', 'log', 'lamp'] as const) d = gainRelic(d, r);
-    expect(roomConfig(d).relics).toEqual({ harness: true, assertion: 7, log: true, lamp: true });
+    expect(roomConfig(d).relics).toEqual({ harness: true, assertion: 0, log: true, lamp: true });
     expect(roomConfig({ ...d, maxHp: 120 }).playerMaxHp).toBe(120);
+  });
+
+  it('アサーションは、手に入れてから正解した数だけ効く（拾う前の正解はさかのぼらない）', () => {
+    let d = gainRelic(at({ hits: 25, room: 'enemy' }), 'assertion');
+    expect(roomConfig(d).relics?.assertion).toBe(0);
+    d = noteAnswers(d, [{ id: 'a', correct: true }, { id: 'b', correct: true }, { id: 'c', correct: false }]);
+    expect(roomConfig(d).relics?.assertion).toBe(2);
   });
 });
 

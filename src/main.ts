@@ -2217,6 +2217,8 @@ function delveBetween(d: Delve, line: GoddessLine) {
   const lordNext = d.floor >= DUNGEON_FLOORS;
   // 迷宮の主の手前では、休憩所で1回だけ回復する（読み込み直しや応急手当で描き直しても、2回は効かない）
   const here: Delve = lordNext ? restBeforeLord(d) : { ...d, ...doorsFor(d) };
+  // 迷宮の主の手前に着いたときは、休憩所で回復したあとのHPを言う台詞にする（前の階の台詞のままだと、回復前の数字やお金の話になっていた）
+  if (lordNext && !d.lordRested) line = dline('lordFront', DL.LORD_FRONT)(here.hp);
   storeJourney({ kind: 'dungeon', step: 'between', delve: here });
   const max = delveMaxHp(here);
   const canAid = save.items.includes('firstaid') && here.hp < max;
@@ -2428,7 +2430,8 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO)) {
   const shop = d.shop ?? { items: [], sold: [] };
   const full = save.items.length >= save.slots;
   const handlers: Handlers = {
-    leave: () => leaveRoom(d, dline('shopLeave', DL.SHOP_LEAVE)),
+    // 買うか売るかしたかで、店を出るときの台詞を分ける
+    leave: () => leaveRoom(d, d.shop?.traded ? dline('shopLeaveT', [...DL.SHOP_LEAVE, ...DL.SHOP_LEAVE_TRADED]) : dline('shopLeaveB', [...DL.SHOP_LEAVE, ...DL.SHOP_LEAVE_BROWSED])),
   };
   const rows = shop.items.map((id, i) => {
     const sold = shop.sold.includes(i);

@@ -1,5 +1,5 @@
 // 戦いのルールの講座。基本はギルドの受付が最初の依頼の前に、応用は女神が、はじめて出会ったときに1回だけ話す
-import { RAMP_HEAL, type BattleConfig } from './battle';
+import { DEFAULT_CONFIG, RAMP_HEAL, type BattleConfig } from './battle';
 import type { Save } from './progress';
 import type { GoddessLine, Mood } from './goddess';
 
@@ -21,7 +21,8 @@ export const BASICS: Lesson = {
   title: '戦い方の基本',
   line: '依頼の前に、戦い方の基本です。最初の依頼は、これだけ覚えておけば大丈夫。細かい技は、そのつど女神さまが教えてくださるそうですよ。',
   points: [
-    '問題に<b>正解</b>すると、バグに攻撃。<b>速く</b>答えるとクリティカル',
+    // クリティカルの決まりは、数字まで書く（「速く」だけでは、強敵の「クリティカルでないと半減」に勝つ方法が分からなかった。23回目のプレイテスト）
+    `問題に<b>正解</b>すると、バグに攻撃。制限時間の<b>${DEFAULT_CONFIG.criticalRatio * 10}割</b>までに正解すると<b>クリティカル</b>で、ダメージ<b>${DEFAULT_CONFIG.criticalMultiplier}倍</b>`,
     '<b>まちがい</b>・<b>時間切れ</b>で、バグの攻撃を食らう。HPが0で倒れる',
     '左上の円が<b>残り時間</b>。長い問題ほど時間も長い',
     '答えたあとは<b>解説と出典</b>が出る。まちがえた問題こそ読もう',

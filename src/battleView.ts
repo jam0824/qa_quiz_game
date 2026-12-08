@@ -160,6 +160,7 @@ const intentEl = $('intent');
 const ruleTag = $('ruleTag');
 const vowTag = $('vowTag');
 const relicPanel = $('relicPanel');
+const cardPanel = $('cardPanel');
 const particles = new ParticleLayer($<HTMLCanvasElement>('fx'));
 const ENEMY_COLORS = ['#f0743a', '#ffb36b', '#f6e2b3', '#e04fd0', '#3fe0e0'];
 const GOLD_COLORS = ['#fff3a8', '#ffd24d', '#ffffff', '#7cf09a'];
@@ -639,7 +640,7 @@ function renderHand() {
   handEl.innerHTML =
     cards
       // 背水は使えるときだけ光らせる（使える場面が「HPが少なく、作戦を選ぶあいだ」に限られ、見落としやすいので）
-      .map(({ id, i }) => `<button class="hand-card${id === 'laststand' && canUse(id) ? ' ready' : ''}" data-hand="${i}" ${canUse(id) ? '' : 'disabled'} title="${esc(ITEMS[id].effect)}">
+      .map(({ id, i }) => `<button class="hand-card${id === 'laststand' && canUse(id) ? ' ready' : ''}${canUse(id) ? '' : ' off'}" data-hand="${i}" aria-haspopup="dialog" aria-label="${esc(ITEMS[id].name)}" title="${esc(ITEMS[id].effect)}">
         <img src="${asset(ITEMS[id].image)}" alt=""><span>${esc(ITEMS[id].name)}</span></button>`)
       .join('') +
     (retryArmed ? '<span class="hand-armed">リトライ準備OK</span>' : '') +
@@ -648,11 +649,14 @@ function renderHand() {
     tactic +
     toggleChips() +
     relics;
-  handEl.querySelectorAll<HTMLButtonElement>('[data-hand]').forEach(b => b.addEventListener('click', () => playItem(Number(b.dataset.hand))));
+  handEl.querySelectorAll<HTMLButtonElement>('[data-hand]').forEach(b => b.addEventListener('click', () => openCardPanel(Number(b.dataset.hand))));
   handEl.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach(b => b.addEventListener('click', () => flipTactic(b.dataset.toggle as Tactic)));
   handEl.querySelector<HTMLButtonElement>('[data-relics]')?.addEventListener('click', () => toggleRelicPanel());
-  // 開いている一覧は、手札を描き直したら中身（いまの様子）も描き直す
-  if (!relicPanel.hidden) toggleRelicPanel(true);
+  // 答えたあと・戦いの終わりには、開いている一覧と説明を閉じる（開いたまま解説や結果の画面を隠していた。23回目のプレイテスト）。
+  // 問題が出ているあいだは、遺物の一覧の中身（いまの様子）を描き直し、カードの説明は閉じる（使ったあとは並びが変わるため）
+  cardPanel.hidden = true;
+  if (!state || state.phase !== 'question') relicPanel.hidden = true;
+  else if (!relicPanel.hidden) toggleRelicPanel(true);
   // 手札が折り返して高くなると答えの欄が狭くなるので、戦場の縮め方を測り直す
   if (opts) makeRoomForText();
 }
@@ -747,15 +751,55 @@ function toggleRelicPanel(open = relicPanel.hidden) {
     relicPanel.style.maxHeight = `${Math.max(120, b.top - g.top - 10)}px`;
   }
 }
-// 一覧は、ほかの場所を押すか Esc で閉じる
+// 一覧とカードの説明は、ほかの場所を押すか、Esc で閉じる
 document.addEventListener('pointerdown', e => {
-  if (relicPanel.hidden) return;
   const t = e.target as HTMLElement;
-  if (!relicPanel.contains(t) && !t.closest('[data-relics]')) relicPanel.hidden = true;
+  if (!relicPanel.hidden && !relicPanel.contains(t) && !t.closest('[data-relics]')) relicPanel.hidden = true;
+  if (!cardPanel.hidden && !cardPanel.contains(t) && !t.closest('[data-hand]')) cardPanel.hidden = true;
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !relicPanel.hidden) relicPanel.hidden = true;
+  if (e.key === 'Escape') {
+    relicPanel.hidden = true;
+    cardPanel.hidden = true;
+  }
 });
+
+/** いまそのカードを使えない理由（説明に出す） */
+function cardWhy(id: ItemId): string {
+  if (id === 'laststand') return 'HPが3割以下のとき、作戦を選ぶあいだに使える';
+  if (!state || state.phase !== 'question' || tacticPick) return '問題が出ているあいだに使える';
+  if (id === 'cut') return cutUsed ? 'この問題ではもう使った' : 'この問題の答え方には使えない';
+  if (id === 'debugger') return 'この問題ではもう時間を止めている';
+  if (id === 'retry') return 'もう準備してある';
+  return '';
+}
+
+/**
+ * 手札のカードを押したら、名前と効き目を出し、「使う」で使う（押しただけでは使わない）。
+ * 押すとその場で使っていたころは、何のカードか確かめたくて押すと使ってしまっていた（スマホでは名前も出ない。23回目のプレイテスト）
+ */
+function openCardPanel(index: number) {
+  const id = hand[index];
+  if (!id) return;
+  const ok = canUse(id);
+  const why = cardWhy(id);
+  cardPanel.innerHTML = `<p class="relic-panel-head">${esc(ITEMS[id].name)}</p><p class="card-panel-effect">${esc(ITEMS[id].effect)}</p>${ok ? '' : `<p class="card-panel-why">いまは使えない：${why}</p>`}
+    <div class="card-panel-buttons"><button class="sub" data-card="cancel">やめる</button><button data-card="use"${ok ? '' : ' disabled'}>使う</button></div>`;
+  cardPanel.hidden = false;
+  const b = handEl.querySelector<HTMLElement>(`[data-hand="${index}"]`)?.getBoundingClientRect();
+  const g = game.getBoundingClientRect();
+  if (b) {
+    cardPanel.style.right = `${Math.max(4, g.right - b.right - 40)}px`;
+    cardPanel.style.bottom = `${g.bottom - b.top + 6}px`;
+    cardPanel.style.maxHeight = `${Math.max(120, b.top - g.top - 10)}px`;
+  }
+  cardPanel.querySelector<HTMLButtonElement>('[data-card="cancel"]')?.addEventListener('click', () => (cardPanel.hidden = true));
+  cardPanel.querySelector<HTMLButtonElement>('[data-card="use"]')?.addEventListener('click', () => {
+    cardPanel.hidden = true;
+    playItem(index);
+  });
+  (cardPanel.querySelector<HTMLButtonElement>('[data-card="use"]:not(:disabled)') ?? cardPanel.querySelector<HTMLButtonElement>('[data-card="cancel"]'))?.focus({ preventScroll: true });
+}
 
 /**
  * 遺物が効いた瞬間に、手札の並びの遺物のボタンを光らせ、戦場の右下に名前と効き目を少し長く出す（what が無ければ光らせるだけ）。
@@ -1559,6 +1603,8 @@ function end(won: boolean) {
   timerBox.hidden = true;
   handEl.hidden = true;
   handEl.innerHTML = '';
+  relicPanel.hidden = true;
+  cardPanel.hidden = true;
   // 戦闘の画面は次の画面の下に残るので、押せるボタンを片づけておく（キーボードで触れないように）
   answersEl.innerHTML = '';
   done({ won, state, points: calcRewards(state).points, answers, ramped: rampedCount });
@@ -1756,6 +1802,8 @@ async function resumeBattle() {
 // ===== キーボード操作 =====
 window.addEventListener('keydown', e => {
   if (!state || !finish || !game.classList.contains('in-battle')) return;
+  // カードの説明を開いて、そのボタンにいるあいだは、キーをそのボタンに任せる（Enter で答えまで決めないように）
+  if (!cardPanel.hidden && cardPanel.contains(document.activeElement)) return;
   // 作戦を選んでいる途中は、数字のキーで作戦を選ぶ
   if (tacticPick) {
     const t = TACTIC_IDS[Number(e.key) - 1];

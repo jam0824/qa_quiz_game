@@ -54,10 +54,12 @@ describe('地下迷宮の女神の台詞', () => {
     const rules = [
       ...at(25, DL.REWARD_INTRO, DL.REWARD_HEALED, DL.REWARD_MONEY, DL.REWARD_ITEM),
       ...at(12, DL.REST_INTRO_RETRY, DL.REST_INTRO, DL.RESTED, DL.RETRY_WON, DL.RETRY_LOST, DL.CHEST_INTRO, DL.CHEST_SKIP, DL.CHEST_TRAP,
-        DL.CHEST_RELIC, DL.SHOP_LEAVE, DL.ELITE_WON, DL.RELIC_GOT, DL.GENRE_INTRO, DL.EVENT_DECLINED),
-      ...at(10, DL.GATE_FIRST, DL.GATE_OPEN, DL.REWARD_INTRO_DOUBLED, ...Object.values(DL.EVENT_TEXT), ...Object.values(DL.EVENT_TAKEN), DL.REGRESSION_WON, DL.REGRESSION_LOST,
+        DL.CHEST_RELIC, DL.ELITE_WON, DL.RELIC_GOT, DL.GENRE_INTRO, DL.EVENT_DECLINED),
+      ...at(10, DL.SHOP_LEAVE, DL.LORD_FRONT, DL.GATE_FIRST, DL.GATE_OPEN, DL.REWARD_INTRO_DOUBLED, ...Object.values(DL.EVENT_TEXT), ...Object.values(DL.EVENT_TAKEN), DL.REGRESSION_WON, DL.REGRESSION_LOST,
         DL.DELVE_CLEARED, DL.DELVE_FALLEN, DL.DELVE_EXHAUSTED),
     ];
+    // 店を出るときは、どちらでも言える台詞と合わせて選ぶので、合わせて15本以上
+    rules.push(...at(7, DL.SHOP_LEAVE_TRADED, DL.SHOP_LEAVE_BROWSED));
     for (const [l, n] of rules) expect(l.length).toBeGreaterThanOrEqual(n);
     // 全部の場面を数えている（場面を足したら、ここにも足す）
     const all = Object.values(DL).flatMap(v => (Array.isArray(v) ? [v] : Object.values(v)));

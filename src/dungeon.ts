@@ -49,7 +49,7 @@ export type RelicId = 'harness' | 'assertion' | 'hammer' | 'log' | 'lamp' | 'tog
 /** 遺物：その潜りのあいだだけ効く（地上へは持ち帰れない） */
 export const RELICS: Record<RelicId, { name: string; effect: string; image: string }> = {
   harness: { name: 'テストハーネス', effect: '各階の最初の1問は、正解したあとの反撃を受けない', image: 'dungeon/relic_harness.webp' },
-  assertion: { name: 'アサーション', effect: 'この潜りで正解するたびに、与えるダメージが1ずつ増える', image: 'dungeon/relic_assertion.webp' },
+  assertion: { name: 'アサーション', effect: '手に入れてから正解するたびに、与えるダメージが1ずつ増える', image: 'dungeon/relic_assertion.webp' },
   hammer: { name: 'リファクタリングの槌', effect: '階を突破するたびに、最大HPとHPが5ふえる', image: 'dungeon/relic_hammer.webp' },
   log: { name: 'ログ', effect: 'まちがえた次の問題は、制限時間が5秒のびる', image: 'dungeon/relic_log.webp' },
   lamp: { name: 'モニタリングの灯', effect: '本番環境の罠や予告の見えない敵でも、予告が見える（誓約は除く）', image: 'dungeon/relic_lamp.webp' },
@@ -84,7 +84,8 @@ export type Delve = {
   room?: Room;
   rule?: BossRule;
   event?: DungeonEvent;
-  shop?: { items: ItemId[]; relic?: RelicId; sold: number[] };
+  /** traded は、この店で買うか売るかした（店を出るときの台詞を分けるため） */
+  shop?: { items: ItemId[]; relic?: RelicId; sold: number[]; traded?: boolean };
   /** 分野の扉で選べる分野（読み込み直しても変わらないよう、入ったときに決めて残す）と、選んだ分野 */
   genres?: GenreId[];
   genre?: GenreId;
@@ -98,6 +99,8 @@ export type Delve = {
   borrowed?: number;
   /** 誓約の賭け金（踏破したら倍で返る） */
   stake?: number;
+  /** アサーションを手に入れたときの、この潜りで正解した数（そこから先の正解だけ数える） */
+  assertionFrom?: number;
   /** 入口で迷宮の地図を買った。ahead は、次の階に出る扉（地図で見えている） */
   mapped?: boolean;
   ahead?: Room[];
@@ -216,7 +219,7 @@ export function roomConfig(d: Delve): BattleConfig {
   const hp = base.enemyMaxHp * (elite ? ELITE_HP : 1) * (1 + DEBT_HP * (d.debt ?? 0));
   const relics = {
     ...(has(d, 'harness') ? { harness: true } : {}),
-    ...(has(d, 'assertion') ? { assertion: d.hits ?? 0 } : {}),
+    ...(has(d, 'assertion') ? { assertion: (d.hits ?? 0) - (d.assertionFrom ?? 0) } : {}),
     ...(has(d, 'log') ? { log: true } : {}),
     ...(has(d, 'lamp') ? { lamp: true } : {}),
   };
@@ -250,7 +253,12 @@ export const chestRelic = (d: Delve, rng: () => number = Math.random): RelicId |
  */
 export const keyQuestion = (order: readonly QuizQuestion[], asked: readonly string[]): QuizQuestion | undefined =>
   askedLast(order.filter(q => !isOxQuestion(q) && difficulty(q.id) !== 'easy'), asked)[0];
-export const gainRelic = (d: Delve, r: RelicId): Delve => (has(d, r) ? d : { ...d, relics: [...(d.relics ?? []), r] });
+/**
+ * 遺物を手に入れる。アサーションは、手に入れたときの正解の数を覚えておき、そこから先の正解だけ数える
+ * （それまでの正解をさかのぼって数えていたころは、遅く買うほど得で、9階で買うとその場で+25になっていた。23回目のプレイテスト）
+ */
+export const gainRelic = (d: Delve, r: RelicId): Delve =>
+  has(d, r) ? d : { ...d, relics: [...(d.relics ?? []), r], ...(r === 'assertion' ? { assertionFrom: d.hits ?? 0 } : {}) };
 
 /** 戦いの答えを覚える：まちがえた問題（回帰の部屋・休憩所の解き直し）と、正解した数（アサーション） */
 export function noteAnswers(d: Delve, answers: readonly { id: string; correct: boolean }[]): Delve {
@@ -310,7 +318,7 @@ export function buyShopItem(s: Save, d: Delve, index: number): { save: Save; del
   const shop = d.shop;
   const item = shop?.items[index];
   if (!shop || !item || shop.sold.includes(index) || d.money < SHOP_ITEM_PRICE || s.items.length >= s.slots) return null;
-  return { save: { ...s, items: [...s.items, item] }, delve: { ...d, money: d.money - SHOP_ITEM_PRICE, shop: { ...shop, sold: [...shop.sold, index] } } };
+  return { save: { ...s, items: [...s.items, item] }, delve: { ...d, money: d.money - SHOP_ITEM_PRICE, shop: { ...shop, sold: [...shop.sold, index], traded: true } } };
 }
 /** 出典の、シラバス・版・節まで（例「Foundation Level（CTFL）v4.0 1.3」）。読めなければ空 */
 export const sectionOf = (source = ''): string => source.match(/^.*?）\s*\S+\s+\d+(?:\.\d+)*/)?.[0] ?? '';
@@ -335,13 +343,13 @@ export function retryQuestion(missed: QuizQuestion, pool: readonly QuizQuestion[
 /** 持っている道具のカードを商人に売る（記録の持ち物から減り、預かりの賞金に入る）。無いカードなら null */
 export function sellShopItem(s: Save, d: Delve, index: number): { save: Save; delve: Delve } | null {
   if (index < 0 || index >= s.items.length) return null;
-  return { save: { ...s, items: s.items.filter((_, i) => i !== index) }, delve: { ...d, money: d.money + SHOP_SELL_PRICE } };
+  return { save: { ...s, items: s.items.filter((_, i) => i !== index) }, delve: { ...d, money: d.money + SHOP_SELL_PRICE, ...(d.shop ? { shop: { ...d.shop, traded: true } } : {}) } };
 }
 /** 商人から遺物を買う。足りない・売り切れなら null */
 export function buyShopRelic(d: Delve): Delve | null {
   const relic = d.shop?.relic;
   if (!relic || has(d, relic) || d.money < SHOP_RELIC_PRICE) return null;
-  return { ...gainRelic(d, relic), money: d.money - SHOP_RELIC_PRICE };
+  return { ...gainRelic(d, relic), money: d.money - SHOP_RELIC_PRICE, shop: { ...d.shop!, traded: true } };
 }
 
 /** 分野の扉で選べる分野：開いている分野から3つまで */
