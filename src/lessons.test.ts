@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { newSave } from './progress';
 import { battleConfigFor } from './content';
-import { firstQuestConfig, routeTalkDue, heardRouteTalk, ROUTE_LINES, routeStand, unseenNotes, seeNotes } from './lessons';
+import { firstQuestConfig, routeTalkDue, heardRouteTalk, ROUTE_LINES, routeStand, unseenNotes, seeNotes, examClerkLine, EXAM_FIRST_LINE, EXAM_CHEER, EXAM_CHEER_BY_RANK } from './lessons';
 import { COACH } from './coach';
+import type { ClerkLine } from './uiArt';
 
 const s0 = () => newSave('a');
 
@@ -59,5 +60,46 @@ describe('初めてのときだけ出す注（毎回出すと、何十回も同�
     const s1 = seeNotes(s0(), ['relic', 'relic']);
     expect(s1.notified.filter(k => k.endsWith('relic'))).toHaveLength(1);
     expect(seeNotes(s1, ['relic'])).toBe(s1);
+  });
+});
+
+describe('昇格試験を受ける画面の、受付のひと言', () => {
+  const first = (list: readonly ClerkLine[]) => list[0];
+  const last = (list: readonly ClerkLine[]) => list[list.length - 1];
+  const seen = () => seeNotes(s0(), ['exam']);
+  const texts = (lines: readonly ClerkLine[]) => lines.map(([text]) => text);
+
+  it('初めて受ける画面では、落ちても何も失わないことを言う', () => {
+    expect(examClerkLine(s0(), 'E', first)).toBe(EXAM_FIRST_LINE);
+    expect(EXAM_FIRST_LINE[0]).toContain('失いません');
+  });
+
+  it('一度見せたら、次からは励ましの台詞から選ぶ：どのランクでも言う台詞と、そのランクの試験だけの台詞を混ぜる', () => {
+    expect(examClerkLine(seen(), 'E', first)).toEqual(EXAM_CHEER[0]('E'));
+    expect(examClerkLine(seen(), 'S', last)).toBe(EXAM_CHEER_BY_RANK.S.at(-1));
+    let offered: readonly ClerkLine[] = [];
+    examClerkLine(seen(), 'C', list => (offered = list)[0]);
+    expect(offered).toEqual([...EXAM_CHEER.map(line => line('C')), ...EXAM_CHEER_BY_RANK.C]);
+  });
+
+  it('昇格試験のある E〜S のランクに、それぞれ4本ずつ、ほかのランクと重ならない台詞がある（同じランクで落ちて受け直しても、10本を出し切るまで同じ台詞が出ない）', () => {
+    expect(Object.keys(EXAM_CHEER_BY_RANK)).toEqual(['E', 'D', 'C', 'B', 'A', 'S']);
+    const all = texts(Object.values(EXAM_CHEER_BY_RANK).flat());
+    for (const lines of Object.values(EXAM_CHEER_BY_RANK)) expect(lines.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(all).size).toBe(all.length);
+    expect(EXAM_CHEER.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('励ましの台詞は、落ちたときの決まりを言わない', () => {
+    for (const text of texts([...EXAM_CHEER.map(l => l('C')), ...Object.values(EXAM_CHEER_BY_RANK).flat()])) expect(text).not.toContain('失');
+  });
+
+  it('受けるランクを入れる台詞は、そのランクの名前で言う', () => {
+    expect(EXAM_CHEER.some(line => line('B')[0].includes('Bランク'))).toBe(true);
+  });
+
+  it('励ましの台詞は、ミーナの表情を何通りも使う（笑顔だけにしない）', () => {
+    const moods = new Set([...EXAM_CHEER.map(l => l('C')), ...Object.values(EXAM_CHEER_BY_RANK).flat()].map(([, mood]) => mood));
+    expect(moods.size).toBeGreaterThanOrEqual(4);
   });
 });

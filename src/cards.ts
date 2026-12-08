@@ -286,7 +286,7 @@ export function gotMood(c: Card): Mood {
 }
 
 /** 連戦で倒れて、拾ったカードを失ったときのひとこと */
-export const lostLine = (c: Card) => `「${c.name}」……落としちゃった。また倒せば、きっと拾えるよ。`;
+export const lostLine = (c: Card) => `「${c.name}」……落としちゃった。また倒しに行こうね。`;
 
 /** 連戦で倒れたけれど、保険でカードを守ったときのひとこと */
 export const keptLine = (c: Card) => `保険のおかげで、「${c.name}」は失わずにすんだよ！`;

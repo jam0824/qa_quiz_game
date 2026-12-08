@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { pickLine } from './lines';
 import * as DL from './dungeonLines';
 import * as QL from './questLines';
+import { GUILD_HERO, GUILD_IDLE } from './guildLines';
+import { CLERK_MOODS } from './uiArt';
 
 const memoryStore = () => {
   const m = new Map<string, string>();
@@ -79,6 +81,16 @@ describe('地下迷宮の女神の台詞', () => {
     }
   });
 
+  it('ごほうびを選ぶときの台詞は、画面で分かること（1つ選ぶ・預かり・持ち帰り）をくり返さない（35本中22本が「1つ」だった。2026-12-08）', () => {
+    const texts = DL.REWARD_INTRO.map(([text]) => text);
+    expect(texts.filter(t => t.includes('1つ')).length).toBeLessThanOrEqual(3);
+    for (const t of texts) expect(t).not.toMatch(/預かり|持ち帰|回復、賞金、カード/);
+  });
+
+  it('迷宮の入口の台詞は、誓約の見出しに出ている決まり（賭け金・倍で返る・所持金から払う）を言い直さない', () => {
+    for (const [text] of DL.GATE_OPEN) expect(text).not.toMatch(/賭け金|倍で返|所持金/);
+  });
+
   it('イベントの説明には、呼ぶ側の数字が入る', () => {
     for (const f of DL.EVENT_TEXT.debt) expect(f('70G')).toContain('70G');
     for (const f of DL.EVENT_TEXT.pair) expect(f('8G')).toContain('8G');
@@ -96,6 +108,8 @@ describe('地域の連戦・手配書・ボス・試験の女神の台詞', () =
     const at = (n: number, ...ls: (readonly unknown[])[]) => ls.map(l => [l, n] as const);
     const rules = [
       ...at(30, QL.QUEST_WON),
+      // 連戦で敵がカードを落としたとき：持っていないカードの数だけ出て、倒れて失えばまた出る
+      ...at(25, QL.QUEST_PICKED),
       ...at(20, QL.QUEST_WON_SHAKY, QL.QUEST_WON_HURT),
       ...at(18, QL.WANTED_WON_GUILD, QL.WANTED_WON_OWN, QL.WANTED_LOST_LEAD),
       ...at(15, QL.QUEST_FALLEN),
@@ -111,6 +125,18 @@ describe('地域の連戦・手配書・ボス・試験の女神の台詞', () =
       const texts = list.map(x => JSON.stringify(typeof x === 'function' ? (x as (n: number) => unknown)(42) : x));
       expect(new Set(texts).size).toBe(texts.length);
     }
+  });
+
+  it('敵を倒したときの台詞は、型どおりの褒め言葉の出だしをそろえない・決まりの念押しをしない（「さすが」「この調子」が3本ずつだった。2026-12-08）', () => {
+    const texts = QL.QUEST_WON.map(([text]) => text);
+    for (const word of ['さすが', 'この調子', 'すごいすごい', 'ばっちり']) expect(texts.filter(t => t.includes(word)).length, word).toBeLessThanOrEqual(1);
+    for (const t of texts) expect(t).not.toMatch(/預か|帰るか進むか|大事だね|世界を救うんだよ/);
+  });
+
+  it('敵がカードを落としたときの台詞は、敵やカードの名前を入れて言い、持ち帰りの決まりは言い直さない（連戦の最初に話してある）', () => {
+    const said = QL.QUEST_PICKED.map(f => f('ENEMY', 'CARD'));
+    for (const [text] of said) expect(text).not.toMatch(/倒れ|持ち帰|預か/);
+    expect(said.filter(([text]) => text.includes('ENEMY') || text.includes('CARD')).length).toBeGreaterThanOrEqual(said.length / 2);
   });
 
   it('ボスの手前で HP が少ないときの台詞は、残りのHPを言う', () => {
@@ -154,5 +180,48 @@ describe('遺物を選ぶ画面の女神のおしゃべり（「どれにする�
     }
     for (const p of DL.RELIC_PAIRS) expect(p.lines.length).toBeGreaterThanOrEqual(2);
     expect(DL.RELIC_CHAT.length).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe('「解説を読んで」「見直しで読み返せる」をくり返さない（ひやひや勝ちの台詞は20本中10本がこれだった。2026-12-08）', () => {
+  const textOf = (x: unknown): string => {
+    const v = typeof x === 'function' ? (x as (...a: unknown[]) => unknown)(10, 10) : x;
+    return Array.isArray(v) ? String(v[0]) : String(v);
+  };
+  // 見直しの部屋（レビュー）のイベントは「見直し」が仕組みの名前なので除く
+  const lists = [
+    ...Object.entries(QL),
+    ...Object.entries(DL).filter(([k]) => k !== 'EVENT_TEXT' && k !== 'EVENT_TAKEN'),
+  ].flatMap(([k, v]) => (Array.isArray(v) ? [[k, v] as const] : Object.entries(v as object).map(([k2, v2]) => [`${k}.${k2}`, v2] as const)));
+
+  it('どの場面も、解説・見直しにふれる台詞は1本まで', () => {
+    for (const [name, list] of lists) {
+      const n = (list as unknown[]).map(textOf).filter(t => /解説|見直し/.test(t)).length;
+      expect(n, name).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('「見直しで読み返せる」は、全部の台詞で1本まで', () => {
+    const n = lists.flatMap(([, list]) => (list as unknown[]).map(textOf)).filter(t => /見直し.*読/.test(t)).length;
+    expect(n).toBeLessThanOrEqual(1);
+  });
+
+  it('休憩所で解き直しをまちがえたとき、決まりにない約束（「分かるまで何度でも出てくる」）をしない', () => {
+    for (const f of DL.RETRY_LOST) expect(f(10)[0]).not.toMatch(/何度でも/);
+  });
+});
+
+describe('ギルドに戻ったときの受付（ミーナ）のひと言', () => {
+  it('ギルドには何度も戻るので、30本以上を用意し、同じ台詞を2つ入れない', () => {
+    expect(GUILD_IDLE.length).toBeGreaterThanOrEqual(30);
+    expect(new Set(GUILD_IDLE.map(([text]) => text)).size).toBe(GUILD_IDLE.length);
+    // 案内ばかりの笑顔にせず、話に合わせて表情を変える
+    expect(new Set(GUILD_IDLE.map(([, mood]) => mood)).size).toBe(CLERK_MOODS.length);
+  });
+
+  it('最後のルートコーズを倒したあとは、英雄への台詞をふだんの台詞に混ぜる（英雄への台詞は何本かあり、ふだんの台詞と重ならない）', () => {
+    expect(GUILD_HERO.length).toBeGreaterThanOrEqual(5);
+    const idle = GUILD_IDLE.map(([text]) => text);
+    expect(GUILD_HERO.filter(([text]) => idle.includes(text))).toEqual([]);
   });
 });

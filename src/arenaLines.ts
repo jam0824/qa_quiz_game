@@ -218,54 +218,54 @@ export const REACT_FASTEST_ME: Line[] = [
 /** 自分がいちばんに正解したが、速くはない（「最速」「慎重」「じっくり」は言わない。速さと褒め方が食い違って聞こえた。26回目） */
 export const REACT_QUICKEST_ME: Line[] = [
   ['{who}がいちばん乗り！ {sec}秒で正解！', 'smile'],
-  ['ほかの選手が迷うなか、{who}が{sec}秒で正解！', 'point'],
-  ['この1問、{who}がいちばんに正解！ {sec}秒！', 'point'],
-  ['{who}、{sec}秒で答えを出しました！ この問題のいちばんです！', 'smile'],
-  ['いちばんに答えたのは{who}！ {sec}秒で正解！', 'point'],
-  ['{who}、{sec}秒で正解！ 誰よりも先に決めました！', 'wink'],
+  ['ほかの選手が迷うなか、{who}が先に決めた！', 'point'],
+  ['この1問は{who}のもの！', 'point'],
+  ['{who}、落ち着いて正解！ {sec}秒！', 'smile'],
+  ['答えが出るのを待ってました！ {who}、正解！', 'wink'],
+  ['{who}、ここは取った！ {sec}秒！', 'point'],
 ];
 /** ほかの人がいちばんに正解（その問題でいちばんなだけなので、全体の「リード」「抜け出した」とは言わない。26回目） */
 export const REACT_FASTEST_OTHER: Line[] = [
   ['最速正解は{who}！ {sec}秒！', 'point'],
-  ['{who}が速い！ {sec}秒で正解！', 'shout'],
-  ['{sec}秒で{who}が正解！ さすがの速さです！', 'smile'],
-  ['今の1問、{who}がいちばん速かった！ {sec}秒！', 'point'],
-  ['{who}、{sec}秒！ この1問は速さで制しました！', 'shout'],
-  ['いちばんに答えたのは{who}！ {sec}秒です！', 'point'],
+  ['{who}が速い！', 'shout'],
+  ['{sec}秒！ {who}に先を越されました！', 'surprise'],
+  ['{who}、この1問は速さで制しました！', 'shout'],
+  ['早押しなら{who}！ 今日も指がよく動いています！', 'smile'],
+  ['{who}、迷わず正解！', 'point'],
 ];
 /** 自分がまちがえたが、まだ追いつける */
 export const REACT_MISS_ME: Line[] = [
   ['おっと、{who}は今の1問を落とした！ まだまだ挽回できます！', 'sorry'],
-  ['{who}、痛い1問！ でも全員が全問に答える闘技場、勝負はこれから！', 'serious'],
-  ['{who}、ここは落としました！ 次で取り返しましょう！', 'smile'],
-  ['今の1問は{who}、取れず！ まだ問題は残っています！', 'serious'],
-  ['惜しい！ {who}、まちがえました！ 切り替えていきましょう！', 'sorry'],
+  ['{who}、痛い1問！ 勝負はこれから！', 'serious'],
+  ['{who}、次で取り返しましょう！', 'smile'],
+  ['今のは{who}、届かず！', 'serious'],
+  ['ああっと、{who}！ 切り替えていきましょう！', 'sorry'],
   ['{who}、ここは我慢！ 残りの問題で追い上げられます！', 'point'],
 ];
 /** 自分がまちがえ、もう追いつけない（最後の問題・点差が大きい） */
 export const REACT_MISS_ME_LATE: Line[] = [
-  ['{who}、ここは落としてしまいました……。解説、しっかり読んでおきましょう！', 'sorry'],
-  ['痛い1問！ {who}、取れませんでした……。', 'sorry'],
+  ['{who}、この問題は落としてしまいました……。', 'sorry'],
+  ['{who}、手が届きませんでした……。', 'sorry'],
   ['{who}、今の問題は残念！ でも最後まで見届けますよ！', 'serious'],
   ['ああっ、{who}、まちがえました……！ 次の大会で取り返しましょう！', 'sorry'],
-  ['{who}、この1問は取れず……。今日の解説は、きっと次に生きます！', 'smile'],
+  ['{who}、この1問は取れず……。', 'sorry'],
   ['くやしい1問！ {who}、ここは届きませんでした！', 'sorry'],
 ];
 /** 半分より多くの人がまちがえた問題で、自分もまちがえた */
 export const REACT_MISS_HARD: Line[] = [
   ['今のは難しかった！ 正解できた選手は少数です！', 'surprise'],
-  ['これは難問！ 多くの選手が落としました！ 解説を読んでおきましょう！', 'serious'],
+  ['これは難問！ 多くの選手が落としました！', 'serious'],
   ['会場もざわついています！ 正解者が半分もいない難問でした！', 'surprise'],
-  ['難しい！ ほとんどの選手が引っかかりました！', 'surprise'],
-  ['今の問題、闘技場でも指折りの難しさかも……！', 'serious'],
-  ['正解者わずか！ ここで差がつきました！', 'point'],
+  ['引っかかった選手が続出！', 'surprise'],
+  ['今の問題、選手たちも首をかしげています……！', 'serious'],
+  ['正解者は少なめ！ ここで差がつきました！', 'point'],
 ];
 export const REACT_ALL_MISS: Line[] = [
   ['なんと、全員まちがい！ 難問です！ 解説をよく読んでおきましょう！', 'surprise'],
   ['誰も正解できず！ 今の1問、闘技場の歴史に残る難問かも……！', 'surprise'],
-  ['全員まちがい！ 点は動きません！', 'serious'],
+  ['全員まちがい！ 実況席も答えを聞いて驚いています！', 'surprise'],
   ['正解者なし！ シラバスの奥深さを見せつけられました！', 'surprise'],
-  ['今の問題、8人そろって撃沈です……！', 'sorry'],
+  ['今の問題、全員そろって撃沈です……！', 'sorry'],
   ['全員が落とした！ 次の1問で、誰が抜け出すか！？', 'point'],
 ];
 export const REACT_LEAD_ME: Line[] = [
@@ -286,20 +286,20 @@ export const REACT_LEAD_OTHER: Line[] = [
 ];
 /** 自分が1位のままでまちがえた */
 export const REACT_MISS_ME_TOP: Line[] = [
-  ['{who}、ここは落とした！ でもまだトップです！', 'surprise'],
-  ['痛い1問！ それでも{who}が首位を守っています！', 'serious'],
+  ['首位の{who}、ここでつまずいた！', 'surprise'],
+  ['{who}、まちがえてもまだ首位！ 貯金が効いています！', 'serious'],
   ['{who}、まちがえました！ 後ろが迫ってきますよ！', 'surprise'],
-  ['トップの{who}、まさかの1問落とし！ 首位は守れるか！？', 'surprise'],
-  ['{who}、ここは取れず！ まだ1位、守りきれるか！？', 'serious'],
-  ['首位の{who}がまちがえた！ 会場がざわついています！', 'surprise'],
+  ['まさかの1問落とし！ {who}、首位は守れるか！？', 'surprise'],
+  ['ここで首位が足踏み！ {who}、1位は守りきれるか！？', 'serious'],
+  ['会場がざわついています！ トップの{who}が落としました！', 'surprise'],
 ];
 /** 予選で決勝に残れる順位（4位まで）にいて、まちがえた */
 export const REACT_MISS_ME_IN: Line[] = [
-  ['{who}、ここは落とした！ でもまだ決勝圏内です！', 'serious'],
-  ['痛い1問！ {who}はいま{rank}位、決勝の4枠にはまだ入っています！', 'serious'],
-  ['{who}、まちがえました！ 決勝圏内を守れるか！？', 'surprise'],
-  ['{who}、ここは取れず！ {rank}位、気を抜けません！', 'serious'],
-  ['惜しい！ {who}、まちがえましたが、まだ{rank}位です！', 'sorry'],
+  ['{rank}位の{who}、ここは落とした！ でもまだ決勝圏内です！', 'serious'],
+  ['{who}はいま{rank}位、決勝の4枠にはまだ入っています！', 'serious'],
+  ['決勝圏内の{who}、ここで足踏み！ 守りきれるか！？', 'surprise'],
+  ['{rank}位の{who}、気を抜けません！', 'serious'],
+  ['{who}、まちがえましたが、まだ{rank}位です！', 'sorry'],
   ['{who}、1問落としました！ 後ろが追い上げてきますよ！', 'surprise'],
 ];
 /** 予選の最後の問題のあと：自分が決勝に残った・残れなかった。{rank} は自分の順位 */
@@ -404,7 +404,7 @@ export const LAST_FINAL_LOCKED_LAST: Line[] = [
   ['最後の問題です！ 優勝は{who}が濃厚！ 最後の1問、しっかり決めて締めくくりましょう！', 'serious'],
   ['ラスト1問！ 決勝の舞台の最後、悔いの残らない1問を！', 'serious'],
   ['最後の問題！ 結果はほぼ見えましたが、全問正解で締めましょう！', 'point'],
-  ['決勝ラスト！ 最後の1問、解説まで味わってください！', 'smile'],
+  ['決勝ラスト！ 最後の1問、味わって解いてください！', 'smile'],
   ['最後の1問です！ 決勝の経験を、次の大会につなげましょう！', 'smile'],
   ['ラスト1問！ 最後まで全力で！', 'serious'],
 ];
@@ -431,11 +431,28 @@ export const PRELIM_PASS_EDGE: Line[] = [
   ['境目を守りきりました！ 4位で決勝へ！', 'surprise'],
 ];
 export const PRELIM_OUT: Line[] = [
-  ['予選敗退……。でも、今日の解説は全部あなたの力になります！ またの挑戦を待ってます！', 'sorry'],
+  ['予選敗退……。またの挑戦を待ってます！', 'sorry'],
   ['今回はここまで……。くやしいときほど、次は強くなれますよ！', 'sorry'],
   ['予選敗退です……。でも観客席から、拍手が聞こえます！ いい勝負でした！', 'sorry'],
   ['今日は届きませんでした……。次は決勝の照明の下で会いましょう！', 'smile'],
 ];
+/**
+ * 予選で落ちたときの、結果の画面の最初の台詞。予選の結果の画面で慰めているので、ここでは慰めをくり返さず、結果を見せる言葉にする
+ * （実況の吹き出し・予選の結果・結果の画面と、慰めが3回続いていた。2026-12-08）
+ */
+export const PRELIM_OUT_RESULT: Line[] = [
+  ['おつかれさまでした！ 今日の成績はこちらです！', 'smile'],
+  ['本日の記録をお見せします！', 'point'],
+  ['おつかれさまでした！ また実況させてくださいね！', 'wink'],
+  ['大会、おつかれさまでした！ これが今日の結果です！', 'smile'],
+  ['今日の戦いの記録です！ 1問ずつ、ちゃんと見てましたよ！', 'point'],
+  ['おつかれさまでした！ 会場の片づけが始まる前に、結果をどうぞ！', 'wink'],
+];
+
+/** 結果の画面の最初の台詞の場面：優勝・準優勝・決勝のそれ以下・予選で落ちた */
+export const resultOpening = (place: number, finalist: boolean): 'champion' | 'second' | 'rest' | 'out' =>
+  !finalist ? 'out' : place === 1 ? 'champion' : place === 2 ? 'second' : 'rest';
+
 /** 予選を5位で落ちた（決勝まであと一歩） */
 export const PRELIM_OUT_EDGE: Line[] = [
   ['惜しい！ 5位、決勝まであと一歩でした！', 'sorry'],
@@ -486,7 +503,7 @@ export const DEMOTE: Line[] = [
   ['2回続けて予選敗退なので、{league}へ……。でも、すぐに戻ってこられます！', 'sorry'],
   ['{league}で、もう一度鍛え直しです！ わたし、ちゃんと実況してますから！', 'smile'],
   ['いったん{league}へ。助走をつけて、また上がってきましょう！', 'smile'],
-  ['{league}から出直しです！ 解説を読んだぶん、きっと強くなってます！', 'point'],
+  ['{league}から出直しです！ 実況席から見守ってますね！', 'point'],
 ];
 /** 称号を手に入れた（ふつう） */
 export const NEW_TITLE: Line[] = [
@@ -504,7 +521,7 @@ export const NEW_TITLE: Line[] = [
 /** 珍しい称号（虹の札） */
 export const NEW_TITLE_RARE: Line[] = [
   ['こ、これは……！ 虹の札、【{title}】！！ 闘技場でもめったに見られません！！', 'surprise'],
-  ['虹色の称号【{title}】！！ わたし、実況で初めて読み上げました……！', 'blush'],
+  ['虹色の称号【{title}】！！ 読み上げる声が震えちゃいます……！', 'blush'],
   ['【{title}】！！ 伝説級の称号です！！ 会場、大歓声！！', 'cheer'],
 ];
 /** 最終防衛線：守った・外れた */
@@ -525,7 +542,7 @@ export const LINES_PER_SCENE: Record<string, number> = {
   allMiss: REACT_ALL_MISS.length, leadMe: REACT_LEAD_ME.length, leadOther: REACT_LEAD_OTHER.length, border: REACT_BORDER.length,
   lastPrelim: LAST_PRELIM.length, lastOpen: LAST_FINAL_OPEN.length, lastLockedMe: LAST_FINAL_LOCKED_ME.length, lastLockedOther: LAST_FINAL_LOCKED_OTHER.length,
   champion: CHAMPION.length, promote: PROMOTE.length, newTitle: NEW_TITLE.length,
-  missMeTop: REACT_MISS_ME_TOP.length, missMeIn: REACT_MISS_ME_IN.length, prelimEndIn: PRELIM_END_IN.length, prelimEndOut: PRELIM_END_OUT.length,
+  missMeTop: REACT_MISS_ME_TOP.length, missMeIn: REACT_MISS_ME_IN.length, prelimEndIn: PRELIM_END_IN.length, prelimEndOut: PRELIM_END_OUT.length, prelimOutResult: PRELIM_OUT_RESULT.length,
   finalEndMeClose: FINAL_END_ME_CLOSE.length, finalEndMeClear: FINAL_END_ME_CLEAR.length, finalEndOther: FINAL_END_OTHER.length, lastLockedLast: LAST_FINAL_LOCKED_LAST.length,
   finalEndMeReversal: FINAL_END_ME_REVERSAL.length, finalEndOtherReversal: FINAL_END_OTHER_REVERSAL.length,
 };

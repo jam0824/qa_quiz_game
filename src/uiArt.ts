@@ -71,6 +71,21 @@ export const GODDESS_STANDS = byMood(m => `goddess_stand_${m}.webp`);
  */
 export const FACE_ICONS = { ...byMood(m => `face_goddess_${m}.webp`), clerk: 'face_clerk.webp', merchant: 'face_merchant.webp' };
 
+/** 受付（ミーナ）の表情：ふだんの笑顔・喜ぶ・心配・照れ・驚く */
+export const CLERK_MOODS = ['smile', 'joy', 'worry', 'shy', 'surprise'] as const;
+export type ClerkMood = (typeof CLERK_MOODS)[number];
+/** 受付の台詞：言葉と表情の組。表情を省いた台詞（文字だけ）は、ふだんの笑顔 */
+export type ClerkLine = readonly [string, ClerkMood];
+
+/** 受付の全身の立ち絵（表情ごとにポーズも描き分けた）。笑顔は最初に描いた絵 */
+export const CLERK_STANDS: Record<ClerkMood, string> = {
+  smile: 'receptionist_stand.webp', joy: 'clerk_stand_joy.webp', worry: 'clerk_stand_worry.webp', shy: 'clerk_stand_shy.webp', surprise: 'clerk_stand_surprise.webp',
+};
+/** 受付の会話の窓の顔のアイコン（胸から上の絵の、同じ場所を切り抜いた） */
+export const CLERK_FACES: Record<ClerkMood, string> = {
+  smile: FACE_ICONS.clerk, joy: 'face_clerk_joy.webp', worry: 'face_clerk_worry.webp', shy: 'face_clerk_shy.webp', surprise: 'face_clerk_surprise.webp',
+};
+
 /** 文の横に置く小さな記号。絵文字は端末ごとに絵が違い、塗りの画風から浮くので絵にする */
 export const MARKS = {
   lock: 'mark_lock.webp',
