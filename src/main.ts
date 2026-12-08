@@ -79,7 +79,7 @@ import { VOID_TALK, type GoddessLine, type Mood } from './goddess';
 import { pickLine } from './lines';
 import * as DL from './dungeonLines';
 import * as QL from './questLines';
-import { GUILD_HERO, GUILD_IDLE, LIBRARY_LINE } from './guildLines';
+import { chooseGuildLine } from './guildLines';
 import { debugBosses, normalEnding, staffRoll, trueEnding, type EndingStep, type Picture, type Prevention } from './ending';
 import { countAt, splitCount } from './countUp';
 import { gold } from './gold';
@@ -322,12 +322,14 @@ function examShort(s: Save): string {
   return parts.map((p, i) => `<span class="m-need">${p}${i < parts.length - 1 ? '・' : ''}</span>`).join('');
 }
 
-/** まだボスを倒していない、開いている本筋の地域の名前（「火の山の鍛冶場か歯車の町」）。どれか1体で足りるなら「か」、全部なら「と」でつなぐ */
+/** まだボスを倒していない、開いている本筋の地域のボス（「火の山の鍛冶場と歯車の町のボス」。残りの数より地域が多ければ「…のうち、1か所のボス」） */
 function bossesToBeat(s: Save): string {
   const n = examNeeds(s);
   if (!n?.bosses) return '';
   const left = REGIONS.filter(r => MAIN_REGIONS.includes(r.genre) && !s.bosses.includes(r.genre) && regionOpen(s, r.genre)).map(r => r.place);
-  return left.length ? left.join(n.bosses < left.length ? 'か' : 'と') : '地域';
+  // 残りのボスの数より行ける地域が多いときは「AとBとCのうち、2か所のボス」。「AかBかC」だと1体で済むように読めた（28回目）
+  if (!left.length) return 'ボス';
+  return n.bosses < left.length ? `${left.join('と')}のうち、${n.bosses}か所のボス` : `${left.join('と')}のボス`;
 }
 
 /**
@@ -541,19 +543,23 @@ function basics() {
 // ===== 8 ギルド =====
 function guildLine(): ClerkLine {
   const next = nextRank(save.rank);
-  if (canTakeExam(save) && next) return [`昇格の条件がそろいましたね。${next}ランクの昇格試験を受けられますよ。`, 'joy'];
-  // 貢献度は届いたが、ボスがまだのときは、どこのボスかを教える
   const needs = examNeeds(save);
-  if (next && needs && !needs.points) {
-    if (needs.bosses) return [`貢献度は届いていますね。あとは${bossesToBeat(save)}のボスを倒せば、${next}ランクの昇格試験を受けられますよ。`, 'smile'];
-    if (needs.final) return [`貢献度は届いていますね。あとは最後のルートコーズを倒せば、${next}ランクの昇格試験を受けられますよ。`, 'smile'];
-  }
-  // クリアのあとも何度も戻るので、英雄への台詞をふだんの台詞に混ぜる（1本だけだと、毎回同じ台詞だった）
-  if (save.finalDefeated) return pickLine('guild.hero', [...GUILD_HERO, ...GUILD_IDLE]);
-  if (finalUnlocked(save)) return ['世界の中心に、最後のルートコーズが現れました。地図から向かえます。どうか、ご無事で。', 'worry'];
-  // まだ書庫で遊んでいない人には、書庫のことを多めに話す
-  if (!save.stats.terms.answered && save.clearedQuests.length && Math.random() < 0.5) return LIBRARY_LINE;
-  return pickLine('guild.idle', GUILD_IDLE);
+  // いまの知らせ：昇格の条件がそろった・貢献度は届いてボスが残っている・最後のボスが現れた。key が変われば新しい知らせ
+  const state: { key: string; line: ClerkLine } | undefined =
+    canTakeExam(save) && next ? { key: `exam:${next}`, line: [`昇格の条件がそろいましたね。${next}ランクの昇格試験を受けられますよ。`, 'joy'] }
+    : next && needs && !needs.points && needs.bosses ? { key: `bosses:${next}:${needs.bosses}`, line: [`貢献度は届いていますね。あとは${bossesToBeat(save)}を倒せば、${next}ランクの昇格試験を受けられますよ。`, 'smile'] }
+    : next && needs && !needs.points && needs.final ? { key: `final-need:${next}`, line: [`貢献度は届いていますね。あとは最後のルートコーズを倒せば、${next}ランクの昇格試験を受けられますよ。`, 'smile'] }
+    : !save.finalDefeated && finalUnlocked(save) ? { key: 'final-open', line: ['世界の中心に、最後のルートコーズが現れました。地図から向かえます。どうか、ご無事で。', 'worry'] }
+    : undefined;
+  const told = save.notified.filter(n => n.startsWith('note:guild:')).map(n => n.slice('note:guild:'.length));
+  const { line, tell } = chooseGuildLine({
+    state, told, rng: Math.random,
+    library: !save.stats.terms.answered && save.clearedQuests.length > 0,
+    hero: save.finalDefeated,
+    pick: list => pickLine(save.finalDefeated ? 'guild.hero' : 'guild.idle', list),
+  });
+  if (tell) persist(seeNotes(save, [`guild:${tell}`]));
+  return line;
 }
 
 /** ギルドのメニューのボタン：行き先の絵・名前・いまの数（あるものだけ） */
@@ -1213,8 +1219,14 @@ function routePath(next: number, total: number, nextName: string, label = '次�
   </div>`;
 }
 
-/** ボスの前で帰るときの決まり（ふつうに帰ると、次の出発は1体目から） */
+/**
+ * ボスの手前で、帰ると1体目からになることと、スナップショットのこと。初めての1回だけ言う
+ * （毎回つけると、ボスの前の台詞が7行になり、317×625 では帰る・進むのボタンを隠した。28回目のプレイテスト）
+ */
 function bossFrontNote(): string {
+  const fresh = unseenNotes(save, ['boss-front']).length > 0;
+  persist(seeNotes(save, ['boss-front']));
+  if (!fresh) return '';
   return save.items.includes('snapshot')
     ? `ふつうに帰ると、次はまた1体目から。${ITEMS.snapshot.name}を残して帰れば、ルートコーズの前から出発できるよ。`
     : `ふつうに帰ると、次はまた1体目から。ルートコーズの前から出直したいなら、交換所の${ITEMS.snapshot.name}を持っておこう。`;

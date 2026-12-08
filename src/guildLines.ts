@@ -4,7 +4,7 @@
 import type { ClerkLine } from './uiArt';
 
 /** まだ書庫で遊んでいない人に、多めに話す書庫の案内（GUILD_IDLE にも入っている） */
-export const LIBRARY_LINE: ClerkLine = ['地図のまん中あたりに、言の葉の書庫があります。シラバスの用語を覚えるなら、あそこがおすすめですよ。', 'smile'];
+export const LIBRARY_LINE: ClerkLine = ['地図のまん中から少し右に、言の葉の書庫があります。シラバスの用語を覚えるなら、あそこがおすすめですよ。', 'smile'];
 
 export const GUILD_IDLE: readonly ClerkLine[] = [
   // 案内
@@ -51,3 +51,30 @@ export const GUILD_HERO: readonly ClerkLine[] = [
   ['世界が救われても、受付の仕事は減らないんですよね。ふしぎです。', 'worry'],
   ['あの日のこと、ギルドではもう語り草ですよ。', 'joy'],
 ];
+
+/** 一度言った知らせ（昇格の条件など）を、ギルドに戻ったときにもう一度言う割合 */
+export const STATE_AGAIN = 1 / 3;
+
+/**
+ * ギルドに戻ったときの受付のひと言を選ぶ。
+ * - state：いまの知らせ（昇格の条件・最後のボスなど）。key が変われば新しい知らせ。初めては必ず言い、そのあとは STATE_AGAIN の割合だけ言う
+ * - library：書庫で遊んでいない人。書庫の案内を先に出すのは1回だけ（ふだんのひと言にも入っている）
+ * - hero：最後のルートコーズを倒したあと。英雄への台詞をふだんの台詞に混ぜる
+ * told は、もう言った知らせの key。tell は、言ったので記録してほしい key
+ * （前は知らせを毎回言い、書庫の案内も半分の確率で先に出していたので、30本のひと言がほとんど出なかった。28回目のプレイテスト）
+ */
+export function chooseGuildLine(o: {
+  state?: { key: string; line: ClerkLine };
+  library?: boolean;
+  hero?: boolean;
+  told: readonly string[];
+  rng: () => number;
+  pick: (list: readonly ClerkLine[]) => ClerkLine;
+}): { line: ClerkLine; tell?: string } {
+  if (o.state) {
+    if (!o.told.includes(o.state.key)) return { line: o.state.line, tell: o.state.key };
+    if (o.rng() < STATE_AGAIN) return { line: o.state.line };
+  }
+  if (o.library && !o.told.includes('library')) return { line: LIBRARY_LINE, tell: 'library' };
+  return { line: o.pick(o.hero ? [...GUILD_HERO, ...GUILD_IDLE] : GUILD_IDLE) };
+}

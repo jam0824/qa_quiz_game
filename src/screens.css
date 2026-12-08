@@ -397,7 +397,8 @@
 }
 .m-result-card h2.m-ribbon.lose { border-image-source: var(--img-ribbon-lose); color: #f2f5fa; text-shadow: 0 .08em 0 #2a3442, 0 0 .3em rgba(20, 30, 50, .6); }
 /* 結果の窓は会話ウィンドウの上に収める。札が多いときは札の欄だけスクロールする */
-.m-center.m-result-wrap { grid-template-rows: minmax(0, 1fr); padding: 1.5% 0 15.5%; }
+/* 下の空きは、会話の窓の高さ（--talk-h。main.ts の measureTalk で測る）より狭くしない。台詞が長いとき、ボタンが会話の窓の裏に隠れていた（28回目） */
+.m-center.m-result-wrap { grid-template-rows: minmax(0, 1fr); padding: 1.5% 0 max(15.5%, calc(var(--talk-h, 0px) + .4em)); }
 .m-result-wrap .m-result-card { max-height: 100%; display: flex; flex-direction: column; }
 /* それでも収まらないときは、切らずに窓の中をスクロールできるようにする（上下の真ん中にそろえたままだと、はみ出した上の分に届かないので safe） */
 .m-result-wrap .m-result { min-height: 0; overflow: hidden auto; align-items: safe center; grid-template-rows: minmax(0, auto); }
@@ -657,7 +658,7 @@
   .m-boss-stage > .m-boss-name, .m-boss-stage > .m-boss-name.long { flex: none; margin: -.4em 0 .3em; }
   .m-boss-dock { display: flex; flex-direction: column; align-items: center; gap: .6em; flex: none; align-self: stretch; }
   .m-boss-dock > .m-bottom { align-self: stretch; }
-  .m-center.m-result-wrap { padding: 2% 0 34%; }
+  .m-center.m-result-wrap { padding: 2% 0 max(34%, calc(var(--talk-h, 0px) + .4em)); }
   /* 長い見出し（「地下10階で力尽きて帰還」）も1行で帯に収まるよう、字と帯を少し細くする */
   .m-result-card h2.m-ribbon { font-size: 1.25em; padding: .33em 2.4em 1.13em; border-image-width: 0 2.71em; }
   .m-place { font-size: 1.9em; }
