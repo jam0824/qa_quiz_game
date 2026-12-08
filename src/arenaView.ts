@@ -89,7 +89,8 @@ const emblem = (l: LeagueId, cls = '') => `<img class="a-emblem ${cls}" src="${a
 export const plate = (id: TitleId, cls = '') => {
   const t = TITLES[id];
   // 字の数（--len）で字の大きさを決め、長い名前（「ディザスタリカバリ」など）も札の中に収める
-  return `<span class="a-plate t-${t.tier} ${cls}" style="--plate: url('${asset(PLATES[t.tier])}'); --len: ${[...t.name].length}"><span>${esc(t.name)}</span></span>`;
+  // 札の絵は CSS の変数で渡すので、絶対の URL にする（相対のままだと、ビルドした版では CSS ファイルの場所から数えられて、絵が出ない）
+  return `<span class="a-plate t-${t.tier} ${cls}" style="--plate: url('${new URL(asset(PLATES[t.tier]), document.baseURI).href}'); --len: ${[...t.name].length}"><span>${esc(t.name)}</span></span>`;
 };
 const titleTag = (id: TitleId | null) => (id ? `【${TITLES[id].name}】` : '');
 /** 賞金が足りずに挑めないとき、ボタンの下にわけを出す */
