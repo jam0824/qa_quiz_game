@@ -2251,9 +2251,10 @@ function openStone() {
     `<li class="${x.me ? 'me' : ''}"><span>${no}</span><b>${x.me ? `${nameOf()}（キミ）` : esc(x.name)}</b><small>${dungeonRecord(x)}</small></li>`;
   const pop = document.createElement('div');
   pop.className = `m-stonepop${FX ? '' : ' still'}`;
+  // 石の板の絵は CSS の変数で渡すので、絶対の URL にする（相対のままだと、ビルドした版では CSS ファイルの場所から数えられて、絵が出なかった）
   pop.innerHTML = `
     <div class="m-stonepop-shade" data-stone="close"></div>
-    <div class="m-stonepop-tablet" role="dialog" aria-label="踏破者の石碑" style="--stone: url('${asset('dungeon/stone_tablet.webp')}')">
+    <div class="m-stonepop-tablet" role="dialog" aria-label="踏破者の石碑" style="--stone: url('${new URL(asset('dungeon/stone_tablet.webp'), document.baseURI).href}')">
       <h2>踏破者の石碑</h2>
       <p class="m-stonepop-rule">誓約が多いほど上。同じなら、迷宮の主を早く倒した人が上</p>
       <ol>${view.top.map(row).join('')}${view.me ? `${view.gap ? '<li class="gap" aria-hidden="true">⋮</li>' : ''}${row(view.me)}` : ''}</ol>
