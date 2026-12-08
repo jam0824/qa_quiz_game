@@ -134,6 +134,19 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
  * - 正式名がすでに出ているときは出さない（括弧で説明済みか、正式名が選択肢＝答えになっている）
  * - 英語の語の一部や、長い略語の一部（gTAA の TAA、CI/CD の CI、CT-TA の TA）は数えない
  */
+/**
+ * 答える前は、正解の選択肢にしか出てこない略語は説明しない（説明が答えのヒントになるため。
+ * 「判定の中の各条件が…確かめるカバレッジは？」で「MC/DC＝改良条件判定カバレッジ」と出ていた。25回目のプレイテスト）。
+ * 問題文やまちがいの選択肢にも出てくる略語は、読むのに要るので説明する
+ */
+export function withoutAnswerOnly(notes: [string, string][], q: { text: string; choices: readonly string[]; answer: number }): [string, string][] {
+  return notes.filter(([abbr]) => {
+    const inAnswer = q.choices[q.answer]?.includes(abbr);
+    const elsewhere = q.text.includes(abbr) || q.choices.some((c, i) => i !== q.answer && c.includes(abbr));
+    return !inAnswer || elsewhere;
+  });
+}
+
 export function abbrNotes(shown: string, genre: GenreId, answered = false, asked?: readonly string[]): [string, string][] {
   const hideAsked = genre === 'terms' && !answered;
   if (hideAsked && !asked) return [];

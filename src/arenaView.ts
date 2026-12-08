@@ -9,7 +9,7 @@ import {
 } from './arena';
 import { TITLES, TITLE_GROUPS, TITLE_IDS, type Tier, type TitleId } from './arenaTitles';
 import * as AL from './arenaLines';
-import { ANNOUNCER, ANNOUNCER_FACES, ANNOUNCER_STANDS, fill, type Cheer, type Line } from './arenaLines';
+import { ANNOUNCER, ANNOUNCER_FACES, ANNOUNCER_STANDS, fill, chooseReaction, lastQuestionLine, runnerUpLine, speaker, type Cheer, type Line } from './arenaLines';
 import { asset, esc, type BattleOptions, type BattleOutcome } from './battleView';
 import { DEFAULT_CONFIG } from './battle';
 import type { QuizQuestion } from './questions';
@@ -67,6 +67,8 @@ function preloadArena() {
 const rec = (): ArenaRecord => arenaOf(ctx.save());
 const setRec = (r: ArenaRecord) => ctx.persist({ ...ctx.save(), arena: r });
 const playerName = () => ctx.save().name || '名無しの転生者';
+/** 実況の台詞の中で呼ぶ名前（ルートコーズの名前は文なので「」で囲む） */
+const seatName = (id: string) => (id === PLAYER ? playerName() : speaker(contestant(id).name, contestant(id).kind === 'root'));
 const coin = () => `<img class="m-coin" src="${asset(UI_ART.coin)}" alt="">`;
 const btn = (act: string, label: string, cls = 'big-button', extra = '') => `<button class="${cls}" data-act="${act}" ${extra}>${label}</button>`;
 const backBtn = (act: string, label: string) => `<button class="m-back" data-act="${act}" aria-label="${label}"><span aria-hidden="true">◀</span><span class="m-back-label">${label}</span></button>`;
@@ -90,6 +92,8 @@ export const plate = (id: TitleId, cls = '') => {
   return `<span class="a-plate t-${t.tier} ${cls}" style="--plate: url('${asset(PLATES[t.tier])}'); --len: ${[...t.name].length}"><span>${esc(t.name)}</span></span>`;
 };
 const titleTag = (id: TitleId | null) => (id ? `【${TITLES[id].name}】` : '');
+/** 賞金が足りずに挑めないとき、ボタンの下にわけを出す */
+const shortNote = (fee: number, money: number) => `<p class="a-short">賞金が足りません（あと ${gold(fee - money)}）。クエストで稼いでから挑戦しよう</p>`;
 const wordImg = (w: keyof typeof WORDS, cls = '') => `<img class="a-word ${cls}" src="${asset(WORDS[w])}" alt="">`;
 
 // ===== 大会の途中（読み込み直しても続きから） =====
@@ -131,7 +135,7 @@ function tutorial(i: number, prev?: Cheer) {
   ctx.render('arena-talk', `
     ${bgPicture('prelim')}${shade()}
     ${prev && prev !== line[1] && ctx.fx() ? stand(prev, 'big fade-out') : ''}${stand(line[1], `big${prev && prev !== line[1] && ctx.fx() ? ' fade-in' : i === 0 ? ' enter' : ''}`)}
-    ${i === 0 ? `<div class="a-hall-title">${emblem('system', 'hall')}<b>ギルド闘技場</b></div>` : ''}
+    ${i === 0 ? `<div class="a-hall-title">${emblem('unit', 'hall')}<b>ギルド闘技場</b></div>` : ''}
     ${tapNext()}
     ${call(line)}`, {
     next: () => {
@@ -151,8 +155,8 @@ function lobby(line?: Line) {
   const L = LEAGUES[r.league];
   const fee = entryFee(r, r.league);
   const can = canEnter(r, s.money);
-  line ??= pending ? (pending.asking === pending.player.length ? ['大会の途中ですよ！ 出ていた問題は時間切れになっちゃいますけど、続きからいきましょう！', 'sorry'] : ['大会の途中ですよ！ 続きから戦いましょう！', 'point']) : !can ? pick('poor', AL.LOBBY_POOR) : r.champion ? pick('champ', AL.LOBBY_CHAMPION) : pick('lobby', AL.LOBBY);
-  const forms = r.league === 'unit' ? '4択・○×' : r.league === 'integration' ? '4択・○×・計算・2つ選べ' : 'すべての答え方（並べ替え・組み合わせも）';
+  line ??= pending ? (pending.asking === pending.player.length ? ['大会の途中ですよ！ 出ていた問題は時間切れになっちゃいますけど、続きからいきましょう！', 'sorry'] : ['大会の途中ですよ！ 続きから戦いましょう！', 'point']) : !can ? pick('poor', AL.LOBBY_POOR) : !r.trialUsed ? say(AL.LOBBY_FIRST[0]) : r.champion ? pick('champ', AL.LOBBY_CHAMPION) : pick('lobby', AL.LOBBY);
+  const forms = r.league === 'unit' ? '4択・○×' : r.league === 'integration' ? '4択・○×・計算・2つ選べ' : 'すべて（並べ替え・組み合わせも）';
   ctx.render('arena', `
     ${bgPicture('prelim')}${shade()}
     ${stand(line[1])}
@@ -165,7 +169,7 @@ function lobby(line?: Line) {
           <div class="a-lobby-info">
             <h2>${L.name}${r.champion ? '<span class="a-champ-tag">最終防衛線</span>' : ''}</h2>
             <dl class="m-dl">
-              <dt>出題</dt><dd>全部の分野から ${PRELIM_QUESTIONS + FINAL_QUESTIONS}問（${forms}）</dd>
+              <dt>出題</dt><dd>全部の分野から ${PRELIM_QUESTIONS + FINAL_QUESTIONS}問<br><small class="a-forms">答え方：${forms}</small></dd>
               <dt>挑戦料</dt><dd class="a-money">${fee ? `${coin()}${gold(fee)}` : '<b class="a-free">お試し 無料</b>'}</dd>
               <dt>賞金</dt><dd class="a-money${can ? '' : ' short'}">${coin()}${gold(s.money)}</dd>
               <dt>名乗る称号</dt><dd>${r.wearing ? plate(r.wearing, 'small') : '<span class="a-none">なし</span>'}</dd>
@@ -177,6 +181,7 @@ function lobby(line?: Line) {
           ${btn('records', '称号・記録', 'big-button sub')}
           ${pending ? btn('resume', '大会の続きから', 'big-button', 'data-focus') : btn('go', fee ? `挑戦する（${gold(fee)}）` : '挑戦する（無料）', 'big-button', `data-focus${can ? '' : ' disabled'}`)}
         </div>
+        ${!pending && !can ? shortNote(fee, s.money) : ''}
       </div>
     </div>
     ${call(line)}`, {
@@ -347,7 +352,12 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
         seats.el.querySelectorAll('.a-seat').forEach(el => el.classList.remove('answered', 'ok', 'ng', 'fastest'));
         seats.el.querySelectorAll<HTMLElement>('.a-seat-mark').forEach(m => (m.textContent = ''));
         if (done + i === count - 1) {
-          callout(seats, pick('last', AL.LAST_QUESTION));
+          // 最後の問題の前：予選は「決勝の4人が決まる」、決勝は点差で逆転がありえるかを見て言う
+          const rows = roundRows(t, kind, done + i);
+          const meRank = rows.findIndex(x => x.id === PLAYER) + 1;
+          const which = lastQuestionLine(kind, rows.map(x => x.points), meRank);
+          const list = which === 'prelim-last' ? AL.LAST_PRELIM : which === 'final-open' ? AL.LAST_FINAL_OPEN : which === 'final-locked-me' ? AL.LAST_FINAL_LOCKED_ME : AL.LAST_FINAL_LOCKED_OTHER;
+          callout(seats, pick(which, list, { who: which === 'final-locked-me' ? playerName() : seatName(rows[0].id) }));
           if (fx) void slamWord('last', 1000);
         } else seats.el.querySelector<HTMLElement>('.a-callout')!.hidden = true;
         // 相手は、答えた時刻にアイコンが光る（正誤は見せない）
@@ -382,23 +392,37 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
         }
         if (fastest) seats.el.querySelector(`[data-seat="${fastest[0]}"]`)?.classList.add('fastest');
         const rows = updateSeats(seats, t, kind, done + r.i + 1);
-        // 実況：トップが入れ替わった・最速・全員まちがい・自分のまちがい
+        // 実況：画面の事実（点差・残りの問題・秒数）から場面を決めて言う（src/arenaLines.ts の chooseReaction）
         const leader = rows[0].id;
-        const nameOf = (id: string) => (id === PLAYER ? playerName() : contestant(id).name);
-        let line: Line;
-        if (!fastest) line = pick('allmiss', AL.REACT_ALL_MISS);
-        else if (leader !== lastLeader && rows[0].points > 0) line = leader === PLAYER ? pick('lead-me', AL.REACT_LEAD_ME, { who: nameOf(leader) }) : pick('lead', AL.REACT_LEAD_OTHER, { who: nameOf(leader) });
-        else if (fastest[0] === PLAYER) line = pick('fast-me', AL.REACT_FASTEST_ME, { who: playerName(), sec: fastest[1].elapsed.toFixed(1) });
-        else if (!r.correct) line = pick('miss-me', AL.REACT_MISS_ME, { who: playerName() });
-        else line = pick('fast', AL.REACT_FASTEST_OTHER, { who: nameOf(fastest[0]), sec: fastest[1].elapsed.toFixed(1) });
-        // 決勝の後半で自分がトップを奪ったら「大逆転！」
-        const reversal = final && leader === PLAYER && lastLeader !== PLAYER && done + r.i + 1 >= count - 2;
+        const meRank = rows.findIndex(x => x.id === PLAYER) + 1;
+        const qLimit = limitOf(questionOf(t.questions[gi]));
+        const reaction = chooseReaction({
+          kind, index: done + r.i, count, seats: ids.length, correctCount: marks.filter(([, m]) => m.correct).length, meCorrect: r.correct,
+          fastest: fastest && { me: fastest[0] === PLAYER, ratio: fastest[1].elapsed / qLimit },
+          standings: rows.map(x => x.points), meRank, leaderChanged: leader !== lastLeader,
+        });
+        const sec = fastest ? fastest[1].elapsed.toFixed(1) : '';
+        const me = playerName();
+        const line: Line = {
+          allmiss: () => pick('allmiss', AL.REACT_ALL_MISS),
+          'lead-me': () => pick('lead-me', AL.REACT_LEAD_ME, { who: me }),
+          lead: () => pick('lead', AL.REACT_LEAD_OTHER, { who: seatName(leader) }),
+          border: () => pick('border', AL.REACT_BORDER, { who: me, rank: meRank }),
+          'fast-me': () => pick('fast-me', AL.REACT_FASTEST_ME, { who: me, sec }),
+          'quick-me': () => pick('quick-me', AL.REACT_QUICKEST_ME, { who: me, sec }),
+          fast: () => pick('fast', AL.REACT_FASTEST_OTHER, { who: seatName(fastest![0]), sec }),
+          'miss-me': () => pick('miss-me', AL.REACT_MISS_ME, { who: me }),
+          'miss-me-late': () => pick('miss-me-late', AL.REACT_MISS_ME_LATE, { who: me }),
+          'miss-hard': () => pick('miss-hard', AL.REACT_MISS_HARD),
+        }[reaction]();
+        // 決勝の後半で、自分が単独のトップを奪ったら「大逆転！」
+        const reversal = final && reaction === 'lead-me' && done + r.i + 1 >= count - 2;
         lastLeader = leader;
         callout(seats, line);
         if (reversal && fx) {
           playSe('examReady');
           void slamWord('reversal', 1100);
-        } else if (fastest?.[0] === PLAYER && fx) void slamWord('fastest', 900);
+        } else if (reaction === 'fast-me' && fx) void slamWord('fastest', 900);
         await wait(fx ? 900 : 250);
       },
     },
@@ -427,7 +451,9 @@ function standings(t: Tournament, kind: 'prelim' | 'final', cutAt = 0) {
 function prelimResult(t: Tournament) {
   const p = placing(t);
   const pass = p.finalist;
-  const line = pass ? (p.prelimPlace === FINALISTS ? pick('pass-edge', AL.PRELIM_PASS_EDGE) : pick('pass', AL.PRELIM_PASS)) : pick('out', AL.PRELIM_OUT);
+  const line = pass
+    ? (p.prelimPlace === FINALISTS ? pick('pass-edge', AL.PRELIM_PASS_EDGE) : pick('pass', AL.PRELIM_PASS))
+    : p.prelimPlace === FINALISTS + 1 ? pick('out-edge', AL.PRELIM_OUT_EDGE) : pick('out', AL.PRELIM_OUT);
   playSe(pass ? 'examReady' : 'lose');
   ctx.render('arena-prelim', `
     ${bgPicture('prelim')}${shade()}
@@ -435,7 +461,7 @@ function prelimResult(t: Tournament) {
     <div class="m-center with-clerk a-result-wrap">
       <div class="window m-card a-result">
         ${wordImg(pass ? 'pass' : 'out', 'head')}
-        <p class="a-sub">予選の結果（上位${FINALISTS}人が決勝へ）</p>
+        <p class="a-sub">予選の結果（上位${FINALISTS}人が決勝へ）<br><small>同じ点なら、正解の数が多いほう → 答えた時間の合計が短いほうが上</small></p>
         ${standings(t, 'prelim', FINALISTS)}
         <div class="m-accept-buttons">${pass ? btn('final', '決勝へ！', 'big-button', 'data-focus') : btn('result', '結果へ', 'big-button', 'data-focus')}</div>
       </div>
@@ -457,29 +483,31 @@ function finish(t: Tournament) {
 
 type Settled = ReturnType<typeof settle>;
 
-function result(t: Tournament, r: Settled, shown = false) {
+function result(t: Tournament, r: Settled) {
   const L = LEAGUES[t.league];
   const champ = r.place === 1;
   const word: keyof typeof WORDS | null = champ ? 'champion' : r.place === 2 ? 'runnerup' : null;
   const lines: Line[] = [];
   if (champ) lines.push(pick('champion', AL.CHAMPION, { league: L.name }));
-  else if (r.place === 2) lines.push(pick('second', AL.RUNNER_UP));
-  else if (r.finalist) lines.push(pick('rest', AL.FINAL_REST, { place: r.place }));
-  else lines.push(pick('out', AL.PRELIM_OUT));
+  else if (r.place === 2) {
+    // 1位との差で、「あとほんの少し」と言うかを決める
+    const rows = roundRows(t, 'final');
+    const gap = rows[0].points - (rows.find(x => x.id === PLAYER)?.points ?? 0);
+    lines.push(runnerUpLine(gap) === 'close' ? pick('second-close', AL.RUNNER_UP_CLOSE) : pick('second-far', AL.RUNNER_UP_FAR));
+  } else if (r.finalist) lines.push(pick('rest', AL.FINAL_REST, { place: r.place }));
+  else lines.push(placing(t).prelimPlace === FINALISTS + 1 ? pick('out-edge', AL.PRELIM_OUT_EDGE) : pick('out', AL.PRELIM_OUT));
   if (champ && t.league === 'system' && arenaOf({ arena: r.record }).champion && !r.earned.includes('guardian')) lines.push(pick('defended', AL.DEFENDED));
   if (r.lostChampion) lines.push(pick('lost-champ', AL.LOST_CHAMPION));
-  if (r.promoted) lines.push(pick('promote', AL.PROMOTE, { league: LEAGUES[r.promoted].name }));
+  if (r.promoted) lines.push(r.promoted === 'system' ? pick('promote-system', AL.PROMOTE_SYSTEM) : pick('promote', AL.PROMOTE, { league: LEAGUES[r.promoted].name }));
   if (r.demoted) lines.push(pick('demote', AL.DEMOTE, { league: LEAGUES[r.demoted].name }));
-  for (const id of r.earned) lines.push(pick('title', AL.NEW_TITLE, { title: TITLES[id].name }));
-  if (!shown) {
-    if (champ) {
-      playMusic('victory');
-      playSe('rankup');
-    } else if (r.finalist) playMusic('victory');
-    else {
-      stopMusic();
-      playSe('lose');
-    }
+  for (const id of r.earned) lines.push(TITLES[id].tier === 'rainbow' ? pick('title-rare', AL.NEW_TITLE_RARE, { title: TITLES[id].name }) : pick('title', AL.NEW_TITLE, { title: TITLES[id].name }));
+  if (champ) {
+    playMusic('victory');
+    playSe('rankup');
+  } else if (r.finalist) playMusic('victory');
+  else {
+    stopMusic();
+    playSe('lose');
   }
   const finalRows = r.finalist && t.player.length > PRELIM_QUESTIONS;
   const nextFee = entryFee(r.record, r.record.league);
@@ -510,18 +538,24 @@ function result(t: Tournament, r: Settled, shown = false) {
         <div class="m-accept-buttons">
           ${btn('share', '結果を共有', 'big-button sub a-share-btn')}
           ${btn('lobby', '闘技場へ', 'big-button sub')}
-          ${btn('again', nextFee ? `もう一度（${gold(nextFee)}）` : 'もう一度', 'big-button', `data-focus${can ? '' : ' disabled'}`)}
+          ${btn('again', `${r.record.league === t.league ? 'もう一度' : `${LEAGUES[r.record.league].name}に挑戦`}（${gold(nextFee)}）`, 'big-button', `data-focus${can ? '' : ' disabled'}`)}
         </div>
+        ${can ? '' : shortNote(nextFee, ctx.save().money)}
       </div>
     </div>
     ${tapTalk(lines)}`, {
     share: () => void openShare(t, r),
     lobby: () => lobby(),
     again: () => enter(),
+    // 名乗る：画面を描き直さずに札の印だけ替える（描き直すと、キララの台詞が最初からやり直しになっていた）
     wear: el => {
       const id = el.dataset.title as TitleId;
       setRec({ ...rec(), wearing: id });
-      result(t, r, true);
+      document.querySelectorAll<HTMLElement>('.a-wear').forEach(b => {
+        const on = b.dataset.title === id;
+        b.classList.toggle('on', on);
+        b.querySelector('small')!.textContent = on ? '名乗っている' : '押すと名乗る';
+      });
     },
     talk: el => {
       // 台詞が2つ以上あるときは、押すたびに次へ
@@ -548,6 +582,10 @@ function confetti() {
 }
 
 // ===== 記録（称号の一覧・戦績） =====
+/** 数を積み上げる称号の進み具合（「あと 3」と棒） */
+const progressBar = (p?: [number, number]) => (p
+  ? `<span class="a-progress"><span class="a-progress-bar"><i style="width:${Math.round((p[0] / p[1]) * 100)}%"></i></span><b>${p[0]} / ${p[1]}</b><span>あと ${p[1] - p[0]}</span></span>`
+  : '');
 function records() {
   const r = rec();
   const owned = r.titles.length;
@@ -568,7 +606,7 @@ function records() {
               <dt>準優勝</dt><dd>${r.runnerUps}回</dd>
               <dt>最長の連覇</dt><dd>${r.bestStreak}連覇${r.streak >= 2 ? `（いま${r.streak}連覇中）` : ''}</dd>
               <dt>最高点</dt><dd>${r.bestScore}点</dd>
-              <dt>最速の正解</dt><dd>${r.fastest}問</dd>
+              <dt>最速で正解した数</dt><dd>${r.fastest}問</dd>
             </dl>
             <p class="a-wearing">名乗る称号：${r.wearing ? plate(r.wearing, 'small') : 'なし'}${r.wearing ? btn('unwear', '外す', 'm-tool-btn') : ''}</p>
           </section>
@@ -580,7 +618,7 @@ function records() {
               if (!has && t.hidden) return '<div class="a-title-row unknown"><span class="a-plate locked"><span>？？？</span></span><small>？？？</small></div>';
               return has
                 ? `<button class="a-title-row${r.wearing === id ? ' wearing' : ''}" data-act="wear" data-title="${id}">${plate(id)}<small>${esc(t.how)}</small>${r.wearing === id ? '<i class="a-wear-mark">名乗っている</i>' : ''}</button>`
-                : `<div class="a-title-row locked"><span class="a-plate locked"><span>${esc(t.name)}</span></span><small>${esc(t.how)}</small></div>`;
+                : `<div class="a-title-row locked"><span class="a-plate locked"><span>${esc(t.name)}</span></span><small>${esc(t.how)}</small>${progressBar(t.progress?.(r))}</div>`;
             }).join('')}</div>`).join('')}
           </section>
         </div>

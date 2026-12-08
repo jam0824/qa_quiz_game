@@ -18,7 +18,15 @@ export type Title = {
   group: 'league' | 'guardian' | 'feat' | 'sage' | 'hidden';
   /** 記録（大会のあと）と大会の結果で、取れるか。大会の外で確かめるときは outcome が null */
   check: (r: ArenaRecord, o: Outcome | null) => boolean;
+  /** 数を積み上げる称号の、いまの数と要る数（一覧に「あと N」を出す。隠しの称号には付けない） */
+  progress?: (r: ArenaRecord) => [now: number, need: number];
 };
+
+/** 数を積み上げる称号：count が need に届いたら取れる */
+const counted = (need: number, count: (r: ArenaRecord) => number) => ({
+  check: (r: ArenaRecord) => count(r) >= need,
+  progress: (r: ArenaRecord): [number, number] => [Math.min(need, count(r)), need],
+});
 
 const LEAGUE_NAME: Record<LeagueId, string> = { unit: '単体組', integration: '結合組', system: '総合組' };
 const LEAGUE_TIER: Record<LeagueId, Tier> = { unit: 'bronze', integration: 'silver', system: 'gold' };
@@ -36,30 +44,36 @@ const placeIn = (league: LeagueId, ok: (o: Outcome) => boolean) => (_: ArenaReco
 
 const leagueTitles = Object.fromEntries((['unit', 'integration', 'system'] as LeagueId[]).flatMap(l => [
   [`${l}-final`, { name: `${LEAGUE_NAME[l]}の精鋭`, how: `${LEAGUE_NAME[l]}で決勝に進む`, tier: LEAGUE_TIER[l], group: 'league', check: placeIn(l, o => o.finalist) }],
-  [`${l}-second`, { name: `${LEAGUE_NAME[l]}の次席`, how: `${LEAGUE_NAME[l]}で準優勝する`, tier: LEAGUE_TIER[l], group: 'league', check: placeIn(l, o => o.place === 2) }],
+  // 次席は2位以内（優勝で組が上がると、その組の準優勝はもう取れなくなるため。25回目のプレイテスト）
+  [`${l}-second`, { name: `${LEAGUE_NAME[l]}の次席`, how: `${LEAGUE_NAME[l]}で2位以内に入る`, tier: LEAGUE_TIER[l], group: 'league', check: placeIn(l, o => o.place <= 2) }],
   [`${l}-win`, { name: `${LEAGUE_NAME[l]}の覇者`, how: `${LEAGUE_NAME[l]}で優勝する`, tier: LEAGUE_TIER[l], group: 'league', check: placeIn(l, o => o.place === 1) }],
 ])) as unknown as Record<`${LeagueId}-${'final' | 'second' | 'win'}`, Title>;
 
 const sageTitles = Object.fromEntries((Object.keys(SAGE_NAME) as GenreId[]).map(g => [
-  `sage-${g}`, { name: `${SAGE_NAME[g]}の賢者`, how: `大会で「${SAGE_HOW[g]}」の問題に合わせて${SAGE_NEED}問正解する`, tier: 'silver', group: 'sage', check: (r: ArenaRecord) => (r.genre[g] ?? 0) >= SAGE_NEED },
+  `sage-${g}`, { name: `${SAGE_NAME[g]}の賢者`, how: `大会で「${SAGE_HOW[g]}」の問題に合わせて${SAGE_NEED}問正解する`, tier: 'silver', group: 'sage', ...counted(SAGE_NEED, r => r.genre[g] ?? 0) },
 ])) as unknown as Record<`sage-${GenreId}`, Title>;
 
 const won = (o: Outcome | null) => !!o && o.place === 1;
+/** 闘技場に出るルートコーズの数（arena.ts の ROOT_IDS。読み込みの順で、ここではまだ ROOT_IDS を数えられないので数で持つ。テストで数を確かめる） */
+export const ROOT_COUNT = 10;
 
 const RAW = {
   ...leagueTitles,
   guardian: { name: '最終防衛線', how: '総合組で優勝する（総合組で優勝を逃すと外れる）', tier: 'rainbow', group: 'guardian', check: r => r.champion },
   'first-win': { name: 'ファーストリリース', how: '初めて優勝する', tier: 'bronze', group: 'feat', check: r => r.wins >= 1 },
-  streak3: { name: '安定稼働', how: '3回続けて優勝する（組は問わない）', tier: 'silver', group: 'feat', check: r => r.streak >= 3 },
-  streak5: { name: 'ファイブナイン', how: '5回続けて優勝する（組は問わない）', tier: 'gold', group: 'feat', check: r => r.streak >= 5 },
-  streak10: { name: 'ゼロダウンタイム', how: '10回続けて優勝する（組は問わない）', tier: 'rainbow', group: 'feat', check: r => r.streak >= 10 },
+  // 連覇は「止まらずに動き続ける」系の言葉（3 安定稼働・5 高可用性・10 ゼロダウンタイム）。
+  // 5連覇は、はじめ「ファイブナイン」（稼働率99.999%）だったが、5の語呂合わせで意味が合わないので替えた（25回目のプレイテスト）
+  streak3: { name: '安定稼働', how: '3回続けて優勝する（組は問わない）', tier: 'silver', group: 'feat', ...counted(3, r => r.streak) },
+  streak5: { name: '高可用性', how: '5回続けて優勝する（組は問わない）', tier: 'gold', group: 'feat', ...counted(5, r => r.streak) },
+  streak10: { name: 'ゼロダウンタイム', how: '10回続けて優勝する（組は問わない）', tier: 'rainbow', group: 'feat', ...counted(10, r => r.streak) },
   perfect: { name: 'オールグリーン', how: '全問正解で優勝する', tier: 'gold', group: 'feat', check: (_, o) => won(o) && o!.perfect },
-  hotfix: { name: 'ホットフィックス', how: '予選を4位で通って優勝する', tier: 'silver', group: 'feat', check: (_, o) => won(o) && o!.prelimPlace === 4 },
-  'root-all': { name: '根本原因を断つ者', how: 'ルートコーズ10体の一人一人に、同じ大会で順位で上回る（何回かに分けてよい）', tier: 'gold', group: 'feat', check: r => ROOT_IDS.every(id => r.beaten.includes(id)) },
-  entries10: { name: '定期実行', how: '大会に10回出る', tier: 'bronze', group: 'feat', check: r => r.entries >= 10 },
-  entries50: { name: 'デーモン', how: '大会に50回出る', tier: 'silver', group: 'feat', check: r => r.entries >= 50 },
-  entries100: { name: '不滅のデーモン', how: '大会に100回出る', tier: 'gold', group: 'feat', check: r => r.entries >= 100 },
-  'shift-left': { name: 'シフトレフト', how: '正解した人の中でいちばん速かった問題が、合わせて30問になる', tier: 'gold', group: 'feat', check: r => r.fastest >= 30 },
+  // 予選の4位は、決勝に残れる境目ちょうど。はじめ「ホットフィックス」（緊急の修正）だったが、意味が合わないので替えた
+  boundary: { name: '境界値突破', how: '予選を4位（決勝に残れる境目）で通って優勝する', tier: 'silver', group: 'feat', check: (_, o) => won(o) && o!.prelimPlace === 4 },
+  'root-all': { name: '根本原因を断つ者', how: 'ルートコーズ10体の一人一人に、同じ大会で順位で上回る（何回かに分けてよい）', tier: 'gold', group: 'feat', ...counted(ROOT_COUNT, r => ROOT_IDS.filter(id => r.beaten.includes(id)).length) },
+  entries10: { name: '定期実行', how: '大会に10回出る', tier: 'bronze', group: 'feat', ...counted(10, r => r.entries) },
+  entries50: { name: 'デーモン', how: '大会に50回出る', tier: 'silver', group: 'feat', ...counted(50, r => r.entries) },
+  entries100: { name: '不滅のデーモン', how: '大会に100回出る', tier: 'gold', group: 'feat', ...counted(100, r => r.entries) },
+  'shift-left': { name: 'シフトレフト', how: '正解した人の中でいちばん速かった問題が、合わせて30問になる', tier: 'gold', group: 'feat', ...counted(30, r => r.fastest) },
   ...sageTitles,
   mukan: { name: '無冠の帝王', how: '準優勝を5回', tier: 'rainbow', group: 'hidden', hidden: true, check: r => r.runnerUps >= 5 },
   dr: { name: 'ディザスタリカバリ', how: '予選の最初の3問をまちがえてから優勝する', tier: 'rainbow', group: 'hidden', hidden: true, check: (_, o) => won(o) && o!.earlyMiss },

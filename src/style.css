@@ -239,7 +239,9 @@ button { font: inherit; color: inherit; }
 /* 説明の無い略語の正式名（TAS＝テスト自動化ソリューション）。問題文・解説より小さく、薄い色で下に添える。1語ずつは折らない */
 .message .window-body p.abbr-note { margin-top: .35em; font-size: .78em; font-weight: 700; line-height: 1.45; color: #6b5a44; white-space: normal; }
 /* 1つの注は1かたまりで並べ、窓より長い注（「ASPICE＝Automotive SPICE（…）」など）だけ中で折り返す（スマホで横にはみ出していた。25回目のプレイテスト） */
-.abbr-note span { display: inline-block; max-width: 100%; margin-right: 1em; white-space: nowrap; }
+.abbr-note span { display: inline-block; max-width: 100%; margin-right: .8em; white-space: nowrap; }
+/* 注の頭に「・」を付けて、2つの注が1つにつながって読めないようにする（「…の標準）ASIL＝…」と読めていた。25回目のプレイテスト） */
+.abbr-note span::before { content: '・'; }
 .abbr-note span.long { white-space: normal; }
 .message .verdict { font-weight: 900; font-size: 1.1em; }
 .message .verdict.good { color: var(--good); }

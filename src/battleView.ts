@@ -37,7 +37,7 @@ import { enemyArt, type Pose } from './enemyArt';
 import { UI_ART } from './uiArt';
 import { syllabusPdf } from './syllabusPdf';
 import { difficulty } from './difficulty';
-import { abbrNotes } from './abbr';
+import { abbrNotes, withoutAnswerOnly } from './abbr';
 import { termsFor } from './glossary';
 import { withTerms, hideTermTip } from './termTip';
 import { isRevenge } from './pool';
@@ -333,7 +333,9 @@ function shownText(q: QuizQuestion): string {
 function abbrLine(q: QuizQuestion, extra = '', answered = false): string {
   // 書庫の問題は、答える前は選択肢と問う用語に入っている略語だけ伏せる（答えを教えないように）。問題文のほかの略語は説明する
   const parts = q.type === 'order' ? q.items : q.type === 'match' ? q.pairs.flat() : q.choices;
-  const notes = abbrNotes(`${shownText(q)} / ${extra}`, q.genre, answered, [...parts, ...(q.terms ?? [])]);
+  const all = abbrNotes(`${shownText(q)} / ${extra}`, q.genre, answered, [...parts, ...(q.terms ?? [])]);
+  // 答える前は、正解の選択肢にしか出てこない略語は説明しない（答えのヒントになるため）
+  const notes = !answered && q.type === 'choice' ? withoutAnswerOnly(all, q) : all;
   // 長い注は折り返してよい印を付ける（短い注は途中で折らず、1かたまりで並べる）
   return notes.length ? `<p class="abbr-note">${notes.map(([a, f]) => `<span${a.length + f.length > 16 ? ' class="long"' : ''}>${esc(a)}＝${esc(f)}</span>`).join('')}</p>` : '';
 }

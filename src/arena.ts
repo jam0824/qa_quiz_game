@@ -26,7 +26,10 @@ export const PLAYER = 'you';
 
 type League = {
   name: string;
-  /** 挑戦料（G）。仮の値で、プレイテストで合わせる */
+  /**
+   * 挑戦料（G）。連戦1周（ボスまで約17問で200〜260G）で、総合組に1〜2回挑める額にする。
+   * はじめは 100・200・300 で、総合組1回ぶんを稼ぐのに連戦17〜29問かかり「稼ぎに行かされる」と言われた（25回目のプレイテスト）
+   */
   fee: number;
   /** 組の紋章の絵 */
   emblem: string;
@@ -125,15 +128,15 @@ export const contestant = (id: string): Contestant => BY_ID.get(id)!;
 
 export const LEAGUES: Record<LeagueId, League> = {
   unit: {
-    name: '単体組', fee: 100, emblem: 'league_unit.webp', forms: ['ox', 'choice'], mix: { hard: 0, normal: 6 },
+    name: '単体組', fee: 50, emblem: 'league_unit.webp', forms: ['ox', 'choice'], mix: { hard: 0, normal: 6 },
     seats: ['npc_pairwise', 'npc_sa_ojisan', 'npc_ponzu', 'npc_mikan', 'npc_hajimete', 'npc_yakin', 'npc_checklist', 'npc_logyomi', 'npc_minarai', 'npc_tenseitate', 'npc_hiyoko'],
   },
   integration: {
-    name: '結合組', fee: 200, emblem: 'league_integration.webp', forms: ['ox', 'choice', 'calc', 'multi'], mix: { hard: 3, normal: 8 },
+    name: '結合組', fee: 100, emblem: 'league_integration.webp', forms: ['ox', 'choice', 'calc', 'multi'], mix: { hard: 3, normal: 8 },
     seats: ['npc_ota', 'npc_usako', 'npc_regre', 'npc_kyun', 'npc_boundary', 'npc_explorer', 'npc_nanashi', 'npc_pairwise', 'npc_sa_ojisan'],
   },
   system: {
-    name: '総合組', fee: 300, emblem: 'league_system.webp', forms: ['ox', 'choice', 'calc', 'multi', 'order', 'match'], mix: { hard: 7, normal: 6 },
+    name: '総合組', fee: 150, emblem: 'league_system.webp', forms: ['ox', 'choice', 'calc', 'multi', 'order', 'match'], mix: { hard: 7, normal: 6 },
     seats: [...ROOT_IDS, 'npc_rin', 'npc_decision', 'npc_ota', 'npc_usako', 'npc_regre'],
   },
 };
@@ -430,6 +433,17 @@ export type Outcome = {
   allFastest: boolean;
 };
 
+const TIER_ORDER = ['rainbow', 'gold', 'silver', 'bronze'] as const;
+/** 名乗っていた称号が外れたときに、代わりに名乗る称号 */
+function fallbackTitle(titles: TitleId[]): TitleId | null {
+  if (titles.includes('system-win')) return 'system-win';
+  for (const tier of TIER_ORDER) {
+    const id = titles.find(x => TITLES[x].tier === tier);
+    if (id) return id;
+  }
+  return null;
+}
+
 const step = (l: LeagueId, d: number): LeagueId => LEAGUE_IDS[Math.min(LEAGUE_IDS.length - 1, Math.max(0, LEAGUE_IDS.indexOf(l) + d))];
 
 /**
@@ -497,8 +511,11 @@ export function settle(rec: ArenaRecord, t: Tournament): {
   };
   const earned = newTitles(record, outcome);
   titles = [...titles, ...earned];
+  // 最終防衛線を名乗っていて外れたら、「なし」には戻さず、総合組の覇者（無ければ持っているいちばん珍しい称号）に名乗り直す
+  // （「なし」に戻すと、自分で名乗り直すまで席に何も出なかった。25回目のプレイテスト）
+  const wearing = rec.wearing === 'guardian' && !champion ? fallbackTitle(titles) : record.wearing;
   return {
-    record: { ...record, titles }, earned, place: p.place, finalist: p.finalist, score,
+    record: { ...record, titles, wearing }, earned, place: p.place, finalist: p.finalist, score,
     ...(promoted ? { promoted } : {}), ...(demoted ? { demoted } : {}), ...(lostChampion ? { lostChampion } : {}),
   };
 }

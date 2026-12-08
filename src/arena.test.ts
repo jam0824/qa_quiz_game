@@ -5,7 +5,7 @@ import {
   canEnter, entryFee, contestant, questionOf, seededRng, recordTimes, SHORT_NAMES, afterReload,
   type Tournament, type Mark, type ArenaRecord,
 } from './arena';
-import { TITLES, TITLE_IDS, titleOf, wearable } from './arenaTitles';
+import { TITLES, TITLE_IDS, titleOf, wearable, ROOT_COUNT } from './arenaTitles';
 import { ALL_QUESTIONS } from './pool';
 import { formOf } from './forms';
 import { difficulty } from './difficulty';
@@ -142,6 +142,7 @@ describe('相手（NPC）の答え', () => {
 
   it('総合組には、倒したルートコーズ10体が出てくる', () => {
     expect(ROOT_IDS).toHaveLength(10);
+    expect(ROOT_IDS).toHaveLength(ROOT_COUNT);
     for (const id of ROOT_IDS) expect(LEAGUES.system.seats).toContain(id);
   });
 
@@ -330,10 +331,9 @@ describe('称号', () => {
     expect(TITLE_IDS.filter(id => TITLES[id].hidden)).toHaveLength(3);
   });
 
-  it('組×順位：単体組で優勝すると、精鋭と覇者とファーストリリース', () => {
+  it('組×順位：単体組で優勝すると、精鋭・次席・覇者とファーストリリース（次席は2位以内。優勝で組が上がると、もう取れなくなるため）', () => {
     const r = finish(newArena(), 'unit', 'win');
-    expect(r.earned).toEqual(expect.arrayContaining(['unit-final', 'unit-win', 'first-win']));
-    expect(r.earned).not.toContain('unit-second');
+    expect(r.earned).toEqual(expect.arrayContaining(['unit-final', 'unit-second', 'unit-win', 'first-win']));
   });
 
   it('準優勝なら次席', () => {
@@ -384,11 +384,17 @@ describe('称号', () => {
     expect(b.record.champion).toBe(false);
     expect(b.record.titles).not.toContain('guardian');
     expect(b.lostChampion).toBe(true);
-    // 名乗っていたら、名乗るのもやめる
-    expect(b.record.wearing).toBeNull();
+    // 名乗っていたら、持っているいちばん珍しい称号に名乗り直す（「なし」に戻すと、席に何も出なくなるため）
+    expect(b.record.wearing).toBe('system-win');
   });
 
-  it('予選を4位で通って優勝するとホットフィックス', () => {
+  it('最終防衛線を名乗っていなければ、外れても名乗る称号は変えない', () => {
+    const a = finish({ ...newArena(), league: 'system' }, 'system', 'win');
+    const b = finish({ ...a.record, wearing: 'first-win' }, 'system', 'out');
+    expect(b.record.wearing).toBe('first-win');
+  });
+
+  it('予選を4位（決勝の境目）で通って優勝すると境界値突破', () => {
     // 自分の点がちょうど4位になる大会を探して確かめる
     let found = false;
     for (let seed = 1; seed < 200 && !found; seed++) {
@@ -398,7 +404,7 @@ describe('称号', () => {
         const t = played(t0, prelim);
         if (roundRows(t, 'prelim').findIndex(r => r.id === PLAYER) !== 3) continue;
         const r = settle(newArena(), played(t0, [...prelim, ...Array.from({ length: FINAL_QUESTIONS }, () => ok(0.1))]));
-        expect(r.earned).toContain('hotfix');
+        expect(r.earned).toContain('boundary');
         found = true;
         break;
       }
@@ -447,11 +453,28 @@ describe('称号', () => {
     expect(rec.beaten).toEqual(expect.arrayContaining(roots));
   });
 
-  it('称号の名前は QA の言葉', () => {
+  it('称号の名前は QA の言葉で、条件と意味が合う（5連覇は高可用性。ファイブナインは稼働率99.999%の意味なので使わない）', () => {
+    expect(titleOf('streak3').name).toBe('安定稼働');
+    expect(titleOf('streak5').name).toBe('高可用性');
     expect(titleOf('streak10').name).toBe('ゼロダウンタイム');
+    expect(titleOf('boundary').name).toBe('境界値突破');
     expect(titleOf('system-win').name).toBe('総合組の覇者');
     expect(titleOf('integration-final').name).toBe('結合組の精鋭');
     expect(titleOf('root-all').name).toBe('根本原因を断つ者');
+  });
+
+  it('数を積み上げる称号は、いまの数と要る数が分かる', () => {
+    // 連覇は、いま続けて優勝している数で数える
+    const r = { ...newArena(), entries: 7, fastest: 12, beaten: ROOT_IDS.slice(0, 4), genre: { ai: 5 }, runnerUps: 2, streak: 2, bestStreak: 3 };
+    expect(TITLES.entries10.progress!(r)).toEqual([7, 10]);
+    expect(TITLES['shift-left'].progress!(r)).toEqual([12, 30]);
+    expect(TITLES['root-all'].progress!(r)).toEqual([4, 10]);
+    expect(TITLES['sage-ai'].progress!(r)).toEqual([5, 20]);
+    expect(TITLES.streak5.progress!(r)).toEqual([2, 5]);
+    // 隠しの称号は、取るまで条件を伏せるので進み具合も出さない
+    expect(TITLES.mukan.progress).toBeUndefined();
+    // 1回の大会で決まる称号には進み具合が無い
+    expect(TITLES.perfect.progress).toBeUndefined();
   });
 
   it('名乗れるのは持っている称号だけ', () => {

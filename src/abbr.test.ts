@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { abbrNotes, ABBREVIATIONS } from './abbr';
+import { abbrNotes, ABBREVIATIONS, withoutAnswerOnly } from './abbr';
 import { ALL_QUESTIONS } from './pool';
 
 describe('略語の一覧（問題文の下に出す）', () => {
@@ -25,6 +25,18 @@ describe('略語の一覧（問題文の下に出す）', () => {
     expect(abbrNotes(text, 'terms', false, asked)).toEqual([['TAE', 'テスト自動化エンジニア']]);
     // 選択肢や問う用語に入っている略語は、答えを教えてしまうので出さない
     expect(abbrNotes('TAF を使う人は？', 'terms', false, ['テスト自動化フレームワーク（TAF）'])).toEqual([]);
+  });
+
+  it('答える前は、正解の選択肢にしか出てこない略語は説明しない（「MC/DC＝改良条件判定カバレッジ」が答えのヒントになっていた）', () => {
+    const notes: [string, string][] = [['MC/DC', '改良条件判定カバレッジ'], ['SUT', 'テスト対象システム']];
+    const q = { text: 'SUT の判定の中の各条件が、それぞれ単独で判定結果を変えられることを確かめるカバレッジは？', choices: ['MC/DCカバレッジ', 'ステートメントカバレッジ'], answer: 0 };
+    expect(withoutAnswerOnly(notes, q)).toEqual([['SUT', 'テスト対象システム']]);
+  });
+
+  it('まちがいの選択肢にも出てくる略語や、問題文に出てくる略語は説明する', () => {
+    const notes: [string, string][] = [['SUT', 'テスト対象システム']];
+    expect(withoutAnswerOnly(notes, { text: 'どれ？', choices: ['SUT を見る', 'SUT を見ない'], answer: 0 })).toEqual(notes);
+    expect(withoutAnswerOnly(notes, { text: 'SUT は？', choices: ['SUT', 'ほか'], answer: 0 })).toEqual(notes);
   });
 
   it('自動化のほか、分野別・アジャイル・AI などの略語も出す', () => {
