@@ -369,14 +369,17 @@ export type ArenaRecord = {
   trialUsed: boolean;
   /** 実況のおねーさんのチュートリアルを聞いた */
   toldIntro: boolean;
-  /** 答え方ごとの、答えた数と秒数の合計（本物の転生者のゴーストを作るときに使う） */
-  times: Partial<Record<Form, { n: number; sum: number }>>;
+  /**
+   * 答え方ごとの、答えた数と速さ（答えた秒数÷制限時間）の合計。本物の転生者のゴーストの答える速さに使う。
+   * 秒数でなく割合にするのは、制限時間が問題の長さで変わるため（短い問題の秒数を長い問題にあてると速すぎる。docs/backend.md）
+   */
+  pace: Partial<Record<Form, { n: number; sum: number }>>;
 };
 
 export function newArena(): ArenaRecord {
   return {
     league: 'unit', best: 'unit', entries: 0, wins: 0, runnerUps: 0, streak: 0, bestStreak: 0, outs: 0, bestFinal: 0, fastest: 0,
-    genre: {}, beaten: [], titles: [], wearing: null, champion: false, trialUsed: false, toldIntro: false, times: {},
+    genre: {}, beaten: [], titles: [], wearing: null, champion: false, trialUsed: false, toldIntro: false, pace: {},
   };
 }
 
@@ -389,10 +392,11 @@ export function arenaOf(s: { arena?: unknown }): ArenaRecord {
   const titles = Array.isArray(d.titles) ? (d.titles.filter(x => typeof x === 'string' && x in TITLES) as TitleId[]) : [];
   const genre: ArenaRecord['genre'] = {};
   if (d.genre && typeof d.genre === 'object') for (const [g, v] of Object.entries(d.genre)) if (g in GENRE_LABEL && typeof v === 'number' && v >= 0) genre[g as GenreId] = Math.floor(v);
-  const times: ArenaRecord['times'] = {};
-  if (d.times && typeof d.times === 'object') {
-    for (const [f, v] of Object.entries(d.times as Record<string, { n?: unknown; sum?: unknown }>)) {
-      if (v && typeof v.n === 'number' && typeof v.sum === 'number') times[f as Form] = { n: v.n, sum: v.sum };
+  // 前の形の秒数（times）は読まない。割合は1問で1を超えないので、合計が数を超える値は捨てる
+  const pace: ArenaRecord['pace'] = {};
+  if (d.pace && typeof d.pace === 'object') {
+    for (const [f, v] of Object.entries(d.pace as Record<string, { n?: unknown; sum?: unknown }>)) {
+      if (v && Number.isInteger(v.n) && (v.n as number) >= 0 && typeof v.sum === 'number' && v.sum >= 0 && v.sum <= (v.n as number)) pace[f as Form] = { n: v.n as number, sum: v.sum };
     }
   }
   const wearing = typeof d.wearing === 'string' && titles.includes(d.wearing as TitleId) ? (d.wearing as TitleId) : null;
@@ -401,7 +405,7 @@ export function arenaOf(s: { arena?: unknown }): ArenaRecord {
     league: league(d.league), best: league(d.best),
     entries: num(d.entries), wins: num(d.wins), runnerUps: num(d.runnerUps), streak: num(d.streak), bestStreak: num(d.bestStreak),
     outs: num(d.outs), bestFinal: num(d.bestFinal), fastest: num(d.fastest),
-    genre, times, titles, wearing,
+    genre, pace, titles, wearing,
     beaten: Array.isArray(d.beaten) ? d.beaten.filter((x): x is string => typeof x === 'string' && ROOT_IDS.includes(x)) : [],
     champion: d.champion === true && titles.includes('guardian'),
     trialUsed: d.trialUsed === true,
@@ -414,13 +418,15 @@ export const entryFee = (rec: ArenaRecord, league: LeagueId): number => (rec.tri
 /** 持っている賞金で、いまの組に挑めるか */
 export const canEnter = (rec: ArenaRecord, money: number): boolean => money >= entryFee(rec, rec.league);
 
-/** 答えた秒数を、答え方ごとに足す */
-export function recordTimes(times: ArenaRecord['times'], t: Tournament): ArenaRecord['times'] {
-  const next = { ...times };
+/** 答えた速さ（答えた秒数÷制限時間）を、答え方ごとに足す */
+export function recordPace(pace: ArenaRecord['pace'], t: Tournament): ArenaRecord['pace'] {
+  const next = { ...pace };
   t.player.forEach((m, i) => {
-    const f = formOf(questionOf(t.questions[i]));
+    const q = questionOf(t.questions[i]);
+    const f = formOf(q);
     const cur = next[f] ?? { n: 0, sum: 0 };
-    next[f] = { n: cur.n + 1, sum: Math.round((cur.sum + m.elapsed) * 10) / 10 };
+    const ratio = Math.min(1, Math.max(0, m.elapsed / limitOf(q)));
+    next[f] = { n: cur.n + 1, sum: Math.round((cur.sum + ratio) * 1000) / 1000 };
   });
   return next;
 }
@@ -508,7 +514,7 @@ export function settle(rec: ArenaRecord, t: Tournament): {
     beaten: ROOT_IDS.filter(id => beaten.has(id)),
     champion,
     trialUsed: true,
-    times: recordTimes(rec.times, t),
+    pace: recordPace(rec.pace, t),
     titles,
     wearing: rec.wearing && (rec.wearing !== 'guardian' || champion) ? rec.wearing : null,
   };

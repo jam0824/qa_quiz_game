@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   LEAGUES, LEAGUE_IDS, CONTESTANTS, PLAYER, PRELIM_QUESTIONS, FINAL_QUESTIONS, SEATS, FINALISTS, ROOT_IDS,
   scoreOf, limitOf, hasTie, npcAnswer, startTournament, markOf, roundRows, finalists, placing, settle, newArena, arenaOf,
-  canEnter, entryFee, contestant, questionOf, seededRng, recordTimes, SHORT_NAMES, afterReload,
+  canEnter, entryFee, contestant, questionOf, seededRng, recordPace, SHORT_NAMES, afterReload,
   type Tournament, type Mark, type ArenaRecord,
 } from './arena';
 import { TITLES, TITLE_IDS, titleOf, wearable, ROOT_COUNT, notable, showcase } from './arenaTitles';
@@ -329,11 +329,21 @@ describe('戦績', () => {
     expect(total).toBe(PRELIM_QUESTIONS + FINAL_QUESTIONS);
   });
 
-  it('答えた秒数を、答え方ごとに残す（あとで本物の転生者のゴーストに使う）', () => {
+  it('答えた速さを、制限時間に対する割合で答え方ごとに残す（本物の転生者のゴーストに使う）', () => {
     const t = played(startTournament('unit', 5, {}), Array.from({ length: PRELIM_QUESTIONS }, () => ng(4)));
-    const times = recordTimes({}, t);
-    const n = Object.values(times).reduce((a, b) => a + (b?.n ?? 0), 0);
+    const pace = recordPace({}, t);
+    const n = Object.values(pace).reduce((a, b) => a + (b?.n ?? 0), 0);
     expect(n).toBe(PRELIM_QUESTIONS);
+    const sum = Object.values(pace).reduce((a, b) => a + (b?.sum ?? 0), 0);
+    const want = t.player.reduce((a, m, i) => a + m.elapsed / limitOf(questionOf(t.questions[i])), 0);
+    expect(sum).toBeCloseTo(want, 2);
+    expect(settle(newArena(), t).record.pace).toEqual(pace);
+  });
+
+  it('前の形の秒数（times）は割合として読まず、割合の合計が数を超える値は捨てる', () => {
+    const rec = arenaOf({ arena: { times: { choice: { n: 3, sum: 30 } }, pace: { ox: { n: 2, sum: 0.5 }, choice: { n: 2, sum: 5 } } } });
+    expect(rec.pace).toEqual({ ox: { n: 2, sum: 0.5 } });
+    expect('times' in rec).toBe(false);
   });
 });
 
