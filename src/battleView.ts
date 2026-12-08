@@ -37,6 +37,7 @@ import { RELICS, type RelicId } from './dungeon';
 import { enemyArt, type Pose } from './enemyArt';
 import { UI_ART } from './uiArt';
 import { syllabusPdf } from './syllabusPdf';
+import { reportButton, wireReport } from './reportView';
 import { difficulty } from './difficulty';
 import { abbrNotes, askedOf, withoutAnswerOnly } from './abbr';
 import type { CoachId, CoachScene } from './coach';
@@ -1716,7 +1717,8 @@ function showFeedback() {
   const held = r.heldOn ? '<span class="verdict held">背水で踏みとどまった！</span>' : '';
   setMessage(`<div class="answer-line">${verdict}${held}${answerLines()}</div>
     <div class="explain">${withTerms(q.explain, termsFor(q as QuizQuestion, true))}</div>${abbrLine(q as QuizQuestion, q.explain, true)}
-    <div class="source">出典：${sourceLink(q.source)}</div>`);
+    <div class="source">出典：${sourceLink(q.source)}${reportButton(q.id)}</div>`);
+  wireReport(messageEl, () => q as QuizQuestion);
   // 正解のときは解説が目の前に出ているので、吹き出しで言い直さない
   showHint(opts.kind === 'check' && !r.correct ? 'まちがえても大丈夫。解説で覚えよう' : null);
   const next = document.createElement('button');

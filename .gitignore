@@ -14,3 +14,4 @@ dist/
 # Worker を手元で動かしたときの D1 などの置き場
 .wrangler/
 .dev.vars
+.env

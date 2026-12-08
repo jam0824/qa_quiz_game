@@ -3,10 +3,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { getPlatformProxy } from 'wrangler';
-import { handle, GHOST_SQL, GHOST_FILL_SQL, type Env } from '../src/app';
+import { handle, GHOST_SQL, GHOST_FILL_SQL, REPORT_OPEN_MAX, type Env } from '../src/app';
 import { HIDDEN_NAME, type Upload } from '../../src/shared/record';
 
 const PAGES = 'https://jam0824.github.io';
+const TOKEN = 'test-report-token-0123456789abcdef';
 let proxy: Awaited<ReturnType<typeof getPlatformProxy<Env>>>;
 let env: Env;
 
@@ -17,10 +18,8 @@ afterAll(async () => {
   await proxy.dispose();
 });
 beforeEach(async () => {
-  env = { ...proxy.env, ALLOW_ORIGINS: `${PAGES},http://localhost:5173`, OFF: '' };
-  await env.DB.prepare('DROP TABLE IF EXISTS players').run();
-  await env.DB.prepare('DROP TABLE IF EXISTS board').run();
-  await env.DB.prepare('DROP INDEX IF EXISTS players_pick').run();
+  env = { ...proxy.env, ALLOW_ORIGINS: `${PAGES},http://localhost:5173`, OFF: '', REPORT_TOKEN: TOKEN };
+  for (const t of ['players', 'board', 'reports']) await env.DB.prepare(`DROP TABLE IF EXISTS ${t}`).run();
   const sql = readFileSync(fileURLToPath(new URL('../schema.sql', import.meta.url).href), 'utf8').replace(/--.*$/gm, '');
   for (const stmt of sql.split(';').map(s => s.trim()).filter(Boolean)) await env.DB.prepare(stmt).run();
 });
@@ -39,11 +38,15 @@ function upload(n: number, over: Partial<Upload> = {}): Upload {
 }
 
 /** Worker を呼ぶ。返したあとの仕事（waitUntil）も待つ */
-async function call(method: string, path: string, o: { body?: unknown; origin?: string; now?: number } = {}) {
+async function call(method: string, path: string, o: { body?: unknown; origin?: string; now?: number; ip?: string; token?: string } = {}) {
   const pending: Promise<unknown>[] = [];
   const req = new Request(`https://worker.test${path}`, {
     method,
-    headers: { Origin: o.origin ?? PAGES, ...(o.body !== undefined ? { 'Content-Type': 'text/plain' } : {}) },
+    headers: {
+      Origin: o.origin ?? PAGES, 'CF-Connecting-IP': o.ip ?? '203.0.113.1',
+      ...(o.token !== undefined ? { Authorization: `Bearer ${o.token}` } : {}),
+      ...(o.body !== undefined ? { 'Content-Type': 'text/plain' } : {}),
+    },
     ...(o.body !== undefined ? { body: typeof o.body === 'string' ? o.body : JSON.stringify(o.body) } : {}),
   });
   const res = await handle(req, env, { waitUntil: (p: Promise<unknown>) => void pending.push(p) }, o.now ?? 1_000_000);
@@ -185,6 +188,91 @@ describe('記録を消す（DELETE /me）', () => {
     expect((await call('DELETE', '/me', { body: { id: idOf(1), secret: secretOf(2) } })).status).toBe(403);
     expect((await call('DELETE', '/me', { body: { id: idOf(1), secret: secretOf(1) } })).status).toBe(200);
     expect(await env.DB.prepare('SELECT id FROM players').first()).toBeNull();
+  });
+});
+
+describe('問題のまちがいの報告（/reports）', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const report = (over: Record<string, unknown> = {}, o: { now?: number; ip?: string } = {}) =>
+    call('POST', '/reports', { body: { qid: 'fl-1', build: 'abc1234', text: '正解は B だと思う', ...over }, ...o });
+  const list = (token = TOKEN) => call('GET', '/reports', { token });
+  const mark = (id: number, body: unknown, token = TOKEN) => call('POST', `/reports/${id}`, { body, token });
+
+  it('報告を受け取り、未処理として残す。読む口からは古い順に、問題の ID・版・意見を返す', async () => {
+    expect((await report({}, { now: 1_000 })).json).toEqual({ ok: true });
+    await report({ qid: 'tm-3', text: '解説の節番号がちがう' }, { now: 2_000, ip: '203.0.113.2' });
+    const r = await list();
+    expect(r.status).toBe(200);
+    expect(r.json.open).toBe(2);
+    expect(r.json.reports).toEqual([
+      { id: expect.any(Number), qid: 'fl-1', build: 'abc1234', text: '正解は B だと思う', at: 1_000 },
+      { id: expect.any(Number), qid: 'tm-3', build: 'abc1234', text: '解説の節番号がちがう', at: 2_000 },
+    ]);
+    // 送った人の手がかり（IP のハッシュ）は読む口から出さない
+    expect(r.json.reports[0]).not.toHaveProperty('who');
+  });
+  it('意見の前後の空白は落とす。空・長すぎる・問題の ID や版の形がおかしい報告ははじく', async () => {
+    await report({ text: '  答えがちがう \n' });
+    expect((await list()).json.reports[0].text).toBe('答えがちがう');
+    for (const bad of [{ text: '   ' }, { text: 'あ'.repeat(401) }, { text: 3 }, { qid: 'FL 1' }, { qid: 'x'.repeat(33) }, { build: '../x' }]) {
+      const r = await report(bad, { ip: '198.51.100.9' });
+      expect(r.status).toBe(400);
+      expect(r.json).toEqual({ ok: false, reason: 'shape' });
+    }
+    expect((await call('POST', '/reports', { body: '{' })).status).toBe(400);
+    expect((await report({ text: 'あ'.repeat(400) }, { ip: '198.51.100.10' })).status).toBe(200);
+  });
+  it('同じ人が同じ問題を1日に2回送ったら、2回目は残さない', async () => {
+    await report({}, { now: 1_000 });
+    expect((await report({ text: 'もう一度' }, { now: 1_000 + DAY - 1 })).json).toEqual({ ok: false, reason: 'dup' });
+    expect((await report({ text: 'もう一度' }, { now: 1_000 + DAY })).status).toBe(200);
+    // ほかの人なら同じ問題でも残す
+    expect((await report({}, { now: 2_000, ip: '203.0.113.7' })).status).toBe(200);
+  });
+  it('同じ人から1日に10件まで。11件目ははじく', async () => {
+    for (let i = 1; i <= 10; i++) expect((await report({ qid: `fl-${i}` }, { now: 1_000 + i })).status).toBe(200);
+    const r = await report({ qid: 'fl-11' }, { now: 2_000 });
+    expect(r.status).toBe(429);
+    expect(r.json).toEqual({ ok: false, reason: 'rate' });
+  });
+  it('未処理が上限まで溜まったら、それ以上は受け取らない', async () => {
+    const values = Array.from({ length: REPORT_OPEN_MAX }, (_, i) => `('fl-1', 'x', 'y', 'w${i}', 'open', 0)`).join(',');
+    await env.DB.prepare(`INSERT INTO reports (qid, build, body, who, status, created_at) VALUES ${values}`).run();
+    const r = await report();
+    expect(r.status).toBe(503);
+    expect(r.json).toEqual({ ok: false, reason: 'full' });
+  });
+  it('読む口は一度に20件まで返し、未処理の数は全部を数える', async () => {
+    for (let i = 1; i <= 25; i++) await report({ qid: `fl-${i}` }, { now: i, ip: `203.0.113.${i}` });
+    const r = await list();
+    expect(r.json.reports).toHaveLength(20);
+    expect(r.json.reports[0].qid).toBe('fl-1');
+    expect(r.json.open).toBe(25);
+  });
+  it('処理した報告に印とメモを付けると、読む口から出なくなる。印は決まった3つだけ', async () => {
+    await report();
+    const id = (await list()).json.reports[0].id;
+    expect((await mark(id, { status: 'done', note: 'x' })).status).toBe(400);
+    expect((await mark(id, { status: 'pr', note: 'x'.repeat(501) })).status).toBe(400);
+    expect((await mark(id, { status: 'pr', note: 'https://github.com/jam0824/qa_quiz_game/pull/1' })).status).toBe(200);
+    expect((await list()).json).toEqual({ reports: [], open: 0 });
+    const row = await env.DB.prepare('SELECT status, note, body FROM reports WHERE id = ?').bind(id).first();
+    expect(row).toEqual({ status: 'pr', note: 'https://github.com/jam0824/qa_quiz_game/pull/1', body: '正解は B だと思う' });
+    // 一度付けた印は付け直せない（読む口の合言葉では、処理した記録を書きかえられない）
+    expect((await mark(id, { status: 'ok', note: '' })).status).toBe(409);
+    expect((await mark(99999, { status: 'ok', note: '' })).status).toBe(404);
+  });
+  it('合言葉が無い・ちがう・置き場に合言葉が決まっていないときは、読めず印も付けられない', async () => {
+    await report();
+    expect((await call('GET', '/reports')).status).toBe(401);
+    expect((await list('wrong')).status).toBe(401);
+    expect((await mark(1, { status: 'ok', note: '' }, 'wrong')).status).toBe(401);
+    env = { ...env, REPORT_TOKEN: '' };
+    expect((await list('')).status).toBe(401);
+  });
+  it('止めるとき（OFF）も報告は受け取る', async () => {
+    env = { ...env, OFF: '1' };
+    expect((await report()).status).toBe(200);
   });
 });
 

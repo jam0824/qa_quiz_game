@@ -90,6 +90,7 @@ import { nameAllowed } from './shared/names';
 import { HIDDEN_NAME } from './shared/record';
 import { installArena, arenaEntry, arenaDebug, clearArenaMatch } from './arenaView';
 import { arenaOf, LEAGUES } from './arena';
+import { correctAnswer, isReportOpen, reportButton, wireReport } from './reportView';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
 const UI_IMAGES = {
@@ -685,14 +686,6 @@ installArena({
 /** ギルドの見直しで並べる数。全部の問題を並べると答えの一覧を読むだけになり、クイズで思い出す手間が無くなるので、最近の分だけにする */
 const REVIEW_COUNT = 30;
 
-/** 正解を短く：選択肢・2つ選べはその選択肢、並べ替えは順に、組み合わせは組ごと */
-function correctAnswer(q: QuizQuestion): string {
-  if (q.type === 'choice') return esc(q.choices[q.answer]);
-  if (q.type === 'multi') return q.answers.map(i => esc(q.choices[i])).join(' ／ ');
-  if (q.type === 'order') return q.items.map(esc).join(' → ');
-  return `<ul class="pairs">${q.pairs.map(([l, r]) => `<li>${esc(l)} ― ${esc(r)}</li>`).join('')}</ul>`;
-}
-
 /**
  * 答えた問題と解説を、いまの画面の上に重ねて読み返す（ギルド・結果の画面から開く。閉じると元の画面に戻る）。
  * 問題文と解説の用語には点線を引く（答えたあとなので、どの用語の意味も出してよい）。
@@ -708,7 +701,7 @@ function openReview(items: { question: QuizQuestion; ok: boolean }[], heading: s
         ${q.figure ? figureHtml(q.figure) : ''}
         <div class="m-review-answer"><b>正解</b>${correctAnswer(q)}</div>
         <p class="m-review-explain">${withTerms(q.explain, GLOSSARY)}</p>
-        <p class="m-review-source">出典：${source}</p>
+        <p class="m-review-source">出典：${source}${reportButton(q.id)}</p>
       </div>
     </details>`;
   });
@@ -722,7 +715,7 @@ function openReview(items: { question: QuizQuestion; ok: boolean }[], heading: s
     <div class="m-accept-buttons">${btn('close', '閉じる', 'big-button sub')}</div>
   </div>`;
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && !document.querySelector('.term.open')) close();
+    if (e.key === 'Escape' && !document.querySelector('.term.open') && !isReportOpen()) close();
   };
   const close = () => {
     wrap.remove();
@@ -735,6 +728,7 @@ function openReview(items: { question: QuizQuestion; ok: boolean }[], heading: s
   });
   // 吹き出しが開いていたら、Esc は吹き出しだけ閉じる（termTip.ts が吹き出しを閉じるより先に見るよう、捕捉の段で聞く）
   addEventListener('keydown', onKey, true);
+  wireReport(wrap, id => items.find(i => i.question.id === id)?.question);
   screen.appendChild(wrap);
   wrap.querySelector<HTMLElement>('[data-act="close"]')!.focus({ preventScroll: true });
 }

@@ -271,6 +271,34 @@ button { font: inherit; color: inherit; }
 .message .source a { color: inherit; text-decoration: underline; text-underline-offset: .15em; }
 .message .source a:hover { color: #3d6fa8; }
 
+/* 問題のまちがいの報告（reportView.ts）。出典の下の行の右に、目立たない字で置く（解説を読む邪魔をしない）。
+   出典の PDF のリンクと同じ行に置くと、指で押す範囲が重なるので行を分ける */
+.report-link {
+  display: block; width: fit-content; margin: .3em 0 0 auto; padding: .2em 0; font: inherit; font-weight: 700; color: #7a6a52; white-space: nowrap;
+  background: none; border: 0; cursor: pointer; text-decoration: underline dotted; text-underline-offset: .2em;
+}
+.report-link:hover { color: #3d6fa8; }
+.report-link:focus-visible { outline: 2px solid #e0a21c; outline-offset: 1px; }
+.report-pop { position: absolute; inset: 0; z-index: 70; display: grid; place-items: center; background: rgba(20, 14, 32, .7); }
+.report-card { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto auto; width: min(92%, 34em); max-height: 92%; padding: 1em 1.2em 1.2em; }
+.report-card h2 { margin: 0 0 .4em; font-size: 1.4em; text-align: center; }
+/* 問題・正解・解説は、長ければこの中だけを動かす（書く欄と送るボタンはいつも見える） */
+.report-q { min-height: 4.5em; overflow-y: auto; overscroll-behavior: contain; padding: .5em .7em; font-size: .88em; line-height: 1.55; color: #3b2a12; background: #fff6dc; border: 2px solid #c9a35a; border-radius: 6px; }
+.report-q p { margin: 0 0 .35em; }
+.report-q p:last-child { margin: 0; }
+.report-q-text, .report-q-answer { font-weight: 800; }
+.report-q-answer b { display: inline-block; margin-right: .6em; padding: 0 .5em; border-radius: 4px; color: #fff; background: #1f7a4a; font-size: .85em; }
+.report-q-answer .pairs { margin: .2em 0 0; padding-left: 1.2em; }
+.report-label { margin: .7em 0 .3em; font-weight: 900; }
+/* 16px より小さいと、iPhone は書く欄を押したときに画面を拡大する */
+.report-card textarea {
+  width: 100%; box-sizing: border-box; padding: .5em .6em; font: inherit; font-size: max(16px, 1em); font-weight: 600; line-height: 1.5; resize: none;
+  color: #3b2a12; background: #fffdf5; border: 2px solid #a8834a; border-radius: 6px;
+}
+.report-card textarea:focus-visible { outline: 3px solid #e0a21c; outline-offset: 1px; }
+.report-msg { min-height: 1.5em; margin: .4em 0 .6em; font-size: .9em; font-weight: 800; color: #5a4630; }
+.report-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: .6em 1em; }
+
 /* 答えの欄は枠を細くして、ボタンを主役にする */
 .answers.window {
   display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: .55em; padding: .6em;

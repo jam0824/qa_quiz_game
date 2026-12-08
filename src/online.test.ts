@@ -3,8 +3,8 @@ import { newSave, type Save } from './progress';
 import { newArena } from './arena';
 import { OTHERS, rosterRows, rosterTop, type Member } from './roster';
 import { CARD_TOTAL } from './cards';
-import { boardOthers, fetchGhosts, meState, refreshBoard, setShare, syncRecord, uploadOf, type Net } from './online';
-import { checkUpload, type BoardRow } from './shared/record';
+import { boardOthers, fetchGhosts, meState, refreshBoard, sendReport, setShare, syncRecord, uploadOf, type Net } from './online';
+import { checkUpload, REPORT_TEXT_MAX, type BoardRow } from './shared/record';
 
 function memStore() {
   const m = new Map<string, string>();
@@ -221,5 +221,41 @@ describe('統合テスト：ゴーストを取って闘技場の席に座らせ�
     const npc = seatGhosts(base, await fetchGhosts('unit', base.questions, base.seed, down.net));
     expect(npc).toEqual(base);
     expect(npc.seats.every(s => s === PLAYER || contestant(s).kind !== 'ghost')).toBe(true);
+  });
+});
+
+describe('問題のまちがいを報告する', () => {
+  it('問題の ID・ゲームの版・前後の空白を落とした意見を、報告の口に送る', async () => {
+    const { net, calls } = fakeNet(() => new Response('{"ok":true}'));
+    expect(await sendReport('fl-1', '  正解は B だと思う\n', net, 'abc1234')).toBe('sent');
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe('https://api.test/reports');
+    expect(calls[0].init?.method).toBe('POST');
+    // 前もっての問い合わせ（OPTIONS）を起こさない形で送る
+    expect((calls[0].init?.headers as Record<string, string>)['Content-Type']).toBe('text/plain');
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ qid: 'fl-1', build: 'abc1234', text: '正解は B だと思う' });
+  });
+  it('置き場が無い・意見が空か長すぎるときは送らない', async () => {
+    const { net, calls } = fakeNet();
+    expect(await sendReport('fl-1', 'x', { ...net, api: '' }, 'abc1234')).toBe('off');
+    expect(await sendReport('fl-1', '   ', net, 'abc1234')).toBe('empty');
+    expect(await sendReport('fl-1', 'あ'.repeat(REPORT_TEXT_MAX + 1), net, 'abc1234')).toBe('long');
+    expect(calls).toHaveLength(0);
+  });
+  it('置き場がはじいたわけ（同じ問題をもう送った・今日はもう送れない・受け付けを止めている）を返す', async () => {
+    for (const [status, reason] of [[409, 'dup'], [429, 'rate'], [503, 'full']] as const) {
+      const { net } = fakeNet(() => new Response(JSON.stringify({ ok: false, reason }), { status }));
+      expect(await sendReport('fl-1', 'x', net, 'abc1234')).toBe(reason);
+    }
+  });
+  it('通信できない・知らない返事なら failed', async () => {
+    expect(await sendReport('fl-1', 'x', fakeNet(() => { throw new Error('offline'); }).net, 'abc1234')).toBe('failed');
+    expect(await sendReport('fl-1', 'x', fakeNet(() => new Response('oops', { status: 500 })).net, 'abc1234')).toBe('failed');
+  });
+  it('ゲームの版は置き場が受け取る形にそろえる（無ければ dev）', async () => {
+    const { net, calls } = fakeNet(() => new Response('{"ok":true}'));
+    await sendReport('fl-1', 'x', net, 'ABCDEF1234567890abcdef1234567890ABCDEF12');
+    await sendReport('fl-1', 'x', net, '');
+    expect(calls.map(c => JSON.parse(String(c.init?.body)).build)).toEqual(['abcdef123456', 'dev']);
   });
 });

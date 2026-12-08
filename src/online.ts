@@ -4,7 +4,7 @@ import type { Save } from './progress';
 import type { Member } from './roster';
 import { arenaOf, type LeagueId } from './arena';
 import { collectionRate } from './cards';
-import { checkUpload, FORM_IDS, GENRE_IDS, type BoardRow, type GhostData, type Pair, type Upload } from './shared/record';
+import { checkUpload, FORM_IDS, GENRE_IDS, REPORT_TEXT_MAX, type BoardRow, type GhostData, type Pair, type Upload } from './shared/record';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 /** 通信に使うもの（テストで差しかえる） */
@@ -223,4 +223,24 @@ export async function fetchGhosts(league: LeagueId, qids: string[], seed: number
   if (!res?.ok) return [];
   const body = (await res.json().catch(() => null)) as { ghosts?: unknown } | null;
   return body && Array.isArray(body.ghosts) ? body.ghosts.filter(isGhost).filter(g => g.known.length === qids.length) : [];
+}
+
+// ===== 問題のまちがいの報告 =====
+/** いま遊んでいるゲームの版（ビルドのときの VITE_BUILD。GitHub Actions ではコミットの SHA） */
+export const BUILD = String(import.meta.env.VITE_BUILD ?? '');
+export type ReportResult = 'sent' | 'off' | 'empty' | 'long' | 'dup' | 'rate' | 'full' | 'failed';
+const REPORT_REJECTS: readonly ReportResult[] = ['dup', 'rate', 'full'];
+
+/** 問題のまちがいの報告を送る。送るのは問題の ID・ゲームの版・意見だけ（問題文は置き場の側でリポジトリから引く） */
+export async function sendReport(qid: string, text: string, net: Net = defaultNet(), build = BUILD): Promise<ReportResult> {
+  if (!net.api) return 'off';
+  const body = text.trim();
+  if (!body) return 'empty';
+  if (body.length > REPORT_TEXT_MAX) return 'long';
+  const ver = build.toLowerCase().replace(/[^0-9a-z]/g, '').slice(0, 12) || 'dev';
+  const res = await request(net, '/reports', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ qid, build: ver, text: body }) });
+  if (!res) return 'failed';
+  if (res.ok) return 'sent';
+  const reason = ((await res.json().catch(() => null)) as { reason?: unknown } | null)?.reason;
+  return REPORT_REJECTS.find(r => r === reason) ?? 'failed';
 }

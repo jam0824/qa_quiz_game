@@ -23,6 +23,8 @@ export const CARD_COUNT = 119;
 export const VOW_COUNT = 5;
 /** 名前の字の数の上限（登録の用紙と同じ） */
 export const NAME_MAX = 12;
+/** 問題のまちがいの報告の、意見の字の数の上限（前後の空白を落としたあと） */
+export const REPORT_TEXT_MAX = 400;
 
 /**
  * ありえない記録をはじく境目（仮の値。プレイテストの記録を見て決める。docs/backend.md の「ありえない記録をはじく」）

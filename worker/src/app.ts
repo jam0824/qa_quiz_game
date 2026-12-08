@@ -1,6 +1,6 @@
-// 記録の置き場（docs/backend.md）の中身。入口は index.ts（workerd は入口のファイルから定数などを export すると起動しないため分ける）：記録を送る・名簿と石碑の一覧・闘技場のゴースト・記録を消す。
+// 記録の置き場（docs/backend.md）の中身。入口は index.ts（workerd は入口のファイルから定数などを export すると起動しないため分ける）：記録を送る・名簿と石碑の一覧・闘技場のゴースト・記録を消す・問題のまちがいの報告。
 // 無料枠に収めるため、名簿と石碑は10分ごとに作る1行のスナップショットで返し、ゴーストは索引で1人ずつ引く
-import { checkUpload, joinIds, knownOf, HIDDEN_NAME, LEAGUE_KEYS, type GhostData, type LeagueKey, type Upload } from '../../src/shared/record';
+import { checkUpload, joinIds, knownOf, HIDDEN_NAME, LEAGUE_KEYS, REPORT_TEXT_MAX, type GhostData, type LeagueKey, type Upload } from '../../src/shared/record';
 import { nameAllowed } from '../../src/shared/names';
 
 export interface Env {
@@ -9,6 +9,8 @@ export interface Env {
   ALLOW_ORIGINS: string;
   /** "1" なら一覧とゴーストを空で返す */
   OFF?: string;
+  /** 報告を読む口の合言葉（wrangler secret put REPORT_TOKEN）。空なら読む口を閉じる */
+  REPORT_TOKEN?: string;
 }
 /** 返したあとの仕事を頼む先（ExecutionContext の waitUntil だけを使う） */
 export type Ctx = { waitUntil(p: Promise<unknown>): void };
@@ -55,6 +57,10 @@ export async function handle(req: Request, env: Env, ctx: Ctx, now: number): Pro
     if (route === 'DELETE /me') return await deleteMe(req, env, reply);
     if (route === 'GET /board') return await getBoard(env, ctx, now, reply);
     if (route === 'GET /ghosts') return await getGhosts(url, env, reply);
+    if (route === 'POST /reports') return await postReport(req, env, now, reply);
+    if (route === 'GET /reports') return await listReports(req, env, reply);
+    const markId = req.method === 'POST' ? /^\/reports\/(\d{1,9})$/.exec(url.pathname)?.[1] : undefined;
+    if (markId) return await markReport(req, env, Number(markId), now, reply);
     return reply(404, { ok: false, reason: 'not-found' });
   } catch (e) {
     console.error(e);
@@ -161,6 +167,74 @@ async function getBoard(env: Env, ctx: Ctx, now: number, reply: Reply): Promise<
   }
   // rows はもう JSON なので、読み直さずにつなぐ（CPU を使わない）
   return reply(200, `{"rows":${snap?.rows ?? '[]'},"builtAt":${snap?.built_at ?? now}}`);
+}
+
+// ===== 問題のまちがいの報告 =====
+/** 同じ人から1日に受け取る数 */
+export const REPORT_PER_DAY = 10;
+/** 未処理がこれだけ溜まったら受け取らない（読む側の手間と、大量に送りつけられたときの D1 の書く行数を抑える） */
+export const REPORT_OPEN_MAX = 300;
+/** 読む口が一度に返す数 */
+const REPORT_PAGE = 20;
+const NOTE_MAX = 500;
+const DAY = 24 * 60 * 60 * 1000;
+const BUILD = /^[0-9a-z]{1,40}$/;
+const MARKS = ['pr', 'ok', 'unclear'];
+
+async function postReport(req: Request, env: Env, now: number, reply: Reply): Promise<Response> {
+  const body = await readBody(req);
+  if (body === null) return reply(413, { ok: false, reason: 'too-large' });
+  const { qid, build, text } = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const trimmed = typeof text === 'string' ? text.trim() : '';
+  if (typeof qid !== 'string' || !QID.test(qid) || typeof build !== 'string' || !BUILD.test(build) || !trimmed || trimmed.length > REPORT_TEXT_MAX) {
+    return reply(400, { ok: false, reason: 'shape' });
+  }
+  const who = await sha256(`report:${req.headers.get('CF-Connecting-IP') ?? ''}`);
+  const since = now - DAY;
+  const [mine, open] = await env.DB.batch<{ n: number; same: number }>([
+    env.DB.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(qid = ?3), 0) AS same FROM reports WHERE who = ?1 AND created_at > ?2').bind(who, since, qid),
+    env.DB.prepare("SELECT COUNT(*) AS n, 0 AS same FROM reports WHERE status = 'open'"),
+  ]);
+  const m = mine.results[0];
+  if (m.same > 0) return reply(409, { ok: false, reason: 'dup' });
+  if (m.n >= REPORT_PER_DAY) return reply(429, { ok: false, reason: 'rate' });
+  if (open.results[0].n >= REPORT_OPEN_MAX) return reply(503, { ok: false, reason: 'full' });
+  await env.DB.prepare('INSERT INTO reports (qid, build, body, who, created_at) VALUES (?1, ?2, ?3, ?4, ?5)').bind(qid, build, trimmed, who, now).run();
+  return reply(200, { ok: true });
+}
+
+/** 読む口の合言葉が合っているか（長さと中身で時間が変わらないよう、ハッシュどうしを全部比べる） */
+async function authorized(req: Request, env: Env): Promise<boolean> {
+  const want = env.REPORT_TOKEN ?? '';
+  const got = /^Bearer (.+)$/.exec(req.headers.get('Authorization') ?? '')?.[1] ?? '';
+  if (!want || !got) return false;
+  const [a, b] = await Promise.all([sha256(want), sha256(got)]);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function listReports(req: Request, env: Env, reply: Reply): Promise<Response> {
+  if (!(await authorized(req, env))) return reply(401, { ok: false, reason: 'token' });
+  const [rows, count] = await env.DB.batch<Record<string, unknown>>([
+    env.DB.prepare("SELECT id, qid, build, body AS text, created_at AS at FROM reports WHERE status = 'open' ORDER BY id LIMIT ?1").bind(REPORT_PAGE),
+    env.DB.prepare("SELECT COUNT(*) AS n FROM reports WHERE status = 'open'"),
+  ]);
+  return reply(200, { reports: rows.results, open: count.results[0].n });
+}
+
+/** 処理した報告に印を付ける。未処理のものにだけ付けられる（合言葉で、処理した記録や報告の中身は書きかえられない） */
+async function markReport(req: Request, env: Env, id: number, now: number, reply: Reply): Promise<Response> {
+  if (!(await authorized(req, env))) return reply(401, { ok: false, reason: 'token' });
+  const body = await readBody(req);
+  const { status, note } = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  if (typeof status !== 'string' || !MARKS.includes(status) || typeof note !== 'string' || note.length > NOTE_MAX) {
+    return reply(400, { ok: false, reason: 'shape' });
+  }
+  const r = await env.DB.prepare("UPDATE reports SET status = ?1, note = ?2, handled_at = ?3 WHERE id = ?4 AND status = 'open'").bind(status, note, now, id).run();
+  if (r.meta.changes) return reply(200, { ok: true });
+  const exists = await env.DB.prepare('SELECT 1 AS x FROM reports WHERE id = ?1').bind(id).first();
+  return exists ? reply(409, { ok: false, reason: 'handled' }) : reply(404, { ok: false, reason: 'not-found' });
 }
 
 /** 大会の種から決まる乱数（mulberry32） */

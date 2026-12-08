@@ -17,15 +17,15 @@
 .m-shade { inset: 0; background: rgba(20, 14, 32, .58); }
 .m-bg.boss { filter: brightness(.35) saturate(.7); }
 .m-bg.boss.final { filter: brightness(.45); }
-.mock .big-button:disabled, .m-gotpop .big-button:disabled { opacity: .55; cursor: default; font-size: .9em; }
+.mock .big-button:disabled, .m-gotpop .big-button:disabled, .report-pop .big-button:disabled { opacity: .55; cursor: default; font-size: .9em; }
 
-.mock .big-button, .m-gotpop .big-button, .m-stonepop .big-button {
+.mock .big-button, .m-gotpop .big-button, .m-stonepop .big-button, .report-pop .big-button {
   display: inline-block; padding: .55em 1.6em; font-weight: 900; font-size: 1.1em;
   background: linear-gradient(#2f7f6c, #1f5a4c); color: #fff8e0; text-shadow: 0 1px 0 rgba(0, 0, 0, .4);
   border: .22em solid transparent; border-image: var(--brass) 1; cursor: pointer;
   box-shadow: inset 0 0 0 1.5px rgba(255, 246, 220, .5), 0 4px 0 #8a6220;
 }
-.mock .big-button.sub { background: linear-gradient(#6b5a44, #4a3c2c); }
+.mock .big-button.sub, .report-pop .big-button.sub { background: linear-gradient(#6b5a44, #4a3c2c); }
 .m-center { inset: 0; display: grid; place-items: center; padding-bottom: 6%; }
 .m-card { width: min(88%, 34em); padding: 1.1em 1.6em 1.4em; text-align: center; --corner-size: 3.2em; }
 .m-card h2 { margin: .1em 0 .5em; font-size: 1.6em; }
@@ -1366,7 +1366,7 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 /* ===== 指で押すもの（タッチの端末）は高さ44px以上にする =====
    Apple HIG の 44pt・WCAG 2.5.5 の目安。スマホの縦持ちでは字に合わせると31〜36pxしかなかった */
 @media (pointer: coarse) {
-  .mock .big-button, .m-gotpop .big-button, .m-tool-btn, .mock > .m-sound, .mock > .m-skip, .m-map-more { min-height: 44px; }
+  .mock .big-button, .m-gotpop .big-button, .report-pop .big-button, .report-link, .m-tool-btn, .mock > .m-sound, .mock > .m-skip, .m-map-more { min-height: 44px; }
   .mock > .m-sound { min-width: 44px; }
   /* 名札の音のボタンは、絵は小さいまま、押せる範囲だけ 44px 四方に広げる */
   .m-plate .m-sound::before { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; translate: -50% -50%; }
