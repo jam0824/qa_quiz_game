@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { storeJourney, loadJourney, clearJourney, type Journey } from './journey';
+import { storeJourney, loadJourney, clearJourney, stillHas, type Journey } from './journey';
 import { startRun, winStage } from './progress';
 import { startDelve } from './dungeon';
 import { createBattle, snapshotBattle, DEFAULT_CONFIG, type Question } from './battle';
@@ -52,6 +52,18 @@ describe('連戦の途中の記録', () => {
     }
     storeJourney({ kind: 'dungeon', step: 'relic', delve } as unknown as Journey, store);
     expect(loadJourney(store)).toBeNull();
+  });
+
+  it('戦いで1回だけ使えるもの（レビューの答え直し・フィーチャートグル）は、使ったあとに読み込み直しても戻らない', () => {
+    const store = memoryStore();
+    const j: Journey = { kind: 'dungeon', step: 'battle', delve: startDelve(), enemy: 'basic-2', battle: { ...battle(), used: ['review'] } };
+    storeJourney(j, store);
+    const back = loadJourney(store);
+    const resume = back?.kind === 'dungeon' && back.step === 'battle' ? back.battle : undefined;
+    expect(stillHas(true, 'review', resume)).toBe(false);
+    expect(stillHas(true, 'toggle', resume)).toBe(true);
+    expect(stillHas(false, 'toggle', resume)).toBe(false);
+    expect(stillHas(true, 'review')).toBe(true);
   });
 
   it('消すと、もう読み込めない', () => {

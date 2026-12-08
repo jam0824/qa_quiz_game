@@ -100,6 +100,9 @@ export type Delve = {
   lordRested?: boolean;
   /** 技術的負債で借りた賞金の合計（持ち帰るときに返す） */
   borrowed?: number;
+  /** この潜りで答えた数と、もらった貢献度（踏破の画面に、潜り全体の数字を出すため） */
+  answered?: number;
+  earned?: number;
   /** 誓約の賭け金（踏破したら倍で返る） */
   stake?: number;
   /** アサーションを手に入れたときの、この潜りで正解した数（そこから先の正解だけ数える） */
@@ -189,7 +192,10 @@ export function pickDoors(d: Delve, rng: () => number = Math.random): Room[] {
 }
 
 /** イベントの部屋で起きうること。回帰の部屋は、この潜りでまちがえた問題があるときだけ */
-export const eventsFor = (d: Delve): DungeonEvent[] => ['debt', 'trap', 'pair', 'review', 'outage', 'flaky', ...(d.missed?.length ? ['regression' as const] : [])];
+// 誓約「予告が見えない」を立てていたら、本番環境の罠は出さない（予告はもう見えないので、危険が増えずに賞金だけ2倍になっていた。23回目のプレイテスト）
+export const eventsFor = (d: Delve): DungeonEvent[] => [
+  'debt', ...(vowsOf(d).includes('dark') ? [] : ['trap' as const]), 'pair', 'review', 'outage', 'flaky', ...(d.missed?.length ? ['regression' as const] : []),
+];
 
 /** 強敵に付けるボスのルール（1問ずつの戦いで効くもの） */
 const ELITE_RULES: BossRule[] = (['armor', 'streak', 'regen', 'liar', 'hurry', 'echo', 'enrage'] as BossRule[]).filter(r => r in BOSS_RULES);
@@ -264,11 +270,14 @@ export const keyQuestion = (order: readonly QuizQuestion[], asked: readonly stri
 export const gainRelic = (d: Delve, r: RelicId): Delve =>
   has(d, r) ? d : { ...d, relics: [...(d.relics ?? []), r], ...(r === 'assertion' ? { assertionFrom: d.hits ?? 0 } : {}) };
 
-/** 戦いの答えを覚える：まちがえた問題（回帰の部屋・休憩所の解き直し）と、正解した数（アサーション） */
-export function noteAnswers(d: Delve, answers: readonly { id: string; correct: boolean }[]): Delve {
+/** 戦いの答えを覚える：まちがえた問題（回帰の部屋・休憩所の解き直し）と、正解した数（アサーション）。答えた数ともらった貢献度（points）も数える（踏破の画面） */
+export function noteAnswers(d: Delve, answers: readonly { id: string; correct: boolean }[], points = 0): Delve {
   let missed = d.missed ?? [];
   for (const a of answers) missed = a.correct ? missed.filter(id => id !== a.id) : missed.includes(a.id) ? missed : [...missed, a.id];
-  return { ...d, missed, hits: (d.hits ?? 0) + answers.filter(a => a.correct).length };
+  return {
+    ...d, missed, hits: (d.hits ?? 0) + answers.filter(a => a.correct).length,
+    answered: (d.answered ?? 0) + answers.length, earned: (d.earned ?? 0) + points,
+  };
 }
 
 /** 休憩所で休んだときの回復 */

@@ -729,7 +729,7 @@ export const DOMAIN_QUESTIONS: QuizQuestion[] = [
   },
   {
     id: 'aut-9', genre: 'domain', type: 'choice',
-    text: 'ASPICE のアセスメントモデルで、能力レベルごとにプロセス属性（測定できる特徴）を定める座標軸は？',
+    text: 'ASPICE のアセスメントモデルで、プロセスがどこまで確実に実施・管理されているかを、段階とプロセス属性（測定できる特徴）で測る座標軸は？',
     choices: ['能力座標', 'プロセス座標', '安全ライフサイクル', 'プロセス参照モデル'],
     answer: 0,
     explain: 'ASPICE は2つの座標軸で評価する。プロセス座標はプロセス参照モデル（PRM）で各プロセスの目的や成果を定め、能力座標はそのプロセスの能力を測る。',
@@ -738,9 +738,9 @@ export const DOMAIN_QUESTIONS: QuizQuestion[] = [
   {
     id: 'aut-10', genre: 'domain', type: 'choice',
     text: 'ASPICE のプロセス群のうち、テスト担当者が主に着目する2つは？',
-    choices: ['SYS と SWE', 'ACQ と SPL', 'MAN と PIM', 'SUP と REU'],
+    choices: ['システムとソフトウェア', '取得と供給', '管理とプロセス改善', '支援と再利用'],
     answer: 0,
-    explain: 'システムエンジニアリング（SYS）とソフトウェアエンジニアリング（SWE）が中心で、MLE、VAL、HWE も着目点になりうる。MAN や PIM は組織ライフサイクルプロセスに入る。',
+    explain: 'システムエンジニアリング（SYS）とソフトウェアエンジニアリング（SWE）が中心で、機械学習エンジニアリング・妥当性確認・ハードウェアエンジニアリングも着目点になりうる。管理やプロセス改善は組織ライフサイクルプロセスに入る。',
     source: `${AUT} 2.1.1.2 プロセス座標でのプロセスカテゴリー（p.16〜17）`,
   },
   {

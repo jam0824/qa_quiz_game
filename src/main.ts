@@ -2010,10 +2010,10 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
     art: lord ? 'dungeon-lord' : q.id, tint: lord || elite ? BOSS_GLOW : undefined, music: battleMusic(lord || elite ? 'boss' : 'quest', true),
     // 降りるほど暗くする
     bg: DUNGEON_BG, bgFilter: `brightness(${(1 - d.floor * 0.04).toFixed(2)})`, startHp: d.hp, streak: d.streak, asked: d.asked,
-    toggle: hasRelic(d, 'toggle'), ally: !!d.next?.pair, review: !!d.next?.review, relics: d.relics,
+    toggle: hasRelic(d, 'toggle'), ally: !!d.next?.pair, review: !!d.next?.review, relics: d.relics, place: `地下${d.floor}階 / ${DUNGEON_FLOORS}`,
   });
   persist({ ...countAnswers(save, out.answers), points: save.points + out.points });
-  const noted = noteAnswers(d, out.answers);
+  const noted = noteAnswers(d, out.answers, out.points);
   if (!out.won && isExhausted(out.state)) {
     // 正解したターンの反撃で力尽きたときは、預かりの賞金を持ち帰る
     persist(bankDelve(save, d));
@@ -2051,7 +2051,17 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
     popExamReady(before);
     result(out, {
       head: '地下迷宮 踏破！',
-      notes: [...(next.vows?.length ? [`誓約${next.vows.length}つで踏破！`] : []), ...(stakeBack ? [`賭け金が倍になって<br>${gold(stakeBack)} 返ってきた`] : []), ...repaidNote(cleared)],
+      // 数字は潜り全体のもの（主の1戦ぶんだけ出していたころは、正解数は主戦・最大連続正解は潜り全体と範囲がそろわず、賞金の内訳も無かった。22・23回目のプレイテスト）
+      stats: [
+        ['この潜りの正解数', `${next.hits ?? 0} / ${next.answered ?? 0}`, 'check'],
+        ['迷宮の主', `${out.answers.length}問で撃破`, 'flame'],
+        ['この潜りの貢献度', `+ ${next.earned ?? 0}`, 'merit'],
+        ['残りHP', `${next.hp} / ${delveMaxHp(next)}`, 'heart'],
+      ],
+      notes: [
+        ...(next.vows?.length ? [`誓約${next.vows.length}つで踏破！`] : []),
+        clearedMoneyNote(next.money, lordMoney(next), cleared.money - delvePayout(cleared), stakeBack),
+      ],
       bounty: total,
       hp: next.hp,
       maxHp: delveMaxHp(next),
@@ -2209,6 +2219,10 @@ function delveNotes(d: Delve): string {
   return notes.length ? `<ul class="m-delve-notes">${notes.map(n => `<li>${n}</li>`).join('')}</ul>` : '';
 }
 
+/** 踏破したときの賞金の内訳：預かりの賞金＋迷宮の主の賞金−技術的負債の返済＋誓約の賭け金 */
+const clearedMoneyNote = (kept: number, lord: number, repaid: number, stake: number) =>
+  `賞金の内訳<br>預かり ${gold(kept)} ＋ 迷宮の主 ${gold(lord)}${repaid ? `<br>− 技術的負債の返済 ${gold(repaid)}` : ''}${stake ? `<br>＋ 賭け金が倍で ${gold(stake)}` : ''}`;
+
 /** 技術的負債で借りた分を返したことの知らせ（結果の画面）。借りていなければ空 */
 const repaidNote = (d: Delve): string[] => {
   const repaid = d.money - delvePayout(d);
@@ -2231,6 +2245,7 @@ function delveBetween(d: Delve, line: GoddessLine) {
     ${dimBg(DUNGEON_BG)}
     ${center(`<div class="window m-card m-result-card m-delve">
       <h2>地下${here.floor - 1}階 → 地下${here.floor}階</h2>
+      ${lordNext ? '' : routePath(here.floor - 1, DUNGEON_FLOORS, `【ボス】${DUNGEON_LORD.name}`, `地下${DUNGEON_FLOORS}階`)}
       <div class="m-result">${statList([['HP', `${here.hp} / ${max}`, 'heart'], ['預かりの賞金', gold(here.money), 'coin']])}</div>
       ${relicList(here)}
       ${delveNotes(here)}
@@ -2311,7 +2326,7 @@ async function roomQuiz(d: Delve, q: QuizQuestion, o: { enemy: string; art: stri
     roomQuiz: { found: o.found, won: o.won, miss: o.miss },
   });
   persist({ ...countAnswers(save, out.answers), points: save.points + out.points });
-  return { won: out.won, delve: noteAnswers(d, out.answers) };
+  return { won: out.won, delve: noteAnswers(d, out.answers, out.points) };
 }
 /** この潜りでまちがえた問題のうち、いちばん最近の1問 */
 const lastMissed = (d: Delve) => {

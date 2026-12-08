@@ -16,7 +16,14 @@ export type BattleSave = {
   ramped: number;
   /** 直前の答え（解説の「あなたの答え」に使う） */
   lastResponse: Response | null;
+  /** この戦いでもう使った、1回だけのもの（読み込み直しで使い直せないように） */
+  used?: Once[];
 };
+
+/** 戦いで1回だけ使えるもの：レビューの答え直し（地下迷宮のイベント）・フィーチャートグル（遺物） */
+export type Once = 'review' | 'toggle';
+/** 1回だけのものが、この戦いでまだ使えるか。offered はこの戦いで使えるはずか、resume は読み込み直す前の戦いの途中 */
+export const stillHas = (offered: boolean, key: Once, resume?: BattleSave) => offered && !resume?.used?.includes(key);
 
 export type Journey =
   /** 地域の連戦。battle が無ければ、敵と敵のあいだ（帰るか進むかを選ぶところ）。first は最初の依頼 */

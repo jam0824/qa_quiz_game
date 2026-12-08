@@ -110,6 +110,8 @@ button { font: inherit; color: inherit; }
 }
 /* 起き上がったあとのボスのルール（もう起き上がらない） */
 .rule-tag.spent { border-color: #ff6b5b; background: rgba(110, 20, 20, .92); color: #ffd9d4; animation: intent-pop .35s ease-out; }
+/* いまどこで戦っているか（地下迷宮の階） */
+.place-tag { border-color: #8fb4d8; background: rgba(16, 34, 60, .9); color: #e3efff; }
 /* 立てた誓約 */
 .vow-tag { border-color: #ffb347; background: rgba(84, 46, 8, .9); color: #ffe9c7; }
 /* 敵の予告：次に何をしてくるか */

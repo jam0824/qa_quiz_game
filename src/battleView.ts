@@ -43,7 +43,7 @@ import { withTerms, hideTermTip } from './termTip';
 import { isRevenge } from './pool';
 import { formOf, questionPreview, type Form } from './forms';
 import { breakUnits, breaksMidWord, canSegment } from './wordBreak';
-import type { BattleSave } from './journey';
+import { stillHas, type BattleSave, type Once } from './journey';
 import { playSe, type MusicId } from './audio';
 import { ParticleLayer, impact, popText, reducedMotion, screenFlash, setText, shake, shockwave, slamText, slash, speedLines, typewriter, useTextArt, wait } from './effects';
 import { artPieces, digitColorFor } from './wordArt';
@@ -122,6 +122,8 @@ export type BattleOptions = {
   relics?: RelicId[];
   /** 地下迷宮のイベント「ペアテストの仲間」：4択の問題で、まちがいの選択肢を1つ消してくれる */
   ally?: boolean;
+  /** いまどこで戦っているか（例：地下5階 / 10）。戦闘の左上の札に出す */
+  place?: string;
   /** 地下迷宮のイベント「レビューの誘い」：この戦いで最初にまちがえたとき、1回だけダメージなしで答え直せる（リトライのカードと同じ。カードは使わない） */
   review?: boolean;
   /** 道具のカードを1枚使ったとき（記録から減らすため） */
@@ -161,6 +163,7 @@ const handEl = $('hand');
 const intentEl = $('intent');
 const ruleTag = $('ruleTag');
 const vowTag = $('vowTag');
+const placeTag = $('placeTag');
 const relicPanel = $('relicPanel');
 const cardPanel = $('cardPanel');
 const particles = new ParticleLayer($<HTMLCanvasElement>('fx'));
@@ -1160,7 +1163,10 @@ function pickMatch(side: 'left' | 'right', value: string) {
 // ===== 解答と演出 =====
 /** いまの戦いの途中を保存してもらう（問題を引き直せないよう、問題が出たときと答えたときに呼ぶ） */
 function checkpoint() {
-  if (state && opts?.onCheckpoint) opts.onCheckpoint({ state: snapshotBattle(state), answers: [...answers], ramped: rampedCount, lastResponse });
+  if (!state || !opts?.onCheckpoint) return;
+  // 1回だけのもので、使えるはずなのにもう無いものは、使った
+  const used: Once[] = [...(opts.review && !reviewArmed ? ['review' as const] : []), ...(opts.toggle && !toggleLeft ? ['toggle' as const] : [])];
+  opts.onCheckpoint({ state: snapshotBattle(state), answers: [...answers], ramped: rampedCount, lastResponse, ...(used.length ? { used } : {}) });
 }
 
 function record() {
@@ -1193,6 +1199,8 @@ async function submit(response: Response, chosen: HTMLButtonElement | null) {
       renderAnswers();
     }
     renderHand();
+    // レビューを使ったことを残す（読み込み直して使い直せないように）
+    checkpoint();
     return;
   }
   busy = true;
@@ -1632,6 +1640,7 @@ async function knockOut() {
   intentEl.hidden = true;
   ruleTag.hidden = true;
   vowTag.hidden = true;
+  placeTag.hidden = true;
   relicPanel.hidden = true;
   comboEl.hidden = true;
   const e = centerOf(enemyImg);
@@ -1704,14 +1713,18 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   enemyDown = false;
   hand = isTest() ? [] : [...(o.hand ?? [])];
   retryArmed = false;
-  reviewArmed = !!o.review && !isTest();
-  toggleLeft = !!o.toggle;
+  // 1回だけのものは、読み込み直す前に使っていたら戻さない
+  reviewArmed = stillHas(!!o.review && !isTest(), 'review', o.resume);
+  toggleLeft = stillHas(!!o.toggle, 'toggle', o.resume);
   lampTold = false;
   tacticPick = null;
   handEl.hidden = true;
   intentEl.hidden = true;
   relicPanel.hidden = true;
   // ボスのルールと、立てた誓約を札に出す（誓約は短い名前でまとめて1枚に）
+  // 地下迷宮では、いま何階かを札に出す（階のあいだの画面にしか出ず、戦っているあいだ何階か分からなかった。21〜23回目のプレイテスト）
+  placeTag.hidden = !o.place;
+  placeTag.textContent = o.place ?? '';
   ruleTag.hidden = !o.config.rule;
   ruleTag.classList.remove('spent');
   ruleTag.textContent = o.config.rule ? BOSS_RULES[o.config.rule].tag : '';

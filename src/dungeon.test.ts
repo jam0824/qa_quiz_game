@@ -214,6 +214,11 @@ describe('地下迷宮の分かれ道', () => {
     expect(takeReward(newSave('a'), won, 'money').delve.money).toBe(floorMoney(4) / 2);
   });
 
+  it('誓約「予告が見えない」を立てていたら、本番環境の罠は出ない（予告はもう見えないので、危険が増えずに賞金だけ2倍になっていた）', () => {
+    expect(eventsFor(at({ vows: ['dark'] }))).not.toContain('trap');
+    expect(eventsFor(at({ vows: ['quick'] }))).toContain('trap');
+  });
+
   it('イベントは7種類（回帰の部屋は、まちがえた問題があるときだけ）。「なにかの気配」の扉は出やすくした', () => {
     expect(eventsFor(at({ missed: ['q1'] })).sort()).toEqual(['debt', 'flaky', 'outage', 'pair', 'regression', 'review', 'trap']);
     expect(ROOMS.event.weight).toBe(20);
@@ -243,6 +248,12 @@ describe('地下迷宮の分かれ道', () => {
     d = noteAnswers(d, [{ id: 'a', correct: true }]);
     expect(d.missed).toEqual([]);
     expect(d.hits).toBe(2);
+  });
+
+  it('この潜りで答えた数と、もらった貢献度も数える（踏破の画面に、主の1戦ぶんでなく潜り全体の数字を出すため）', () => {
+    let d = noteAnswers(at(), [{ id: 'a', correct: false }, { id: 'b', correct: true }], 30);
+    d = noteAnswers(d, [{ id: 'c', correct: true }], 15);
+    expect(d).toMatchObject({ hits: 2, answered: 3, earned: 45 });
   });
 
   it('回帰の部屋：正解すればHPが回復してその問題は外れ、まちがえると少しダメージ（罠では倒れない）', () => {
