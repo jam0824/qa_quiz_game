@@ -288,5 +288,9 @@ describe('カードを手に入れた・失ったときの女神のひとこと'
     expect(keptLine(c)).toContain(c.name);
     expect(keptLine(c)).toContain('保険');
   });
+
+  it('失ったときのひとことは、また拾えると約束しない（クエストの敵が落とすのは半分の確率）', () => {
+    for (const c of CARDS.filter(x => x.kind === 'hunt')) expect(lostLine(c)).not.toMatch(/きっと|必ず/);
+  });
 });
 

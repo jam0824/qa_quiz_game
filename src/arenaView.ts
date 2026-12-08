@@ -546,14 +546,16 @@ function result(t: Tournament, r: Settled) {
   const champ = r.place === 1;
   const word: keyof typeof WORDS | null = champ ? 'champion' : r.place === 2 ? 'runnerup' : null;
   const lines: Line[] = [];
-  if (champ) lines.push(pick('champion', AL.CHAMPION, { league: L.name }));
-  else if (r.place === 2) {
+  const opening = AL.resultOpening(r.place, r.finalist);
+  if (opening === 'champion') lines.push(pick('champion', AL.CHAMPION, { league: L.name }));
+  else if (opening === 'second') {
     // 1位との差で、「あとほんの少し」と言うかを決める
     const rows = roundRows(t, 'final');
     const gap = rows[0].points - (rows.find(x => x.id === PLAYER)?.points ?? 0);
     lines.push(runnerUpLine(gap) === 'close' ? pick('second-close', AL.RUNNER_UP_CLOSE) : pick('second-far', AL.RUNNER_UP_FAR));
-  } else if (r.finalist) lines.push(pick('rest', AL.FINAL_REST, { place: r.place }));
-  else lines.push(placing(t).prelimPlace === FINALISTS + 1 ? pick('out-edge', AL.PRELIM_OUT_EDGE) : pick('out', AL.PRELIM_OUT));
+  } else if (opening === 'rest') lines.push(pick('rest', AL.FINAL_REST, { place: r.place }));
+  // 予選で落ちたときは、予選の結果の画面で慰めているので、ここでは結果を見せる言葉から始める
+  else lines.push(pick('out-result', AL.PRELIM_OUT_RESULT));
   if (r.defended) lines.push(pick('defended', AL.DEFENDED));
   if (r.lostChampion) lines.push(pick('lost-champ', AL.LOST_CHAMPION));
   if (r.promoted) lines.push(r.promoted === 'system' ? pick('promote-system', AL.PROMOTE_SYSTEM) : pick('promote', AL.PROMOTE, { league: LEAGUES[r.promoted].name }));
