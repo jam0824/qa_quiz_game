@@ -48,7 +48,7 @@ export type ReactionCtx = {
 export type Reaction =
   | 'allmiss' | 'lead-me' | 'lead' | 'border' | 'fast-me' | 'quick-me' | 'fast'
   | 'miss-me' | 'miss-me-late' | 'miss-hard' | 'miss-me-top' | 'miss-me-in'
-  | 'prelim-end' | 'final-end-me' | 'final-end-other';
+  | 'prelim-end' | 'final-end-me' | 'final-end-other' | 'final-end-me-reversal' | 'final-end-other-reversal';
 
 /** 残りの問題を全部いちばんに取れば、target の点に届くか */
 const canCatch = (gap: number, left: number, kind: 'prelim' | 'final') => gap <= left * MAX_POINTS[kind];
@@ -56,9 +56,15 @@ const canCatch = (gap: number, left: number, kind: 'prelim' | 'final') => gap <=
 export function chooseReaction(c: ReactionCtx): Reaction {
   const left = c.count - c.index - 1;
   // 最後の問題のあとは、予選なら予選の終わり、決勝なら決着を言う（「次の1問が勝負」「追いかけろ」と言っていた。26回目のプレイテスト）
-  if (left === 0) return c.kind === 'prelim' ? 'prelim-end' : c.meRank === 1 ? 'final-end-me' : 'final-end-other';
-  if (!c.correctCount) return 'allmiss';
   const [top, second = 0] = c.standings;
+  if (left === 0) {
+    if (c.kind === 'prelim') return 'prelim-end';
+    // 最後の問題で単独のトップが入れ替わったら逆転の決着（逆転した人に「逃げ切りました」と言っていた。27回目）
+    const reversal = c.leaderChanged && top > second;
+    if (c.meRank === 1) return reversal ? 'final-end-me-reversal' : 'final-end-me';
+    return reversal ? 'final-end-other-reversal' : 'final-end-other';
+  }
+  if (!c.correctCount) return 'allmiss';
   // トップの入れ替わりは、2問目から、単独のトップになったときだけ（1問目はその前にトップがいない。同点は入れ替わりではない）
   if (c.leaderChanged && c.index >= 1 && top > second) return c.meRank === 1 ? 'lead-me' : 'lead';
   const me = c.standings[c.meRank - 1] ?? 0;
@@ -93,11 +99,17 @@ export function lastQuestionLine(kind: 'prelim' | 'final', standings: number[], 
   return (standings[meRank - 2] ?? top) - me > MAX_POINTS.final ? 'final-locked-last' : 'final-locked-other';
 }
 
-/** 決勝の決着：1位と2位の差が30点までなら「わずか N点差」 */
-export const finalMargin = (standings: number[]): 'close' | 'clear' => ((standings[0] ?? 0) - (standings[1] ?? 0) <= 30 ? 'close' : 'clear');
+/**
+ * 「わずか」「あとほんの少し」と言ってよい点差。決着・準優勝でそろえる
+ * （決着は30点、準優勝は75点、最後の問題の前は150点以内で「わずか」と言い、40点差・131点差で「わずか」が出ていた。27回目）
+ */
+export const CLOSE_GAP = 30;
 
-/** 準優勝の台詞：1位との差が1問の半分ほどまでなら「あとほんの少し」 */
-export const runnerUpLine = (gap: number): 'close' | 'far' => (gap <= MAX_POINTS.final / 2 ? 'close' : 'far');
+/** 決勝の決着：1位と2位の差が CLOSE_GAP までなら「わずか N点差」 */
+export const finalMargin = (standings: number[]): 'close' | 'clear' => ((standings[0] ?? 0) - (standings[1] ?? 0) <= CLOSE_GAP ? 'close' : 'clear');
+
+/** 準優勝の台詞：1位との差が CLOSE_GAP までなら「あとほんの少し」 */
+export const runnerUpLine = (gap: number): 'close' | 'far' => (gap <= CLOSE_GAP ? 'close' : 'far');
 
 /** 台詞の中の呼び名。ルートコーズの名前は文になっているので「」で囲む（「性能はリリース後に」が正解！） */
 export const speaker = (name: string, quote: boolean) => (quote ? `「${name}」` : name);
@@ -298,7 +310,7 @@ export const FINAL_END_ME_CLOSE: Line[] = [
   ['決着ーっ！！ わずか{gap}点差で、{who}が逃げ切りました！！', 'surprise'],
   ['決まった！ その差{gap}点！ {who}、競り勝ちました！！', 'cheer'],
   ['{gap}点差の大接戦！ 制したのは{who}！！', 'surprise'],
-  ['最後の1問で決着！ {who}、{gap}点差で優勝をつかみました！！', 'cheer'],
+  ['決勝終了！ {who}、{gap}点差で優勝をつかみました！！', 'cheer'],
   ['わずか{gap}点！ {who}、薄氷の勝利です！！', 'surprise'],
   ['手に汗にぎる{gap}点差！ 勝ったのは{who}！！', 'cheer'],
 ];
@@ -317,7 +329,25 @@ export const FINAL_END_OTHER: Line[] = [
   ['これで決着！ {winner}の優勝です！ {who}、{rank}位でした！', 'sorry'],
   ['勝ったのは{winner}！ {who}は{rank}位、{gap}点及びませんでした！', 'sorry'],
   ['決勝終了です！ {winner}が逃げ切りました！ {who}は{rank}位！', 'serious'],
-  ['最後の1問で決まりました！ 優勝は{winner}！ {who}は{gap}点差の{rank}位！', 'serious'],
+  ['決勝が終わりました！ 優勝は{winner}！ {who}は{gap}点差の{rank}位！', 'serious'],
+];
+/** 決勝の最後の問題で、自分がトップを奪って優勝した（{gap} は2位との差） */
+export const FINAL_END_ME_REVERSAL: Line[] = [
+  ['ぎゃ、逆転ーっ！！ 最後の1問で、{who}がトップを奪いました！！', 'surprise'],
+  ['大逆転！！ ラスト1問でひっくり返した！ 優勝は{who}！！', 'shout'],
+  ['最後の最後で逆転！ {who}、{gap}点差で優勝です！！', 'cheer'],
+  ['信じられません！ {who}、最後の1問で首位に立ちました！！', 'surprise'],
+  ['土壇場の逆転劇！ 王座は{who}のもの！ {gap}点差！！', 'shout'],
+  ['ひっくり返したーっ！！ {who}、逆転優勝です！！', 'cheer'],
+];
+/** 決勝の最後の問題で、ほかの人がトップを奪って優勝した。{winner} は優勝した人 */
+export const FINAL_END_OTHER_REVERSAL: Line[] = [
+  ['逆転ーっ！！ 最後の1問で{winner}がトップを奪いました！ {who}は{rank}位！', 'surprise'],
+  ['ラスト1問でひっくり返った！ 優勝は{winner}！ {who}は{gap}点差の{rank}位！', 'surprise'],
+  ['土壇場の逆転！ 王座は{winner}に！ {who}は{rank}位でした！', 'serious'],
+  ['最後の最後で{winner}が逆転優勝！ {who}、{rank}位です！', 'sorry'],
+  ['まさかの逆転劇！ {winner}が首位に立って決着！ {who}は{rank}位！', 'surprise'],
+  ['ひっくり返したのは{winner}！ {who}は{gap}点及ばず{rank}位！', 'sorry'],
 ];
 /** 予選の終わりごろ、自分が決勝の境目（4位・5位）で競っている。{rank} は自分の順位 */
 export const REACT_BORDER: Line[] = [
@@ -343,7 +373,7 @@ export const LAST_FINAL_OPEN: Line[] = [
   ['ラスト1問！ 逆転は、まだありえます！', 'serious'],
   ['いよいよ最後の問題！ 会場が静まり返りました……！', 'serious'],
   ['決勝、最後の問題！ 優勝の行方は、この1問に！', 'serious'],
-  ['ラスト1問、点差はわずか！ 何が起きてもおかしくありません！', 'surprise'],
+  ['ラスト1問！ まだ何が起きてもおかしくありません！', 'surprise'],
   ['最後の問題です！ 1.5倍の点が、すべてを決めます！', 'serious'],
 ];
 /** 最後の問題の前、自分がもう逃げ切りを決めている */
@@ -418,7 +448,7 @@ export const RUNNER_UP_FAR: Line[] = [
   ['準優勝！ 表彰台の2段目です！', 'smile'],
 ];
 export const FINAL_REST: Line[] = [
-  ['決勝の舞台に立っただけでも、すごいことです！ 次は表彰台の上へ！', 'smile'],
+  ['決勝の舞台に立っただけでも、すごいことです！ 次は優勝の席へ！', 'smile'],
   ['今回は{place}位！ 決勝の経験は、次の大会で生きますよ！', 'point'],
   ['{place}位で決勝を終えました！ 決勝の照明、似合ってましたよ！', 'wink'],
 ];
@@ -483,6 +513,7 @@ export const LINES_PER_SCENE: Record<string, number> = {
   champion: CHAMPION.length, promote: PROMOTE.length, newTitle: NEW_TITLE.length,
   missMeTop: REACT_MISS_ME_TOP.length, missMeIn: REACT_MISS_ME_IN.length, prelimEndIn: PRELIM_END_IN.length, prelimEndOut: PRELIM_END_OUT.length,
   finalEndMeClose: FINAL_END_ME_CLOSE.length, finalEndMeClear: FINAL_END_ME_CLEAR.length, finalEndOther: FINAL_END_OTHER.length, lastLockedLast: LAST_FINAL_LOCKED_LAST.length,
+  finalEndMeReversal: FINAL_END_ME_REVERSAL.length, finalEndOtherReversal: FINAL_END_OTHER_REVERSAL.length,
 };
 
 /** 文の中の {name} などを差しこむ */

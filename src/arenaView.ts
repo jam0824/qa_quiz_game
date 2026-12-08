@@ -229,6 +229,7 @@ function entrance(t: Tournament, step: number) {
     <div class="a-entrance${step === 0 ? ' fly' : ' still'}">
       <div class="a-entrance-head">${emblem(t.league)}<b>${L.name} 大会</b></div>
       <div class="a-cards">${t.seats.map((id, i) => seatCard(id, i, step === 1 && id === PLAYER)).join('')}</div>
+      ${step === 1 && rec().wearing ? `<div class="a-spot-plate">${plate(rec().wearing!)}</div>` : ''}
       <div class="m-accept-buttons">${step === 1 ? btn('go', '予選開始！', 'big-button', 'data-focus') : btn('next', '次へ', 'big-button', 'data-focus')}</div>
     </div>
     ${call(line)}`, {
@@ -426,6 +427,9 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
             return finalMargin(rows.map(x => x.points)) === 'close' ? pick('final-end-close', AL.FINAL_END_ME_CLOSE, { who: me, gap }) : pick('final-end-clear', AL.FINAL_END_ME_CLEAR, { who: me, gap });
           },
           'final-end-other': () => pick('final-end-other', AL.FINAL_END_OTHER, { who: me, winner: seatName(leader), rank: meRank, gap: rows[0].points - rows[meRank - 1].points }),
+          // 最後の問題でトップが入れ替わった決着は「逆転」と言う（「逃げ切りました」「最後まで崩れず」と言っていた。27回目）
+          'final-end-me-reversal': () => pick('final-end-me-rev', AL.FINAL_END_ME_REVERSAL, { who: me, gap: rows[0].points - (rows[1]?.points ?? 0) }),
+          'final-end-other-reversal': () => pick('final-end-other-rev', AL.FINAL_END_OTHER_REVERSAL, { who: me, winner: seatName(leader), rank: meRank, gap: rows[0].points - rows[meRank - 1].points }),
         }[reaction]();
         // 決勝の後半で、自分が単独のトップを奪ったら「大逆転！」
         const reversal = final && done + r.i + 1 >= count - 2 && leader === PLAYER && lastLeader !== PLAYER && rows[0].points > (rows[1]?.points ?? 0);
@@ -520,7 +524,7 @@ function result(t: Tournament, r: Settled) {
     lines.push(runnerUpLine(gap) === 'close' ? pick('second-close', AL.RUNNER_UP_CLOSE) : pick('second-far', AL.RUNNER_UP_FAR));
   } else if (r.finalist) lines.push(pick('rest', AL.FINAL_REST, { place: r.place }));
   else lines.push(placing(t).prelimPlace === FINALISTS + 1 ? pick('out-edge', AL.PRELIM_OUT_EDGE) : pick('out', AL.PRELIM_OUT));
-  if (champ && t.league === 'system' && arenaOf({ arena: r.record }).champion && !r.earned.includes('guardian')) lines.push(pick('defended', AL.DEFENDED));
+  if (r.defended) lines.push(pick('defended', AL.DEFENDED));
   if (r.lostChampion) lines.push(pick('lost-champ', AL.LOST_CHAMPION));
   if (r.promoted) lines.push(r.promoted === 'system' ? pick('promote-system', AL.PROMOTE_SYSTEM) : pick('promote', AL.PROMOTE, { league: LEAGUES[r.promoted].name }));
   if (r.demoted) lines.push(pick('demote', AL.DEMOTE, { league: LEAGUES[r.demoted].name }));
@@ -637,7 +641,7 @@ function records() {
               <dt>優勝</dt><dd>${r.wins}回</dd>
               <dt>準優勝</dt><dd>${r.runnerUps}回</dd>
               <dt>最長の連覇</dt><dd>${r.bestStreak}連覇${r.streak >= 2 ? `（いま${r.streak}連覇中）` : ''}</dd>
-              <dt>最高点</dt><dd>${r.bestScore}点</dd>
+              <dt>決勝の最高点</dt><dd>${r.bestFinal ? `${r.bestFinal}点` : '<small class="a-note">決勝に進むと記録します</small>'}</dd>
               <dt>最速で正解した数</dt><dd>${r.fastest}問</dd>
             </dl>
             <p class="a-wearing">名乗る称号：${r.wearing ? plate(r.wearing, 'small') : 'なし'}${r.wearing ? btn('unwear', '外す', 'm-tool-btn') : ''}</p>
@@ -679,9 +683,21 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
 }
 
 const GAME_NAME = 'クイズ異世界テスト無双';
+/**
+ * 共有の絵で「優勝！」の横に添える手柄：連覇と、最終防衛線の防衛（キララは「防衛成功！」と言うのに、共有に出なかった。27回目のプレイテスト）。
+ * 共有の文は shareText で「2連覇・最終防衛線を防衛！」と書く
+ */
+const featsOf = (r: Settled): string[] => r.place === 1 ? [
+  ...(r.record.streak >= 2 ? [`${r.record.streak}連覇！`] : []),
+  ...(r.defended ? ['防衛成功！'] : []),
+] : [];
+
 const shareText = (t: Tournament, r: Settled) => {
   const L = LEAGUES[t.league].name;
-  const head = r.place === 1 ? `闘技場の${L}で優勝！` : r.place === 2 ? `闘技場の${L}で準優勝！` : `闘技場の${L}で${r.place}位！`;
+  // 例：「闘技場の総合組で優勝！ 2連覇・最終防衛線を防衛！」
+  const feats = r.place === 1 ? [...(r.record.streak >= 2 ? [`${r.record.streak}連覇`] : []), ...(r.defended ? ['最終防衛線を防衛'] : [])] : [];
+  const won = `闘技場の${L}で優勝！${feats.length ? ` ${feats.join('・')}！` : ''}`;
+  const head = r.place === 1 ? won : r.place === 2 ? `闘技場の${L}で準優勝！` : `闘技場の${L}で${r.place}位！`;
   const shown = showcase(notable(r.earned));
   const titles = shown.length ? ` 称号${shown.map(id => `【${TITLES[id].name}】`).join('')}を手に入れた！` : '';
   const pts = pointsOf(t);
@@ -737,7 +753,15 @@ async function shareImage(t: Tournament, r: Settled): Promise<Blob | null> {
   const head = `ギルド闘技場 ${LEAGUES[t.league].name}`;
   outline(head, 280, 170, fit(head, 36, 540), '#fff');
   const placeText = r.place === 1 ? '優勝！' : r.place === 2 ? '準優勝！' : `${r.place}位`;
-  outline(placeText, 280, 262, r.place <= 2 ? 92 : 80, r.place === 1 ? '#ffd24d' : '#fff');
+  const placePx = r.place <= 2 ? 92 : 80;
+  outline(placeText, 280, 262, placePx, r.place === 1 ? '#ffd24d' : '#fff');
+  // 優勝の手柄（N連覇・防衛成功）は「優勝！」の右に縦に積む（字の列の右端 x 820 までに収める）
+  const feats = featsOf(r);
+  if (feats.length) {
+    g.font = font(placePx);
+    const fx = 280 + g.measureText(placeText).width + 20;
+    feats.forEach((f, i) => outline(f, fx, (feats.length === 1 ? 250 : 222 + i * 40), fit(f, 32, 820 - fx), '#ffe9a8'));
+  }
   const pts = pointsOf(t);
   outline(`${pts.final !== undefined ? `決勝 ${pts.final}点` : `予選 ${pts.prelim}点`} ・ ${t.player.filter(m => m.correct).length}/${t.player.length}問正解`, 280, 316, 30, '#fff');
   outline(playerName(), LEFT, 374, fit(playerName(), 46, TEXT_W), '#fff');

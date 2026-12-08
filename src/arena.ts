@@ -346,8 +346,11 @@ export type ArenaRecord = {
   bestStreak: number;
   /** 続けて予選で落ちた回数（2回で組が下がる） */
   outs: number;
-  /** 1回の大会でいちばん高い点（予選＋決勝） */
-  bestScore: number;
+  /**
+   * 決勝の点のいちばん高い記録（決勝に出ていなければ0）。順位は決勝の点で決まるので、記録もそれで数える
+   * （予選＋決勝の合計を記録していたころは、結果の画面と共有の「決勝の点」と食い違った。27回目のプレイテスト）
+   */
+  bestFinal: number;
   /** 正解した人の中でいちばん速かった問題の数（合わせて） */
   fastest: number;
   /** 分野ごとに大会で正解した数 */
@@ -369,7 +372,7 @@ export type ArenaRecord = {
 
 export function newArena(): ArenaRecord {
   return {
-    league: 'unit', best: 'unit', entries: 0, wins: 0, runnerUps: 0, streak: 0, bestStreak: 0, outs: 0, bestScore: 0, fastest: 0,
+    league: 'unit', best: 'unit', entries: 0, wins: 0, runnerUps: 0, streak: 0, bestStreak: 0, outs: 0, bestFinal: 0, fastest: 0,
     genre: {}, beaten: [], titles: [], wearing: null, champion: false, trialUsed: false, toldIntro: false, times: {},
   };
 }
@@ -394,7 +397,7 @@ export function arenaOf(s: { arena?: unknown }): ArenaRecord {
     ...base,
     league: league(d.league), best: league(d.best),
     entries: num(d.entries), wins: num(d.wins), runnerUps: num(d.runnerUps), streak: num(d.streak), bestStreak: num(d.bestStreak),
-    outs: num(d.outs), bestScore: num(d.bestScore), fastest: num(d.fastest),
+    outs: num(d.outs), bestFinal: num(d.bestFinal), fastest: num(d.fastest),
     genre, times, titles, wearing,
     beaten: Array.isArray(d.beaten) ? d.beaten.filter((x): x is string => typeof x === 'string' && ROOT_IDS.includes(x)) : [],
     champion: d.champion === true && titles.includes('guardian'),
@@ -451,12 +454,14 @@ const step = (l: LeagueId, d: number): LeagueId => LEAGUE_IDS[Math.min(LEAGUE_ID
  * 返す earned は、この大会で新しく手に入れた称号（現役の王者を取り直したときも入る）
  */
 export function settle(rec: ArenaRecord, t: Tournament): {
-  record: ArenaRecord; earned: TitleId[]; place: number; finalist: boolean; score: number;
+  record: ArenaRecord; earned: TitleId[]; place: number; finalist: boolean;
   promoted?: LeagueId; demoted?: LeagueId; lostChampion?: boolean;
+  /** 最終防衛線を持ったまま総合組で優勝した（取り返したときは入らない） */
+  defended?: boolean;
 } {
   const p = placing(t);
   const won = p.place === 1;
-  const score = roundRows(t, 'prelim').find(r => r.id === PLAYER)!.points + (p.finalist && t.player.length > PRELIM_QUESTIONS ? roundRows(t, 'final').find(r => r.id === PLAYER)!.points : 0);
+  const finalPoints = p.finalist && t.player.length > PRELIM_QUESTIONS ? roundRows(t, 'final').find(r => r.id === PLAYER)!.points : 0;
   const fast = fastestCount(t);
   const genre = { ...rec.genre };
   t.player.forEach((m, i) => {
@@ -481,6 +486,7 @@ export function settle(rec: ArenaRecord, t: Tournament): {
   const wasChampion = rec.champion;
   const champion = t.league === 'system' ? won : rec.champion;
   const lostChampion = wasChampion && !champion;
+  const defended = wasChampion && champion && t.league === 'system';
   const streak = won ? rec.streak + 1 : 0;
   let titles = rec.titles.filter(id => id !== 'guardian' || champion);
   const record: ArenaRecord = {
@@ -493,7 +499,7 @@ export function settle(rec: ArenaRecord, t: Tournament): {
     streak,
     bestStreak: Math.max(rec.bestStreak, streak),
     outs: nextOuts,
-    bestScore: Math.max(rec.bestScore, score),
+    bestFinal: Math.max(rec.bestFinal, finalPoints),
     fastest: rec.fastest + fast,
     genre,
     beaten: ROOT_IDS.filter(id => beaten.has(id)),
@@ -515,7 +521,7 @@ export function settle(rec: ArenaRecord, t: Tournament): {
   // （「なし」に戻すと、自分で名乗り直すまで席に何も出なかった。25回目のプレイテスト）
   const wearing = rec.wearing === 'guardian' && !champion ? fallbackTitle(titles) : record.wearing;
   return {
-    record: { ...record, titles, wearing }, earned, place: p.place, finalist: p.finalist, score,
-    ...(promoted ? { promoted } : {}), ...(demoted ? { demoted } : {}), ...(lostChampion ? { lostChampion } : {}),
+    record: { ...record, titles, wearing }, earned, place: p.place, finalist: p.finalist,
+    ...(promoted ? { promoted } : {}), ...(demoted ? { demoted } : {}), ...(lostChampion ? { lostChampion } : {}), ...(defended ? { defended } : {}),
   };
 }

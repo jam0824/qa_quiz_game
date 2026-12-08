@@ -65,6 +65,9 @@
 .a-plate.tiny { width: 8.5em; padding: 0 .95em; font-size: .7em; }
 /* 入場の札の中では、札の幅に合わせる（スマホの縦持ちでは札が狭い） */
 .a-card .a-plate.tiny { width: 100%; max-width: 8.5em; padding: 0 .9em; font-size: .8em; }
+/* 自分の紹介のときは、名乗っている札を大きく出す（席の札は狭く、317幅で字が約6pxになって読めなかった。27回目） */
+.a-spot-plate { display: grid; justify-items: center; animation: a-word-in .5s both; }
+.a-spot-plate .a-plate { width: min(16em, 86vw); font-size: 1.15em; }
 .a-plate.locked { background: rgba(60, 50, 40, .25); border: 2px dashed rgba(107, 90, 68, .5); border-radius: .4em; color: #8a7a62; text-shadow: none; }
 
 /* ===== 入場 ===== */
@@ -130,6 +133,7 @@
 .a-seat.ok .a-seat-mark { color: #ff5a4f; animation: a-mark .3s cubic-bezier(.2, 1.6, .4, 1); }
 .a-seat.ng .a-seat-mark { color: #5ab0ff; animation: a-mark .3s cubic-bezier(.2, 1.6, .4, 1); }
 @keyframes a-mark { from { transform: translateX(-50%) scale(2.2); opacity: 0; } to { transform: translateX(-50%); opacity: 1; } }
+@keyframes a-mark-face { from { transform: scale(2.2); opacity: 0; } to { transform: none; opacity: 1; } }
 .a-seat.ok .a-seat-light { box-shadow: 0 0 0 2px #ff8a7a, 0 0 1em rgba(255, 120, 100, .8); }
 .a-seat.ng .a-seat-light { opacity: 0; }
 .a-seat.ng .a-seat-face { filter: grayscale(.7) brightness(.7); }
@@ -265,7 +269,8 @@ button.a-title-row:hover { background: rgba(255, 240, 200, .6); }
   .a-hall-title b { font-size: 1.8em; }
   .a-lobby-body { grid-template-columns: 1fr; justify-items: center; gap: .4em; }
   .a-emblem.big { height: 5.5em; }
-  .m-center.a-lobby-wrap { padding: 0 0 50%; }
+  /* 窓は左上の◀（44px）の下から、会話の窓の上までに収める（名乗りの札と「賞金が足りません」で中身が長いと、◀の下半分にかかっていた。27回目） */
+  .m-center.a-lobby-wrap { padding: calc(46px + env(safe-area-inset-top)) 0 calc(var(--talk-h, 20%) + .4em); }
   .a-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .a-entrance { inset: calc(2% + env(safe-area-inset-top)) 2% auto; }
   .a-entrance-head b { font-size: 1.5em; }
@@ -279,7 +284,10 @@ button.a-title-row:hover { background: rgba(255, 240, 200, .6); }
   .a-seat-name .full { display: none; }
   .a-seat-name .short { display: inline; }
   .a-seat-pts { grid-area: pts; font-size: .8em; }
-  .a-seat-mark { top: 0; left: 1.1em; font-size: 1.6em; }
+  /* ○×は顔の上に重ねる（名前の頭の字と点の頭の数字にかかり、「311」が「511」に見えた。27回目）。
+     顔の中心は、席の左の余白 .25em ＋ 顔の幅 1.7em の半分＝1.1em（○×の字の大きさ 1.6em で割って .69em） */
+  .a-seat-mark { top: 50%; left: .69em; font-size: 1.6em; transform: none; translate: -50% -50%; }
+  .a-seat.ok .a-seat-mark, .a-seat.ng .a-seat-mark { animation-name: a-mark-face; }
   .a-seat-rank { display: none; }
   /* 左下の「第N問 / 8」の札に重ならないよう、右に寄せる */
   .a-callout { margin-top: .35em; max-width: 68%; align-self: flex-end; }
@@ -294,6 +302,6 @@ button.a-title-row:hover { background: rgba(255, 240, 200, .6); }
   .a-titles { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .a-entrance.fly .a-card, .a-standings li, .a-word.head, .a-wear, .a-stand.enter, .a-callout.pop, .a-seat-mark, .a-slam { animation: none; }
+  .a-entrance.fly .a-card, .a-standings li, .a-word.head, .a-wear, .a-stand.enter, .a-callout.pop, .a-seat-mark, .a-slam, .a-spot-plate { animation: none !important; }
   .a-confetti { display: none; }
 }

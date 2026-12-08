@@ -296,10 +296,19 @@ describe('戦績', () => {
     expect(rec.wins).toBe(2);
     expect(rec.streak).toBe(2);
     expect(rec.bestStreak).toBe(2);
-    expect(rec.bestScore).toBeGreaterThan(0);
+    expect(rec.bestFinal).toBeGreaterThan(0);
     rec = finish(rec, 'integration', 'out').record;
     expect(rec.streak).toBe(0);
     expect(rec.bestStreak).toBe(2);
+  });
+
+  it('最高点は決勝の点で数える（予選＋決勝の合計だと、結果の画面と共有の「決勝の点」と食い違った。27回目）', () => {
+    const t = played(startTournament('unit', 5, {}), Array.from({ length: PRELIM_QUESTIONS + FINAL_QUESTIONS }, () => ok(0.1)));
+    const final = roundRows(t, 'final').find(x => x.id === PLAYER)!.points;
+    const r = settle(newArena(), t);
+    expect(r.record.bestFinal).toBe(final);
+    // 予選で落ちた大会は、決勝の最高点を変えない
+    expect(finish(r.record, 'integration', 'out').record.bestFinal).toBe(final);
   });
 
   it('お試しを使ったことを覚える', () => {
@@ -386,6 +395,17 @@ describe('称号', () => {
     expect(b.lostChampion).toBe(true);
     // 名乗っていたら、持っているいちばん珍しい称号に名乗り直す（「なし」に戻すと、席に何も出なくなるため）
     expect(b.record.wearing).toBe('system-win');
+  });
+
+  it('最終防衛線を持ったまま総合組で優勝したら「防衛」とわかる（共有に防衛・連覇が出なかった。27回目）', () => {
+    const a = finish({ ...newArena(), league: 'system' }, 'system', 'win');
+    expect(a.defended).toBeUndefined();
+    const b = finish(a.record, 'system', 'win', 9);
+    expect(b.defended).toBe(true);
+    expect(b.record.streak).toBe(2);
+    // 取り返した（外れたあとにまた優勝した）ときは防衛ではない
+    const c = finish(finish(b.record, 'system', 'out').record, 'system', 'win', 11);
+    expect(c.defended).toBeUndefined();
   });
 
   it('最終防衛線を名乗っていなければ、外れても名乗る称号は変えない', () => {

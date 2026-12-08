@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { chooseReaction, lastQuestionLine, runnerUpLine, speaker, finalMargin, NEW_TITLE, PROMOTE, LINES_PER_SCENE, REACT_FASTEST_OTHER, REACT_QUICKEST_ME, type ReactionCtx } from './arenaLines';
+import {
+  chooseReaction, lastQuestionLine, runnerUpLine, speaker, finalMargin, CLOSE_GAP, NEW_TITLE, PROMOTE, LINES_PER_SCENE, REACT_FASTEST_OTHER, REACT_QUICKEST_ME,
+  FINAL_END_ME_CLOSE, FINAL_END_OTHER, FINAL_END_ME_REVERSAL, FINAL_END_OTHER_REVERSAL, LAST_FINAL_OPEN, FINAL_REST, type ReactionCtx,
+} from './arenaLines';
 
 /** 予選の途中の1問：自分はふつうに正解、トップは前と同じ */
 const base = (o: Partial<ReactionCtx> = {}): ReactionCtx => ({
@@ -50,8 +53,22 @@ describe('実況の台詞の選び方（画面の事実と食い違わない）'
 
   it('決勝の最後の問題のあとは、決着を言う（「追いかけろ」と言わない）', () => {
     const last = { kind: 'final' as const, index: 5, count: 6, seats: 4 };
-    expect(chooseReaction(base({ ...last, meRank: 1, leaderChanged: true, standings: [741, 737, 500, 400] }))).toBe('final-end-me');
-    expect(chooseReaction(base({ ...last, meRank: 2, leaderChanged: true, standings: [741, 737, 500, 400] }))).toBe('final-end-other');
+    expect(chooseReaction(base({ ...last, meRank: 1, leaderChanged: false, standings: [741, 737, 500, 400] }))).toBe('final-end-me');
+    expect(chooseReaction(base({ ...last, meRank: 2, leaderChanged: false, standings: [741, 737, 500, 400] }))).toBe('final-end-other');
+  });
+
+  it('決勝の最後の問題でトップが入れ替わったら、逆転の決着を言う（逆転した人に「逃げ切り」と言っていた。27回目）', () => {
+    const last = { kind: 'final' as const, index: 5, count: 6, seats: 4, leaderChanged: true };
+    expect(chooseReaction(base({ ...last, meRank: 1, standings: [652, 607, 500, 400] }))).toBe('final-end-me-reversal');
+    expect(chooseReaction(base({ ...last, meRank: 2, standings: [626, 572, 500, 400] }))).toBe('final-end-other-reversal');
+    // トップが前と同じなら、ふつうの決着
+    expect(chooseReaction(base({ ...last, leaderChanged: false, meRank: 1, standings: [652, 607, 500, 400] }))).toBe('final-end-me');
+    expect(chooseReaction(base({ ...last, leaderChanged: false, meRank: 2, standings: [652, 607, 500, 400] }))).toBe('final-end-other');
+  });
+
+  it('逆転でない決着の台詞に、逆転と合わない・最後の問題の前に決まっていたときと合わない言い方を入れない', () => {
+    for (const [text] of [...FINAL_END_ME_CLOSE, ...FINAL_END_OTHER]) expect(text).not.toMatch(/最後の1問で/);
+    for (const [text] of [...FINAL_END_ME_REVERSAL, ...FINAL_END_OTHER_REVERSAL]) expect(text).not.toMatch(/逃げ切|崩れず|譲らず/);
   });
 
   it('自分が1位のときにまちがえても「追い上げられる」と言わない', () => {
@@ -119,6 +136,24 @@ describe('準優勝の台詞', () => {
   it('1位との差が小さければ「あとほんの少し」、大きければ言わない', () => {
     expect(runnerUpLine(30)).toBe('close');
     expect(runnerUpLine(123)).toBe('far');
+  });
+});
+
+describe('「わずか」の基準（27回目：30点・75点・150点とばらばらだった）', () => {
+  it('「わずか」「あとほんの少し」は、決着の台詞と同じ30点差まで', () => {
+    expect(CLOSE_GAP).toBe(30);
+    expect(finalMargin([700, 670])).toBe('close');
+    expect(finalMargin([700, 669])).toBe('clear');
+    expect(runnerUpLine(30)).toBe('close');
+    expect(runnerUpLine(40)).toBe('far');
+  });
+
+  it('最後の問題の前の台詞は、点差を見ないで出すので「わずか」と言わない（80〜131点差で言っていた）', () => {
+    for (const [text] of LAST_FINAL_OPEN) expect(text).not.toMatch(/わずか/);
+  });
+
+  it('3位・4位の台詞に「次は表彰台の上へ」と言わない（3位は表彰台に乗っている）', () => {
+    for (const [text] of FINAL_REST) expect(text).not.toMatch(/表彰台/);
   });
 });
 
