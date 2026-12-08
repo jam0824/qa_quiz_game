@@ -33,15 +33,16 @@ export function floorConfig(floor: number): BattleConfig {
 // ===== 部屋・遺物・イベント =====
 export type Room = 'enemy' | 'elite' | 'rest' | 'shop' | 'chest' | 'event' | 'genre';
 /** 扉に出す部屋：名前・ひとこと・絵・出やすさ */
-export const ROOMS: Record<Room, { name: string; note: string; image: string; weight: number }> = {
-  enemy: { name: 'バグの部屋', note: 'ふつうの敵。倒すと、ごほうびを1つ選ぶ', image: 'dungeon/room_enemy.webp', weight: 30 },
-  elite: { name: '強敵の部屋', note: 'ボスのルールを持つ強い敵。倒すと遺物を選べる', image: 'dungeon/room_elite.webp', weight: 14 },
-  rest: { name: '休憩所', note: 'HPを回復する（まちがえた問題があれば、同じところの問題で確かめることも）', image: 'dungeon/room_rest.webp', weight: 12 },
-  shop: { name: '行商人', note: '預かりの賞金で、道具のカードや遺物を買える', image: 'dungeon/room_shop.webp', weight: 10 },
-  chest: { name: '宝箱', note: '鍵の問題に正解すると遺物。まちがえると罠', image: 'dungeon/room_chest.webp', weight: 12 },
+/** image は小さい印（部屋の画面など）、door は次の部屋を選ぶときのカードの絵（開いた扉の向こうに部屋の中身が見える） */
+export const ROOMS: Record<Room, { name: string; note: string; image: string; door: string; weight: number }> = {
+  enemy: { name: 'バグの部屋', note: 'ふつうの敵。倒すと、ごほうびを1つ選ぶ', image: 'dungeon/room_enemy.webp', door: 'dungeon/door_enemy.webp', weight: 30 },
+  elite: { name: '強敵の部屋', note: 'ボスのルールを持つ強い敵。倒すと遺物を選べる', image: 'dungeon/room_elite.webp', door: 'dungeon/door_elite.webp', weight: 14 },
+  rest: { name: '休憩所', note: 'HPを回復する（まちがえた問題があれば、同じところの問題で確かめることも）', image: 'dungeon/room_rest.webp', door: 'dungeon/door_rest.webp', weight: 12 },
+  shop: { name: '行商人', note: '預かりの賞金で、道具のカードや遺物を買える', image: 'dungeon/room_shop.webp', door: 'dungeon/door_shop.webp', weight: 10 },
+  chest: { name: '宝箱', note: '鍵の問題に正解すると遺物。まちがえると罠', image: 'dungeon/room_chest.webp', door: 'dungeon/door_chest.webp', weight: 12 },
   // イベントは7種類あるのに、重み12では1回の潜りで2〜3回しか入れず、技術的負債に一度も会わない人がいた（23回目のプレイテスト）
-  event: { name: 'なにかの気配', note: '何が起きるかは、入ってのお楽しみ', image: 'dungeon/room_event.webp', weight: 20 },
-  genre: { name: '分野の扉', note: '次の敵の問題の分野を、自分で選ぶ', image: 'dungeon/room_genre.webp', weight: 10 },
+  event: { name: 'なにかの気配', note: '何が起きるかは、入ってのお楽しみ', image: 'dungeon/room_event.webp', door: 'dungeon/door_event.webp', weight: 20 },
+  genre: { name: '分野の扉', note: '次の敵の問題の分野を、自分で選ぶ', image: 'dungeon/room_genre.webp', door: 'dungeon/door_genre.webp', weight: 10 },
 };
 export const ROOM_IDS = Object.keys(ROOMS) as Room[];
 /** 戦う部屋（倒したあとに、ごほうびか遺物を選ぶ） */
@@ -441,7 +442,7 @@ export type PrepId = 'relic' | 'map' | 'food';
  * 道具のカードは今でも持ち込めるので、ここでは迷宮だけの物を売る（お金の使い道を作るため。2026-12-08）
  */
 export const PREPS: Record<PrepId, { name: string; note: string; price: number }> = {
-  relic: { name: '遺物を1つ持って出る', note: '出発のときに、遺物を3つから1つ選ぶ', price: 120 },
+  relic: { name: '遺物を1つ持って入る', note: '出発のときに、遺物を3つから1つ選ぶ', price: 120 },
   map: { name: '迷宮の地図', note: '次の階の扉まで見える', price: 50 },
   food: { name: '携帯食', note: '最大HP +10 で出発する', price: 40 },
 };

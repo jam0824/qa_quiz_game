@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { REGIONS, FINAL_BOSS, DUNGEON_BG, FINAL_BG } from './content';
+import { REGIONS, FINAL_BOSS, DUNGEON_BG, FINAL_BG, DUNGEON_PLACE_BG } from './content';
+import { ROOMS } from './dungeon';
 import { ENEMY_IDS, enemyArt, wantedArtId } from './enemyArt';
 
 describe('敵の絵', () => {
@@ -35,6 +36,20 @@ describe('戦闘の背景', () => {
   it('地域・地下迷宮・世界の中心ごとに、ほかと違う背景の絵があり、その画像ファイルが public/assets にある', () => {
     const files = new Set(Object.keys(import.meta.glob('../public/assets/bg_*.{png,webp}')).map(f => f.replace('../public/assets/', '')));
     const bgs = [...REGIONS.map(r => r.bg), DUNGEON_BG, FINAL_BG];
+    expect(new Set(bgs).size).toBe(bgs.length);
+    for (const bg of bgs) expect(files.has(bg), bg).toBe(true);
+  });
+
+  it('次の部屋を選ぶカードの絵が、部屋の種類ごとに別々にあり、その画像ファイルが public/assets にある', () => {
+    const files = new Set(Object.keys(import.meta.glob('../public/assets/dungeon/door_*.webp')).map(f => f.replace('../public/assets/', '')));
+    const doors = Object.values(ROOMS).map(r => r.door);
+    expect(new Set(doors).size).toBe(doors.length);
+    for (const door of doors) expect(files.has(door), door).toBe(true);
+  });
+
+  it('地下迷宮の場所（入口・休憩所・行商人・宝箱・イベント・分野の扉・迷宮の主）ごとに、迷宮の通路とは違う背景の絵がある', () => {
+    const files = new Set(Object.keys(import.meta.glob('../public/assets/bg_*.{png,webp}')).map(f => f.replace('../public/assets/', '')));
+    const bgs = [DUNGEON_BG, ...Object.values(DUNGEON_PLACE_BG)];
     expect(new Set(bgs).size).toBe(bgs.length);
     for (const bg of bgs) expect(files.has(bg), bg).toBe(true);
   });

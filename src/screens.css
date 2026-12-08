@@ -19,7 +19,7 @@
 .m-bg.boss.final { filter: brightness(.45); }
 .mock .big-button:disabled, .m-gotpop .big-button:disabled { opacity: .55; cursor: default; font-size: .9em; }
 
-.mock .big-button, .m-gotpop .big-button {
+.mock .big-button, .m-gotpop .big-button, .m-stonepop .big-button {
   display: inline-block; padding: .55em 1.6em; font-weight: 900; font-size: 1.1em;
   background: linear-gradient(#2f7f6c, #1f5a4c); color: #fff8e0; text-shadow: 0 1px 0 rgba(0, 0, 0, .4);
   border: .22em solid transparent; border-image: var(--brass) 1; cursor: pointer;
@@ -1187,6 +1187,20 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-gotpop.news .m-gotpop-pic img { object-fit: cover; }
 .m-gotpop.news .m-gotpop-rays { opacity: 1; }
 .m-gotpop.news h2 { font-size: 2em; }
+/* 地下迷宮で拾った道具のカード・遺物：カードは金、遺物は水色の光。遺物の絵は透過なので、暗い台の上に置く */
+.m-gotpop.thing .m-gotpop-card { width: 10em; }
+.m-gotpop.thing.item .m-gotpop-pic { --rare: #dcb04e; }
+.m-gotpop.thing.relic .m-gotpop-pic { --rare: #5fd6e8; background: radial-gradient(circle at 50% 45%, #3b4f6e, #141a2c 72%); }
+.m-gotpop.thing.relic .m-gotpop-pic img { object-fit: contain; padding: 12%; box-sizing: border-box; }
+.m-gotpop.thing.relic .m-gotpop-rays { background: repeating-conic-gradient(from 0deg, rgba(150, 235, 255, .75) 0 7deg, transparent 7deg 22deg); }
+.m-gotpop.thing .m-gotpop-no { font-family: inherit; }
+.m-gotpop-effect { margin: 0; max-width: 26em; color: #f3ead2; line-height: 1.5; animation: m-gotpop-up .4s .5s both; }
+/* 石碑の記録が塗りかわった：石碑の板の絵を、枠なしで横長に出す */
+.m-gotpop.stone .m-gotpop-card { width: min(18em, 90%); aspect-ratio: 1.4; }
+.m-gotpop.stone .m-gotpop-pic { border: 0; border-radius: 0; box-shadow: none; overflow: visible; filter: drop-shadow(0 0 1.2em rgba(255, 220, 140, .7)); }
+.m-gotpop.stone .m-gotpop-pic img { object-fit: contain; }
+.m-gotpop.stone .m-gotpop-pic::after { display: none; }
+.m-gotpop.stone .m-gotpop-no { font-family: inherit; }
 /* 昇格試験を受けられるようになった：とてもめでたいので、光がはじけて、次のランクの紋章が大きく打ち出される */
 .m-gotpop.exam::before {
   content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
@@ -1344,17 +1358,28 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 /* ===== 地下迷宮の分かれ道 ===== */
 /* 階のあいだ：次の部屋の扉を2つ並べる（押すとその部屋へ） */
 .m-door-head { margin: .5em 0 .3em; font-weight: 900; color: #3b2a12; }
-.m-doors { display: grid; grid-template-columns: 1fr 1fr; gap: .5em; }
+.m-doors { display: grid; grid-template-columns: 1fr 1fr; gap: .7em; }
+/* 扉のカード：上に「開いた扉の向こうの部屋」の絵、下に名前と説明。部屋の種類ごとに縁の色を変え、押せそうに少し浮かせる */
 .m-door {
-  display: grid; grid-template-rows: auto auto; justify-items: center; gap: .2em; padding: .5em .4em .6em; font: inherit; cursor: pointer;
-  color: #3b2a12; background: #fff6dc; border: 2px solid #c9a35a; border-radius: 8px; box-shadow: 0 3px 0 #8a6220;
+  --door: #b08a4a;
+  display: flex; flex-direction: column; padding: 0; overflow: hidden; font: inherit; cursor: pointer; text-align: center;
+  color: #3b2a12; background: #2a2233; border: 3px solid var(--door); border-radius: 12px;
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--door) 55%, #000), 0 8px 16px rgba(0, 0, 0, .35);
+  transition: transform .15s ease-out, box-shadow .15s ease-out;
 }
-.m-door:hover { filter: brightness(1.05); }
+.m-door[data-room="enemy"] { --door: #c9524a; }
+.m-door[data-room="elite"] { --door: #9a5ad0; }
+.m-door[data-room="rest"] { --door: #e08a3a; }
+.m-door[data-room="shop"] { --door: #d4b23a; }
+.m-door[data-room="chest"] { --door: #e0b84a; }
+.m-door[data-room="event"] { --door: #4ab8d0; }
+.m-door[data-room="genre"] { --door: #5aa86a; }
+.m-door:hover, .m-door:focus-visible { transform: translateY(-4px); box-shadow: 0 8px 0 color-mix(in srgb, var(--door) 55%, #000), 0 0 1.2em color-mix(in srgb, var(--door) 70%, transparent); filter: brightness(1.06); }
 .m-door:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
-.m-door img { width: 3.4em; height: 3.4em; }
-.m-door span { display: grid; gap: .15em; }
+.m-door-art { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; object-position: center 45%; }
+.m-door span { display: grid; gap: .15em; flex: 1; align-content: start; padding: .35em .45em .5em; background: linear-gradient(#fff6dc, #f1e1b8); border-top: 3px solid var(--door); }
 .m-door b { font-size: 1.05em; font-weight: 900; }
-.m-door small { font-size: .78em; font-weight: 700; color: #6b5a44; line-height: 1.35; }
+.m-door small { font-size: .72em; font-weight: 700; color: #6b5a44; line-height: 1.3; }
 /* 持っている遺物（押すと開いて、名前と効き目） */
 .m-relics { margin: .4em 0; text-align: left; }
 .m-relics summary { cursor: pointer; font-weight: 900; color: #3d2a6b; display: flex; flex-wrap: wrap; align-items: center; gap: .3em .4em; }
@@ -1419,9 +1444,24 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 /* 階のあいだの窓を詰める：注意書きは小さく、横長の画面では扉の札を「絵が左・文字が右」の横長にする */
 .m-delve-note { margin: .3em 0; font-size: .85em; }
 .m-delve .m-accept-buttons { align-items: center; flex-wrap: wrap; }
+/* 横に広い画面では、左に今の様子（道のり・HP・遺物・効き目）、右に扉のカードを並べる（縦に積むと、カードの絵を大きくできない） */
 @media (min-aspect-ratio: 1/1) {
-  .m-door { grid-template-columns: auto 1fr; grid-template-rows: auto; justify-items: start; align-items: center; column-gap: .6em; padding: .4em .7em; text-align: left; }
-  .m-door img { width: 2.8em; height: 2.8em; }
+  /* 注意書きと「地上へ帰る」は左の列の下へ（扉の下に置くと、窓が縦に長くなって見えなかった） */
+  .m-delve-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-areas: "info pick" "act pick"; grid-template-rows: auto 1fr; gap: 0 1em; align-items: start; }
+  .m-delve-info { grid-area: info; }
+  .m-delve-pick { grid-area: pick; }
+  .m-delve-act { grid-area: act; align-self: end; }
+  .m-delve-act .m-delve-note { margin: .2em 0 .4em; font-size: .78em; }
+  .m-delve-act .m-accept-buttons { flex-wrap: nowrap; gap: .5em; margin-top: 0; }
+  .m-delve-act .m-accept-buttons > * { font-size: .85em; white-space: nowrap; }
+  .m-delve-cols.lord { grid-template-columns: 1fr; grid-template-areas: "info" "pick" "act"; }
+  .m-center.m-tall > .m-delve:has(.m-delve-cols) { width: min(94%, 54em); }
+  /* 左の列は狭いので、HPと預かりの賞金は1行ずつ（横に並べると見出しと金額が切れた） */
+  .m-delve-info .m-stats { grid-template-columns: minmax(0, 1fr); }
+  .m-delve-pick .m-door-head { margin-top: 0; }
+  /* カードの絵は、窓が画面に収まる高さまで（下の「地上へ帰る」がスクロールしないと見えなかった） */
+  .m-delve-pick .m-door-art { aspect-ratio: auto; height: min(30vh, 15em); object-position: center 45%; }
+  .m-delve-pick .m-door small { font-size: .72em; }
 }
 /* 行商人の店：預かりの賞金と持ち枠は1行に（窓を縦に詰める） */
 .m-dshop h2 { margin-bottom: .2em; }
@@ -1450,15 +1490,53 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-sell-card:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
 
 /* 地下迷宮の入口：踏破者の石碑（名簿の転生者と自分の記録。上位5人と、その外なら自分） */
-.m-stone { margin: .2em 0 .5em; padding: .35em .7em .45em; border-radius: 8px; background: linear-gradient(#6d6a72, #55525a); color: #f3efe6; box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .25); }
-.m-stone-head { margin: 0 0 .2em; font-weight: 900; letter-spacing: .1em; text-align: center; color: #ffe6a8; }
-.m-stone ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .1em; }
-.m-stone li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto; gap: .4em; align-items: baseline; font-size: .88em; }
-.m-stone li span { font-weight: 900; color: #ffd24d; text-align: right; }
-.m-stone li b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-.m-stone li small { font-size: .9em; color: #e4ddd0; white-space: nowrap; }
-.m-stone li.me b, .m-stone li.me small { color: #ffe6a8; }
-.m-stone .m-note { margin: .2em 0 0; color: #ddd6c8; text-align: center; font-size: .8em; }
+/* 入口の石碑のボタン：小さな石碑の絵と、自分の順位。押すと石碑の窓が開く */
+.m-stone-open {
+  display: grid; grid-template-columns: 3.2em minmax(0, 1fr) auto; align-items: center; gap: .6em; width: 100%; margin: .2em 0 .5em; padding: .35em .7em;
+  border-radius: 10px; border: 2px solid #4b4852; background: linear-gradient(#77737c, #57545c); color: #f3efe6; cursor: pointer; text-align: left; font: inherit;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 2px 0 rgba(0, 0, 0, .3);
+}
+.m-stone-open:hover, .m-stone-open:focus-visible { filter: brightness(1.12); outline: 2px solid #ffd24d; outline-offset: 2px; }
+.m-stone-open img { width: 100%; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .5)); }
+.m-stone-open b { display: block; color: #ffe6a8; letter-spacing: .08em; }
+.m-stone-open small { display: block; font-size: .85em; color: #e4ddd0; }
+.m-stone-open i { font-style: normal; font-weight: 900; color: #ffe6a8; white-space: nowrap; }
+/* 踏破者の石碑の窓：石の板の絵の上に、名前と記録を彫ったように書く */
+.m-stonepop { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; }
+.m-stonepop-shade { position: absolute; inset: 0; background: rgba(12, 8, 22, .8); backdrop-filter: blur(3px); animation: m-gotpop-fade .25s ease-out both; }
+.m-stonepop-tablet {
+  position: relative; width: min(94%, 44em); max-height: 94%; overflow: auto; box-sizing: border-box;
+  padding: 3.4em 9% 2.4em; display: grid; justify-items: center; gap: .5em;
+  background: var(--stone) center / 100% 100% no-repeat; filter: drop-shadow(0 .6em 1.2em rgba(0, 0, 0, .6));
+  animation: m-stonepop-in .45s cubic-bezier(.2, .9, .3, 1.15) both;
+}
+.m-stonepop.still .m-stonepop-tablet, .m-stonepop.still .m-stonepop-shade { animation: none; }
+/* 縦長の画面では板が縦に伸びて縁が太くなるので、内側の余白を広げ、見出しを小さくする（見出しが上の縁に、説明が左の縁にかかっていた） */
+@media (max-aspect-ratio: 4/5) {
+  .m-stonepop-tablet { padding: 4.6em 12% 2.6em; }
+  .m-stonepop-tablet h2 { font-size: 1.35em; letter-spacing: .15em; }
+  .m-stonepop-rule { font-size: .78em; }
+  .m-stonepop-tablet li { font-size: .9em; gap: .4em; }
+}
+/* 彫った字：暗い字の下に明るい縁（光が下から当たる溝のように見せる） */
+.m-stonepop-tablet h2, .m-stonepop-tablet li, .m-stonepop-tablet p { color: #3a3631; text-shadow: 0 1px 0 rgba(255, 255, 255, .45), 0 -1px 0 rgba(0, 0, 0, .35); }
+.m-stonepop-tablet h2 { margin: 0; font-size: 1.7em; letter-spacing: .3em; }
+.m-stonepop-rule { margin: 0; font-size: .85em; text-align: center; }
+.m-stonepop-tablet ol { list-style: none; margin: .2em 0 0; padding: 0; width: 100%; display: grid; gap: .15em; }
+.m-stonepop-tablet li { display: grid; grid-template-columns: 2em minmax(0, 1fr) auto; gap: .6em; align-items: baseline; padding: .15em .3em; border-bottom: 1px solid rgba(60, 54, 48, .25); }
+.m-stonepop-tablet li span { font-weight: 900; text-align: right; }
+.m-stonepop-tablet li b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-stonepop-tablet li small { font-size: .9em; white-space: nowrap; }
+/* 1〜3位は金・銀・銅の象嵌、自分の行は掘った溝に金を流したように */
+.m-stonepop-tablet li:nth-child(1) span { color: #9a6b00; }
+.m-stonepop-tablet li:nth-child(2) span { color: #6c6f78; }
+.m-stonepop-tablet li:nth-child(3) span { color: #8a4f22; }
+.m-stonepop-tablet li.me { background: rgba(255, 214, 90, .28); border-radius: 6px; }
+.m-stonepop-tablet li.me b, .m-stonepop-tablet li.me small { color: #6b4700; }
+.m-stonepop-tablet li.gap { display: block; text-align: center; border: 0; padding: 0; line-height: 1; }
+.m-stonepop-note { margin: .2em 0 0; font-size: .9em; }
+.m-stonepop-tablet .big-button { margin-top: .4em; min-width: 8em; }
+@keyframes m-stonepop-in { from { opacity: 0; transform: translateY(1.5em) scale(.92); } to { opacity: 1; transform: none; } }
 /* 準備と誓約の、支払いの合計 */
 .m-gate-cost { margin: .45em 0 0; display: flex; justify-content: center; align-items: baseline; gap: 1em; font-weight: 900; color: #3b2a12; }
 .m-gate-cost span { font-size: .85em; color: #6b5a44; }
@@ -1475,5 +1553,3 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-gate-foot .m-accept-buttons { margin-top: .3em; }
 .m-gate-foot .m-accept-buttons { flex-wrap: nowrap; gap: .5em; }
 .m-gate-foot .big-button { font-size: .9em; padding-left: .9em; padding-right: .9em; white-space: nowrap; }
-/* 横に広い画面では、石碑を段組みにして低くする（1列だと名前と記録が離れ、下の支払いの段が誓約にかぶっていた） */
-.m-stone ol { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19em), 1fr)); column-gap: 1.4em; }

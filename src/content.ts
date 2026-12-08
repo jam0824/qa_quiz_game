@@ -50,6 +50,19 @@ const boss = (genre: GenreId, name: string, rule: BossRule, note: string, [line,
 
 /** 地下迷宮と世界の中心（最後のルートコーズ）の戦闘の背景 */
 export const DUNGEON_BG = 'bg_dungeon.webp';
+/**
+ * 地下迷宮の場所ごとの背景（部屋の画面と、その部屋の1問勝負・迷宮の主の戦い）。
+ * どこも通路の絵のままだと、休憩所に入っても休憩所に見えなかった（プレイして見た感想）
+ */
+export const DUNGEON_PLACE_BG = {
+  gate: 'bg_dungeon_gate.webp',
+  rest: 'bg_dungeon_rest.webp',
+  shop: 'bg_dungeon_shop.webp',
+  chest: 'bg_dungeon_chest.webp',
+  event: 'bg_dungeon_event.webp',
+  genre: 'bg_dungeon_genre.webp',
+  lord: 'bg_dungeon_lord.webp',
+} as const;
 export const FINAL_BG = 'bg_world_center.webp';
 
 export const REGIONS: Region[] = [

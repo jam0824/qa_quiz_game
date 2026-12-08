@@ -32,6 +32,8 @@ export const MUSIC = {
   battle: { file: 'audio/bgm/battle.mp3', use: 'ふつうの戦闘・手配書の討伐', name: 'Battle Theme A', author: 'cynicmusic', license: 'CC0', page: `${OGA}battle-theme-a`, volume: 0.4, loop: true },
   exam: { file: 'audio/bgm/exam.mp3', use: '昇格試験・適性検査', name: 'Battle Theme B for RPG', author: 'cynicmusic', license: 'CC0', page: `${OGA}battle-theme-b-for-rpg`, volume: 0.4, loop: true },
   boss: { file: 'audio/bgm/boss.mp3', use: 'ボス（戦う前の画面から）', name: 'Epic Boss Battle [Seamlessly Looping]', author: JUNKALA, license: 'CC0', page: `${OGA}boss-battle-music`, volume: 0.4, loop: true },
+  // 地下迷宮のふつうの階の戦闘。探索の曲（Dark Shrine Loop）のまま戦っていたので、地域の戦闘とも違う曲にする。終わりの無音を切り、96kbps にした
+  dungeonBattle: { file: 'audio/bgm/dungeon_battle.mp3', use: '地下迷宮の戦闘（ふつうの階）', name: 'Battle Theme', author: 'Wolfgang_', license: 'CC0', page: `${OGA}battle-theme-0`, volume: 0.4, loop: true },
   dungeon: { file: 'audio/bgm/dungeon.mp3', use: '地下迷宮', name: 'Dark Shrine Loop', author: 'qubodup', license: 'CC0', page: `${OGA}dark-shrine-loop`, volume: 0.45, loop: true },
   ending: { file: 'audio/bgm/ending.mp3', use: 'エンディング・スタッフロール', name: 'Next to You', author: 'Joth', license: 'CC0', page: `${OGA}next-to-you`, volume: 0.45, loop: true },
   victory: { file: 'audio/bgm/victory.mp3', use: '勝って結果を見るとき（1回だけ流す）', name: 'Medieval: Victory Theme', author: RANDOM_MIND, license: 'CC0', page: `${OGA}medieval-victory-theme`, volume: 0.45, loop: false },
@@ -92,7 +94,7 @@ export const screenMusic = (screen: string): MusicId | undefined =>
 export function battleMusic(kind: BattleKind, dungeon = false): MusicId {
   if (kind === 'boss' || kind === 'final') return 'boss';
   if (kind === 'exam' || kind === 'check' || kind === 'arena') return 'exam';
-  return dungeon ? 'dungeon' : 'battle';
+  return dungeon ? 'dungeonBattle' : 'battle';
 }
 
 // ===== 音のオン・オフ（ページを閉じても覚えておく） =====

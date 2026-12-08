@@ -5,7 +5,7 @@ import { BOSS_RULES, DEFAULT_CONFIG, VOWS, VOW_IDS, isExhausted, type VowId } fr
 import { runBattle, asset, esc, BATTLE_IMAGES, type BattleOptions, type BattleOutcome } from './battleView';
 import { enemyArt, wantedArtId } from './enemyArt';
 import { audioOn, audioPrefs, audioPrefsForQuery, battleMusic, cardSound, installAudioUnlock, playMusic, playSe, screenMusic, setAudioPrefs, stopMusic, toggleAudio } from './audio';
-import { REGIONS, FINAL_BOSS, DUNGEON_BG, FINAL_BG, battleConfigFor, regionOf, type Quest, type Region } from './content';
+import { REGIONS, FINAL_BOSS, DUNGEON_BG, DUNGEON_PLACE_BG, FINAL_BG, battleConfigFor, regionOf, type Quest, type Region } from './content';
 import { ALL_QUESTIONS, askedLast, freshOrder, mastery, pickQuestions, questPool, questionsFor, recentAnswered, shelfMastery } from './pool';
 import { GLOSSARY } from './glossary';
 import { withTerms } from './termTip';
@@ -122,7 +122,11 @@ type NewsPop = { news: string; image: string };
 /** 昇格試験を受けられるようになった（とてもめでたいので、次のランクの紋章を大きく出して祝う）。points：届いた貢献度 */
 /** bosses：条件にした本筋のボスの数。final：最後のルートコーズも条件（A→S） */
 type ExamPop = { exam: Rank; points: number; bosses?: number; final?: boolean };
-const cardPops: (CardPop | NewsPop | ExamPop)[] = [];
+/** 地下迷宮で拾った道具のカード・手に入れた遺物。絵と名前と効き目を出す（拾ったことが台詞1行だけで、気づきにくかった） */
+type ThingPop = { got: 'item'; id: ItemId; title: string } | { got: 'relic'; id: RelicId; title: string };
+/** 踏破者の石碑の記録が塗りかわった（stone は新しい順位、was は前の順位。はじめて刻まれたなら無い） */
+type StonePop = { stone: number; was?: number; record: string };
+const cardPops: (CardPop | NewsPop | ExamPop | ThingPop | StonePop)[] = [];
 /** 記録を書きかえて保存する。正解・条件つきのカードの条件を満たしていたら、ここでもらう */
 const persist = (s: Save) => {
   const e = earnCards(s);
@@ -766,7 +770,7 @@ function worldMap(selected: MapPin = mapSelected) {
       <div class="m-side-place">忘れられた地下迷宮（10階）</div>
       ${dOpen ? `<dl class="m-dl"><dt>出題</dt><dd>全部のジャンル</dd><dt>最深</dt><dd>${save.tally.dungeonBest ? `地下${save.tally.dungeonBest}階まで突破${save.tally.dungeonVows ? `（誓約${save.tally.dungeonVows}つで踏破）` : ''}` : 'まだ'}</dd></dl>
       <p class="m-note">階ごとに、2つの扉から次の部屋（敵・休憩所・宝箱・行商人など）を選ぶ。強敵や宝箱で、その潜りのあいだだけ効く遺物が手に入る。HPは持ち越し。賞金は地上へ帰るまで預かりで、倒れるとなくなる</p>
-      ${btn('dungeon', 'もぐる', 'big-button', 'data-focus')}`
+      ${btn('dungeon', '迷宮の入口へ', 'big-button', 'data-focus')}`
       : `<p class="m-maphint">入口の場所は、古い地図に描かれているらしい。ギルドの交換所で売られているとか……</p><button class="big-button" disabled>まだ行けない</button>`}`;
     return `
       <div class="m-side-label">世界の中心</div>
@@ -1144,7 +1148,7 @@ function resumeDelve(j: Extract<Journey, { kind: 'dungeon' }>) {
   const lord = d.floor >= DUNGEON_FLOORS;
   const resume = { enemy: j.enemy, battle: j.battle };
   pauseScreen('delve', {
-    bg: DUNGEON_BG,
+    bg: lord ? DUNGEON_PLACE_BG.lord : DUNGEON_BG,
     head: `地下迷宮 ― 地下${d.floor}階の途中`,
     stats,
     path: routePath(d.floor - 1, DUNGEON_FLOORS, lord ? `【ボス】${DUNGEON_LORD.name}` : `地下${d.floor}階のバグ`, 'いまの相手'),
@@ -2038,7 +2042,8 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
     enemy: lord ? DUNGEON_LORD.name : elite ? `強敵 ${q.enemy}` : q.enemy, taunts: lord ? DUNGEON_LORD.taunts : q.taunts,
     art: lord ? 'dungeon-lord' : q.id, tint: lord || elite ? BOSS_GLOW : undefined, music: battleMusic(lord || elite ? 'boss' : 'quest', true),
     // 降りるほど暗くする
-    bg: DUNGEON_BG, bgFilter: `brightness(${(1 - d.floor * 0.04).toFixed(2)})`, startHp: d.hp, streak: d.streak, asked: d.asked,
+    // 迷宮の主は、いちばん奥の広間で戦う
+    bg: lord ? DUNGEON_PLACE_BG.lord : DUNGEON_BG, bgFilter: `brightness(${(1 - d.floor * 0.04).toFixed(2)})`, startHp: d.hp, streak: d.streak, asked: d.asked,
     toggle: hasRelic(d, 'toggle'), ally: !!d.next?.pair, review: !!d.next?.review, relics: d.relics, place: `地下${d.floor}階 / ${DUNGEON_FLOORS}`,
   });
   persist({ ...countAnswers(save, out.answers), points: save.points + out.points });
@@ -2075,7 +2080,12 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
     const cleared = { ...next, money: next.money + lordMoney(next) };
     const stakeBack = (cleared.stake ?? 0) * 2;
     const total = delvePayout(cleared) + stakeBack;
+    const was = save.tally.dungeonLordQ ? stoneRows().find(x => x.member.me)?.no : undefined;
+    const record = [save.tally.dungeonVows, save.tally.dungeonLordQ].join();
     persist(bankDelve(noteClear(save, cleared, out.answers.length), cleared, true));
+    // 石碑の記録が塗りかわったら（はじめての踏破・誓約が増えた・主を早く倒した）、新しい順位を出す
+    const mine = stoneRows().find(x => x.member.me);
+    if (mine && [save.tally.dungeonVows, save.tally.dungeonLordQ].join() !== record) cardPops.push({ stone: mine.no, ...(was !== undefined ? { was } : {}), record: dungeonRecord(mine.member) });
     clearJourney();
     popExamReady(before);
     result(out, {
@@ -2140,6 +2150,7 @@ function rewardButtons(next: Delve): Choice[] {
   return rewardOptions(save).map(k => [k, label[k], '', () => {
     const got = takeReward(save, next, k);
     persist(got.save);
+    if (got.item) cardPops.push({ got: 'item', id: got.item, title: `「${ITEMS[got.item].name}」を拾った！` });
     delveBetween(got.delve, got.item
       ? dline('rewardItem', DL.REWARD_ITEM)(ITEMS[got.item].name)
       : k === 'heal' ? dline('rewardHeal', DL.REWARD_HEALED)(got.delve.hp) : dline('rewardMoney', DL.REWARD_MONEY)(gold(got.delve.money - next.money)));
@@ -2170,11 +2181,10 @@ function dungeonGate(said?: GoddessLine) {
   const preps = PREP_IDS.filter(p => prepPick.includes(p));
   const cost = gateCost(vows, preps);
   const short = cost > save.money;
-  // 石碑：上位5人と、その外なら自分
-  const view = rosterTop(rosterRows('dungeon', OTHERS, meWithDungeon(), collectionRate(save).total), 5);
-  const stoneRow = ({ no, member: x }: { no: number; member: Member }) =>
-    `<li class="${x.me ? 'me' : ''}"><span>${no}</span><b>${x.me ? `${nameOf()}（あなた）` : esc(x.name)}</b><small>${dungeonRecord(x)}</small></li>`;
-  const stone = `<div class="m-stone"><p class="m-stone-head">踏破者の石碑</p><ol>${view.top.map(stoneRow).join('')}${view.me ? stoneRow(view.me) : ''}</ol>${save.tally.dungeonLordQ ? '' : '<p class="m-note">踏破すると、ここに名前が刻まれる</p>'}</div>`;
+  // 石碑は押すと開く（入口の窓の中に並べていたころは、準備・誓約と詰めこまれて見にくかった）。ここには自分の順位だけ
+  const mine = stoneRows().find(x => x.member.me);
+  const stone = `<button class="m-stone-open" data-act="stone"><img src="${asset('dungeon/stone_tablet.webp')}" alt=""><span><b>踏破者の石碑</b><small>${
+    mine?.member.dungeon ? `キミは ${mine.no}位（${dungeonRecord(mine.member)}）` : 'キミの名前はまだ刻まれていない'}</small></span><i>見る ▶</i></button>`;
   const prepList = `<div class="m-vows m-preps">
       <div class="m-vows-head">準備<small>この潜りのあいだだけ。所持金で買う</small></div>
       <div class="m-vow-list">${PREP_IDS.map(p => `<button class="m-vow${preps.includes(p) ? ' on' : ''}" data-act="prep" data-prep="${p}" aria-pressed="${preps.includes(p)}"><b>${PREPS[p].name}</b><small>${PREPS[p].note}（${gold(PREPS[p].price)}）</small></button>`).join('')}</div>
@@ -2185,12 +2195,13 @@ function dungeonGate(said?: GoddessLine) {
         <div class="m-vow-list">${VOW_IDS.map(v => `<button class="m-vow${vows.includes(v) ? ' on' : ''}" data-act="vow" data-vow="${v}" aria-pressed="${vows.includes(v)}"><b>${VOWS[v].name}</b><small>${VOWS[v].note}</small></button>`).join('')}</div>
       </div>`
     : '<p class="m-note">一度踏破すると、誓約を立てて潜れるようになる</p>';
-  const goLabel = vows.length ? `誓約${vows.length}つで もぐる` : 'もぐる';
+  // 「もどる」と「もぐる」は字面が似ていて押しまちがえやすいので、行き先の分かる言葉にする
+  const goLabel = vows.length ? `誓約${vows.length}つで出発` : '出発する';
   // 台詞は入口に来たときに1回だけ選ぶ（押すたびに選び直すと、携帯食を押したのに誓約の話になっていた。24回目のプレイテスト）
   const base = said ?? (open ? dline('gate', DL.GATE_OPEN) : dline('gateFirst', DL.GATE_FIRST));
   const line: GoddessLine = short ? ['お金が足りないみたい……。準備か誓約を減らそう。', 'worry'] : base;
   render('delve', `
-    ${dimBg(DUNGEON_BG)}
+    ${dimBg(DUNGEON_PLACE_BG.gate)}
     ${center(`<div class="window m-card m-result-card m-delve m-gate">
       <h2>忘れられた地下迷宮</h2>
       ${stone}
@@ -2198,7 +2209,7 @@ function dungeonGate(said?: GoddessLine) {
       ${vowList}
       <div class="m-gate-foot">
         <p class="m-gate-cost${short ? ' short' : ''}">支払い ${gold(cost)}<span>所持金 ${gold(save.money)}</span></p>
-        <div class="m-accept-buttons">${btn('back', 'もどる', 'big-button sub')}${btn('go', goLabel, 'big-button', short ? 'disabled' : 'data-focus')}</div>
+        <div class="m-accept-buttons">${btn('back', '地図へ戻る', 'big-button sub')}${btn('go', goLabel, 'big-button', short ? 'disabled' : 'data-focus')}</div>
       </div>
     </div>`, 'm-tall')}
     ${talk(...line)}`, {
@@ -2212,6 +2223,7 @@ function dungeonGate(said?: GoddessLine) {
       delveVowPick = delveVowPick.includes(v) ? delveVowPick.filter(x => x !== v) : [...delveVowPick, v];
       dungeonGate(base);
     },
+    stone: () => openStone(),
     back: () => worldMap('dungeon'),
     go: () => {
       const got = prepareDelve(save, vows, preps);
@@ -2224,6 +2236,48 @@ function dungeonGate(said?: GoddessLine) {
       void floorBattle(got.delve);
     },
   });
+}
+
+/** 石碑の並び：踏破した転生者と自分（誓約が多いほど上、同じなら迷宮の主を早く倒したほど上） */
+const stoneRows = () => rosterRows('dungeon', OTHERS, meWithDungeon(), collectionRate(save).total).map((member, i) => ({ no: i + 1, member }));
+/** 石碑に刻む人数（その外なら、区切りの下に自分） */
+const STONE_LIMIT = 10;
+
+/** 踏破者の石碑を、石の板の窓で開く。閉じるボタン・Esc・外側を押すと閉じる */
+function openStone() {
+  const rows = stoneRows();
+  const view = rosterTop(rows.map(x => x.member), STONE_LIMIT);
+  const row = ({ no, member: x }: { no: number; member: Member }) =>
+    `<li class="${x.me ? 'me' : ''}"><span>${no}</span><b>${x.me ? `${nameOf()}（キミ）` : esc(x.name)}</b><small>${dungeonRecord(x)}</small></li>`;
+  const pop = document.createElement('div');
+  pop.className = `m-stonepop${FX ? '' : ' still'}`;
+  pop.innerHTML = `
+    <div class="m-stonepop-shade" data-stone="close"></div>
+    <div class="m-stonepop-tablet" role="dialog" aria-label="踏破者の石碑" style="--stone: url('${asset('dungeon/stone_tablet.webp')}')">
+      <h2>踏破者の石碑</h2>
+      <p class="m-stonepop-rule">誓約が多いほど上。同じなら、迷宮の主を早く倒した人が上</p>
+      <ol>${view.top.map(row).join('')}${view.me ? `${view.gap ? '<li class="gap" aria-hidden="true">⋮</li>' : ''}${row(view.me)}` : ''}</ol>
+      ${save.tally.dungeonLordQ ? '' : '<p class="m-stonepop-note">踏破すると、ここにキミの名前が刻まれる</p>'}
+      <button class="big-button" data-stone="close">閉じる</button>
+    </div>`;
+  const back = document.activeElement as HTMLElement | null;
+  screen.inert = true;
+  game.append(pop);
+  const close = () => {
+    removeEventListener('keydown', onKey);
+    screen.inert = false;
+    pop.remove();
+    back?.focus({ preventScroll: true });
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') close();
+  };
+  addEventListener('keydown', onKey);
+  pop.querySelectorAll<HTMLElement>('[data-stone="close"]').forEach(el => el.addEventListener('click', () => {
+    playSe('select');
+    close();
+  }));
+  pop.querySelector<HTMLButtonElement>('button[data-stone]')?.focus({ preventScroll: true });
 }
 
 /** 持っている遺物の並び（名前と効き目）。無ければ空 */
@@ -2271,20 +2325,27 @@ function delveBetween(d: Delve, line: GoddessLine) {
   const max = delveMaxHp(here);
   const canAid = save.items.includes('firstaid') && here.hp < max;
   const doors = here.doors ?? [];
-  const door = (r: Room, i: number) => `<button class="m-door" data-act="door${i}"><img src="${asset(ROOMS[r].image)}" alt=""><span><b>${ROOMS[r].name}</b><small>${ROOMS[r].note}</small></span></button>`;
+  // 扉は、開いた扉の向こうに部屋の中身が見える絵のカードにする（小さな印と文字だけでは、選ぶ楽しさが無かった）
+  const door = (r: Room, i: number) => `<button class="m-door" data-act="door${i}" data-room="${r}"><img class="m-door-art" src="${asset(ROOMS[r].door)}" alt=""><span><b>${ROOMS[r].name}</b><small>${ROOMS[r].note}</small></span></button>`;
   render('delve', `
-    ${dimBg(DUNGEON_BG)}
+    ${dimBg(lordNext ? DUNGEON_PLACE_BG.rest : DUNGEON_BG)}
     ${center(`<div class="window m-card m-result-card m-delve">
       <h2>地下${here.floor - 1}階 → 地下${here.floor}階</h2>
-      ${lordNext ? '' : routePath(here.floor - 1, DUNGEON_FLOORS, `【ボス】${DUNGEON_LORD.name}`, `地下${DUNGEON_FLOORS}階`)}
-      <div class="m-result">${statList([['HP', `${here.hp} / ${max}`, 'heart'], ['預かりの賞金', gold(here.money), 'coin']])}</div>
-      ${relicList(here)}
-      ${delveNotes(here)}
-      ${lordNext
-        ? `<p class="m-note m-lord-rest">迷宮の主の手前の休憩所で、ひと息ついた（HP +${LORD_REST}。最大HPまで）</p>${routePath(here.floor - 1, DUNGEON_FLOORS, `【ボス】${DUNGEON_LORD.name}`)}`
-        : `<p class="m-door-head">地下${here.floor}階：進む扉を選ぶ</p><div class="m-doors">${doors.map(door).join('')}</div>${here.ahead ? `<p class="m-ahead">迷宮の地図：地下${here.floor + 1}階の扉は ${here.ahead.map(r => `<b>${ROOMS[r].name}</b>`).join('・')}</p>` : ''}`}
-      <p class="m-note m-delve-note">倒れると預かりの賞金はなくなる。帰れば受け取れる（次はまた地下1階から）</p>
-      <div class="m-accept-buttons">${canAid ? btn('aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, 'm-tool-btn') : ''}${btn('home', '地上へ帰る', 'big-button sub')}${lordNext ? btn('down', '迷宮の主に挑む', 'big-button', 'data-focus') : ''}</div>
+      <div class="m-delve-cols${lordNext ? ' lord' : ''}">
+        <div class="m-delve-info">
+          ${lordNext ? '' : routePath(here.floor - 1, DUNGEON_FLOORS, `【ボス】${DUNGEON_LORD.name}`, `地下${DUNGEON_FLOORS}階`)}
+          <div class="m-result">${statList([['HP', `${here.hp} / ${max}`, 'heart'], ['預かりの賞金', gold(here.money), 'coin']])}</div>
+          ${relicList(here)}
+          ${delveNotes(here)}
+        </div>
+        ${lordNext
+          ? `<div class="m-delve-pick"><p class="m-note m-lord-rest">迷宮の主の手前の休憩所で、ひと息ついた（HP +${LORD_REST}。最大HPまで）</p>${routePath(here.floor - 1, DUNGEON_FLOORS, `【ボス】${DUNGEON_LORD.name}`)}</div>`
+          : `<div class="m-delve-pick"><p class="m-door-head">地下${here.floor}階：進む扉を選ぶ</p><div class="m-doors">${doors.map(door).join('')}</div>${here.ahead ? `<p class="m-ahead">迷宮の地図：地下${here.floor + 1}階の扉は ${here.ahead.map(r => `<b>${ROOMS[r].name}</b>`).join('・')}</p>` : ''}</div>`}
+        <div class="m-delve-act">
+          <p class="m-note m-delve-note">倒れると預かりの賞金はなくなる。帰れば受け取れる（次はまた地下1階から）</p>
+          <div class="m-accept-buttons">${canAid ? btn('aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, 'm-tool-btn') : ''}${btn('home', '地上へ帰る', 'big-button sub')}${lordNext ? btn('down', '迷宮の主に挑む', 'big-button', 'data-focus') : ''}</div>
+        </div>
+      </div>
     </div>`, 'm-tall')}
     ${talk(...line)}`, {
     aid: () => {
@@ -2335,12 +2396,15 @@ const leaveRoom = (d: Delve, line: GoddessLine | ((next: Delve) => GoddessLine),
   delveBetween(next, typeof line === 'function' ? line(next) : line);
 };
 
+/** いる部屋の背景（休憩所・行商人・宝箱・イベント・分野の扉）。ほかは迷宮の通路 */
+const placeBg = (d: Delve): string => (d.room && d.room in DUNGEON_PLACE_BG ? DUNGEON_PLACE_BG[d.room as keyof typeof DUNGEON_PLACE_BG] : DUNGEON_BG);
+
 /** 部屋の画面：迷宮の背景に窓を1つ。下に女神のひとこと */
 function roomScreen(d: Delve, o: { head: string; body: string; line: GoddessLine; buttons: Choice[]; auto?: string }) {
   const handlers: Handlers = {};
   for (const [act, , , fn] of o.buttons) handlers[act] = fn;
   render('room', `
-    ${dimBg(DUNGEON_BG)}
+    ${dimBg(placeBg(d))}
     ${center(`<div class="window m-card m-result-card m-room">
       <h2>${o.head}</h2>
       <div class="m-result">${statList([['HP', `${d.hp} / ${delveMaxHp(d)}`, 'heart'], ['預かりの賞金', gold(d.money), 'coin']])}</div>
@@ -2363,7 +2427,7 @@ async function roomQuiz(d: Delve, q: QuizQuestion, o: { enemy: string; art: stri
     resume, onCheckpoint: keep,
     kind: 'wanted', questions: [q], inOrder: true,
     config: { ...DEFAULT_CONFIG, oneShot: true, enemyMaxHp: 1, enemyAttack: 0, clearBonus: 0 },
-    enemy: o.enemy, art: o.art, taunts: [], bg: DUNGEON_BG, bgFilter: `brightness(${(1 - d.floor * 0.04).toFixed(2)})`,
+    enemy: o.enemy, art: o.art, taunts: [], bg: placeBg(d), bgFilter: `brightness(${(1 - d.floor * 0.04).toFixed(2)})`,
     roomQuiz: { found: o.found, won: o.won, miss: o.miss },
   });
   persist({ ...countAnswers(save, out.answers), points: save.points + out.points });
@@ -2424,6 +2488,8 @@ function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward' | 'st
     handlers[`relic${i}`] = () => {
       const got = gainRelic(d, r);
       const line = dline('relic', DL.RELIC_GOT)(RELICS[r].name);
+      // 強敵のあと・階のあいだで選んだ遺物も、手に入れたことを光の中から出す（出発のときは、すぐ戦いが始まるので出さない）
+      if (then !== 'start') cardPops.push({ got: 'relic', id: r, title: `「${RELICS[r].name}」を手に入れた！` });
       if (reward) rewardScreen(got, [`${line}それと、ごほうびも1つ持っていけるよ。`, 'joy']);
       else if (then === 'start') void floorBattle(got);
       else delveBetween(restBeforeLord(got), [line, 'joy']);
@@ -2475,7 +2541,10 @@ function chestRoom(d: Delve) {
         persist(noteDepth(save, next));
         // 宝箱の遺物は1つで、選べない（強敵は3つから選べる）
         const relic = chestRelic(next);
-        if (relic) return delveBetween(gainRelic(next, relic), dline('chestRelic', DL.CHEST_RELIC)(RELICS[relic].name, RELICS[relic].effect));
+        if (relic) {
+          cardPops.push({ got: 'relic', id: relic, title: `「${RELICS[relic].name}」を手に入れた！` });
+          return delveBetween(gainRelic(next, relic), dline('chestRelic', DL.CHEST_RELIC)(RELICS[relic].name, RELICS[relic].effect));
+        }
         const money = floorMoney(d.floor) * 2;
         delveBetween({ ...next, money: next.money + money }, [`遺物はもう全部持ってるね。かわりに ${gold(money)} 入ってたよ（預かり）。`, 'joy']);
       }],
@@ -2535,7 +2604,7 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO)) {
     ? `<div class="m-shop-sell"><div class="m-shop-sell-list"><span class="m-shop-sell-head">カードを売る<small>1枚 ${gold(SHOP_SELL_PRICE)}・預かりの賞金に入る${full ? '。持ち枠が埋まっていて買えないので、売ると空く' : ''}</small></span>${save.items.map((id, i) => `<button class="m-sell-card" data-act="sell${i}" title="${ITEMS[id].effect}"><img src="${asset(ITEMS[id].image)}" alt=""><span>${ITEMS[id].name}</span><b>+${gold(SHOP_SELL_PRICE)}</b></button>`).join('')}</div></div>`
     : '';
   render('shop-dungeon', `
-    ${dimBg(DUNGEON_BG)}
+    ${dimBg(placeBg(d))}
     <img class="m-clerk-stand m-merchant-stand" src="${asset('merchant_stand.webp')}" alt="">
     ${center(`<div class="window m-card m-result-card m-dshop">
       <h2>行商人の店</h2>
@@ -2610,7 +2679,7 @@ function eventRoom(d: Delve) {
   };
   const x = ev[e];
   render('event', `
-    ${dimBg(DUNGEON_BG)}
+    ${dimBg(placeBg(d))}
     ${goddessStand(x.mood, undefined, 'fade-in')}
     <div class="window m-card m-event">
       <h2>${x.title}</h2>
@@ -2870,7 +2939,7 @@ async function showCardPops() {
     while (cardPops.length) {
       const p = cardPops.shift()!;
       const more = cardPops.length > 0;
-      await ('news' in p ? newsPop(p, more) : 'exam' in p ? examPop(p, more) : cardPop(p, more));
+      await ('news' in p ? newsPop(p, more) : 'exam' in p ? examPop(p, more) : 'got' in p ? thingPop(p, more) : 'stone' in p ? stonePop(p, more) : cardPop(p, more));
     }
   } finally {
     screen.inert = false;
@@ -2919,6 +2988,51 @@ function newsPop({ news, image }: NewsPop, more: boolean): Promise<void> {
         ${popSparkles()}
       </div>
       <h2>${esc(news)}</h2>
+      <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>
+    </div>`;
+  return openPop(pop);
+}
+
+/** 地下迷宮で拾った道具のカード・手に入れた遺物：絵を光の中から出し、名前と効き目を書く */
+function thingPop(p: ThingPop, more: boolean): Promise<void> {
+  const pop = document.createElement('div');
+  pop.className = `m-gotpop thing ${p.got}${FX ? '' : ' still'}`;
+  playSe('card');
+  const item = p.got === 'item' ? ITEMS[p.id] : null;
+  const it = p.got === 'item' ? ITEMS[p.id] : RELICS[p.id];
+  const kind = item ? `道具のカード・${TIMING_LABEL[item.timing]}` : '遺物・この潜りのあいだだけ効く';
+  pop.innerHTML = `
+    <div class="m-gotpop-shade"></div>
+    <div class="m-gotpop-body" role="dialog" aria-label="${esc(p.title)}">
+      <div class="m-gotpop-card">
+        <div class="m-gotpop-rays"></div>
+        <div class="m-gotpop-pic"><img src="${asset(it.image)}" alt=""></div>
+        ${popSparkles()}
+      </div>
+      <div class="m-gotpop-no">${kind}</div>
+      <h2>${esc(p.title)}</h2>
+      <p class="m-gotpop-effect">${esc(it.effect)}</p>
+      <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>
+    </div>`;
+  return openPop(pop);
+}
+
+/** 踏破者の石碑の記録が塗りかわった：石碑の絵と、新しい順位・記録（踏破の画面に記録の更新が出ず、石碑を見に行くまで分からなかった） */
+function stonePop({ stone, was, record }: StonePop, more: boolean): Promise<void> {
+  const pop = document.createElement('div');
+  pop.className = `m-gotpop stone${FX ? '' : ' still'}`;
+  playSe('card');
+  const title = was === undefined ? '踏破者の石碑に、名前が刻まれた！' : '石碑の記録が塗りかわった！';
+  pop.innerHTML = `
+    <div class="m-gotpop-shade"></div>
+    <div class="m-gotpop-body" role="dialog" aria-label="${title}">
+      <div class="m-gotpop-card">
+        <div class="m-gotpop-rays"></div>
+        <div class="m-gotpop-pic"><img src="${asset('dungeon/stone_tablet.webp')}" alt=""></div>
+        ${popSparkles()}
+      </div>
+      <div class="m-gotpop-no">${stone}位${was !== undefined && was !== stone ? `（${was}位から）` : ''}・${esc(record)}</div>
+      <h2>${title}</h2>
       <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>
     </div>`;
   return openPop(pop);
@@ -3195,7 +3309,7 @@ preload().then(() => {
   // （白い空間の最初の立ち絵だけは、飛び込んでくるときに欠けないよう、先に読んである）
   // 戦闘の書き文字の絵（正解！・ダメージの数字など）も、最初の戦闘までに読んでおく
   const wordArts = [...Object.values(WORD_ART), ...DIGIT_COLORS.flatMap(c => [...DIGITS].map(ch => digitArt(ch, c)))];
-  for (const name of [...Object.values(GODDESS_STANDS), ...REGIONS.map(r => r.bg), DUNGEON_BG, FINAL_BG, ...wordArts]) new Image().src = asset(name);
+  for (const name of [...Object.values(GODDESS_STANDS), ...REGIONS.map(r => r.bg), DUNGEON_BG, ...Object.values(DUNGEON_PLACE_BG), FINAL_BG, ...wordArts]) new Image().src = asset(name);
   const jump = DEV_JUMP[location.hash.slice(1)];
   if (jump && loadSave()) jump();
   else title();
