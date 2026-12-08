@@ -2824,7 +2824,15 @@ function roster(tab: RosterTab = 'points') {
       ${shareRow()}
     </div>`, {
     back: () => guild(), tab: el => roster(el.dataset.tab as RosterTab),
-    share: () => void setShare(!meState(localStorage).share).then(() => currentScreen === 'roster' && roster(rosterTab)),
+    share: () => {
+      const on = !meState(localStorage).share;
+      // 置き場とのやりとりを待たずに、スイッチだけ先に動かす（押した手応え）
+      const row = document.querySelector<HTMLElement>('[data-act="share"]');
+      row?.setAttribute('aria-checked', String(on));
+      const state = row?.querySelector('.m-switch-state');
+      if (state) state.textContent = on ? '見せる' : '見せない';
+      void setShare(on).then(() => currentScreen === 'roster' && roster(rosterTab));
+    },
   });
   // 一覧が古ければ取り直し、変わったら描き直す（取れなければ、残っている一覧のまま）
   void refreshBoard().then(changed => changed && currentScreen === 'roster' && roster(rosterTab));
@@ -2835,7 +2843,10 @@ function shareRow(): string {
   if (!defaultNet().api) return '';
   const me = meState(localStorage);
   const hidden = me.share && !me.nameShown ? `<p>名前は「${HIDDEN_NAME}」で出ているよ</p>` : '';
-  return `<div class="m-roster-share">${hidden}<button type="button" data-act="share" aria-pressed="${me.share}">ほかの転生者に記録を見せる：<b>${me.share ? '見せる' : '見せない'}</b></button></div>`;
+  // スイッチの形にする（「記録を見せる：見せる」と同じ言葉が並び、どちらが今の状態か分かりにくかった）。言葉ごと行全体を押せる
+  return `<div class="m-roster-share">${hidden}<button type="button" class="m-switch-row" data-act="share" role="switch" aria-checked="${me.share}">`
+    + '<span class="m-switch-label">ほかの転生者に記録を見せる</span><span class="m-switch" aria-hidden="true"><span class="m-switch-knob"></span></span>'
+    + `<b class="m-switch-state">${me.share ? '見せる' : '見せない'}</b></button></div>`;
 }
 
 // ===== 17 ギルドカード（コレクションの No.001 を開いた画面） =====

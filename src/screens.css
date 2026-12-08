@@ -360,7 +360,16 @@
 /* 名簿の下の「ほかの転生者に記録を見せる」 */
 .m-roster-share { display: grid; justify-items: center; gap: .2em; padding-top: .3em; border-top: 2px solid #c9a35a; font-weight: 800; color: #6b5a44; }
 .m-roster-share p { margin: 0; font-size: .85em; }
-.m-roster-share button { font: inherit; font-weight: 800; color: #3a1c08; cursor: pointer; padding: .3em .9em; background: rgba(255, 250, 235, .8); border: 2px solid #c9a35a; border-radius: 6px; }
+/* 見せる・見せないの切りかえ：スイッチの形。見せるは決めるボタンと同じ緑、見せないは灰色（字は背景との明るさの差 4.5:1 以上）。押せる高さは 44px 以上 */
+.m-switch-row { display: flex; align-items: center; gap: .6em; min-height: 44px; padding: .2em .8em; font: inherit; font-weight: 800; color: #3a1c08; cursor: pointer; background: none; border: 0; }
+.m-switch { position: relative; flex: none; width: 2.7em; height: 1.55em; border-radius: 999px; background: #b4ab9c; box-shadow: inset 0 1px 3px rgba(0, 0, 0, .3); transition: background .2s; }
+.m-switch-knob { position: absolute; top: .17em; left: .17em; width: 1.21em; height: 1.21em; border-radius: 50%; background: #fffdf6; box-shadow: 0 1px 3px rgba(0, 0, 0, .4); transition: transform .2s; }
+.m-switch-state { min-width: 3.6em; text-align: left; color: #675e50; }
+.m-switch-row[aria-checked="true"] .m-switch { background: linear-gradient(#2f7f6c, #1f5a4c); }
+.m-switch-row[aria-checked="true"] .m-switch-knob { transform: translateX(1.15em); }
+.m-switch-row[aria-checked="true"] .m-switch-state { color: #1f5a4c; }
+.m-switch-row:focus-visible { outline: 3px solid #2f7f6c; outline-offset: 2px; border-radius: 8px; }
+@media (prefers-reduced-motion: reduce) { .m-switch, .m-switch-knob { transition: none; } }
 .m-roster-body { display: grid; align-content: start; gap: .15em; min-height: 0; overflow: auto; }
 .m-roster-tabs { display: flex; gap: .3em; margin-bottom: .2em; border-bottom: 2px solid #c9a35a; }
 .m-roster-tabs button {
