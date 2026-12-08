@@ -28,6 +28,10 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          # 記録の置き場（Worker）の URL。リポジトリの Variables の VITE_API に入れる（鍵ではない）。
+          # 空ならゲームは通信せず、名簿・石碑・闘技場は NPC だけで動く（docs/backend.md）
+          VITE_API: ${{ vars.VITE_API }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

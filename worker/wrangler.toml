@@ -12,5 +12,5 @@ OFF = ""
 [[d1_databases]]
 binding = "DB"
 database_name = "qa-isekai"
-# 本番の D1 を作ったら（wrangler d1 create qa-isekai）、出てきた ID に書きかえる。手元ではこのままで動く
-database_id = "00000000-0000-0000-0000-000000000000"
+# 本番の D1（2026-12-08 に wrangler d1 create qa-isekai で作った。APAC）。ID は鍵ではなく、この ID だけでは読み書きできない
+database_id = "d926d6aa-0438-49ae-b66c-bcf42c971459"
