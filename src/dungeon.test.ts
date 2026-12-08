@@ -6,10 +6,11 @@ import type { ItemId } from './items';
 import {
   DUNGEON_FLOORS, floorConfig, startDelve, winFloor, delveCleared, rewardOptions, takeReward, bankDelve, HEAL_REWARD, floorMoney,
   ROOMS, RELICS, ROOM_IDS, RELIC_IDS, pickDoors, enterRoom, roomConfig, relicChoices, gainRelic, noteAnswers, delveMaxHp,
-  restHeal, REST_HEAL, borrowDebt, debtMoney, enterTrap, hirePair, chestTrap, regressionResult, shopOffers, buyShopItem, buyShopRelic,
-  SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, eventsFor, genreChoices, ELITE_HP, DEBT_HP, HAMMER_HP, LORD_REST,
+  restHeal, REST_HEAL, borrowDebt, debtMoney, delvePayout, enterTrap, hirePair, chestTrap, regressionResult, shopOffers, buyShopItem, buyShopRelic,
+  SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, eventsFor, genreChoices, ELITE_HP, DEBT_HP, HAMMER_HP, LORD_REST, restBeforeLord,
   dungeonVowsOpen, rewardMoney, lordMoney, noteDepth,
   SHOP_FLOOR, SHOP_SELL_PRICE, sellShopItem, ELITE_RELICS, chestRelic, retryResult, RETRY_HEAL, RETRY_MISS_HEAL, keyQuestion,
+  sectionOf, retryQuestion,
 } from './dungeon';
 
 describe('地下迷宮の階', () => {
@@ -24,10 +25,17 @@ describe('地下迷宮の階', () => {
     expect(floorConfig(10)).toMatchObject({ enemyMaxHp: 110, enemyAttack: 30 });
   });
 
-  it('迷宮の主の階へ降りるときは、手前の休憩所でHPが回復する（最大HPまで）', () => {
-    expect(winFloor({ floor: 9, hp: 40, money: 0 }, 40).hp).toBe(40 + LORD_REST);
-    expect(winFloor({ floor: 9, hp: 90, money: 0 }, 90).hp).toBe(MAX_HP);
-    expect(winFloor({ floor: 8, hp: 40, money: 0 }, 40).hp).toBe(40);
+  it('9階を突破しただけではHPは増えない（ごほうびの回復が上限で無駄にならないように）', () => {
+    expect(winFloor({ floor: 9, hp: 40, money: 0 }, 40).hp).toBe(40);
+  });
+
+  it('迷宮の主の手前の休憩所で、HPが回復する（最大HPまで、1回だけ）', () => {
+    const at10 = winFloor({ floor: 9, hp: 40, money: 0 }, 40);
+    const rested = restBeforeLord(at10);
+    expect(rested.hp).toBe(40 + LORD_REST);
+    expect(restBeforeLord(rested).hp).toBe(40 + LORD_REST);
+    expect(restBeforeLord({ ...at10, hp: 90 }).hp).toBe(MAX_HP);
+    expect(restBeforeLord({ floor: 8, hp: 40, money: 0 }).hp).toBe(40);
   });
 
   it('1階から、HP満タン・預かりの賞金0で降りる', () => {
@@ -162,6 +170,16 @@ describe('地下迷宮の分かれ道', () => {
     const c = roomConfig({ ...d, floor: 5 });
     expect(c.enemyMaxHp).toBe(Math.round(floorConfig(5).enemyMaxHp * (1 + DEBT_HP)));
     expect(roomConfig({ ...borrowDebt(d), floor: 5 }).enemyMaxHp).toBe(Math.round(floorConfig(5).enemyMaxHp * (1 + DEBT_HP * 2)));
+  });
+
+  it('技術的負債で借りた分は、預かりの賞金を持ち帰るときに返す（足りなければ0まで）', () => {
+    const d = borrowDebt(borrowDebt(at({ floor: 3, money: 10 })));
+    expect(d.borrowed).toBe(debtMoney(3) * 2);
+    expect(delvePayout({ ...d, money: d.money + 25 })).toBe(10 + 25);
+    expect(delvePayout({ ...d, money: 5 })).toBe(0);
+    expect(delvePayout(at({ money: 40 }))).toBe(40);
+    const s = bankDelve({ ...newSave('a'), money: 7 }, { ...d, money: d.money + 25 });
+    expect(s.money).toBe(7 + 10 + 25);
   });
 
   it('本番環境の罠に入ると、次に戦う階は予告が見えず、その階のごほうびの賞金が2倍', () => {
@@ -368,5 +386,35 @@ describe('休憩所の解き直し', () => {
     expect(retryResult(d, 'q2', true)).toMatchObject({ hp: 80, missed: ['q1'] });
     expect(retryResult(d, 'q2', false)).toMatchObject({ hp: 55, missed: ['q1', 'q2'] });
     expect(retryResult(at({ hp: 90, missed: ['q1'] }), 'q1', true).hp).toBe(MAX_HP);
+  });
+});
+
+describe('休憩所の解き直しは、同じ節の別の問題', () => {
+  const q = (id: string, source: string, choices = ['a', 'b', 'c', 'd']) => ({ id, type: 'choice', text: id, choices, answer: 0, explain: '', genre: 'basic', source }) as never;
+  const S = 'Foundation Level（CTFL）v4.0 1.3 テストの原則（p.18〜19）';
+  const S2 = 'Foundation Level（CTFL）v4.0 1.4 テストの活動（p.20）';
+  const S3 = 'Foundation Level（CTFL）v4.0 2.1 開発ライフサイクル（p.30）';
+
+  it('出典の、シラバス・版・節までを同じ節とみなす', () => {
+    expect(sectionOf(S)).toBe('Foundation Level（CTFL）v4.0 1.3');
+    expect(sectionOf('Expert Level テストマネジメント（CTEL-TM）2011 5.7 組織全体（p.41）')).toBe('Expert Level テストマネジメント（CTEL-TM）2011 5.7');
+    expect(sectionOf('アジャイルテスト担当者（CTFL-AT）2014 1 アジャイルソフトウェア開発 キーワード（p.8）')).toBe('アジャイルテスト担当者（CTFL-AT）2014 1');
+  });
+
+  it('まちがえた問題と同じ節の、別の問題を出す（さっき解説を読んだ問題そのものは出さない）', () => {
+    const missed = q('m', S);
+    const pool = [missed, q('a', S2), q('b', S), q('c', S3)];
+    expect(retryQuestion(missed, pool, [])?.id).toBe('b');
+  });
+
+  it('同じ節に無ければ同じ章、それも無ければまちがえた問題そのもの。○×は出さない', () => {
+    const missed = q('m', S);
+    expect(retryQuestion(missed, [missed, q('ox', S, ['○', '×']), q('a', S2), q('c', S3)], [])?.id).toBe('a');
+    expect(retryQuestion(missed, [missed, q('c', S3)], [])?.id).toBe('m');
+  });
+
+  it('この潜りでまだ出ていない問題を先に出す', () => {
+    const missed = q('m', S);
+    expect(retryQuestion(missed, [missed, q('b', S), q('b2', S)], ['b'])?.id).toBe('b2');
   });
 });

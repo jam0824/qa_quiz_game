@@ -36,7 +36,7 @@ export type Room = 'enemy' | 'elite' | 'rest' | 'shop' | 'chest' | 'event' | 'ge
 export const ROOMS: Record<Room, { name: string; note: string; image: string; weight: number }> = {
   enemy: { name: 'バグの部屋', note: 'ふつうの敵。倒すと、ごほうびを1つ選ぶ', image: 'dungeon/room_enemy.webp', weight: 30 },
   elite: { name: '強敵の部屋', note: 'ボスのルールを持つ強い敵。倒すと遺物を選べる', image: 'dungeon/room_elite.webp', weight: 14 },
-  rest: { name: '休憩所', note: 'HPを回復するか、まちがえた問題を解き直す', image: 'dungeon/room_rest.webp', weight: 12 },
+  rest: { name: '休憩所', note: 'HPを回復する（まちがえた問題があれば、同じところの問題で確かめることも）', image: 'dungeon/room_rest.webp', weight: 12 },
   shop: { name: '行商人', note: '預かりの賞金で、道具のカードや遺物を買える', image: 'dungeon/room_shop.webp', weight: 10 },
   chest: { name: '宝箱', note: '鍵の問題に正解すると遺物。まちがえると罠', image: 'dungeon/room_chest.webp', weight: 12 },
   event: { name: 'なにかの気配', note: '何が起きるかは、入ってのお楽しみ', image: 'dungeon/room_event.webp', weight: 12 },
@@ -53,7 +53,7 @@ export const RELICS: Record<RelicId, { name: string; effect: string; image: stri
   assertion: { name: 'アサーション', effect: 'この潜りで正解するたびに、与えるダメージが1ずつ増える', image: 'dungeon/relic_assertion.webp' },
   hammer: { name: 'リファクタリングの槌', effect: '階を突破するたびに、最大HPとHPが5ふえる', image: 'dungeon/relic_hammer.webp' },
   log: { name: 'ログ', effect: 'まちがえた次の問題は、制限時間が5秒のびる', image: 'dungeon/relic_log.webp' },
-  lamp: { name: 'モニタリングの灯', effect: '伏せられた敵の予告（？？？）も見える', image: 'dungeon/relic_lamp.webp' },
+  lamp: { name: 'モニタリングの灯', effect: '本番環境の罠や予告の見えない敵でも、予告が見える（誓約は除く）', image: 'dungeon/relic_lamp.webp' },
   toggle: { name: 'フィーチャートグル', effect: '各階で1回、問題文を見たあとに作戦を切り替えられる', image: 'dungeon/relic_toggle.webp' },
 };
 export const RELIC_IDS = Object.keys(RELICS) as RelicId[];
@@ -93,6 +93,10 @@ export type Delve = {
   vows?: VowId[];
   /** この潜りで起きたイベント（まだ起きていないものを先に出すため） */
   events?: DungeonEvent[];
+  /** 迷宮の主の手前の休憩所で、もう休んだ */
+  lordRested?: boolean;
+  /** 技術的負債で借りた賞金の合計（持ち帰るときに返す） */
+  borrowed?: number;
 };
 
 export const startDelve = (vows: VowId[] = []): Delve => ({ floor: 1, hp: MAX_HP, money: 0, ...(vows.length ? { vows } : {}) });
@@ -108,8 +112,17 @@ const has = (d: Delve, r: RelicId) => !!d.relics?.includes(r);
 
 /** リファクタリングの槌：階を突破するたびに、最大HPとHPがこれだけふえる */
 export const HAMMER_HP = 5;
-/** 迷宮の主の手前の休憩所で回復するHP（主の階へ降りるとき、いつも） */
+/** 迷宮の主の手前の休憩所で回復するHP（主の階の手前の画面で、いつも1回） */
 export const LORD_REST = 30;
+/**
+ * 迷宮の主の手前の休憩所でひと息つく（主だけが急にきつかったため。21回目のプレイテストと試算）。
+ * 主の階の手前の画面で1回だけ効く。9階を突破したときに足していたころは、9階の結果の画面のHPに先に入り、
+ * そこで「HP+25」のごほうびを選ぶと上限で無駄になっていた（22回目のプレイテスト）
+ */
+export function restBeforeLord(d: Delve): Delve {
+  if (d.floor !== DUNGEON_FLOORS || d.lordRested) return d;
+  return { ...d, hp: Math.min(delveMaxHp(d), d.hp + LORD_REST), lordRested: true };
+}
 
 /**
  * 階を突破して次の階へ（戦って倒した階も、戦わない部屋も）。部屋ごとの状態は消す。
@@ -119,13 +132,11 @@ export function winFloor(d: Delve, hpLeft: number, asked: string[] = [], streak?
   const battled = d.room === undefined || BATTLE_ROOMS.includes(d.room);
   const grow = has(d, 'hammer') ? HAMMER_HP : 0;
   const maxHp = delveMaxHp(d) + grow;
-  // 迷宮の主の階へ降りるときは、手前の休憩所でひと息つく（主だけが急にきつかったため。21回目のプレイテストと試算）
-  const lordRest = d.floor + 1 === DUNGEON_FLOORS ? LORD_REST : 0;
   const { doors: _doors, room: _room, rule: _rule, event: _event, shop: _shop, genres: _genres, genre: _genre, doubled: _doubled, ...rest } = d;
   return {
     ...rest,
     floor: d.floor + 1,
-    hp: Math.max(0, Math.min(maxHp, hpLeft + (hpLeft > 0 ? grow + lordRest : 0))),
+    hp: Math.max(0, Math.min(maxHp, hpLeft + (hpLeft > 0 ? grow : 0))),
     asked: [...(d.asked ?? []), ...asked],
     ...(grow ? { maxHp } : {}),
     ...(streak !== undefined ? { streak } : {}),
@@ -257,7 +268,13 @@ export function retryResult(d: Delve, id: string, correct: boolean): Delve {
 
 /** 技術的負債で、すぐ入る賞金 */
 export const debtMoney = (floor: number) => 30 + floor * 10;
-export const borrowDebt = (d: Delve): Delve => ({ ...d, money: d.money + debtMoney(d.floor), debt: (d.debt ?? 0) + 1 });
+export const borrowDebt = (d: Delve): Delve => ({ ...d, money: d.money + debtMoney(d.floor), debt: (d.debt ?? 0) + 1, borrowed: (d.borrowed ?? 0) + debtMoney(d.floor) });
+/**
+ * 持ち帰る賞金：預かりの賞金から、技術的負債で借りた分を返した残り（足りなければ0）。
+ * 返さずに持ち帰れたころは、終盤に借りて反撃で力尽きても借りた分ごと持ち帰れ、借り得だった（22回目のプレイテスト）。
+ * 借りたお金は、迷宮の中で行商人に使ってこそ得になる
+ */
+export const delvePayout = (d: Delve): number => Math.max(0, d.money - (d.borrowed ?? 0));
 export const enterTrap = (d: Delve): Delve => ({ ...d, next: { ...d.next, trap: true } });
 /** ペアテストの仲間：預かりの賞金の2割を分け前に取る */
 export const hirePair = (d: Delve): Delve => ({ ...d, money: Math.floor(d.money * 0.8), next: { ...d.next, pair: true } });
@@ -288,6 +305,26 @@ export function buyShopItem(s: Save, d: Delve, index: number): { save: Save; del
   if (!shop || !item || shop.sold.includes(index) || d.money < SHOP_ITEM_PRICE || s.items.length >= s.slots) return null;
   return { save: { ...s, items: [...s.items, item] }, delve: { ...d, money: d.money - SHOP_ITEM_PRICE, shop: { ...shop, sold: [...shop.sold, index] } } };
 }
+/** 出典の、シラバス・版・節まで（例「Foundation Level（CTFL）v4.0 1.3」）。読めなければ空 */
+export const sectionOf = (source = ''): string => source.match(/^.*?）\s*\S+\s+\d+(?:\.\d+)*/)?.[0] ?? '';
+/** 節の章まで（例「…v4.0 1」） */
+const chapterOf = (section: string) => section.replace(/(\d+)(?:\.\d+)*$/, '$1');
+
+/**
+ * 休憩所の解き直しの問題：まちがえた問題と同じ節の、別の問題（○×は出さない）。同じ節に無ければ同じ章、それも無ければまちがえた問題そのもの。
+ * まちがえた問題そのものを出していたころは、さっき解説を読んだばかりなので、ほぼ確実に正解して+40になり、休む理由が無かった（22回目のプレイテスト）。
+ * 同じところの別の問題なら、解説で分かったことが身についたかを確かめられる
+ */
+export function retryQuestion(missed: QuizQuestion, pool: readonly QuizQuestion[], asked: readonly string[]): QuizQuestion {
+  const section = sectionOf(missed.source);
+  if (!section) return missed;
+  const others = pool.filter(q => q.id !== missed.id && !isOxQuestion(q));
+  const same = others.filter(q => sectionOf(q.source) === section);
+  const chapter = chapterOf(section);
+  const near = same.length ? same : others.filter(q => { const s2 = sectionOf(q.source); return s2 !== '' && chapterOf(s2) === chapter; });
+  return askedLast(near, asked)[0] ?? missed;
+}
+
 /** 持っている道具のカードを商人に売る（記録の持ち物から減り、預かりの賞金に入る）。無いカードなら null */
 export function sellShopItem(s: Save, d: Delve, index: number): { save: Save; delve: Delve } | null {
   if (index < 0 || index >= s.items.length) return null;
@@ -337,5 +374,5 @@ export function noteDepth(s: Save, d: Delve): Save {
   return depth === s.tally.dungeonBest && vows === s.tally.dungeonVows ? s : { ...s, tally: { ...s.tally, dungeonBest: depth, dungeonVows: vows } };
 }
 
-/** 地上へ帰る：預かりの賞金を受け取る */
-export const bankDelve = (s: Save, d: Delve): Save => ({ ...noteDepth(s, d), money: s.money + d.money });
+/** 地上へ帰る（力尽きたとき・踏破したときも）：預かりの賞金から、借りた分を返して受け取る */
+export const bankDelve = (s: Save, d: Delve): Save => ({ ...noteDepth(s, d), money: s.money + delvePayout(d) });

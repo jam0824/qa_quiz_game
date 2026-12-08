@@ -1204,10 +1204,16 @@ describe('地下迷宮の遺物と、本番環境の罠（戦闘の側の効き�
     expect(fight({ trap: true }).current.shownIntent).toBe('unknown');
   });
 
-  it('モニタリングの灯：予告が伏せられていても見える（罠・予告の見えないボス・誓約）', () => {
-    for (const over of [{ trap: true }, { rule: 'hidden' as const }, { vows: ['dark' as const] }]) {
+  it('モニタリングの灯：本番環境の罠と、予告の見えないボスの予告は見える', () => {
+    for (const over of [{ trap: true }, { rule: 'hidden' as const }]) {
       const s = fight({ ...over, relics: { lamp: true } });
       expect(s.current.shownIntent).toBe(s.current.intent);
     }
+  });
+
+  it('モニタリングの灯でも、自分で立てた誓約「予告が見えない」は消さない（賞金の倍率だけ残るのを防ぐ）', () => {
+    const s = fight({ vows: ['dark'], trap: true, relics: { lamp: true } });
+    expect(s.current.shownIntent).toBe('unknown');
+    expect(s.current.revealed).toBeUndefined();
   });
 });

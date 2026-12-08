@@ -297,7 +297,9 @@ function shownText(q: QuizQuestion): string {
  * answered：答えたあと（解説の画面）。言の葉の書庫では、答えたあとにだけ出す
  */
 function abbrLine(q: QuizQuestion, extra = '', answered = false): string {
-  const notes = abbrNotes(`${shownText(q)} / ${extra}`, q.genre, answered);
+  // 書庫の問題は、答える前は選択肢と問う用語に入っている略語だけ伏せる（答えを教えないように）。問題文のほかの略語は説明する
+  const parts = q.type === 'order' ? q.items : q.type === 'match' ? q.pairs.flat() : q.choices;
+  const notes = abbrNotes(`${shownText(q)} / ${extra}`, q.genre, answered, [...parts, ...(q.terms ?? [])]);
   return notes.length ? `<p class="abbr-note">${notes.map(([a, f]) => `<span>${esc(a)}＝${esc(f)}</span>`).join('')}</p>` : '';
 }
 
@@ -723,7 +725,10 @@ function relicNow(r: RelicId): string {
   if (r === 'assertion') return `いま、与えるダメージ +${assertionNow() ?? 0}`;
   if (r === 'harness') return state.answeredCount === 0 ? 'この戦いの最初の1問で効く' : 'この戦いではもう効いた';
   if (r === 'toggle') return toggleLeft ? 'この戦いでまだ使える' : 'この戦いではもう使った';
-  if (r === 'lamp') return state.config.trap || state.config.rule === 'hidden' || state.config.vows?.includes('dark') ? 'この戦いで効いている' : 'この戦いでは予告が見えるので、出番なし';
+  if (r === 'lamp') {
+    if (state.config.vows?.includes('dark')) return '誓約「予告が見えない」には効かない';
+    return state.config.trap || state.config.rule === 'hidden' ? 'この戦いで効いている' : 'この戦いでは予告が見えるので、出番なし';
+  }
   if (r === 'log') return state.lastResult && !state.lastResult.correct ? 'この問題は時間がのびている' : 'まちがえた次の問題で効く';
   return '階を突破するたびに効く';
 }

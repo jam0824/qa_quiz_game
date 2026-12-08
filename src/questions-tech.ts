@@ -1103,7 +1103,7 @@ export const TECH_QUESTIONS: QuizQuestion[] = [
       ['データベース', 'ODBC、JDBC'],
       ['Web', 'HTTP、HTTPS'],
       ['Webサービス', 'SOAP、REST'],
-      ['リモートアクセス', 'Citrix ICA、RTE'],
+      ['リモートアクセス', 'Citrix ICA、リモート端末エミュレーション'],
     ],
     explain: '性能テストでは、OSI参照モデルの第5層（セッション層）〜第7層（アプリケーション層）のプロトコルが最もよく使われる。テストするシステムの部分に合わせてプロトコルを選ぶ。',
     source: `${PT} 4.2.1 代表的な通信プロトコル（p.43〜44）`,

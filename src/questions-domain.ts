@@ -966,9 +966,9 @@ export const DOMAIN_QUESTIONS: QuizQuestion[] = [
   {
     id: 'aut-36', genre: 'domain', type: 'choice',
     text: '仮想環境で、AUTOSAR のアプリケーションの SW-C を早い段階でテストしたい。シミュレーションで用意するものは？',
-    choices: ['BSW と RTE', 'ブレークアウトボックス', 'フォールトインジェクションユニット', '実車のワイヤーハーネス'],
+    choices: ['BSW と RTE', 'テスト対象の SW-C 自身', '実際の ECU と HiL のテストベンチ', '実車の配線とブレークアウトボックス'],
     answer: 0,
-    explain: 'SiL などで BSW と RTE をシミュレーションすれば SW-C を早くテストできる。実際の制御ユニットでは、RTE 上の通信にアクセスして SW-C の実行時の振る舞いを観測・制御する。',
+    explain: 'SiL などで BSW と RTE をシミュレーションすれば、SW-C を早い段階でテストできる。テスト対象の SW-C はシミュレーションせず本物を動かす。実際の ECU や HiL、実車の配線は仮想環境ではなく、あとの段階で使う。',
     source: `${AUT} 2.3.3 AUTOSAR のテスト担当者の作業への影響（p.27）`,
   },
   {

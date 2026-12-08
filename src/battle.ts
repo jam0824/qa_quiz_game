@@ -313,8 +313,10 @@ function decideIntent(config: BattleConfig, enemyHp: number, rng: () => number, 
   // 急ぐボスは、いつも時間が短いので「せかす」を重ねない。計算問題にも出さない
   const noRush = rule === 'hurry' || (question.type === 'choice' && question.calc);
   const intent = pickIntent(rng, noRush ? ['rush'] : []);
-  // 予告を伏せる（予告の見えないボス・誓約・本番環境の罠）。遺物「モニタリングの灯」を持っていれば見える
-  if (rule === 'hidden' || hasVow(config, 'dark') || config.trap) {
+  // 自分で立てた誓約「予告が見えない」は、遺物「モニタリングの灯」でも見えない（灯で消せると、難しさは戻るのに賞金の倍率だけ残っていた。22回目のプレイテスト）
+  if (hasVow(config, 'dark')) return { intent, shownIntent: 'unknown' };
+  // 予告を伏せる（予告の見えないボス・本番環境の罠）。遺物「モニタリングの灯」を持っていれば見える
+  if (rule === 'hidden' || config.trap) {
     return config.relics?.lamp ? { intent, shownIntent: intent, revealed: true } : { intent, shownIntent: 'unknown' };
   }
   if (rule === 'liar' && rng() < LIE_RATIO) return { intent, shownIntent: pickIntent(rng, [intent]) };

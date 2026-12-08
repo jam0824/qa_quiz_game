@@ -58,8 +58,8 @@ import { regionOpen, regionHint, openShelves, shelfQuestions, specialsOpen, spec
 import {
   DUNGEON_FLOORS, DUNGEON_LORD, HEAL_REWARD, floorMoney, startDelve, winFloor, rewardOptions, takeReward, noteDepth, bankDelve,
   ROOMS, ROOM_IDS, RELICS, DEBT_HP, REST_HEAL, RETRY_HEAL, REGRESSION_HEAL, REGRESSION_DAMAGE, SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, HAMMER_HP, LORD_REST,
-  pickDoors, enterRoom, roomConfig, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, restHeal, retryResult, borrowDebt, debtMoney,
-  ELITE_RELICS, chestRelic, keyQuestion, sellShopItem, SHOP_SELL_PRICE, RETRY_MISS_HEAL,
+  pickDoors, enterRoom, roomConfig, restBeforeLord, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, restHeal, retryResult, borrowDebt, debtMoney, delvePayout,
+  ELITE_RELICS, chestRelic, keyQuestion, retryQuestion, sellShopItem, SHOP_SELL_PRICE, RETRY_MISS_HEAL,
   enterTrap, hirePair, chestTrap, regressionResult, buyShopItem, buyShopRelic, genreChoices, rewardMoney,
   type Delve, type Reward, type Room, type RelicId, type DungeonEvent,
 } from './dungeon';
@@ -2020,7 +2020,7 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
     popExamReady(before);
     result(out, {
       head: `地下${d.floor}階で力尽きて帰還`,
-      notes: d.money ? [`預かりの賞金 ${gold(d.money)} を<br>持ち帰った`] : [],
+      notes: [...(delvePayout(d) ? [`預かりの賞金 ${gold(delvePayout(d))} を<br>持ち帰った`] : []), ...repaidNote(d)],
       stats: [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['獲得した貢献度', `+ ${out.points}`, 'merit'], ['いちばん深く', `地下${save.tally.dungeonBest}階まで突破`]],
       line: dline('exhausted', DL.DELVE_EXHAUSTED),
       buttons: [['guild', 'ギルドへ戻る', '', () => guild(BACK_HURT)]],
@@ -2042,13 +2042,14 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
   const next = winFloor(noted, out.state.playerHp, out.answers.map(a => a.id), out.state.streak);
   persist(noteDepth(save, next));
   if (lord) {
-    const total = next.money + lordMoney(next);
-    persist(bankDelve(save, { ...next, money: total }));
+    const cleared = { ...next, money: next.money + lordMoney(next) };
+    const total = delvePayout(cleared);
+    persist(bankDelve(save, cleared));
     clearJourney();
     popExamReady(before);
     result(out, {
       head: '地下迷宮 踏破！',
-      notes: next.vows?.length ? [`誓約${next.vows.length}つで踏破！`] : [],
+      notes: [...(next.vows?.length ? [`誓約${next.vows.length}つで踏破！`] : []), ...repaidNote(cleared)],
       bounty: total,
       hp: next.hp,
       maxHp: delveMaxHp(next),
@@ -2150,15 +2151,22 @@ function delveNotes(d: Delve): string {
     ...(d.next?.pair ? ['ペアテストの仲間：次に戦う階で、選択肢を1つ消してくれる'] : []),
     ...(d.relics?.includes('hammer') ? [`リファクタリングの槌：最大HP ${MAX_HP} → ${delveMaxHp(d)}（階を突破するたびに+${HAMMER_HP}）`] : []),
     ...(vowed.length ? [`誓約 ${vowed.map(v => VOWS[v].short).join('・')}：どの階にも効く（賞金 ×${(1 + VOW_BOUNTY * vowed.length).toFixed(1)}）`] : []),
-    ...(d.debt ? [`技術的負債 ${d.debt}：この先の敵のHPが${Math.round(DEBT_HP * d.debt * 100)}%多い`] : []),
+    ...(d.debt ? [`技術的負債 ${d.debt}：この先の敵のHPが${Math.round(DEBT_HP * d.debt * 100)}%多い。借りた ${gold(d.borrowed ?? 0)} は、帰るときに預かりの賞金から返す`] : []),
   ];
   return notes.length ? `<ul class="m-delve-notes">${notes.map(n => `<li>${n}</li>`).join('')}</ul>` : '';
 }
 
+/** 技術的負債で借りた分を返したことの知らせ（結果の画面）。借りていなければ空 */
+const repaidNote = (d: Delve): string[] => {
+  const repaid = d.money - delvePayout(d);
+  return repaid ? [`技術的負債の ${gold(repaid)} を<br>返した`] : [];
+};
+
 /** 階のあいだ：地上へ帰るか、次の部屋を2つの扉から選ぶ（次が10階なら迷宮の主へ）。応急手当も使える */
 function delveBetween(d: Delve, line: GoddessLine) {
   const lordNext = d.floor >= DUNGEON_FLOORS;
-  const here: Delve = lordNext ? d : { ...d, doors: d.doors ?? pickDoors(d) };
+  // 迷宮の主の手前では、休憩所で1回だけ回復する（読み込み直しや応急手当で描き直しても、2回は効かない）
+  const here: Delve = lordNext ? restBeforeLord(d) : { ...d, doors: d.doors ?? pickDoors(d) };
   storeJourney({ kind: 'dungeon', step: 'between', delve: here });
   const max = delveMaxHp(here);
   const canAid = save.items.includes('firstaid') && here.hp < max;
@@ -2186,7 +2194,9 @@ function delveBetween(d: Delve, line: GoddessLine) {
     home: () => {
       persist(bankDelve(save, here));
       clearJourney();
-      guild(`おかえりなさい！ 地下${here.floor - 1}階まで降りたんですね。${here.money ? `${gold(here.money)}、たしかに受け取りました。` : ''}`);
+      const paid = delvePayout(here);
+      const repaid = here.money - paid;
+      guild(`おかえりなさい！ 地下${here.floor - 1}階まで降りたんですね。${repaid ? `借りていた ${gold(repaid)} はお返ししておきました。` : ''}${paid ? `${gold(paid)}、たしかに受け取りました。` : ''}`);
     },
     down: () => void floorBattle(here),
     door0: () => goRoom(openRoom(here, doors[0])),
@@ -2270,13 +2280,15 @@ function restRoom(d: Delve) {
   const q = lastMissed(d);
   roomScreen(d, {
     head: `地下${d.floor}階 休憩所`,
-    body: `<p class="m-note">たき火のそばで、ひと休みできる。${q ? 'この潜りでまちがえた問題を、解き直すこともできる。' : ''}</p>`,
+    body: `<p class="m-note">たき火のそばで、ひと休みできる。${q ? 'この潜りでまちがえた問題と同じところの問題を解いて、身についたか確かめることもできる。' : ''}</p>`,
     line: q ? dline('restRetry', DL.REST_INTRO_RETRY) : dline('rest', DL.REST_INTRO),
     buttons: [
-      ...(q ? [['retry', `解き直す（正解で HP +${RETRY_HEAL}・まちがいでも +${RETRY_MISS_HEAL}）`, 'sub', async () => {
-        const got = await roomQuiz(d, q, { enemy: 'まちがえた問題のバグ', art: wantedArtId(q.id, q.genre), found: 'まちがえた問題のバグが、たき火のそばに出てきた！', won: '今度は正解！ バグが消えて、気持ちが軽くなった。', miss: 'まだ手強い……。解説を読んで、次に生かそう。' });
+      ...(q ? [['retry', `確かめる（正解で HP +${RETRY_HEAL}・まちがいでも +${RETRY_MISS_HEAL}）`, 'sub', async () => {
+        // まちがえた問題そのものではなく、同じ節の別の問題を出す（さっき読んだ解説が身についたかを確かめる）
+        const rq = retryQuestion(q, fresh(ALL_QUESTIONS), d.asked ?? []);
+        const got = await roomQuiz(d, rq, { enemy: 'まちがえたところのバグ', art: wantedArtId(rq.id, rq.genre), found: 'まちがえたところのバグが、たき火のそばに出てきた！', won: '正解！ ちゃんと身についてたね。', miss: 'まだ手強い……。解説を読んで、次に生かそう。' });
         const after = retryResult(got.delve, q.id, got.won);
-        leaveRoom(after, n => (got.won ? dline('retryWon', DL.RETRY_WON)(n.hp) : dline('retryLost', DL.RETRY_LOST)(n.hp)), [q.id]);
+        leaveRoom(after, n => (got.won ? dline('retryWon', DL.RETRY_WON)(n.hp) : dline('retryLost', DL.RETRY_LOST)(n.hp)), [rq.id]);
       }] as const] : []),
       ['rest', `休む（HP +${REST_HEAL}）`, '', () => {
         const after = restHeal(d);
@@ -2421,7 +2433,7 @@ function eventRoom(d: Delve) {
     debt: {
       title: '技術的負債', mood: 'teehee',
       text: () => dline('debt', DL.EVENT_TEXT.debt)(gold(debtMoney(d.floor))),
-      yes: `借りる（+${gold(debtMoney(d.floor))}・この先の敵のHP +${Math.round(DEBT_HP * 100)}%）`, no: '借りない',
+      yes: `借りる（+${gold(debtMoney(d.floor))}・帰るときに返す・この先の敵のHP +${Math.round(DEBT_HP * 100)}%）`, no: '借りない',
       take: () => leaveRoom(borrowDebt(d), dline('debtTaken', DL.EVENT_TAKEN.debt)),
     },
     trap: {

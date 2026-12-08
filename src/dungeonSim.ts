@@ -3,8 +3,8 @@
 // 道具のカード（買う・売る・使う）・時間切れ・遺物「ログ」「フィーチャートグル」・地上へ帰る判断は数えない（遊び手は10階まで降り続ける）
 import { answerQuestion, chooseTactic, createBattle, proceed, type BattleState, type Response, type Tactic, type VowId } from './battle';
 import {
-  DUNGEON_FLOORS, delveMaxHp, enterRoom, gainRelic, noteAnswers, pickDoors, relicChoices, restHeal, retryResult, roomConfig, winFloor,
-  chestRelic, keyQuestion, ELITE_RELICS, SHOP_RELIC_PRICE,
+  DUNGEON_FLOORS, delveMaxHp, enterRoom, gainRelic, noteAnswers, pickDoors, relicChoices, restHeal, retryResult, roomConfig, winFloor, restBeforeLord,
+  chestRelic, keyQuestion, ELITE_RELICS, SHOP_RELIC_PRICE, retryQuestion,
   borrowDebt, enterTrap, hirePair, chestTrap, regressionResult, buyShopRelic, takeReward,
   type Delve, type Room,
 } from './dungeon';
@@ -160,6 +160,7 @@ export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): De
     // 1階はいきなり戦い、10階は迷宮の主。そのほかは扉を2つから選ぶ
     if (d.floor === 1 || d.floor === DUNGEON_FLOORS) {
       const lord = d.floor === DUNGEON_FLOORS;
+      if (lord) d = restBeforeLord(d);
       if (lord) run.lordHp = { hp: d.hp, max: delveMaxHp(d) };
       run.battles++;
       const out = fight(d, p, rng, v);
@@ -182,12 +183,14 @@ export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): De
       const offers = room === 'elite' ? relicChoices(next, rng, ELITE_RELICS) : [];
       d = reward(offers.length ? gainRelic(next, offers[0]) : next);
     } else if (room === 'rest') {
-      // 解き直しは、その問題が6割以上解けそうなら選ぶ（正解+40・まちがい+15。休むのは+30）
+      // 確かめるのは、その問題が6割以上解けそうなら選ぶ（正解+40・まちがい+15。休むのは+30）
+      // 確かめる問題は、まちがえた問題と同じ節の別の問題（本番と同じ選び方）
       const id = (r.missed ?? []).at(-1);
-      const q = id ? ALL_QUESTIONS.find(x => x.id === id) : undefined;
-      if (q && chance(p, q) >= 0.6) {
+      const missedQ = id ? ALL_QUESTIONS.find(x => x.id === id) : undefined;
+      const q = missedQ ? retryQuestion(missedQ, shuffled(ALL_QUESTIONS, rng), r.asked ?? []) : undefined;
+      if (missedQ && q && chance(p, q) >= 0.6) {
         const a = quiz(r, p, rng, q.id);
-        const after = retryResult(r, a.id, a.correct);
+        const after = retryResult(r, missedQ.id, a.correct);
         d = winFloor(after, after.hp, [a.id]);
       } else {
         d = winFloor(r, restHeal(r).hp);

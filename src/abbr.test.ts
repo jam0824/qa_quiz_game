@@ -19,6 +19,14 @@ describe('略語の一覧（問題文の下に出す）', () => {
     expect(abbrNotes('TAE とは？', 'terms', true)).toEqual([['TAE', 'テスト自動化エンジニア']]);
   });
 
+  it('言の葉の書庫でも、答える前に、選択肢や問う用語に入っていない略語は出す（問題文の TAE が説明なしだった）', () => {
+    const text = 'ドライバースクリプトなどからなり、TAEが自動テストを作る足場になるものは？';
+    const asked = ['テスト自動化フレームワーク（TAF）', 'テスト自動化アーキテクチャ'];
+    expect(abbrNotes(text, 'terms', false, asked)).toEqual([['TAE', 'テスト自動化エンジニア']]);
+    // 選択肢や問う用語に入っている略語は、答えを教えてしまうので出さない
+    expect(abbrNotes('TAF を使う人は？', 'terms', false, ['テスト自動化フレームワーク（TAF）'])).toEqual([]);
+  });
+
   it('自動化のほか、分野別・アジャイル・AI などの略語も出す', () => {
     expect(abbrNotes('ASIL D の HiL テストで、TA が MBT を使う', 'domain').map(([a]) => a)).toEqual(['ASIL', 'HiL', 'TA', 'MBT']);
   });

@@ -79,12 +79,14 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
 /**
  * 画面に出ている文（問題文・選択肢など）に出てくる略語と、その正式名。出てくる順。
- * - 言の葉の書庫では、答える前には出さない（略語の意味そのものを問う場所なので）。answered（答えたあとの解説）なら出す
+ * - 言の葉の書庫では、答える前は、選択肢や問う用語（asked）に入っている略語は出さない（略語の意味そのものを問う場所なので）。
+ *   それ以外の略語（問題文に出てくる TAE など）は出す。asked を渡さなければ、答える前は何も出さない。answered（答えたあとの解説）なら出す
  * - 正式名がすでに出ているときは出さない（括弧で説明済みか、正式名が選択肢＝答えになっている）
  * - 英語の語の一部や、長い略語の一部（gTAA の TAA、CI/CD の CI、CT-TA の TA）は数えない
  */
-export function abbrNotes(shown: string, genre: GenreId, answered = false): [string, string][] {
-  if (genre === 'terms' && !answered) return [];
+export function abbrNotes(shown: string, genre: GenreId, answered = false, asked?: readonly string[]): [string, string][] {
+  const hideAsked = genre === 'terms' && !answered;
+  if (hideAsked && !asked) return [];
   const hits: { at: number; end: number; abbr: string; full: string }[] = [];
   for (const [abbr, full] of Object.entries(ABBREVIATIONS)) {
     const m = new RegExp(`(?<![A-Za-z\\-/])${escape(abbr)}(?![A-Za-z\\-/])`).exec(shown);
@@ -93,6 +95,7 @@ export function abbrNotes(shown: string, genre: GenreId, answered = false): [str
     const longer = Object.values(ABBREVIATIONS).filter(f => f !== full && f.includes(full));
     const rest = longer.reduce((t, f) => t.split(f).join(''), shown);
     const names = [full, ...(ALIASES[abbr] ?? [])];
+    if (hideAsked && asked?.some(a => a.includes(abbr) || a.includes(full))) continue;
     if (!names.some(n => rest.includes(n))) hits.push({ at: m.index, end: m.index + abbr.length, abbr, full });
   }
   // 別の略語の中に入っているもの（CI/CD の中の CI）は外す
