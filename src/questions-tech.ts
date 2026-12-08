@@ -147,7 +147,8 @@ export const TECH_QUESTIONS: QuizQuestion[] = [
   },
   {
     id: 'tta-10', genre: 'tech', type: 'choice', calc: true,
-    text: '次のコードでステートメントカバレッジ100%にするには、テストケースは最少いくつ？「x = 0; IF (a > 5) THEN x = x + 1; IF (b > 5) THEN x = x * 2; 出力 x」',
+    text: '図のコードでステートメントカバレッジ100%にするには、テストケースは最少いくつ？',
+    figure: { kind: 'code', lines: ['x = 0', 'IF (a > 5) THEN', '  x = x + 1', 'END IF', 'IF (b > 5) THEN', '  x = x * 2', 'END IF', '出力 x'] },
     choices: ['1', '2', '3', '4'], answer: 0,
     explain: 'a と b をどちらも 5 より大きくすれば、1回ですべてのステートメントを通る。ステートメントカバレッジは、実行したステートメントの数を、実行可能なステートメントの総数で割った値。判定の偽の側は問わない。',
     source: `${TTA} 2.2 ステートメントテスト（p.15）`,
@@ -161,7 +162,8 @@ export const TECH_QUESTIONS: QuizQuestion[] = [
   },
   {
     id: 'tta-12', genre: 'tech', type: 'choice', calc: true,
-    text: '次のコードでデシジョンカバレッジ100%にするには、テストケースは最少いくつ？「IF (a > 0 AND b > 0) THEN X ELSE Y; IF (c > 0) THEN Z」',
+    text: '図のコードでデシジョンカバレッジ100%にするには、テストケースは最少いくつ？',
+    figure: { kind: 'code', lines: ['IF (a > 0 AND b > 0) THEN', '  処理X', 'ELSE', '  処理Y', 'END IF', 'IF (c > 0) THEN', '  処理Z', 'END IF'] },
     choices: ['2', '3', '4', '1'], answer: 0,
     explain: '判定ごとに真と偽の両方を通せばよく、1つのテストケースで2つの判定の結果を同時に通せる。a・b・c をすべて正にするものと、a と c を 0 にするものの2つで足りる。判定の中の条件の組み合わせは問わない。',
     source: `${TTA} 2.3 デシジョンテスト（p.16）`,
@@ -182,10 +184,10 @@ export const TECH_QUESTIONS: QuizQuestion[] = [
   },
   {
     id: 'tta-15', genre: 'tech', type: 'choice',
-    text: '判定「A OR B」で、MC/DC を満たすテストの組はどれ？（値は A, B の順。真＝T、偽＝F）',
-    choices: ['FF・TF・FT', 'TT・FF', 'TT・TF・FT', 'TT・TF・FF'], answer: 0,
-    explain: 'OR では、全部偽（FF）から1つだけ真にすると結果が偽から真に変わる。FF・TF・FT なら、A と B のどちらも単独で結果を変えると示せる。TT・FF はデシジョンカバレッジにしかならない。',
-    source: `${TTA} 2.4 改良条件判定テスト（MC/DC）（p.17）`,
+    text: '判定「A OR B」で、MC/DC を満たすテストの組はどれ？（値は (A,B) の順）',
+    choices: ['(偽,偽)(真,偽)(偽,真)', '(真,真)(偽,偽)', '(真,真)(真,偽)(偽,真)', '(真,真)(真,偽)(偽,偽)'], answer: 0,
+    explain: 'OR では、(偽,偽) から1つだけ真にすると結果が偽から真に変わる。(偽,偽)(真,偽)(偽,真) なら、A と B のどちらも単独で結果を変えると示せる。(真,真)(偽,偽) はデシジョンカバレッジにしかならない。',
+    source: `${TTA} 2.4 改良条件判定テスト（MC/DC）（p.16〜17）`,
   },
   {
     id: 'tta-16', genre: 'tech', type: 'choice',
@@ -250,10 +252,11 @@ export const TECH_QUESTIONS: QuizQuestion[] = [
   },
   {
     id: 'tta-24', genre: 'tech', type: 'choice',
-    text: '次のコードを制御フロー解析にかけた。見つかる不正は？「i = 0; total = 0; WHILE (i < 10) DO total = total + i END」（ループ内で i は変わらない）',
-    choices: ['終了しないループ', '定義の前の変数の使用', 'メモリリーク', 'ワイルドポインター'],
+    text: '図のコードを制御フロー解析にかけた。見つかる不正は？',
+    figure: { kind: 'code', lines: ['i = 0', 'total = 0', 'WHILE (i < 10) DO', '  total = total + i', 'END WHILE'] },
+    choices: ['終了しないループ', '定義の前の変数の使用', '到達できないコード', 'ワイルドポインター'],
     answer: 0,
-    explain: 'i がループの中で増えないので、条件がずっと真のまま抜けられない。制御フロー解析では、到達できないコードや呼び出されない関数なども見つかる。i も total も使う前に定義しているので、「定義の前の使用」には当たらない。',
+    explain: 'i がループの中で増えないので、条件がずっと真のまま抜けられない。制御フロー解析では到達できないコードも見つかるが、このコードの文はどれも通る。i も total も使う前に定義しているので、「定義の前の使用」には当たらない。',
     source: `${TTA} 3.2.1 制御フロー解析（p.24）`,
   },
   {
@@ -627,10 +630,11 @@ export const TECH_QUESTIONS: QuizQuestion[] = [
   },
   {
     id: 'tta-69', genre: 'tech', type: 'choice',
-    text: '次のコードをコードレビューのチェックリストで見た。当てはまる問題は？「FOR i = 1 TO n: rate = getTaxRate(); total = total + price[i] * rate」（税率は処理中に変わらない）',
-    choices: ['ループの外に出せる文がループの中にある', '浮動小数点数を等しいかで比べている', 'CASE 文にデフォルトが無い', '未使用の変数がある'],
+    text: '図のコードをコードレビューのチェックリストで見た。当てはまる問題は？（税率は処理中に変わらない）',
+    figure: { kind: 'code', lines: ['sum = 0', 'FOR i = 1 TO n', '  rate = getTaxRate()', '  sum = sum + price[i] * rate', 'END FOR'] },
+    choices: ['ループの外に出せる文がループの中にある', '合計を入れる変数が初期化されていない', 'CASE 文にデフォルトが無い', '浮動小数点数を等しいかで比べている'],
     answer: 0,
-    explain: '税率は毎回同じなので、取得はループの前に1回で済む。チェックリストの「ループとブランチ」には、終了条件が必ず達成できるか、添え字がループの直前に初期化されているかなどもある。',
+    explain: '税率は毎回同じなので、取得はループの前に1回で済む。sum はループの前で0にしている。チェックリストの「ループとブランチ」には、終了条件が必ず達成できるか、添え字がループの直前に初期化されているかなどもある。',
     source: `${TTA} 5.2.2 コードレビュー（p.49）`,
   },
   {
@@ -790,7 +794,8 @@ export const TECH_QUESTIONS: QuizQuestion[] = [
   },
   {
     id: 'tta-89', genre: 'tech', type: 'choice', calc: true,
-    text: '次のコードの制御フローグラフで、サイクロマティック複雑度（独立したパスの数）はいくつ？「CASE (cmd) OF 1: 保存; 2: 印刷; 3: 終了; その他: エラー表示 END」',
+    text: '図のコードの制御フローグラフで、サイクロマティック複雑度（独立したパスの数）はいくつ？',
+    figure: { kind: 'code', lines: ['CASE (cmd) OF', '  1: 保存', '  2: 印刷', '  3: 削除', '  その他: エラー表示', 'END CASE'] },
     choices: ['4', '3', '2', '5'], answer: 0,
     explain: 'CASE の行き先は「その他」を含めて4つ。入口から出口までの道筋は4本で、どれもほかに無い枝を通るので互いに独立している。値が大きいコンポーネントは、分割などのリファクタリングを考える。',
     source: `${TTA} 3.2.1 制御フロー解析（p.24）`,

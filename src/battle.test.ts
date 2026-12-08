@@ -475,6 +475,14 @@ describe('制限時間（問題の長さで決まる）', () => {
     expect(readSeconds(matchQ('1'))).toBeCloseTo(('問題1' + 'あいうABC').length / READ_CPS);
   });
 
+  it('図（コード・表）のある問題は、図の字も読む時間に入る（問題文の外へ移した字のぶん、時間が短くならないように）', () => {
+    const q = choiceQ('1');
+    const code: Question = { ...q, figure: { kind: 'code', lines: ['x = 0', 'IF (a > 5)'] } };
+    expect(readSeconds(code)).toBeCloseTo(readSeconds(q) + ('x = 0' + 'IF (a > 5)').length / READ_CPS);
+    const table: Question = { ...q, figure: { kind: 'table', head: ['手法', 'ASIL C'], rows: [['手法1', '++']], note: '++＝強く推奨' } };
+    expect(readSeconds(table)).toBeCloseTo(readSeconds(q) + ('手法' + 'ASIL C' + '手法1' + '++' + '++＝強く推奨').length / READ_CPS);
+  });
+
   it('制限時間は、形式ごとの考える時間に読む時間を足したもの。長い問題ほど長い', () => {
     expect(start([longQ('1')]).current.paceLimit).toBe(Math.ceil(config.timeLimit.choice + 120 / READ_CPS));
     expect(start([longQ('1')]).current.paceLimit).toBeGreaterThan(start([choiceQ('1')]).current.paceLimit);

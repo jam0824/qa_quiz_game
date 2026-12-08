@@ -25,6 +25,7 @@ import {
   snapshotBattle,
   restoreBattle,
   type Tactic,
+  type Figure,
   type BattleConfig,
   type BattleState,
   type PresentedQuestion,
@@ -169,6 +170,7 @@ const game = $('game');
 const field = $('field');
 const bgImg = $<HTMLImageElement>('fieldBg');
 const enemyWrap = $('enemyWrap');
+const figureEl = $('figure');
 const enemyImg = $<HTMLImageElement>('enemy');
 const speech = $('speech');
 const enemyPlate = $('enemyPlate');
@@ -203,6 +205,21 @@ useTextArt((text, className) => {
 
 const pick = <T>(items: T[]) => items[Math.floor(Math.random() * items.length)];
 export const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+/** 問題の図（字下げしたコード・表）の HTML。戦場と見直しの窓で使う */
+export function figureHtml(f: Figure): string {
+  if (f.kind === 'code') return `<pre class="q-figure code">${f.lines.map(esc).join('\n')}</pre>`;
+  return `<div class="q-figure table"><table><thead><tr>${f.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${
+    f.rows.map(r => `<tr>${r.map((c, i) => (i === 0 ? `<th>${esc(c)}</th>` : `<td>${esc(c)}</td>`)).join('')}</tr>`).join('')}</tbody></table>${
+    f.note ? `<p>${esc(f.note)}</p>` : ''}</div>`;
+}
+
+/** 戦場に図を出す（無ければ消す）。図があるあいだは、敵の絵を薄くして図を前に出す */
+function showFigure(f?: Figure) {
+  figureEl.hidden = !f;
+  figureEl.innerHTML = f ? figureHtml(f) : '';
+  field.classList.toggle('has-figure', !!f);
+}
 
 // ===== 状態 =====
 let opts: BattleOptions | null = null;
@@ -502,6 +519,7 @@ async function showQuestion() {
   matchSelected = null;
   answersEl.innerHTML = '';
   answersEl.className = 'window answers';
+  showFigure();
   askingSince = null;
   tacticChosen = false;
   frozen = false;
@@ -553,6 +571,7 @@ async function showQuestion() {
 async function askQuestion(p: PresentedQuestion, already = 0) {
   const q = p.question as QuizQuestion;
   // 前にまちがえた問題は、問題文の上にも「リベンジ」の札を付ける（作戦を選ばない戦いでも分かるように）
+  showFigure(q.figure);
   await say(q.text, 18, revenge ? 'リベンジ' : '', abbrLine(q));
   $('messageText').innerHTML = withTerms(q.text, termsFor(q, false));
   renderAnswers();
@@ -1695,6 +1714,7 @@ function end(won: boolean) {
   handEl.innerHTML = '';
   relicPanel.hidden = true;
   cardPanel.hidden = true;
+  showFigure();
   // 戦闘の画面は次の画面の下に残るので、押せるボタンを片づけておく（キーボードで触れないように）
   answersEl.innerHTML = '';
   done({ won, state, points: calcRewards(state).points, answers, ramped: rampedCount });

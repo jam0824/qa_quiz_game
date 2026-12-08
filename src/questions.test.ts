@@ -113,6 +113,41 @@ describe('問題データ', () => {
     }
   });
 
+  it('図（コード・表）は、細いスマホの戦場に収まる大きさで、問題文は図があることに触れる', () => {
+    const figured = QUESTIONS.filter(q => q.figure);
+    expect(figured.length).toBeGreaterThan(0);
+    for (const q of figured) {
+      const f = q.figure!;
+      // 問題文が「図」と言わないと、戦場の図に気づかない
+      expect(q.text, q.id).toMatch(/図/);
+      if (f.kind === 'code') {
+        expect(f.lines.length, q.id).toBeLessThanOrEqual(8);
+        for (const l of f.lines) expect(l.length, `${q.id} ${l}`).toBeLessThanOrEqual(30);
+      } else {
+        expect(f.rows.length, q.id).toBeLessThanOrEqual(5);
+        expect(f.head.length, q.id).toBeLessThanOrEqual(4);
+        for (const r of f.rows) expect(r.length, q.id).toBe(f.head.length);
+        for (const c of [...f.head, ...f.rows.flat()]) expect(c.length, `${q.id} ${c}`).toBeLessThanOrEqual(10);
+        expect((f.note ?? '').length, q.id).toBeLessThanOrEqual(40);
+      }
+    }
+    // 図の無い問題が「図」を指していない（見えない図を指すと答えられない）
+    for (const q of QUESTIONS.filter(q => !q.figure)) expect(q.text, q.id).not.toMatch(/(下|上|次|この|右|左)の(図|表|コード)|^図(の|は)/);
+  });
+
+  it('問題文の中で決めた記号（Q1＝〜、真＝T など）を、選択肢や組み合わせの項目で使わない（問題文を読み返さないと答えられない）', () => {
+    for (const q of QUESTIONS) {
+      const parts = q.type === 'order' ? q.items : q.type === 'match' ? q.pairs.flat() : q.choices;
+      // 「記号＝意味」「意味＝記号」の記号と、問題文に出てくる丸数字（①②）
+      const defs = [
+        ...[...q.text.matchAll(/([A-Za-z0-9+]{1,4})\s*[＝=]\s*[^、。，,）)\s]/g)].map(m => m[1]),
+        ...[...q.text.matchAll(/[^、。，,（(\s]\s*[＝=]\s*([A-Za-z0-9+]{1,4})(?=[、。，,）)\s]|$)/g)].map(m => m[1]),
+        ...(q.text.match(/[①-⑳]/g) ?? []),
+      ];
+      for (const d of defs) for (const p of parts) expect(p.includes(d), `${q.id}：「${d}」を問題文で決めて、選択肢「${p}」で使っている`).toBe(false);
+    }
+  });
+
   it('○×問題は、選択肢が「○」「×」の順になっている', () => {
     for (const q of QUESTIONS) {
       if (q.type !== 'choice' || !(q.choices.includes('○') || q.choices.includes('×'))) continue;

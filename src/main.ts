@@ -2,7 +2,7 @@
 // 見出し・ボタン・数字の書体（M PLUS Rounded 1c の ExtraBold）。日本語は文字の範囲ごとに分かれていて、画面で使う字のぶんだけ読み込まれる
 import '@fontsource/m-plus-rounded-1c/800.css';
 import { BOSS_RULES, DEFAULT_CONFIG, VOWS, VOW_IDS, isExhausted, type VowId } from './battle';
-import { runBattle, asset, esc, BATTLE_IMAGES, type BattleOptions, type BattleOutcome } from './battleView';
+import { runBattle, asset, esc, figureHtml, BATTLE_IMAGES, type BattleOptions, type BattleOutcome } from './battleView';
 import { enemyArt, wantedArtId } from './enemyArt';
 import { audioOn, audioPrefs, audioPrefsForQuery, battleMusic, cardSound, installAudioUnlock, playMusic, playSe, screenMusic, setAudioPrefs, stopMusic, toggleAudio } from './audio';
 import { REGIONS, FINAL_BOSS, DUNGEON_BG, DUNGEON_PLACE_BG, FINAL_BG, battleConfigFor, regionOf, type Quest, type Region } from './content';
@@ -676,6 +676,7 @@ function openReview(items: { question: QuizQuestion; ok: boolean }[], heading: s
     return `<details class="m-review-item ${ok ? 'ok' : 'ng'}">
       <summary><span class="m-review-mark" role="img" aria-label="${ok ? '正解' : '不正解'}">${ok ? '✓' : '✗'}</span><span class="m-review-q">${withTerms(q.text, GLOSSARY)}</span></summary>
       <div class="m-review-body">
+        ${q.figure ? figureHtml(q.figure) : ''}
         <div class="m-review-answer"><b>正解</b>${correctAnswer(q)}</div>
         <p class="m-review-explain">${withTerms(q.explain, GLOSSARY)}</p>
         <p class="m-review-source">出典：${source}</p>

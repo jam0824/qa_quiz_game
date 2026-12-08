@@ -74,6 +74,24 @@ button { font: inherit; color: inherit; }
   filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .22));
 }
 .enemy.hidden-enemy { opacity: 0; animation: none; }
+/* 問題の図（字下げしたコード・表）：敵の絵のところに羊皮紙の札で出し、敵は薄くする。戦場が縮んでも、札の中だけ流せば読める */
+.figure {
+  position: absolute; z-index: 6; left: 50%; top: 13%; bottom: 4%; transform: translateX(-50%);
+  width: max-content; max-width: min(78%, 34em); display: grid; place-items: center;
+}
+.field.has-figure .enemy-wrap { opacity: .25; transition: opacity .3s; }
+.q-figure {
+  max-height: 100%; overflow: auto; box-sizing: border-box; margin: 0;
+  padding: .5em .8em; border-radius: 8px; border: 2px solid #b8924e;
+  background: rgba(255, 248, 228, .96); color: #2e2014; box-shadow: 0 4px 14px rgba(0, 0, 0, .45);
+  font-size: clamp(11px, 2.4vmin, 16px); line-height: 1.45; text-align: left;
+}
+.q-figure.code { font-family: ui-monospace, "Cascadia Mono", Consolas, "BIZ UDGothic", monospace; white-space: pre; }
+.q-figure table { border-collapse: collapse; }
+.q-figure th, .q-figure td { padding: .15em .7em; border: 1px solid rgba(120, 90, 50, .45); text-align: center; white-space: nowrap; }
+.q-figure thead th { background: rgba(184, 146, 78, .25); }
+.q-figure tbody th { text-align: left; font-weight: 700; }
+.q-figure p { margin: .35em 0 0; font-size: .85em; color: #5a4630; }
 .enemy-shadow {
   position: absolute; left: 22%; right: 22%; bottom: 3%; height: 9%;
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, .35), transparent 70%);

@@ -1,8 +1,19 @@
 // 戦闘の進行（画面に依存しない純粋なロジック）
 import type { Difficulty } from './difficulty';
 
+/**
+ * 問題に付ける図：字下げしたコード、または表。戦場（敵の絵のところ）と見直しの窓に出す。
+ * コードを問題文の1行に詰めたり、表の記号を問題文で定義して選択肢で使ったりすると、読み返さないと答えられなかった（2026-12-08）
+ */
+export type Figure =
+  | { kind: 'code'; lines: string[] }
+  /** note は表の下の注（記号の意味など） */
+  | { kind: 'table'; head: string[]; rows: string[][]; note?: string };
+
 export type ChoiceQuestion = {
   id: string;
+  /** 図（コード・表）。あれば戦場に出す */
+  figure?: Figure;
   type: 'choice';
   text: string;
   choices: string[];
@@ -15,6 +26,8 @@ export type ChoiceQuestion = {
 
 export type OrderQuestion = {
   id: string;
+  /** 図（コード・表）。あれば戦場に出す */
+  figure?: Figure;
   type: 'order';
   text: string;
   /** 正しい順に並べた項目 */
@@ -25,6 +38,8 @@ export type OrderQuestion = {
 
 export type MatchQuestion = {
   id: string;
+  /** 図（コード・表）。あれば戦場に出す */
+  figure?: Figure;
   type: 'match';
   text: string;
   /** 正しい組み合わせ（[左, 右]） */
@@ -36,6 +51,8 @@ export type MatchQuestion = {
 /** 「2つ選べ」：5つの選択肢から、正しいものを2つ選ぶ。2つとも合っていれば正解 */
 export type MultiQuestion = {
   id: string;
+  /** 図（コード・表）。あれば戦場に出す */
+  figure?: Figure;
   type: 'multi';
   text: string;
   /** 5つの選択肢 */
@@ -182,9 +199,13 @@ export function thinkSeconds(q: Question, c: BattleConfig): number {
 }
 
 /** 問題文と選択肢（並べ替えの項目・組み合わせの左右）を読むのにかかる秒数 */
+/** 図の中の字（読む時間に入れる） */
+export const figureText = (f?: Figure): string =>
+  !f ? '' : f.kind === 'code' ? f.lines.join('') : [...f.head, ...f.rows.flat(), f.note ?? ''].join('');
+
 export function readSeconds(q: Question): number {
   const shown = q.type === 'choice' || q.type === 'multi' ? q.choices : q.type === 'order' ? q.items : q.pairs.flat();
-  return (q.text.length + shown.join('').length) / READ_CPS;
+  return (q.text.length + shown.join('').length + figureText(q.figure).length) / READ_CPS;
 }
 
 export const DEFAULT_CONFIG: BattleConfig = {

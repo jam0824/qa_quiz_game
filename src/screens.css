@@ -1362,6 +1362,8 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 /* 閉じているあいだは問題文を2行まで。開いたら全部 */
 .m-review-item:not([open]) .m-review-q { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .m-review-body { padding: 0 .8em .7em 2.3em; }
+/* 見直しでも図を出す（図を見ないと、問題文と正解が読み解けない） */
+.m-review-body .q-figure { display: inline-block; max-width: 100%; margin: 0 0 .5em; box-shadow: none; font-size: .85em; }
 .m-review-answer { margin: 0 0 .4em; font-weight: 800; }
 .m-review-answer b { display: inline-block; margin-right: .6em; padding: 0 .5em; border-radius: 4px; color: #fff; background: #1f7a4a; font-size: .85em; }
 .m-review-answer .pairs { margin: .2em 0 0; padding-left: 1.2em; font-weight: 700; line-height: 1.5; }
