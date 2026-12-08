@@ -39,6 +39,8 @@ import { UI_ART } from './uiArt';
 import { syllabusPdf } from './syllabusPdf';
 import { difficulty } from './difficulty';
 import { abbrNotes, withoutAnswerOnly } from './abbr';
+import type { CoachId, CoachScene } from './coach';
+import { showCoach } from './coachView';
 import { termsFor } from './glossary';
 import { withTerms, hideTermTip } from './termTip';
 import { isRevenge } from './pool';
@@ -55,8 +57,6 @@ export const asset = (name: string) => `${import.meta.env.BASE_URL}assets/${name
 const ATTACK_NAMES = ['鋭い指摘', 'バグ報告', '再現手順の提示', 'エビデンス提出', '境界値の一撃', '根本原因の分析'];
 /** ○×問題のボタンに出す画像（choices の添字順） */
 const OX_MARKS = ['ui_maru.png', 'ui_batsu.png'];
-/** はじめての戦闘で出す、答え方の案内 */
-const ATTACK_HINT = '正解すると攻撃！<br><small>まちがえる・時間切れで、敵の攻撃を食らう</small>';
 /** 初めての答え方の案内（その形の問題に初めて答えるとき） */
 const FORM_HINTS: Partial<Record<Form, string>> = {
   match: '左と右を1つずつ押して、線で結ぶ<br><small>全部結ぶと答えになる。結んだ項目を押すと外れる</small>',
@@ -105,8 +105,11 @@ export type BattleOptions = {
   examTitle?: string;
   /** はじめての戦闘で出す、短い案内 */
   hints?: boolean;
-  /** はじめて作戦を選ぶ戦闘で、作戦の選び方の案内を出す */
-  tacticHints?: boolean;
+  /**
+   * その場の案内：場面ごとに、まだ案内していないものを返す（due）・案内したら記録する（learn）。
+   * 講座の窓の代わりに、仕組みが初めて出た場面でその物を指して1行ずつ教える（src/coach.ts・docs/teach_in_place.md）
+   */
+  coach?: { due: (scene: CoachScene) => CoachId[]; learn: (ids: CoachId[]) => void };
   /** 最初の一巡は渡した順に出す（まだ答えていない問題を先に並べて渡すとき） */
   inOrder?: boolean;
   /** 流す曲。省略すると戦闘の種類で決める（地下迷宮の階など、種類だけで決まらないときに渡す） */
@@ -419,7 +422,7 @@ function centerOf(el: HTMLElement) {
 
 function showHint(html: string | null, force = false) {
   formHintUp = false;
-  hintEl.hidden = !html || !(force || opts?.hints || opts?.tacticHints);
+  hintEl.hidden = !html || !(force || opts?.hints);
   if (html) hintEl.innerHTML = html;
   placeHint();
 }
@@ -546,7 +549,7 @@ async function showQuestion() {
     // 問題文を読んでから選べると、分かる問題なら「攻める」が常に正しくなり、作戦を選び分けなくなるため（19回目のプレイテスト）。
     // 時計は問題文が出てから動かす（作戦を選ぶあいだは問題が見えないので、考える時間にはならない）
     setMessage(previewCard(p));
-    const tactic = await askTactic(!!opts?.tacticHints);
+    const tactic = await askTactic();
     if (!tactic) {
       await timeUp();
       return;
@@ -576,6 +579,12 @@ async function askQuestion(p: PresentedQuestion, already = 0) {
   $('messageText').innerHTML = withTerms(q.text, termsFor(q, false));
   renderAnswers();
   allyCut();
+  // いちばん最初の問題では、時計を動かす前に残り時間の円と選択肢を指す（円は、時計を動かす前から満タンで見せておく）
+  if (!already && opts?.coach?.due('ask').length) {
+    timerBox.hidden = false;
+    drawTimer(p.timeLimit, p.timeLimit);
+    await coachAt(['ask']);
+  }
   teachForm();
   startTimer(p.timeLimit, already);
   // 問題文が出た時刻を残す（読み込み直しで、問題を見てから作戦を選び直したり、時間を最初からにしたりできないように）
@@ -613,8 +622,8 @@ function previewCard(p: PresentedQuestion): string {
   const again = revenge ? '<b class="q-revenge">リベンジ</b>' : '';
   // 連続正解で来た難問は、札の下に知らせる（正解で回復することも、作戦を選ぶ判断に使えるよう先に）
   const ramp = p.ramped && state ? `<p class="q-preview-note ramp">${state.streak}問連続正解の難問。正解するとHP+${RAMP_HEAL}</p>` : '';
-  // 「作戦を選ぶと、問題が出る」は、作戦を習った戦いでだけ言う（毎ターン出していた。2026-12-08）
-  const note = [revenge ? '前にまちがえた問題' : '', opts?.tacticHints ? '作戦を選ぶと、問題が出る' : ''].filter(Boolean).join('。');
+  // 「作戦を選ぶと、問題が出る」は、初めて作戦を選ぶときに、その場の案内で言う（毎ターン出していた。2026-12-08）
+  const note = revenge ? '前にまちがえた問題' : '';
   return `<span class="q-tag">次の問題</span><div class="q-preview"><b class="q-level lv-${lv}">${level}</b><b class="q-form">${form}</b>${again}</div>${ramp}${note ? `<p class="q-preview-note">${note}</p>` : ''}`;
 }
 
@@ -642,10 +651,9 @@ function dropFormHint() {
  * 作戦のボタンを答えの欄に出し、選ばれるのを待つ（数字のキーでも選べる）。
  * 問題文はまだ出ていないので、選択肢と取りちがえることはない。戦場（敵の絵と予告）は隠さない
  */
-function askTactic(teach: boolean): Promise<Tactic | null> {
+function askTactic(): Promise<Tactic | null> {
   answersEl.className = 'window answers tactics';
-  const guide = teach ? '<small>札を見て、自信があれば攻める、なければ守る</small>' : '';
-  answersEl.innerHTML = `<p class="tactic-head">作戦を選ぶ${guide}</p>${intentDetail()}` + TACTIC_IDS.map((id, i) =>
+  answersEl.innerHTML = `<p class="tactic-head">作戦を選ぶ</p>${intentDetail()}` + TACTIC_IDS.map((id, i) =>
     `<button class="tactic t-${id}" data-tactic="${id}"><span class="key">${i + 1}</span><span><b>${TACTICS[id].name}</b><small>${tacticNote(id)}</small></span></button>`).join('');
   return new Promise(resolve => {
     tacticPick = t => {
@@ -663,7 +671,21 @@ function askTactic(teach: boolean): Promise<Tactic | null> {
     answersEl.querySelector<HTMLButtonElement>('[data-tactic="normal"]')?.focus({ preventScroll: true });
     // 作戦を選ぶあいだは、背水だけが使える（HPが3割以下のとき）
     renderHand();
+    // 予告してくる敵との初めての戦い・初めての難問なら、作戦のボタンを出したところで、その場の案内（案内のあいだはボタンを押せない）
+    void coachAt(state?.current.ramped ? ['tactic', 'ramp'] : ['tactic']);
   });
+}
+
+/** 試験・適性検査・闘技場（敵のHPや作戦が無い）で出してよい案内 */
+const TEST_COACH: readonly CoachId[] = ['timer', 'choices', 'explain'];
+
+/** その場の案内：場面に合わせて、まだ案内していないものを指して1行ずつ出し、出したものを記録する */
+async function coachAt(scenes: CoachScene[]) {
+  const c = opts?.coach;
+  if (!c) return;
+  const ids = [...new Set(scenes.flatMap(s => c.due(s)))].filter(id => !isTest() || TEST_COACH.includes(id));
+  if (!ids.length) return;
+  c.learn(await showCoach(ids));
 }
 
 /** 作戦のボタンの説明。背水を使ったら、守る・攻めるはその1問だけの効き目に書き換える */
@@ -1693,6 +1715,13 @@ function showFeedback() {
   // 解説の窓が広がって戦場が縮んだので、吹き出しを置き直す
   placeHint();
   next.focus({ preventScroll: true });
+  // 初めての正解・まちがい・正解のあとの反撃・力尽きて帰還・難問のまちがいを、その場で指して教える
+  const scenes: CoachScene[] = [r.correct ? 'correct' : 'wrong'];
+  if (r.critical) scenes.push('critical');
+  if (r.correct && r.damageToPlayer > 0 && !r.exhausted) scenes.push('counter');
+  if (r.exhausted) scenes.push('exhausted');
+  if (!r.correct && state.current.ramped) scenes.push('rampMiss');
+  void coachAt(scenes);
 }
 
 async function goNext() {
@@ -1893,8 +1922,6 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
     await resumeBattle();
     return result;
   }
-  if (o.kind === 'check') showHint('正しいと思うほうを押してね<br><small>左上の円が残り時間</small>');
-  else if (o.hints) showHint(ATTACK_HINT);
   await showQuestion();
   return result;
 }
@@ -1913,10 +1940,7 @@ async function resumeBattle() {
     revenge = revengeNow(true);
     showFeedback();
   }
-  else {
-    if (opts.hints) showHint(ATTACK_HINT);
-    await showQuestion();
-  }
+  else await showQuestion();
 }
 
 // ===== キーボード操作 =====

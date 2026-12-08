@@ -1,51 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { newSave } from './progress';
-import { DEFAULT_CONFIG, TACTICS, TACTIC_IDS } from './battle';
 import { battleConfigFor } from './content';
-import { lessonBefore, lessonAfter, learn, LESSONS, firstQuestConfig, routeTalkDue, heardRouteTalk, ROUTE_LINES, routeStand, unseenNotes, seeNotes } from './lessons';
-import { MOODS } from './goddess';
+import { firstQuestConfig, routeTalkDue, heardRouteTalk, ROUTE_LINES, routeStand, unseenNotes, seeNotes } from './lessons';
+import { COACH } from './coach';
 
 const s0 = () => newSave('a');
 
-describe('戦いのルールの講座（はじめて出会ったときに1回だけ）', () => {
-  it('最初の依頼は予告も作戦も反撃もない、基本だけの戦い', () => {
+describe('最初の依頼', () => {
+  it('最初の依頼は予告も作戦も反撃もない、基本だけの戦い（戦いのルールは、戦いの中でその場の案内が教える。src/coach.test.ts）', () => {
     const c = firstQuestConfig(battleConfigFor('quest', 1, '入門'));
     expect(c.intents).toBe(false);
-    expect(lessonBefore(s0(), c)).toBeNull();
-  });
-
-  it('敵が予告どおりに動く戦いがはじめてなら、その前に作戦・予告・反撃の講座を出す', () => {
-    expect(lessonBefore(s0(), battleConfigFor('quest', 2, '入門'))).toBe('tactics');
-    expect(lessonBefore(s0(), battleConfigFor('boss', 4, '入門'))).toBe('tactics');
-  });
-
-  it('一度受けた講座は、もう出さない', () => {
-    expect(lessonBefore(learn(s0(), 'tactics'), battleConfigFor('quest', 2, '入門'))).toBeNull();
-  });
-
-  it('試験・手配書（予告のない戦い）の前には講座を出さない', () => {
-    expect(lessonBefore(s0(), { ...DEFAULT_CONFIG, exam: { questions: 10, pass: 7 } })).toBeNull();
-  });
-
-  it('連続正解で難問がはじめて出た戦いのあとに、難問の講座を出す', () => {
-    expect(lessonAfter(s0(), 0)).toBeNull();
-    expect(lessonAfter(s0(), 1)).toBe('ramp');
-    expect(lessonAfter(learn(s0(), 'ramp'), 2)).toBeNull();
-  });
-
-  it('同じ講座を二度覚えても、記録は1つ', () => {
-    expect(learn(learn(s0(), 'ramp'), 'ramp').notified.filter(n => n === 'lesson:ramp')).toHaveLength(1);
-  });
-
-  it('作戦の講座は、作戦が3つ（守る・ふつう・攻める）あることだけ言う。効き目の数字は、戦闘中の作戦のボタンにいつも出ているので書かない', () => {
-    const tactic = LESSONS.tactics.points.find(p => p.includes('作戦'))!;
-    for (const id of TACTIC_IDS) expect(tactic).toContain(TACTICS[id].name);
-    expect(tactic).toContain('3つ');
-    expect(tactic).not.toMatch(/半分|3\/4|2倍/);
-  });
-
-  it('反撃でHPが尽きたら、力尽きて帰還する（拾ったものは持ち帰れる）ことは講座で言う', () => {
-    expect(LESSONS.tactics.points.join('')).toContain('力尽きて帰還');
   });
 });
 
@@ -71,8 +35,8 @@ describe('連戦の決まり（はじめて連戦に出るときだけ、女神�
     expect(ROUTE_LINES[0][0]).toBe('クエストは、敵を1体討伐するたびに、帰るか進むかを選べるよ。');
   });
 
-  it('正解したターンの反撃で力尽きたときに持ち帰れることは、予告と作戦の講座で話すので、連戦の決まりでは言わない', () => {
-    expect(LESSONS.tactics.line).toContain('正解したターンの反撃で力尽きたとき');
+  it('正解したターンの反撃で力尽きたときに持ち帰れることは、初めて力尽きたときにその場の案内で言うので、連戦の決まりでは言わない', () => {
+    expect(COACH.exhaust.text).toContain('持ち帰れる');
     expect(ROUTE_LINES.filter(([text]) => text.includes('力尽きた'))).toEqual([]);
   });
 
@@ -80,12 +44,6 @@ describe('連戦の決まり（はじめて連戦に出るときだけ、女神�
     const last = ROUTE_LINES.length - 1;
     expect(last).toBeGreaterThan(0);
     ROUTE_LINES.forEach(([, mood], i) => expect(routeStand(i), `${i + 1}番目の台詞`).toBe(i < last ? mood : undefined));
-  });
-});
-
-describe('女神の講座の表情', () => {
-  it('女神が話す講座は、台詞に合わせた表情で話す', () => {
-    for (const l of Object.values(LESSONS)) expect(MOODS, l.title).toContain(l.mood);
   });
 });
 

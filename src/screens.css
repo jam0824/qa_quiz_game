@@ -94,9 +94,6 @@
 .m-form { padding: 0 0 1.2em; }
 .m-form label { display: grid; gap: .3em; padding: 1em 1.6em 0; font-weight: 800; text-align: left; }
 .m-issue { display: grid; justify-items: center; gap: .2em; }
-.m-howto { margin: .6em 0 .9em; padding-left: 1.4em; text-align: left; font-weight: 800; line-height: 1.9; }
-.m-howto b { color: #7a3a12; }
-.m-lesson .m-license-label { font-size: 1.05em; letter-spacing: .08em; }
 /* 適性検査の水晶 */
 .m-crystal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: .4em; }
 .m-crystal-gem { display: block; height: 10em; width: auto; filter: drop-shadow(0 0 1em rgba(111, 230, 207, .85)); animation: m-float 3s ease-in-out infinite; }
@@ -1572,3 +1569,21 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-gate-foot .m-accept-buttons { margin-top: .3em; }
 .m-gate-foot .m-accept-buttons { flex-wrap: nowrap; gap: .5em; }
 .m-gate-foot .big-button { font-size: .9em; padding-left: .9em; padding-right: .9em; white-space: nowrap; }
+
+/* ===== 遊び方の本（ギルド）：案内の画面の絵（小さく。押すと大きく）＋2行 ===== */
+.m-howto-book { overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(18em, 1fr)); gap: .6em; align-content: start; text-align: left; }
+.m-howto-page { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); grid-template-areas: 'title title' 'shot text'; gap: .35em .6em; align-items: start; padding: .5em .6em .6em; background: rgba(255, 255, 255, .55); border: 2px solid rgba(184, 134, 46, .5); border-radius: .6em; }
+.m-howto-page h3 { grid-area: title; margin: 0; font-size: 1.05em; color: #7a3a12; }
+.m-howto-shot { grid-area: shot; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.m-howto-shot img { display: block; width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: .4em; box-shadow: 0 2px 6px rgba(0, 0, 0, .35); background: #2a1a10; }
+.m-howto-page ul { grid-area: text; margin: 0; padding-left: 1.1em; font-weight: 700; line-height: 1.5; }
+.m-howto-page.locked { display: block; opacity: .7; border-style: dashed; }
+.m-howto-page.locked p { margin: .2em 0 0; color: #6b5a44; font-weight: 700; }
+.m-howto-zoom { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; padding: 2%; background: rgba(6, 4, 10, .88); cursor: zoom-out; }
+.m-howto-zoom img { max-width: 100%; max-height: 100%; border-radius: .6em; box-shadow: 0 6px 20px rgba(0, 0, 0, .6); }
+/* ギルドの受付の会話の窓の右上の隅に、小さく置く入口（何度も見返すものではないので、メニューには並べず、目立たせない） */
+.m-howto-open {
+  position: absolute; right: .6em; top: 0; transform: translateY(-80%); z-index: 2; display: flex; align-items: center; gap: .25em; min-height: 32px; padding: 0 .8em 0 .35em;
+  font: inherit; font-size: .8em; font-weight: 800; color: #3a1c08; background: #fffaf0; border: 2px solid #c99a3a; border-radius: 999px; box-shadow: 0 2px 6px rgba(0, 0, 0, .35); cursor: pointer;
+}
+.m-howto-open img { width: 1.6em; height: 1.6em; object-fit: contain; }

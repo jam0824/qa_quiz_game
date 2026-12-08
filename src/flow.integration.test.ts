@@ -7,7 +7,8 @@ import { createBattle, answerQuestion, proceed, isExhausted, snapshotBattle, res
 import { storeJourney, loadJourney, clearJourney, type Journey } from './journey';
 import { defeatBounty } from './wanted';
 import { difficulty } from './difficulty';
-import { firstQuestConfig, lessonBefore, lessonAfter, learn } from './lessons';
+import { firstQuestConfig } from './lessons';
+import { coachDue, coachLearn, type CoachScene } from './coach';
 import { CARDS, earnCards, ownedCards, collectionRate } from './cards';
 import { specialsOpen, winSpecial, regionOpen, takeNews, buyMap, dungeonOpen } from './unlock';
 import { startDelve, winFloor, takeReward, bankDelve, noteDepth } from './dungeon';
@@ -171,35 +172,45 @@ describe('統合テスト：誓約と連続正解が、連戦・戦闘・賞金�
   });
 });
 
-describe('統合テスト：最初の依頼は基本だけ、2戦目の前に予告と作戦の講座、正解のターンの反撃で尽きたら拾ったものを持ち帰る', () => {
+describe('統合テスト：最初の依頼は基本だけ。予告と作戦は2戦目の1問目に、難問は札が出たときに、その場で案内する。正解のターンの反撃で尽きたら拾ったものを持ち帰る', () => {
   const right = (b: ReturnType<typeof createBattle>) => {
     const q = b.current.question;
     return q.type === 'choice' ? { type: 'choice' as const, index: q.answer } : q.type === 'order' ? { type: 'order' as const, sequence: q.items } : q.type === 'multi' ? { type: 'multi' as const, indices: q.answers } : { type: 'match' as const, pairs: q.pairs };
   };
 
-  it('草原の連戦を全問正解で進むと、講座は2戦目の前に1回だけ出る。反撃でHPが尽きたら力尽きて、それまでのカードと賞金を持ち帰る', () => {
+  it('草原の連戦を全問正解で進むと、案内はそれぞれ初めての場面で1回だけ出る。反撃でHPが尽きたら力尽きて、それまでのカードと賞金を持ち帰る', () => {
     const r = REGIONS[0];
     let s = newSave('a');
     let run = startRun('basic');
     const shown: string[] = [];
+    // battleView.ts と同じ：場面ごとに、まだ案内していないものを出し、出したら記録する
+    const coach = (at: string, scene: CoachScene) => {
+      const ids = coachDue(s, scene);
+      if (ids.length) shown.push(`${at}:${ids.join(',')}`);
+      s = coachLearn(s, ids);
+    };
     let exhaustedAt = -1;
     for (const [i, enemy] of [...r.quests, r.boss].entries()) {
       const boss = i === r.quests.length;
       const base = boss ? { ...battleConfigFor('boss', 4, r.level), enemyAttack: 40 } : { ...battleConfigFor('quest', enemy.stars, r.level), enemyAttack: 40 };
       // main.ts と同じ組み立て：最初の依頼だけ基本の戦い
       const config = i === 0 ? firstQuestConfig(base) : base;
-      const before = lessonBefore(s, config);
-      if (before) {
-        shown.push(`${i}:${before}`);
-        s = learn(s, before);
-      }
       let b = createBattle(questFirst(questionsFor(r.genre), enemy.focus, {}, () => 0.5), config, () => 0.5, { keepOrder: true, playerHp: run.hp, streak: run.streak, difficultyOf: difficulty });
-      let ramped = 0;
+      let n = 0;
       while (b.phase === 'question') {
+        // 作戦を選ぶ前（予告してくる敵との戦い）・難問の札が出たとき・問題が出たとき
+        if (config.intents) coach(`${i}-${n}`, 'tactic');
+        if (b.current.ramped) coach(`${i}-${n}`, 'ramp');
+        coach(`${i}-${n}`, 'ask');
         // 予告は毎回いちばん痛い大振りにして、作戦は攻める（反撃が最大）
         b = { ...b, tactic: 'attack', current: { ...b.current, intent: 'heavy', shownIntent: 'heavy' } };
-        if (b.current.ramped) ramped++;
-        b = proceed(answerQuestion(b, right(b), 15));
+        b = answerQuestion(b, right(b), 15);
+        const res = b.lastResult!;
+        coach(`${i}-${n}`, 'correct');
+        if (res.damageToPlayer > 0 && !res.exhausted) coach(`${i}-${n}`, 'counter');
+        if (res.exhausted) coach(`${i}-${n}`, 'exhausted');
+        b = proceed(b);
+        n++;
       }
       if (b.phase === 'lost') {
         // まちがえていないので、倒れたのではなく力尽きた。main.ts と同じく、それまでの連戦を持ち帰る
@@ -210,17 +221,18 @@ describe('統合テスト：最初の依頼は基本だけ、2戦目の前に予
       }
       expect(b.phase, enemy.name).toBe('won');
       if (i === 0) expect(b.playerHp).toBe(MAX_HP);
-      const after = lessonAfter(s, ramped);
-      if (after) {
-        shown.push(`${i}:${after}`);
-        s = learn(s, after);
-      }
       run = winStage(run, b.playerHp, 10, [], b.streak);
     }
-    expect(shown[0]).toBe('1:tactics');
-    expect(shown.filter(x => x.endsWith('tactics'))).toHaveLength(1);
-    // 毎回大振りを攻めるで受けるので、ルートコーズまでにHPが尽きる
+    // 最初の依頼の1問目で残り時間と選択肢、最初の正解で攻撃と解説
+    expect(shown[0]).toBe('0-0:timer,choices');
+    expect(shown[1]).toBe('0-0:attack,explain');
+    // 予告と作戦は、2戦目の1問目の作戦を選ぶ前に1回だけ
+    expect(shown.filter(x => x.includes('tactics'))).toEqual(['1-0:tacticsIntro,intent,preview,tactics']);
+    // 難問は、札が出たとき（解く前）に1回だけ
+    expect(shown.filter(x => x.endsWith(':ramp'))).toHaveLength(1);
+    // 毎回大振りを攻めるで受けるので、ルートコーズまでにHPが尽き、そのときに持ち帰れることを案内する
     expect(exhaustedAt).toBeGreaterThan(0);
+    expect(shown.some(x => x.startsWith(`${exhaustedAt}-`) && x.endsWith(':exhaust'))).toBe(true);
     expect(run.loot).toHaveLength(exhaustedAt);
     expect(s.huntCards).toEqual(expect.arrayContaining(run.loot));
     expect(s.money).toBe(run.money);

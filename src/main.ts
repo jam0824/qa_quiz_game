@@ -72,7 +72,8 @@ import {
 import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, crowCard, buyCrowCard, offerOf } from './clues';
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { difficulty } from './difficulty';
-import { BASICS, LESSONS, ROUTE_LINES, firstQuestConfig, heardRouteTalk, learn, lessonAfter, lessonBefore, routeStand, routeTalkDue, seeNotes, unseenNotes, type Lesson, type LessonId } from './lessons';
+import { BASICS_LINE, ROUTE_LINES, firstQuestConfig, heardRouteTalk, routeStand, routeTalkDue, seeNotes, unseenNotes } from './lessons';
+import { HOWTO, coachDue, coachLearn, howtoOpen } from './coach';
 import { FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, RANK_EMBLEMS, STAT_ICONS, UI_ART, type StatIcon } from './uiArt';
 import { VOID_TALK, type GoddessLine, type Mood } from './goddess';
 import { pickLine } from './lines';
@@ -215,9 +216,6 @@ let lastBg = 'bg_field.png';
 async function fight(o: BattleOptions): Promise<Fought> {
   let battle!: Promise<BattleOutcome>;
   lastBg = o.kind === 'exam' || o.kind === 'check' ? 'bg_guild.png' : o.bg ?? 'bg_field.png';
-  // 敵が予告どおりに動く戦いがはじめてなら、その前に女神が予告と作戦を教える
-  const teach = lessonBefore(save, o.config);
-  if (teach) await lesson(teach);
   const fade = fadeFor(currentScreen, 'battle');
   currentScreen = 'battle';
   playMusic(o.music ?? battleMusic(o.kind));
@@ -229,14 +227,13 @@ async function fight(o: BattleOptions): Promise<Fought> {
     // まだ出せない答え方の問題（ほかの地域の「2つ選べ」、草原の1周目の計算）は、どの戦いにも出さない
     const open = o.kind === 'check' ? o.questions : o.questions.filter(q => openToPlayer(save, q));
     battle = runBattle({
-      ...o, questions: open.length ? open : o.questions, tacticHints: teach === 'tactics', fx: FX, hand,
+      ...o, questions: open.length ? open : o.questions, fx: FX, hand,
+      // その場の案内：講座の窓の代わりに、仕組みが初めて出た場面で女神が指して教える（docs/teach_in_place.md）
+      coach: { due: scene => coachDue(save, scene), learn: ids => persist(coachLearn(save, ids)) },
       formHints: unseenForms(save.seen, ALL_QUESTIONS), solved: id => !!save.seen[id]?.ok, missed: id => save.seen[id]?.ok === false, onUseItem: id => persist(useItem(save, id)),
     });
   });
   const out = await battle;
-  // 連続正解で難問がはじめて出たら、戦いのあとに女神が難問のことを教える
-  const after = lessonAfter(save, out.ramped);
-  if (after) await lesson(after);
   if (o.kind === 'check') return { ...out, hunted: [] };
   // 手配書の問題に正解していたら賞金を払う（前にまちがえたかを見るので、答えを記録する前に）
   const paid = payBounties(save, out.answers);
@@ -280,8 +277,8 @@ const goddessStand = (mood: Mood | undefined, prev?: Mood, enter = '') => {
     + (mood ? `<img class="m-goddess-big${enter ? ` ${enter}` : fade ? ' fade-in' : ''}" src="${asset(GODDESS_STANDS[mood])}" alt="女神">` : '');
 };
 /** 受付：ギルドの仕組み（登録・ランク・依頼・昇格試験） */
-const clerk = (text: string) => `
-  <div class="m-bottom"><div class="window m-talk">${face('clerk')}<div class="m-talk-body"><b class="m-clerk">受付 ミーナ</b><p>${text}</p></div></div></div>`;
+const clerk = (text: string, extra = '') => `
+  <div class="m-bottom">${extra}<div class="window m-talk">${face('clerk')}<div class="m-talk-body"><b class="m-clerk">受付 ミーナ</b><p>${text}</p></div></div></div>`;
 /** 地下迷宮の行商人：横持ちでは立ち絵（merchant_stand.webp）を出し、縦持ちでは立ち絵をやめて会話の窓の顔のアイコンで出す */
 const merchant = (text: string) => `
   <div class="m-bottom"><div class="window m-talk">${face('merchant')}<div class="m-talk-body"><b class="m-merchant">行商人 ベンダ</b><p>${esc(text)}</p></div></div></div>`;
@@ -520,36 +517,18 @@ function license(i = 0) {
     ${tapNext()}`, { next: () => (i + 1 < lines.length ? license(i + 1) : basics()) });
 }
 
-/** 講座の窓：見出しと、覚えることの箇条書き */
-const lessonCard = (l: Lesson, label: string) => `<div class="window m-card m-issue m-lesson">
-  <div class="m-license-label">${l.title}</div>
-  <ol class="m-howto">${l.points.map(p => `<li>${p}</li>`).join('')}</ol>
-  ${btn('next', label, 'big-button', 'data-focus')}
-</div>`;
-
-/** 最初の依頼の前に、受付が戦い方の基本を話す */
+/**
+ * 最初の依頼の前に、受付がひと言。戦い方は、戦いの中で女神が、その場で指して教える
+ * （前は受付が箇条書きの窓で戦い方の基本を4行まとめて話していた。docs/teach_in_place.md、2026-12-08）
+ */
 function basics() {
   render('basics', `
     ${dimBg('bg_guild.png')}
     ${clerkStand()}
-    ${center(lessonCard(BASICS, '依頼を見る'), 'with-clerk')}
-    ${clerk(BASICS.line)}`, {
+    ${center(`<div class="m-accept-buttons">${btn('next', '依頼を見る', 'big-button', 'data-focus')}</div>`, 'with-clerk')}
+    ${clerk(BASICS_LINE)}`, {
     next: () => accept(REGIONS[0], REGIONS[0].quests[0]),
   });
-}
-
-/** 女神の講座：戦いの応用のルールを、はじめて出会ったときに1回だけ話す */
-function lesson(id: LessonId): Promise<void> {
-  const l = LESSONS[id];
-  return new Promise(resolve => render('lesson', `
-    ${dimBg()}
-    ${center(lessonCard(l, 'わかった'))}
-    ${talk(l.line, l.mood)}`, {
-    next: () => {
-      persist(learn(save, id));
-      resolve();
-    },
-  }));
 }
 
 // ===== 8 ギルド =====
@@ -611,7 +590,8 @@ function guild(line?: string) {
         ${save.finalDefeated ? menuBtn('arena', 'ギルド闘技場', arenaOf(save).entries ? LEAGUES[arenaOf(save).league].name : 'NEW!', 'arena') : ''}
       </div>
     </div>
-    ${clerk(line)}`, {
+    ${/* 遊び方の本は何度も見返すものではないので、メニューには並べず、受付の会話の窓の右上の隅に小さく置く */ ''}
+    ${clerk(line, howtoOpen(save).length ? `<button class="m-howto-open" data-act="howto"><img src="${asset(MENU_ICONS.howto)}" alt="">遊び方</button>` : '')}`, {
     exam: examConfirm,
     map: () => worldMap(),
     roster: () => roster(),
@@ -625,6 +605,32 @@ function guild(line?: string) {
     shop: () => shop(),
     items: () => itemsView(),
     arena: () => arenaEntry(),
+    howto: () => howtoBook(),
+  });
+}
+
+/**
+ * 遊び方の本：その場の案内で教えたことを、画面の絵（案内の画面をそのまま撮ったもの）＋2行で見返す。
+ * 案内を済ませたページから開く（docs/teach_in_place.md。絵は scripts/capture-howto.mjs で撮る）
+ */
+function howtoBook() {
+  const open = howtoOpen(save);
+  const page = (p: (typeof HOWTO)[number]) => open.includes(p.id)
+    ? `<section class="m-howto-page"><h3>${p.title}</h3><button class="m-howto-shot" data-act="zoom" data-src="${asset(p.image)}" aria-label="${p.title}の画面を大きく見る"><img src="${asset(p.image)}" alt="" loading="lazy"></button><ul>${p.lines.map(l => `<li>${l}</li>`).join('')}</ul></section>`
+    : '<section class="m-howto-page locked"><h3>？？？</h3><p>まだ出会っていない</p></section>';
+  render('howto', `
+    ${dimBg('bg_guild.png')}
+    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">遊び方</div></div>
+    <div class="window m-list m-howto-book">${HOWTO.map(page).join('')}</div>`, {
+    back: () => guild(),
+    // 絵は小さく並べ、押すと画面いっぱいに大きく見る（押すと戻る）
+    zoom: el => {
+      const z = document.createElement('div');
+      z.className = 'm-howto-zoom';
+      z.innerHTML = `<img src="${el.dataset.src}" alt="">`;
+      z.addEventListener('click', () => z.remove());
+      screen.appendChild(z);
+    },
   });
 }
 
@@ -3227,6 +3233,8 @@ const DEV_JUMP: Record<string, () => void> = {
   // 白い空間の女神（#void は1つめ、#void3 のように番号で途中から）
   ...Object.fromEntries(VOID_TALK.map((_, i) => [i ? `void${i}` : 'void', () => voidTalk(i)])),
   quests: () => route(REGIONS[0]), quest: () => nextStage(REGIONS[0], startRun('basic')),
+  // 3問続けて正解したあとの戦い（1問目が難問）。遊び方の本の絵を撮るのにも使う
+  'quest-ramp': () => nextStage(REGIONS[0], { ...startRun('basic'), stage: 1, streak: 3 }), howto: () => howtoBook(),
   // 草原の3体目・4体目（1周目なら、組み合わせ・並べ替えが1問目に出る）と、マネジメントの1体目（「2つ選べ」が出る）
   quest3: () => nextStage(REGIONS[0], { ...startRun('basic'), stage: 2 }), quest4: () => nextStage(REGIONS[0], { ...startRun('basic'), stage: 3 }),
   mgmt: () => nextStage(regionOf('mgmt'), startRun('mgmt')),

@@ -726,3 +726,24 @@ button { font: inherit; color: inherit; }
 .card-panel-buttons button { font: inherit; font-weight: 900; padding: .3em 1em; border-radius: 8px; border: 2px solid #b07a2a; background: #2f7f6c; color: #fff; cursor: pointer; }
 .card-panel-buttons button.sub { background: #fffaf0; color: #5a4630; }
 .card-panel-buttons button:disabled { opacity: .45; filter: grayscale(1); cursor: default; }
+
+/* ===== その場の案内（src/coachView.ts）：指す物だけを明るく残し、女神の顔と1行の吹き出しを出す ===== */
+.coach { position: fixed; inset: 0; z-index: 200; outline: none; cursor: pointer; }
+/* まわりは4枚の暗い板（coachView.ts が指す物の位置で置く）。指す物は光の枠で囲む */
+.coach-dim { position: absolute; background: rgba(10, 6, 14, .72); }
+.coach-hole { position: absolute; border-radius: 10px; pointer-events: none; box-shadow: 0 0 0 3px #ffe27a, 0 0 18px 4px rgba(255, 226, 122, .8); }
+.coach-bubble {
+  position: absolute; left: 0; right: 0; margin-inline: auto; width: min(calc(100vw - 16px), 30em); box-sizing: border-box;
+  display: flex; gap: .6em; align-items: center; padding: .5em .7em;
+  background: #fffaf0; border: 3px solid #c99a3a; border-radius: 12px; box-shadow: 0 4px 14px rgba(0, 0, 0, .5);
+}
+.coach-face { flex: none; width: 3em; height: 3em; border-radius: 8px; object-fit: cover; }
+.coach-body { flex: 1; min-width: 0; }
+.coach-body p { margin: 0; font-size: 1em; font-weight: 800; line-height: 1.45; color: #3a1c08; }
+.coach-body p b { color: #b5481a; }
+.coach-foot { display: flex; justify-content: space-between; margin-top: .25em; font-size: .75em; font-weight: 800; color: #8a6a3a; }
+/* とばす：押す所は 44px 以上（docs/game_uiux.md） */
+.coach-skip {
+  position: absolute; right: 8px; top: calc(8px + env(safe-area-inset-top)); min-height: 44px; padding: 0 1.1em;
+  border: 2px solid rgba(255, 255, 255, .6); border-radius: 999px; background: rgba(0, 0, 0, .55); color: #fff; font: inherit; font-weight: 800; cursor: pointer;
+}
