@@ -83,6 +83,8 @@ import { countAt, splitCount } from './countUp';
 import { gold } from './gold';
 import { DIGITS, DIGIT_COLORS, WORD_ART, digitArt } from './wordArt';
 import { OTHERS, rosterRows, rosterTop, type Member, type RosterTab } from './roster';
+import { installArena, arenaEntry, arenaDebug, clearArenaMatch } from './arenaView';
+import { arenaOf, LEAGUES } from './arena';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
 const UI_IMAGES = {
@@ -397,6 +399,7 @@ function confirmNew() {
     ok: () => {
       save = newSave('');
       clearJourney();
+      clearArenaMatch();
       prologue();
     },
   });
@@ -600,7 +603,8 @@ function guild(line?: string) {
         ${menuBtn('review', '見直し', `最近の${REVIEW_COUNT}問`)}
         ${menuBtn('shop', '交換所')}
         ${menuBtn('items', '持ち物', `カード ${save.items.length} / ${save.slots}`)}
-        ${menuBtn('roster', 'ギルド名簿', '', 'wide')}
+        ${menuBtn('roster', 'ギルド名簿', '', save.finalDefeated ? '' : 'wide')}
+        ${save.finalDefeated ? menuBtn('arena', 'ギルド闘技場', arenaOf(save).entries ? LEAGUES[arenaOf(save).league].name : 'NEW!', 'arena') : ''}
       </div>
     </div>
     ${clerk(line)}`, {
@@ -616,8 +620,33 @@ function guild(line?: string) {
     review: () => openReview(recentAnswered(save.seen, REVIEW_COUNT), `最近答えた問題（${REVIEW_COUNT}問まで）`),
     shop: () => shop(),
     items: () => itemsView(),
+    arena: () => arenaEntry(),
   });
 }
+
+// ===== 闘技場（src/arenaView.ts）。大会の問題は戦闘の画面で出し、答えは記録に残す（習得率・まだ答えていない問題を先に出す順に使う） =====
+installArena({
+  render: (id, html, handlers = {}, onShown) => render(id, html, handlers, onShown),
+  save: () => save,
+  persist: s => persist(s),
+  toGuild: () => guild(),
+  fx: () => FX,
+  allow: q => openToPlayer(save, q),
+  fight: async o => {
+    let battle!: Promise<BattleOutcome>;
+    const fade = fadeFor(currentScreen, 'battle');
+    currentScreen = 'battle';
+    playMusic(o.music ?? battleMusic(o.kind));
+    await transition.run(fade, () => {
+      screen.innerHTML = '';
+      game.classList.add('in-battle');
+      battle = runBattle({ ...o, fx: FX, formHints: unseenForms(save.seen, ALL_QUESTIONS) });
+    });
+    const out = await battle;
+    persist(countAnswers(recordAnswers(save, out.answers), out.answers));
+    return out;
+  },
+});
 
 // ===== 見直し（答えた問題と解説を読み返す窓） =====
 /** ギルドの見直しで並べる数。全部の問題を並べると答えの一覧を読むだけになり、クイズで思い出す手間が無くなるので、最近の分だけにする */
@@ -3080,6 +3109,10 @@ const DEV_JUMP: Record<string, () => void> = {
   // 迷宮の主の手前（9階を突破して、休憩所で回復したところ）
   lord: () => delveBetween(winFloor({ ...debugDelve(), floor: 9, hp: 50 }, 50), ['次はいよいよ迷宮の主だよ！', 'explain']),
   special: () => specialAccept(specialsOpen(save)[0] ?? SPECIALS_FALLBACK()), trueending: () => showTrueEnding(true), license: () => license(),
+  // 闘技場（?seed=clear で、最後のルートコーズを倒した記録を入れてから開く）。#arena-system は総合組の大会、#arena-win は優勝した結果から
+  arena: () => arenaEntry(), 'arena-intro': () => arenaDebug.intro(), 'arena-lobby': () => arenaDebug.lobby(), 'arena-records': () => arenaDebug.records(),
+  'arena-match': () => arenaDebug.match(), 'arena-system': () => arenaDebug.match('system'), 'arena-prelim': () => arenaDebug.prelim(), 'arena-out': () => arenaDebug.prelim(false),
+  'arena-win': () => arenaDebug.win(), 'arena-win-system': () => arenaDebug.win('system'),
   // 札がたくさん出たボス撃破の結果（画面に収まるかの確認用）
   clear: () => (cardPops.push({ card: CARDS[5], mode: 'got' }, { news: 'はじまりの草原のバグが止まった！', image: 'bg_field.png' }, { news: '世界の中心への道が開いた！', image: 'pop_world_center.webp' }, { card: CARDS.find(c => c.kind === 'cond')!, mode: 'got' }, { exam: 'E', points: 100 }), result({ won: true, points: 150, answers: [], hunted: [{ id: 'x', bounty: 5 }], state: { correctCount: 5, answeredCount: 5, maxCombo: 5, maxStreak: 5, playerHp: 100, config: DEFAULT_CONFIG } } as unknown as Fought, {
     head: 'ルートコーズ撃破！', bounty: 120,
@@ -3125,6 +3158,11 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) {
   s = recordAnswers(s, questionsFor('basic').slice(0, 8).map((q, i) => ({ id: q.id, correct: i % 2 === 0 })));
   s = refillGuildWanted({ ...s, money: 480, items: ['cut', 'debugger', 'retry', 'firstaid', 'insurance'] }, () => 0.5);
   persist(applyExam(s, true));
+  // ?seed=clear：最後のルートコーズまで倒した記録（闘技場の確認用）。賞金はクリアのころの残りに近い 600G
+  // （3回目のプレイテストで、地図と持ち枠を買ったあと 765〜1000 残った。そこからクロウのカード 800 を買うと減る）
+  if (new URLSearchParams(location.search).get('seed') === 'clear') {
+    persist({ ...save, rank: 'S', points: 5000, bosses: [...MAIN_REGIONS, 'domain', 'design'] as GenreId[], finalDefeated: true, money: 600 });
+  }
 }
 // プレイテスト（?fx=off で開く）では音を鳴らさない
 {

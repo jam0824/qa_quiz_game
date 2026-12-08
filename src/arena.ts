@@ -1,0 +1,490 @@
+// 闘技場：最後のルートコーズを倒したあとに開く、8人の大会（docs/decisions.md の「闘技場」）。
+// 予選8問で上位4人が残り、決勝6問で優勝が決まる。全員が全問に答え、点は正解で50〜100（速いほど高い）。
+// 相手はNPC（ギルド名簿の転生者と、更生して出場してきたルートコーズ）。答えは大会の乱数の種で決まり、読み込み直しても変わらない
+import type { GenreId, QuizQuestion } from './questions';
+import { ALL_QUESTIONS, freshOrder, type Seen } from './pool';
+import { difficulty, type Difficulty } from './difficulty';
+import { formOf, type Form } from './forms';
+import { DEFAULT_CONFIG, GRACE_RATIO, readSeconds, thinkSeconds } from './battle';
+import type { Rank } from './progress';
+import { newTitles, TITLES, type TitleId } from './arenaTitles';
+
+// ===== 組 =====
+export type LeagueId = 'unit' | 'integration' | 'system';
+export const LEAGUE_IDS: LeagueId[] = ['unit', 'integration', 'system'];
+
+/** 席の数・予選と決勝の問題数・決勝に進む人数・決勝の点の倍率 */
+export const SEATS = 8;
+export const PRELIM_QUESTIONS = 8;
+export const FINAL_QUESTIONS = 6;
+export const FINALISTS = 4;
+export const FINAL_MULTIPLIER = 1.5;
+/** 2回続けて予選で落ちたら、1つ下の組へ */
+export const DEMOTE_OUTS = 2;
+/** 自分の席の ID */
+export const PLAYER = 'you';
+
+type League = {
+  name: string;
+  /** 挑戦料（G）。仮の値で、プレイテストで合わせる */
+  fee: number;
+  /** 組の紋章の絵 */
+  emblem: string;
+  /** 出す答え方。単体組は4択と○×だけ（QMA も下の組は形式を絞る） */
+  forms: Form[];
+  /** 14問のうち、難しい・ふつうの問題の数（残りは易しい） */
+  mix: { hard: number; normal: number };
+  /** 座る相手の候補。ここから7人 */
+  seats: string[];
+};
+
+// ===== 相手 =====
+export type Contestant = {
+  id: string;
+  name: string;
+  /** npc：ギルド名簿の転生者 ／ root：更生して出場してきたルートコーズ */
+  kind: 'npc' | 'root';
+  /** ギルドのランク（ルートコーズは無し） */
+  rank?: Rank;
+  /** 席に出す顔の絵 */
+  face: string;
+  /** ふつうの問題を正解する見込み */
+  accuracy: number;
+  /** 正解するときに答えるまでの時間（制限時間に対する割合の平均） */
+  speed: number;
+  /** 答える時間のぶれ（0 なら毎回同じ。機械のように答える相手） */
+  jitter: number;
+  /** 得意な分野（正解しやすい） */
+  fav: GenreId[];
+  /** 苦手な分野（まちがえやすい） */
+  weak?: GenreId[];
+  /** 入場のときに実況が言う、ひとことの紹介 */
+  intro: string;
+};
+
+/** 席に出す短い呼び名（スマホの縦持ちでは席が狭く、長い名前は「品質…」のように切れて誰か分からないため） */
+export const SHORT_NAMES: Record<string, string> = {
+  npc_rin: 'りん', npc_decision: '姫', npc_ota: '太田', npc_usako: 'ウサコ', npc_regre: 'リグレ', npc_kyun: 'きゅん', npc_boundary: '境界値',
+  npc_explorer: '旅人', npc_nanashi: '名無し', npc_pairwise: 'ペア', npc_sa_ojisan: '静的', npc_ponzu: 'ぽんず', npc_mikan: 'みかん',
+  npc_hajimete: 'はじめ', npc_yakin: '夜勤', npc_checklist: 'チェック', npc_logyomi: 'ログ', npc_minarai: '見習い', npc_tenseitate: '転生',
+  npc_hiyoko: 'ひよこ', root_basic: 'つもり', root_mgmt: '頭の中', root_design: 'ベース', root_tech: '性能', root_auto: '自動化',
+  root_agile: '丸投げ', root_ai: 'AI', root_domain: '実機', root_terms: '言葉', final: 'あとで',
+};
+
+/** 難しさごとの、正解の見込みの上げ下げ */
+const DIFF_ADJ: Record<Difficulty, number> = { easy: 0.12, normal: 0, hard: -0.18 };
+/** 並べ替え・組み合わせは手間がかかるので、少し正解しにくく、遅い */
+const HEAVY_FORMS: Form[] = ['order', 'match'];
+const FAV_BONUS = 0.14;
+const WEAK_MINUS = 0.2;
+
+const npc = (id: string, name: string, rank: Rank, accuracy: number, speed: number, fav: GenreId[], intro: string, extra: Partial<Contestant> = {}): Contestant =>
+  ({ id, name, kind: 'npc', rank, face: `arena/${id}.webp`, accuracy, speed, jitter: 0.6, fav, intro, ...extra });
+const root = (id: string, name: string, accuracy: number, speed: number, fav: GenreId[], intro: string, extra: Partial<Contestant> = {}): Contestant =>
+  ({ id, name, kind: 'root', face: `arena/${id}.webp`, accuracy, speed, jitter: 0.5, fav, intro, ...extra });
+
+/**
+ * 相手の一覧。強さは名簿のランクと並びに合わせる（A がいちばん強い）。総合組の相手は、更生して出場してきたルートコーズ10体と名簿の上位。
+ * ルートコーズの性格は答え方に出す（例：「性能はリリース後に」は答えるのが速いがまちがいが多い）
+ */
+export const CONTESTANTS: Contestant[] = [
+  npc('npc_rin', 'りん', 'A', 0.85, 0.31, ['mgmt', 'basic'], 'ギルド随一の実力者！ 静かに全部当ててくるぞ！'),
+  npc('npc_decision', 'デシジョン姫', 'A', 0.83, 0.32, ['design'], '判定表の女王！ 条件の組み合わせなら任せなさい！'),
+  npc('npc_ota', '太田', 'B', 0.74, 0.38, ['tech', 'domain'], '現場叩き上げのベテラン！ 非機能はお手のもの！'),
+  npc('npc_usako', 'ウサコ', 'B', 0.72, 0.35, ['agile'], '身軽な斥候！ アジャイルの速さで駆け抜ける！'),
+  npc('npc_regre', 'リグレ職人', 'B', 0.73, 0.4, ['auto'], '回帰テストの職人！ 同じ手は二度と食わない！'),
+  npc('npc_kyun', 'きゅん', 'C', 0.68, 0.4, ['ai'], '元気いっぱいの見習い魔法使い！ AIの問題が大好き！'),
+  npc('npc_boundary', '境界値マニア', 'D', 0.66, 0.42, ['design'], '境界の手前と向こうを、ものさしで測る男！'),
+  npc('npc_explorer', '探索の旅人', 'D', 0.64, 0.4, ['basic', 'agile'], '台本なしで道を切り開く、探索的テストの旅人！'),
+  npc('npc_nanashi', '名無しの転生者', 'D', 0.65, 0.38, ['terms'], '名を明かさぬ謎の転生者！ 正体は……？'),
+  npc('npc_pairwise', 'ペアワイズ', 'D', 0.63, 0.4, ['design'], '組み合わせを半分にする、二色の魔術師！'),
+  npc('npc_sa_ojisan', '静的解析おじさん', 'D', 0.62, 0.46, ['tech'], '動かす前に読み切る！ 虫眼鏡のおじさん！'),
+  npc('npc_ponzu', 'ぽんず', 'E', 0.56, 0.5, ['agile'], 'のんびり屋さん！ でも気づいたら答えてる！'),
+  npc('npc_mikan', 'みかん', 'E', 0.55, 0.44, ['basic'], '元気が取り柄！ 勢いで押し切れるか！？'),
+  npc('npc_hajimete', 'はじめてのQA', 'E', 0.54, 0.52, ['basic'], 'チェックリストを抱えて、初めての大舞台！'),
+  npc('npc_yakin', '夜勤のQA', 'E', 0.56, 0.5, ['tech'], '徹夜明けでもテストは止めない！ コーヒー片手に参戦！'),
+  npc('npc_checklist', 'チェックリスト係', 'E', 0.55, 0.48, ['mgmt'], '抜け漏れゼロ！ 一つずつ確実に消していく！'),
+  npc('npc_logyomi', 'ログ読み', 'F', 0.5, 0.52, ['tech', 'auto'], 'ログの行間まで読む男！ 答えはログに書いてある！'),
+  npc('npc_minarai', '見習いテスター', 'F', 0.47, 0.5, ['basic'], '木の盾ひとつで挑む、期待の見習い！'),
+  npc('npc_tenseitate', '転生したて', 'F', 0.46, 0.55, ['basic'], 'ネクタイのまま来ちゃった！ 異世界一年生！'),
+  npc('npc_hiyoko', 'ひよこ', 'F', 0.44, 0.53, ['terms'], 'ちいさな体に大きな夢！ ぴよぴよ参戦！'),
+  root('root_basic', '確認したつもり', 0.78, 0.29, ['basic'], '「確認しました！」……本当に？ 自信だけは満点のルートコーズ！', { jitter: 0.3 }),
+  root('root_mgmt', '計画は頭の中', 0.82, 0.4, ['mgmt'], '計画は全部頭の中！ 答えも頭の中から出てくるか！？'),
+  root('root_design', 'テストベースはどこ', 0.79, 0.35, ['design'], 'テストベースを探して三千里！ 分析・設計で勝負だ！', { weak: ['basic'] }),
+  root('root_tech', '性能はリリース後に', 0.68, 0.2, ['tech'], '速さだけなら世界一！ ……正確さはリリース後に！', { jitter: 0.3 }),
+  root('root_auto', '自動化すれば全部解決', 0.8, 0.34, ['auto'], '毎回きっかり同じ速さ！ 機械仕掛けのルートコーズ！', { jitter: 0 }),
+  root('root_agile', '品質はQAの担当', 0.78, 0.35, ['agile'], '品質はQAに丸投げ！ でもクイズは自分で答えるらしい！', { weak: ['mgmt'] }),
+  root('root_ai', 'AIが言うなら正しい', 0.74, 0.23, ['ai'], 'AIの答えを即コピペ！ その答え、確かめた！？'),
+  root('root_domain', '実機は使っていません', 0.79, 0.36, ['domain'], 'エミュレーターで鍛えた反射神経！ 実機の問題は苦手！？'),
+  root('root_terms', '言葉がそろっていない', 0.8, 0.34, ['terms'], '同じものを別の名前で呼ぶ男！ 用語の問題なら負けない！'),
+  root('final', 'テストはあとでいっか', 0.9, 0.26, ['basic', 'mgmt', 'design', 'tech', 'auto', 'agile', 'ai', 'domain', 'terms'], 'すべてのバグの大元！ 最強のルートコーズが、闘技場に降臨！'),
+];
+export const ROOT_IDS = CONTESTANTS.filter(c => c.kind === 'root').map(c => c.id);
+const BY_ID = new Map(CONTESTANTS.map(c => [c.id, c] as const));
+export const contestant = (id: string): Contestant => BY_ID.get(id)!;
+
+export const LEAGUES: Record<LeagueId, League> = {
+  unit: {
+    name: '単体組', fee: 100, emblem: 'league_unit.webp', forms: ['ox', 'choice'], mix: { hard: 0, normal: 6 },
+    seats: ['npc_pairwise', 'npc_sa_ojisan', 'npc_ponzu', 'npc_mikan', 'npc_hajimete', 'npc_yakin', 'npc_checklist', 'npc_logyomi', 'npc_minarai', 'npc_tenseitate', 'npc_hiyoko'],
+  },
+  integration: {
+    name: '結合組', fee: 200, emblem: 'league_integration.webp', forms: ['ox', 'choice', 'calc', 'multi'], mix: { hard: 3, normal: 8 },
+    seats: ['npc_ota', 'npc_usako', 'npc_regre', 'npc_kyun', 'npc_boundary', 'npc_explorer', 'npc_nanashi', 'npc_pairwise', 'npc_sa_ojisan'],
+  },
+  system: {
+    name: '総合組', fee: 300, emblem: 'league_system.webp', forms: ['ox', 'choice', 'calc', 'multi', 'order', 'match'], mix: { hard: 7, normal: 6 },
+    seats: [...ROOT_IDS, 'npc_rin', 'npc_decision', 'npc_ota', 'npc_usako', 'npc_regre'],
+  },
+};
+
+/** 分野の名前（入場の紹介・賢者の称号） */
+export const GENRE_LABEL: Record<GenreId, string> = {
+  basic: 'テストの基礎', mgmt: 'マネジメント', design: '分析・設計', tech: '技術・非機能', auto: '自動化',
+  agile: 'アジャイル', ai: 'AI', domain: '分野別', terms: '用語',
+};
+
+// ===== 乱数（大会の種から決める） =====
+/** 文字列から32ビットの数を作る（FNV-1a） */
+function hash(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+/** 種から決まる乱数（mulberry32） */
+export function seededRng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function shuffle<T>(items: readonly T[], rng: () => number): T[] {
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// ===== 問題と点 =====
+const QUESTION_BY_ID = new Map(ALL_QUESTIONS.map(q => [q.id, q] as const));
+export const questionOf = (id: string): QuizQuestion => QUESTION_BY_ID.get(id)!;
+
+/** 制限時間（秒）。戦闘と同じ決め方（読む時間＋考える時間の1.5倍） */
+export const limitOf = (q: QuizQuestion): number => Math.ceil(Math.ceil(readSeconds(q) + thinkSeconds(q, DEFAULT_CONFIG)) * GRACE_RATIO);
+
+/** 1問の答え。elapsed は答えるまでの秒数（時間切れなら制限時間） */
+export type Mark = { correct: boolean; elapsed: number; timedOut?: boolean };
+
+/** 1問の点：正解で 100×(1−答えるまでの時間÷制限時間÷2) を切り捨て（50〜100）。まちがい・時間切れは0。決勝は1.5倍 */
+export function scoreOf(m: Mark, limit: number, final: boolean): number {
+  if (!m.correct) return 0;
+  const base = 100 * (1 - Math.min(1, Math.max(0, m.elapsed / limit)) / 2);
+  return Math.floor(final ? base * FINAL_MULTIPLIER : base);
+}
+
+/** 相手が1問に答える：分野・難しさ・答え方で正解の見込みを上げ下げし、答える時間を決める */
+export function npcAnswer(c: Contestant, q: QuizQuestion, limit: number, rng: () => number): Mark {
+  const form = formOf(q);
+  const heavy = HEAVY_FORMS.includes(form);
+  let p = c.accuracy + DIFF_ADJ[difficulty(q.id)] - (heavy ? 0.05 : 0);
+  if (c.fav.includes(q.genre)) p += FAV_BONUS;
+  if (c.weak?.includes(q.genre)) p -= WEAK_MINUS;
+  p = Math.min(0.98, Math.max(0.05, p));
+  const correct = rng() < p;
+  // 答える時間：平均のまわりでぶらす。難しい・手間のかかる問題は遅く、まちがえるときは迷って遅い
+  let f = c.speed * (1 + c.jitter * (rng() - 0.5)) + (difficulty(q.id) === 'hard' ? 0.06 : 0) + (heavy ? 0.08 : 0);
+  if (!correct) {
+    f += 0.12;
+    // まちがえるときの3割は、決めきれずに時間切れ
+    if (rng() < 0.3) return { correct: false, elapsed: limit, timedOut: true };
+  }
+  const elapsed = Math.round(Math.min(0.97, Math.max(0.06, f)) * limit * 10) / 10;
+  return { correct, elapsed };
+}
+
+// ===== 大会 =====
+export type Tournament = {
+  /** 乱数の種。席・問題・相手の答えはここから決まる */
+  seed: number;
+  league: LeagueId;
+  /** 8つの席（自分は PLAYER） */
+  seats: string[];
+  /** 予選8問と決勝6問の問題の ID */
+  questions: string[];
+  /** 自分の答え（答えた順） */
+  player: Mark[];
+};
+
+/**
+ * 大会を組む：組の候補から相手を7人選び、問題を14問選ぶ。問題は言の葉の書庫の用語も入れた全部のジャンルから、
+ * 組の答え方と難しさで選び、まだ答えていない問題を先にする。allow は出してよい問題（まだ開いていない答え方を除く）
+ */
+export function startTournament(league: LeagueId, seed: number, seen: Seen, allow: (q: QuizQuestion) => boolean = () => true): Tournament {
+  const rng = seededRng(seed);
+  const L = LEAGUES[league];
+  const others = shuffle(L.seats, rng).slice(0, SEATS - 1);
+  // 自分の席は、並びのどこかに入れる（毎回左端だと、席の並びが同じに見える）
+  const at = Math.floor(rng() * SEATS);
+  const seats = [...others.slice(0, at), PLAYER, ...others.slice(at)];
+  const total = PRELIM_QUESTIONS + FINAL_QUESTIONS;
+  const pool = ALL_QUESTIONS.filter(q => L.forms.includes(formOf(q)) && allow(q) && (L.mix.hard > 0 || difficulty(q.id) !== 'hard'));
+  const order = freshOrder(pool, seen, rng);
+  const of = (d: Difficulty) => order.filter(q => difficulty(q.id) === d);
+  const hard = of('hard').slice(0, L.mix.hard);
+  const normal = of('normal').slice(0, L.mix.normal);
+  const taken = new Set([...hard, ...normal]);
+  const rest = order.filter(q => !taken.has(q));
+  const chosen = [...hard, ...normal, ...rest].slice(0, total);
+  // 難しい問題が決勝に寄るよう、予選は易しい順、決勝は残りを混ぜる
+  const rank = (q: QuizQuestion) => ({ easy: 0, normal: 1, hard: 2 })[difficulty(q.id)];
+  const sorted = [...chosen].sort((a, b) => rank(a) - rank(b));
+  const prelim = shuffle(sorted.slice(0, PRELIM_QUESTIONS), rng);
+  const final = shuffle(sorted.slice(PRELIM_QUESTIONS), rng);
+  return { seed, league, seats, questions: [...prelim, ...final].map(q => q.id), player: [] };
+}
+
+/** 席の、i 問目の答え（自分はまだ答えていなければ undefined） */
+export function markOf(t: Tournament, seat: string, i: number): Mark | undefined {
+  if (seat === PLAYER) return t.player[i];
+  const q = questionOf(t.questions[i]);
+  return npcAnswer(contestant(seat), q, limitOf(q), seededRng(hash(`${t.seed}:${seat}:${i}`)));
+}
+
+export type Row = { id: string; points: number; correct: number; time: number; marks: (Mark | undefined)[] };
+
+const byStanding = (a: Row, b: Row) => b.points - a.points || b.correct - a.correct || a.time - b.time;
+
+/**
+ * 予選・決勝の順位の表。upTo まで（省略すると、その回の全問）の答えで数える。
+ * 点 → 正解の数 → 答えた時間の合計の順。それも同じなら、ほかの席を先に出す（自分が並んだだけで抜いたように見せない）
+ */
+export function roundRows(t: Tournament, round: 'prelim' | 'final', upTo?: number): Row[] {
+  const start = round === 'prelim' ? 0 : PRELIM_QUESTIONS;
+  const count = round === 'prelim' ? PRELIM_QUESTIONS : FINAL_QUESTIONS;
+  const n = Math.min(count, upTo ?? count);
+  const seats = round === 'prelim' ? t.seats : finalists(t);
+  const rows = seats.map(id => {
+    const marks = Array.from({ length: n }, (_, k) => markOf(t, id, start + k));
+    let points = 0, correct = 0, time = 0;
+    marks.forEach((m, k) => {
+      if (!m) return;
+      const q = questionOf(t.questions[start + k]);
+      points += scoreOf(m, limitOf(q), round === 'final');
+      if (m.correct) correct++;
+      time += m.elapsed;
+    });
+    return { id, points, correct, time: Math.round(time * 10) / 10, marks };
+  });
+  return rows.sort((a, b) => byStanding(a, b) || Number(a.id === PLAYER) - Number(b.id === PLAYER));
+}
+
+/** 予選の上位4人（決勝に進む席） */
+export function finalists(t: Tournament): string[] {
+  return roundRows(t, 'prelim').slice(0, FINALISTS).map(r => r.id);
+}
+
+/** 自分の順位：決勝に進んでいれば決勝の順位（1〜4）、予選で落ちていれば予選の順位（5〜8） */
+export function placing(t: Tournament): { place: number; finalist: boolean; prelimPlace: number; order: string[] } {
+  const prelim = roundRows(t, 'prelim').map(r => r.id);
+  const prelimPlace = prelim.indexOf(PLAYER) + 1;
+  const top = prelim.slice(0, FINALISTS);
+  const finalOrder = top.includes(PLAYER) && t.player.length > PRELIM_QUESTIONS ? roundRows(t, 'final').map(r => r.id) : top;
+  const order = [...finalOrder, ...prelim.slice(FINALISTS)];
+  return { place: order.indexOf(PLAYER) + 1, finalist: prelimPlace <= FINALISTS, prelimPlace, order };
+}
+
+/** 1問ごとに、正解した席の中でいちばん速かったか（自分の数） */
+function fastestCount(t: Tournament): number {
+  let n = 0;
+  t.player.forEach((m, i) => {
+    if (!m.correct) return;
+    const final = i >= PRELIM_QUESTIONS;
+    const seats = final ? finalists(t) : t.seats;
+    const beat = seats.every(s => s === PLAYER || !(markOf(t, s, i)?.correct && markOf(t, s, i)!.elapsed < m.elapsed));
+    if (beat) n++;
+  });
+  return n;
+}
+
+// ===== 記録 =====
+export type ArenaRecord = {
+  /** いまの組と、いちばん上まで行った組 */
+  league: LeagueId;
+  best: LeagueId;
+  /** 大会に出た回数・優勝・準優勝の回数 */
+  entries: number;
+  wins: number;
+  runnerUps: number;
+  /** 続けて優勝している回数と、いちばん長い連覇 */
+  streak: number;
+  bestStreak: number;
+  /** 続けて予選で落ちた回数（2回で組が下がる） */
+  outs: number;
+  /** 1回の大会でいちばん高い点（予選＋決勝） */
+  bestScore: number;
+  /** 正解した人の中でいちばん速かった問題の数（合わせて） */
+  fastest: number;
+  /** 分野ごとに大会で正解した数 */
+  genre: Partial<Record<GenreId, number>>;
+  /** 同じ大会で順位で上回ったルートコーズ */
+  beaten: string[];
+  /** 持っている称号と、名乗っている称号 */
+  titles: TitleId[];
+  wearing: TitleId | null;
+  /** 総合組の現役の王者（最終防衛線） */
+  champion: boolean;
+  /** お試し（挑戦料なしの最初の1回）を使った */
+  trialUsed: boolean;
+  /** 実況のおねーさんのチュートリアルを聞いた */
+  toldIntro: boolean;
+  /** 答え方ごとの、答えた数と秒数の合計（本物の転生者のゴーストを作るときに使う） */
+  times: Partial<Record<Form, { n: number; sum: number }>>;
+};
+
+export function newArena(): ArenaRecord {
+  return {
+    league: 'unit', best: 'unit', entries: 0, wins: 0, runnerUps: 0, streak: 0, bestStreak: 0, outs: 0, bestScore: 0, fastest: 0,
+    genre: {}, beaten: [], titles: [], wearing: null, champion: false, trialUsed: false, toldIntro: false, times: {},
+  };
+}
+
+/** 記録（Save の arena）を読む。無い・おかしい値は、はじめの値に直す */
+export function arenaOf(s: { arena?: unknown }): ArenaRecord {
+  const d = (s.arena && typeof s.arena === 'object' ? s.arena : {}) as Record<string, unknown>;
+  const base = newArena();
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+  const league = (v: unknown): LeagueId => (LEAGUE_IDS.includes(v as LeagueId) ? (v as LeagueId) : 'unit');
+  const titles = Array.isArray(d.titles) ? (d.titles.filter(x => typeof x === 'string' && x in TITLES) as TitleId[]) : [];
+  const genre: ArenaRecord['genre'] = {};
+  if (d.genre && typeof d.genre === 'object') for (const [g, v] of Object.entries(d.genre)) if (g in GENRE_LABEL && typeof v === 'number' && v >= 0) genre[g as GenreId] = Math.floor(v);
+  const times: ArenaRecord['times'] = {};
+  if (d.times && typeof d.times === 'object') {
+    for (const [f, v] of Object.entries(d.times as Record<string, { n?: unknown; sum?: unknown }>)) {
+      if (v && typeof v.n === 'number' && typeof v.sum === 'number') times[f as Form] = { n: v.n, sum: v.sum };
+    }
+  }
+  const wearing = typeof d.wearing === 'string' && titles.includes(d.wearing as TitleId) ? (d.wearing as TitleId) : null;
+  return {
+    ...base,
+    league: league(d.league), best: league(d.best),
+    entries: num(d.entries), wins: num(d.wins), runnerUps: num(d.runnerUps), streak: num(d.streak), bestStreak: num(d.bestStreak),
+    outs: num(d.outs), bestScore: num(d.bestScore), fastest: num(d.fastest),
+    genre, times, titles, wearing,
+    beaten: Array.isArray(d.beaten) ? d.beaten.filter((x): x is string => typeof x === 'string' && ROOT_IDS.includes(x)) : [],
+    champion: d.champion === true && titles.includes('guardian'),
+    trialUsed: d.trialUsed === true,
+    toldIntro: d.toldIntro === true,
+  };
+}
+
+/** 挑戦料。最初の1回はお試しで無料 */
+export const entryFee = (rec: ArenaRecord, league: LeagueId): number => (rec.trialUsed ? LEAGUES[league].fee : 0);
+/** 持っている賞金で、いまの組に挑めるか */
+export const canEnter = (rec: ArenaRecord, money: number): boolean => money >= entryFee(rec, rec.league);
+
+/** 答えた秒数を、答え方ごとに足す */
+export function recordTimes(times: ArenaRecord['times'], t: Tournament): ArenaRecord['times'] {
+  const next = { ...times };
+  t.player.forEach((m, i) => {
+    const f = formOf(questionOf(t.questions[i]));
+    const cur = next[f] ?? { n: 0, sum: 0 };
+    next[f] = { n: cur.n + 1, sum: Math.round((cur.sum + m.elapsed) * 10) / 10 };
+  });
+  return next;
+}
+
+/** 大会の結果（称号の条件に使う） */
+export type Outcome = {
+  league: LeagueId;
+  place: number;
+  finalist: boolean;
+  prelimPlace: number;
+  /** 答えた問題を全部正解した */
+  perfect: boolean;
+  /** 予選の最初の3問をまちがえた */
+  earlyMiss: boolean;
+  /** 答えた問題の全部で、いちばん速く正解した */
+  allFastest: boolean;
+};
+
+const step = (l: LeagueId, d: number): LeagueId => LEAGUE_IDS[Math.min(LEAGUE_IDS.length - 1, Math.max(0, LEAGUE_IDS.indexOf(l) + d))];
+
+/**
+ * 大会を終えて、記録を書きかえる：戦績・組の上がり下がり・称号。
+ * 返す earned は、この大会で新しく手に入れた称号（現役の王者を取り直したときも入る）
+ */
+export function settle(rec: ArenaRecord, t: Tournament): {
+  record: ArenaRecord; earned: TitleId[]; place: number; finalist: boolean; score: number;
+  promoted?: LeagueId; demoted?: LeagueId; lostChampion?: boolean;
+} {
+  const p = placing(t);
+  const won = p.place === 1;
+  const score = roundRows(t, 'prelim').find(r => r.id === PLAYER)!.points + (p.finalist && t.player.length > PRELIM_QUESTIONS ? roundRows(t, 'final').find(r => r.id === PLAYER)!.points : 0);
+  const fast = fastestCount(t);
+  const genre = { ...rec.genre };
+  t.player.forEach((m, i) => {
+    if (!m.correct) return;
+    const g = questionOf(t.questions[i]).genre;
+    genre[g] = (genre[g] ?? 0) + 1;
+  });
+  const beaten = new Set(rec.beaten);
+  for (const id of p.order.slice(p.place)) if (ROOT_IDS.includes(id)) beaten.add(id);
+  const outs = p.finalist ? 0 : rec.outs + 1;
+  let league = rec.league;
+  let promoted: LeagueId | undefined;
+  let demoted: LeagueId | undefined;
+  let nextOuts = outs;
+  if (won && step(t.league, 1) !== t.league) {
+    league = promoted = step(t.league, 1);
+  } else if (outs >= DEMOTE_OUTS) {
+    nextOuts = 0;
+    if (step(t.league, -1) !== t.league) league = demoted = step(t.league, -1);
+  } else league = t.league;
+  // 総合組の現役の王者：総合組で優勝すると名乗れ、総合組で優勝を逃すと外れる
+  const wasChampion = rec.champion;
+  const champion = t.league === 'system' ? won : rec.champion;
+  const lostChampion = wasChampion && !champion;
+  const streak = won ? rec.streak + 1 : 0;
+  let titles = rec.titles.filter(id => id !== 'guardian' || champion);
+  const record: ArenaRecord = {
+    ...rec,
+    league,
+    best: LEAGUE_IDS.indexOf(league) > LEAGUE_IDS.indexOf(rec.best) ? league : rec.best,
+    entries: rec.entries + 1,
+    wins: rec.wins + (won ? 1 : 0),
+    runnerUps: rec.runnerUps + (p.place === 2 ? 1 : 0),
+    streak,
+    bestStreak: Math.max(rec.bestStreak, streak),
+    outs: nextOuts,
+    bestScore: Math.max(rec.bestScore, score),
+    fastest: rec.fastest + fast,
+    genre,
+    beaten: ROOT_IDS.filter(id => beaten.has(id)),
+    champion,
+    trialUsed: true,
+    times: recordTimes(rec.times, t),
+    titles,
+    wearing: rec.wearing && (rec.wearing !== 'guardian' || champion) ? rec.wearing : null,
+  };
+  const outcome: Outcome = {
+    league: t.league, place: p.place, finalist: p.finalist, prelimPlace: p.prelimPlace,
+    perfect: t.player.length > 0 && t.player.every(m => m.correct),
+    earlyMiss: t.player.slice(0, 3).length === 3 && t.player.slice(0, 3).every(m => !m.correct),
+    allFastest: t.player.length > 0 && fast === t.player.length,
+  };
+  const earned = newTitles(record, outcome);
+  titles = [...titles, ...earned];
+  return {
+    record: { ...record, titles }, earned, place: p.place, finalist: p.finalist, score,
+    ...(promoted ? { promoted } : {}), ...(demoted ? { demoted } : {}), ...(lostChampion ? { lostChampion } : {}),
+  };
+}

@@ -4,6 +4,7 @@ import { REGIONS } from './content';
 import type { DifficultyMix, Seen } from './pool';
 import type { ItemId } from './items';
 import type { VowId } from './battle';
+import type { ArenaRecord } from './arena';
 
 // 階級はギルドのランク（F→S）。貢献度を貯めて昇格試験に受かると上がる。下がらない
 export const RANKS = ['F', 'E', 'D', 'C', 'B', 'A', 'S'] as const;
@@ -133,6 +134,8 @@ export type Save = {
   trueEnding: boolean;
   /** 手に入れてから、まだ図鑑を開いて見ていないカードの番号（図鑑のボタンとカードに NEW の印を出す） */
   unseenCards: number[];
+  /** 闘技場の記録（組・戦績・称号）。読むときは src/arena.ts の arenaOf で、無い・おかしい値をはじめの値に直す */
+  arena?: ArenaRecord;
 };
 
 export function newSave(name: string): Save {

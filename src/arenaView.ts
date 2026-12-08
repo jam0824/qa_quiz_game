@@ -1,0 +1,714 @@
+// 闘技場の画面：入口（はじめては実況のおねーさんの説明）→ 入場 → 予選 → 予選の結果 → 決勝 → 結果（称号・共有）。記録（称号の一覧・戦績）。
+// 大会の問題は戦闘の画面（battleView の昇格試験と同じ出し方）で出し、戦場に8人の席を重ねる。
+// 画面の部品（render など）は main.ts から ArenaCtx で受け取る（main.ts の変更を小さくするため）
+import './arena.css';
+import {
+  LEAGUES, LEAGUE_IDS, PLAYER, PRELIM_QUESTIONS, FINAL_QUESTIONS, FINALISTS, GENRE_LABEL, SHORT_NAMES,
+  arenaOf, canEnter, contestant, entryFee, finalists, limitOf, markOf, placing, questionOf, roundRows, settle, startTournament,
+  type ArenaRecord, type LeagueId, type Mark, type Tournament,
+} from './arena';
+import { TITLES, TITLE_GROUPS, TITLE_IDS, type Tier, type TitleId } from './arenaTitles';
+import * as AL from './arenaLines';
+import { ANNOUNCER, ANNOUNCER_FACES, ANNOUNCER_STANDS, fill, type Cheer, type Line } from './arenaLines';
+import { asset, esc, type BattleOptions, type BattleOutcome } from './battleView';
+import { DEFAULT_CONFIG } from './battle';
+import type { QuizQuestion } from './questions';
+import type { Save } from './progress';
+import { pickLine } from './lines';
+import { gold } from './gold';
+import { UI_ART } from './uiArt';
+import { playMusic, playSe, stopMusic, type MusicId } from './audio';
+import { wait, reducedMotion } from './effects';
+
+export type ArenaCtx = {
+  render: (id: string, html: string, handlers?: Record<string, (el: HTMLElement) => void>, onShown?: () => void) => void;
+  save: () => Save;
+  persist: (s: Save) => void;
+  /** ギルドへ戻る */
+  toGuild: () => void;
+  /** 派手な演出を出すか（?fx=off で短くする） */
+  fx: () => boolean;
+  /** 出してよい問題（まだ開いていない答え方を除く） */
+  allow: (q: QuizQuestion) => boolean;
+  /** 戦闘の画面で問題を出す（答えは記録に残す） */
+  fight: (o: BattleOptions) => Promise<BattleOutcome>;
+};
+let ctx: ArenaCtx;
+export const installArena = (c: ArenaCtx) => (ctx = c);
+
+// ===== 素材 =====
+const PORTRAIT = '(max-aspect-ratio: 4/5)';
+const tall = () => matchMedia(PORTRAIT).matches;
+const BG = { prelim: 'bg_arena', final: 'bg_arena_final' } as const;
+const bgFile = (which: keyof typeof BG, t = tall()) => `${BG[which]}_${t ? 'tall' : 'wide'}.webp`;
+const PLATES: Record<Tier, string> = { bronze: 'arena/plate_bronze.webp', silver: 'arena/plate_silver.webp', gold: 'arena/plate_gold.webp', rainbow: 'arena/plate_rainbow.webp' };
+const WORDS = {
+  prelim: 'arena/word_prelim.webp', final: 'arena/word_final.webp', last: 'arena/word_last.webp', pass: 'arena/word_pass.webp', out: 'arena/word_out.webp',
+  champion: 'arena/word_champion.webp', runnerup: 'arena/word_runnerup.webp', title: 'arena/word_title.webp', promote: 'arena/word_promote.webp',
+  fastest: 'arena/word_fastest.webp', reversal: 'arena/word_reversal.webp',
+} as const;
+const PLAYER_SEAT = 'arena/seat_player.webp';
+const SHARE_FRAME = 'arena/share_frame.webp';
+/** 先に読んでおく絵（闘技場に入ったときに読む） */
+export const ARENA_IMAGES = [
+  ...Object.values(ANNOUNCER_STANDS), ...Object.values(ANNOUNCER_FACES), ...Object.values(PLATES), ...Object.values(WORDS),
+  ...LEAGUE_IDS.map(l => `arena/${LEAGUES[l].emblem}`), PLAYER_SEAT, SHARE_FRAME,
+  bgFile('prelim', false), bgFile('prelim', true), bgFile('final', false), bgFile('final', true),
+];
+let preloaded = false;
+function preloadArena() {
+  if (preloaded) return;
+  preloaded = true;
+  for (const name of ARENA_IMAGES) new Image().src = asset(name);
+  for (const c of LEAGUE_IDS.flatMap(l => LEAGUES[l].seats)) new Image().src = asset(contestant(c).face);
+}
+
+// ===== 部品 =====
+const rec = (): ArenaRecord => arenaOf(ctx.save());
+const setRec = (r: ArenaRecord) => ctx.persist({ ...ctx.save(), arena: r });
+const playerName = () => ctx.save().name || '名無しの転生者';
+const coin = () => `<img class="m-coin" src="${asset(UI_ART.coin)}" alt="">`;
+const btn = (act: string, label: string, cls = 'big-button', extra = '') => `<button class="${cls}" data-act="${act}" ${extra}>${label}</button>`;
+const backBtn = (act: string, label: string) => `<button class="m-back" data-act="${act}" aria-label="${label}"><span aria-hidden="true">◀</span><span class="m-back-label">${label}</span></button>`;
+const bgPicture = (which: keyof typeof BG, cls = 'm-bg') =>
+  `<picture class="a-bg-pic"><source media="${PORTRAIT}" srcset="${asset(bgFile(which, true))}"><img class="${cls}" src="${asset(bgFile(which, false))}" alt=""></picture>`;
+const shade = () => '<div class="m-shade a-shade"></div>';
+const vars = (extra: Record<string, string | number> = {}) => ({ name: playerName(), ...extra });
+const say = (line: Line, v: Record<string, string | number> = {}): Line => [fill(line[0], vars(v)), line[1]];
+const pick = (key: string, list: readonly Line[], v: Record<string, string | number> = {}): Line => say(pickLine(`arena:${key}`, list), v);
+const pickText = (key: string, list: readonly string[]) => pickLine(`arena:${key}`, list);
+/** 実況のおねーさんの台詞の窓（顔のアイコンつき。立ち絵を出す画面では顔を隠す） */
+const call = ([text, mood]: Line) => `
+  <div class="m-bottom"><div class="window m-talk a-talk"><img class="m-goddess is-announcer" src="${asset(ANNOUNCER_FACES[mood])}" alt="${ANNOUNCER}"><div class="m-talk-body"><b class="a-announcer-name">${AL.ANNOUNCER_ROLE} ${ANNOUNCER}</b><p>${text}</p></div></div></div>`;
+const stand = (mood: Cheer, cls = '') => `<img class="a-stand ${cls}" src="${asset(ANNOUNCER_STANDS[mood])}" alt="">`;
+const tapNext = () => `<button class="m-tap-next" data-act="next" data-focus aria-label="次へ"><span class="m-next-mark" aria-hidden="true">▼</span></button>`;
+const emblem = (l: LeagueId, cls = '') => `<img class="a-emblem ${cls}" src="${asset(`arena/${LEAGUES[l].emblem}`)}" alt="${LEAGUES[l].name}">`;
+/** 称号の札（絵の上に名前の字を重ねる） */
+export const plate = (id: TitleId, cls = '') => {
+  const t = TITLES[id];
+  return `<span class="a-plate t-${t.tier} ${cls}" style="--plate: url('${asset(PLATES[t.tier])}')"><span>${esc(t.name)}</span></span>`;
+};
+const titleTag = (id: TitleId | null) => (id ? `【${TITLES[id].name}】` : '');
+const wordImg = (w: keyof typeof WORDS, cls = '') => `<img class="a-word ${cls}" src="${asset(WORDS[w])}" alt="">`;
+
+// ===== 大会の途中（読み込み直しても続きから） =====
+const MATCH_KEY = 'qa-isekai-quest/arena-match';
+function storeMatch(t: Tournament | null) {
+  try {
+    if (t) localStorage.setItem(MATCH_KEY, JSON.stringify(t));
+    else localStorage.removeItem(MATCH_KEY);
+  } catch {
+    // 覚えておけなくても、大会は続けられる
+  }
+}
+/** はじめから遊ぶときに、前の記録の大会の途中を消す */
+export const clearArenaMatch = () => storeMatch(null);
+function loadMatch(): Tournament | null {
+  try {
+    const raw = localStorage.getItem(MATCH_KEY);
+    if (!raw) return null;
+    const t = JSON.parse(raw) as Tournament;
+    const ok = LEAGUE_IDS.includes(t.league) && Array.isArray(t.seats) && t.seats.includes(PLAYER) && Array.isArray(t.questions)
+      && t.questions.length === PRELIM_QUESTIONS + FINAL_QUESTIONS && t.questions.every(id => !!questionOf(id)) && Array.isArray(t.player)
+      && t.seats.every(s => s === PLAYER || !!contestant(s));
+    return ok ? t : null;
+  } catch {
+    return null;
+  }
+}
+
+// ===== 入口 =====
+/** ギルドから闘技場へ。はじめては実況のおねーさんが説明する。大会の途中なら、その続きから */
+export function arenaEntry() {
+  preloadArena();
+  if (!rec().toldIntro) return tutorial(0);
+  lobby();
+}
+
+function tutorial(i: number, prev?: Cheer) {
+  const line = say(AL.TUTORIAL[i], { fee: gold(LEAGUES.unit.fee) });
+  ctx.render('arena-talk', `
+    ${bgPicture('prelim')}${shade()}
+    ${prev && prev !== line[1] && ctx.fx() ? stand(prev, 'big fade-out') : ''}${stand(line[1], `big${prev && prev !== line[1] && ctx.fx() ? ' fade-in' : i === 0 ? ' enter' : ''}`)}
+    ${i === 0 ? `<div class="a-hall-title">${emblem('system', 'hall')}<b>ギルド闘技場</b></div>` : ''}
+    ${tapNext()}
+    ${call(line)}`, {
+    next: () => {
+      if (i + 1 < AL.TUTORIAL.length) tutorial(i + 1, line[1]);
+      else {
+        setRec({ ...rec(), toldIntro: true });
+        lobby();
+      }
+    },
+  });
+}
+
+function lobby(line?: Line) {
+  const r = rec();
+  const s = ctx.save();
+  const pending = loadMatch();
+  const L = LEAGUES[r.league];
+  const fee = entryFee(r, r.league);
+  const can = canEnter(r, s.money);
+  line ??= pending ? ['大会の途中ですよ！ 続きから戦いましょう！', 'point'] : !can ? pick('poor', AL.LOBBY_POOR) : r.champion ? pick('champ', AL.LOBBY_CHAMPION) : pick('lobby', AL.LOBBY);
+  const forms = r.league === 'unit' ? '4択・○×' : r.league === 'integration' ? '4択・○×・計算・2つ選べ' : 'すべての答え方（並べ替え・組み合わせも）';
+  ctx.render('arena', `
+    ${bgPicture('prelim')}${shade()}
+    ${stand(line[1])}
+    ${backBtn('back', 'ギルドへ')}
+    <div class="m-center with-clerk a-lobby-wrap">
+      <div class="window m-card a-lobby">
+        <div class="m-accept-head">ギルド闘技場</div>
+        <div class="a-lobby-body">
+          ${emblem(r.league, 'big')}
+          <div class="a-lobby-info">
+            <h2>${L.name}${r.champion ? '<span class="a-champ-tag">最終防衛線</span>' : ''}</h2>
+            <dl class="m-dl">
+              <dt>出題</dt><dd>全部の分野から ${PRELIM_QUESTIONS + FINAL_QUESTIONS}問（${forms}）</dd>
+              <dt>挑戦料</dt><dd class="a-money">${fee ? `${coin()}${gold(fee)}` : '<b class="a-free">お試し 無料</b>'}</dd>
+              <dt>賞金</dt><dd class="a-money${can ? '' : ' short'}">${coin()}${gold(s.money)}</dd>
+              <dt>名乗る称号</dt><dd>${r.wearing ? plate(r.wearing, 'small') : '<span class="a-none">なし</span>'}</dd>
+              <dt>戦績</dt><dd>${r.entries}戦 ・ 優勝${r.wins}回 ・ 最長${r.bestStreak}連覇</dd>
+            </dl>
+          </div>
+        </div>
+        <div class="m-accept-buttons">
+          ${btn('records', '称号・記録', 'big-button sub')}
+          ${pending ? btn('resume', '大会の続きから', 'big-button', 'data-focus') : btn('go', fee ? `挑戦する（${gold(fee)}）` : '挑戦する（無料）', 'big-button', `data-focus${can ? '' : ' disabled'}`)}
+        </div>
+      </div>
+    </div>
+    ${call(line)}`, {
+    back: () => ctx.toGuild(),
+    records: () => records(),
+    resume: () => pending && resumeMatch(pending),
+    go: () => enter(),
+  });
+}
+
+/** 挑戦料を払って大会を組み、入場へ */
+function enter() {
+  const r = rec();
+  const s = ctx.save();
+  if (!canEnter(r, s.money)) return lobby();
+  const fee = entryFee(r, r.league);
+  // お試しは、払った時点で使ったことにする（読み込み直して、もう一度お試しにできないように）
+  ctx.persist({ ...s, money: s.money - fee, arena: { ...r, trialUsed: true } });
+  if (fee) playSe('coin');
+  const seed = (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
+  const t = startTournament(r.league, seed, ctx.save().seen, ctx.allow);
+  storeMatch(t);
+  entrance(t, 0);
+}
+
+/** 入場の札。i は並びの何番目か（順に飛び込んでくる） */
+function seatCard(id: string, i: number, spot: boolean) {
+  const attrs = `style="--i:${i}"`;
+  if (id === PLAYER) {
+    const w = rec().wearing;
+    return `<div class="a-card me${spot ? ' spot' : ''}" ${attrs}><img class="a-face" src="${asset(PLAYER_SEAT)}" alt=""><b>${esc(playerName())}</b>${w ? plate(w, 'tiny') : '<small class="a-tag">あなた</small>'}</div>`;
+  }
+  const c = contestant(id);
+  const tag = c.kind === 'root' ? '<small class="a-tag root">ルートコーズ</small>' : `<small class="a-tag">${c.rank}ランク</small>`;
+  return `<div class="a-card ${c.kind}" ${attrs}><img class="a-face" src="${asset(c.face)}" alt=""><b>${esc(c.name)}</b>${tag}<small class="a-fav">得意：${c.fav.length > 3 ? '全分野' : c.fav.map(g => GENRE_LABEL[g]).join('・')}</small></div>`;
+}
+
+/** 入場：8人の札が順に出てくる。step 0 は呼び込み、step 1 は自分の紹介、step 2 で予選へ */
+function entrance(t: Tournament, step: number) {
+  const L = LEAGUES[t.league];
+  const line = step === 0 ? pick('entrance', AL.ENTRANCE, { league: L.name }) : pick('entrance-me', AL.ENTRANCE_PLAYER, { title: titleTag(rec().wearing) });
+  if (step === 0) playSe('rankup');
+  ctx.render(step === 0 ? 'arena-entrance' : 'arena-entrance2', `
+    ${bgPicture('prelim')}${shade()}
+    <div class="a-entrance${step === 0 ? ' fly' : ' still'}">
+      <div class="a-entrance-head">${emblem(t.league)}<b>${L.name} 大会</b></div>
+      <div class="a-cards">${t.seats.map((id, i) => seatCard(id, i, step === 1 && id === PLAYER)).join('')}</div>
+      <div class="m-accept-buttons">${step === 1 ? btn('go', '予選開始！', 'big-button', 'data-focus') : btn('next', '次へ', 'big-button', 'data-focus')}</div>
+    </div>
+    ${call(line)}`, {
+    next: () => entrance(t, 1),
+    go: () => void round(t, 'prelim'),
+  });
+}
+
+/** 大会の途中から：予選か決勝の、まだ答えていない問題から */
+function resumeMatch(t: Tournament) {
+  if (t.player.length < PRELIM_QUESTIONS) return void round(t, 'prelim');
+  const inFinal = finalists(t).includes(PLAYER);
+  if (!inFinal) return finish(t);
+  if (t.player.length === PRELIM_QUESTIONS) return prelimResult(t);
+  if (t.player.length < PRELIM_QUESTIONS + FINAL_QUESTIONS) return void round(t, 'final');
+  finish(t);
+}
+
+// ===== 大会（戦闘の画面に席を重ねる） =====
+type Seats = { el: HTMLElement; timers: number[]; leader?: string };
+
+function seatsOverlay(t: Tournament, kind: 'prelim' | 'final'): Seats {
+  document.getElementById('arenaSeats')?.remove();
+  const field = document.getElementById('field')!;
+  const el = document.createElement('div');
+  el.id = 'arenaSeats';
+  el.className = `a-seats ${kind}`;
+  const ids = kind === 'prelim' ? t.seats : finalists(t);
+  el.innerHTML = `<div class="a-seat-row n${ids.length}">${ids.map(id => {
+    const me = id === PLAYER;
+    const c = me ? null : contestant(id);
+    return `<div class="a-seat${me ? ' me' : ` ${c!.kind}`}" data-seat="${id}">
+      <span class="a-seat-rank"></span>
+      <img class="a-seat-face" src="${asset(me ? PLAYER_SEAT : c!.face)}" alt="">
+      <span class="a-seat-light" aria-hidden="true"></span>
+      <span class="a-seat-mark" aria-hidden="true"></span>
+      <b class="a-seat-name"><span class="full">${esc(me ? playerName() : c!.name)}</span><span class="short">${esc(me ? 'あなた' : SHORT_NAMES[id] ?? c!.name)}</span></b>
+      <span class="a-seat-pts">0</span>
+    </div>`;
+  }).join('')}</div>
+  <div class="a-callout" hidden><img src="${asset(ANNOUNCER_FACES.shout)}" alt=""><p></p></div>`;
+  field.appendChild(el);
+  return { el, timers: [] };
+}
+
+/** 席の点と順位を、いまの答えまでで書きかえる */
+function updateSeats(s: Seats, t: Tournament, kind: 'prelim' | 'final', upTo: number) {
+  const rows = roundRows(t, kind, upTo);
+  rows.forEach((r, i) => {
+    const seat = s.el.querySelector<HTMLElement>(`[data-seat="${r.id}"]`);
+    if (!seat) return;
+    seat.querySelector('.a-seat-pts')!.textContent = String(r.points);
+    seat.querySelector('.a-seat-rank')!.textContent = upTo ? `${i + 1}` : '';
+    seat.classList.toggle('lead', upTo > 0 && i === 0 && r.points > 0);
+    seat.classList.toggle('cut', kind === 'prelim' && upTo > 0 && i >= FINALISTS);
+  });
+  return rows;
+}
+
+function callout(s: Seats, [text, mood]: Line) {
+  const box = s.el.querySelector<HTMLElement>('.a-callout')!;
+  box.hidden = false;
+  box.querySelector('img')!.src = asset(ANNOUNCER_FACES[mood]);
+  box.querySelector('p')!.textContent = text;
+  box.classList.remove('pop');
+  void box.offsetWidth;
+  box.classList.add('pop');
+}
+
+/** 大きな書き文字の絵を戦場の真ん中に出す */
+async function slamWord(w: keyof typeof WORDS, ms = 1100) {
+  const field = document.getElementById('field')!;
+  const img = document.createElement('img');
+  img.className = 'a-slam';
+  img.src = asset(WORDS[w]);
+  img.alt = '';
+  field.appendChild(img);
+  await wait(ctx.fx() ? ms : 400);
+  img.remove();
+}
+
+/** 予選・決勝の1回ぶん：まだ答えていない問題を出し、答えるたびに全員の○×と点を見せる */
+async function round(t: Tournament, kind: 'prelim' | 'final') {
+  const start = kind === 'prelim' ? 0 : PRELIM_QUESTIONS;
+  const count = kind === 'prelim' ? PRELIM_QUESTIONS : FINAL_QUESTIONS;
+  const done = Math.max(0, t.player.length - start);
+  const ids = t.questions.slice(start + done, start + count);
+  const final = kind === 'final';
+  const seats = seatsOverlay(t, kind);
+  updateSeats(seats, t, kind, done);
+  const fx = ctx.fx();
+  const music: MusicId = final ? 'boss' : 'exam';
+  let lastLeader = roundRows(t, kind, done)[0]?.id;
+  const out = ctx.fight({
+    kind: 'arena', questions: ids.map(questionOf), enemy: '', taunts: [], inOrder: true,
+    config: { ...DEFAULT_CONFIG, exam: { questions: ids.length, pass: 0 } },
+    bg: bgFile(kind === 'final' ? 'final' : 'prelim'), music, fx,
+    arena: {
+      intro: done ? '大会の続きから！' : pickText(final ? 'final-start' : 'prelim-start', final ? AL.FINAL_START : AL.PRELIM_START),
+      endLabel: final ? '結果発表へ ▶' : '予選の結果へ ▶',
+      sheet: (answered, asking) => {
+        const n = Math.min(count, Math.max(1, done + answered + (asking ? 1 : 0)));
+        const rows = roundRows(t, kind, done + answered);
+        const me = rows.findIndex(r => r.id === PLAYER) + 1;
+        return `<small>${final ? '決勝戦' : '予選'}</small><b>第${n}問<span> / ${count}</span></b>${done + answered ? `<span class="a-sheet-rank">いま ${me}位</span>` : ''}`;
+      },
+      onAsk: (i, limit) => {
+        const gi = start + done + i;
+        seats.timers.forEach(clearTimeout);
+        seats.timers = [];
+        seats.el.querySelectorAll('.a-seat').forEach(el => el.classList.remove('answered', 'ok', 'ng', 'fastest'));
+        seats.el.querySelectorAll<HTMLElement>('.a-seat-mark').forEach(m => (m.textContent = ''));
+        if (done + i === count - 1) {
+          callout(seats, pick('last', AL.LAST_QUESTION));
+          if (fx) void slamWord('last', 1000);
+        } else seats.el.querySelector<HTMLElement>('.a-callout')!.hidden = true;
+        // 相手は、答えた時刻にアイコンが光る（正誤は見せない）
+        const ids = kind === 'prelim' ? t.seats : finalists(t);
+        for (const id of ids) {
+          if (id === PLAYER) continue;
+          const m = markOf(t, id, gi)!;
+          if (m.timedOut) continue;
+          const at = (m.elapsed / limitOf(questionOf(t.questions[gi]))) * limit * 1000;
+          seats.timers.push(window.setTimeout(() => {
+            seats.el.querySelector(`[data-seat="${id}"]`)?.classList.add('answered');
+          }, at));
+        }
+      },
+      onAnswer: async r => {
+        const gi = start + done + r.i;
+        seats.timers.forEach(clearTimeout);
+        seats.timers = [];
+        const mark: Mark = { correct: r.correct, elapsed: Math.round(Math.min(r.elapsed, r.limit) * 10) / 10, ...(r.timedOut ? { timedOut: true } : {}) };
+        t.player = [...t.player.slice(0, gi), mark];
+        storeMatch(t);
+        // 全員の○×を順にめくる
+        const ids = kind === 'prelim' ? t.seats : finalists(t);
+        const marks = ids.map(id => [id, markOf(t, id, gi)!] as const);
+        const fastest = marks.filter(([, m]) => m.correct).sort((a, b) => a[1].elapsed - b[1].elapsed)[0];
+        for (const [id, m] of marks) {
+          const seat = seats.el.querySelector<HTMLElement>(`[data-seat="${id}"]`)!;
+          seat.classList.add('answered', m.correct ? 'ok' : 'ng');
+          seat.querySelector('.a-seat-mark')!.textContent = m.correct ? '○' : '×';
+          if (fx) await wait(70);
+        }
+        if (fastest) seats.el.querySelector(`[data-seat="${fastest[0]}"]`)?.classList.add('fastest');
+        const rows = updateSeats(seats, t, kind, done + r.i + 1);
+        // 実況：トップが入れ替わった・最速・全員まちがい・自分のまちがい
+        const leader = rows[0].id;
+        const nameOf = (id: string) => (id === PLAYER ? playerName() : contestant(id).name);
+        let line: Line;
+        if (!fastest) line = pick('allmiss', AL.REACT_ALL_MISS);
+        else if (leader !== lastLeader && rows[0].points > 0) line = leader === PLAYER ? pick('lead-me', AL.REACT_LEAD_ME, { who: nameOf(leader) }) : pick('lead', AL.REACT_LEAD_OTHER, { who: nameOf(leader) });
+        else if (fastest[0] === PLAYER) line = pick('fast-me', AL.REACT_FASTEST_ME, { who: playerName(), sec: fastest[1].elapsed.toFixed(1) });
+        else if (!r.correct) line = pick('miss-me', AL.REACT_MISS_ME, { who: playerName() });
+        else line = pick('fast', AL.REACT_FASTEST_OTHER, { who: nameOf(fastest[0]), sec: fastest[1].elapsed.toFixed(1) });
+        // 決勝の後半で自分がトップを奪ったら「大逆転！」
+        const reversal = final && leader === PLAYER && lastLeader !== PLAYER && done + r.i + 1 >= count - 2;
+        lastLeader = leader;
+        callout(seats, line);
+        if (reversal && fx) {
+          playSe('examReady');
+          void slamWord('reversal', 1100);
+        } else if (fastest?.[0] === PLAYER && fx) void slamWord('fastest', 900);
+        await wait(fx ? 900 : 250);
+      },
+    },
+  });
+  // 予選・決勝の始めの書き文字（続きから始めるときは出さない）
+  if (!done) void wait(30).then(() => slamWord(final ? 'final' : 'prelim', 1300));
+  await out;
+  seats.timers.forEach(clearTimeout);
+  seats.el.remove();
+  if (kind === 'prelim') prelimResult(t);
+  else finish(t);
+}
+
+// ===== 予選の結果 =====
+function standings(t: Tournament, kind: 'prelim' | 'final', cutAt = 0) {
+  const rows = roundRows(t, kind);
+  return `<ol class="a-standings">${rows.map((r, i) => {
+    const me = r.id === PLAYER;
+    const c = me ? null : contestant(r.id);
+    return `<li class="${me ? 'me' : ''}${cutAt && i < cutAt ? ' pass' : ''}${cutAt && i === cutAt - 1 ? ' edge' : ''}" style="--i:${rows.length - 1 - i}">
+      <span class="a-place">${i + 1}</span><img class="a-face" src="${asset(me ? PLAYER_SEAT : c!.face)}" alt="">
+      <b>${esc(me ? playerName() : c!.name)}</b><span class="a-correct">${r.correct}問正解</span><span class="a-pts">${r.points}<small>点</small></span></li>`;
+  }).join('')}</ol>`;
+}
+
+function prelimResult(t: Tournament) {
+  const p = placing(t);
+  const pass = p.finalist;
+  const line = pass ? (p.prelimPlace === FINALISTS ? pick('pass-edge', AL.PRELIM_PASS_EDGE) : pick('pass', AL.PRELIM_PASS)) : pick('out', AL.PRELIM_OUT);
+  playSe(pass ? 'examReady' : 'lose');
+  ctx.render('arena-prelim', `
+    ${bgPicture('prelim')}${shade()}
+    ${stand(line[1])}
+    <div class="m-center with-clerk a-result-wrap">
+      <div class="window m-card a-result">
+        ${wordImg(pass ? 'pass' : 'out', 'head')}
+        <p class="a-sub">予選の結果（上位${FINALISTS}人が決勝へ）</p>
+        ${standings(t, 'prelim', FINALISTS)}
+        <div class="m-accept-buttons">${pass ? btn('final', '決勝へ！', 'big-button', 'data-focus') : btn('result', '結果へ', 'big-button', 'data-focus')}</div>
+      </div>
+    </div>
+    ${call(line)}`, {
+    final: () => void round(t, 'final'),
+    result: () => finish(t),
+  });
+}
+
+// ===== 結果 =====
+function finish(t: Tournament) {
+  const before = rec();
+  const r = settle(before, t);
+  setRec(r.record);
+  storeMatch(null);
+  result(t, r);
+}
+
+type Settled = ReturnType<typeof settle>;
+
+function result(t: Tournament, r: Settled, shown = false) {
+  const L = LEAGUES[t.league];
+  const champ = r.place === 1;
+  const word: keyof typeof WORDS | null = champ ? 'champion' : r.place === 2 ? 'runnerup' : null;
+  const lines: Line[] = [];
+  if (champ) lines.push(pick('champion', AL.CHAMPION, { league: L.name }));
+  else if (r.place === 2) lines.push(pick('second', AL.RUNNER_UP));
+  else if (r.finalist) lines.push(pick('rest', AL.FINAL_REST, { place: r.place }));
+  else lines.push(pick('out', AL.PRELIM_OUT));
+  if (champ && t.league === 'system' && arenaOf({ arena: r.record }).champion && !r.earned.includes('guardian')) lines.push(pick('defended', AL.DEFENDED));
+  if (r.lostChampion) lines.push(pick('lost-champ', AL.LOST_CHAMPION));
+  if (r.promoted) lines.push(pick('promote', AL.PROMOTE, { league: LEAGUES[r.promoted].name }));
+  if (r.demoted) lines.push(pick('demote', AL.DEMOTE, { league: LEAGUES[r.demoted].name }));
+  for (const id of r.earned) lines.push(pick('title', AL.NEW_TITLE, { title: TITLES[id].name }));
+  if (!shown) {
+    if (champ) {
+      playMusic('victory');
+      playSe('rankup');
+    } else if (r.finalist) playMusic('victory');
+    else {
+      stopMusic();
+      playSe('lose');
+    }
+  }
+  const finalRows = r.finalist && t.player.length > PRELIM_QUESTIONS;
+  const nextFee = entryFee(r.record, r.record.league);
+  const can = canEnter(r.record, ctx.save().money);
+  ctx.render('arena-result', `
+    ${bgPicture(r.finalist ? 'final' : 'prelim')}${shade()}
+    ${champ && ctx.fx() && !reducedMotion() ? confetti() : ''}
+    ${stand(lines[0][1])}
+    <div class="m-center with-clerk a-result-wrap">
+      <div class="window m-card a-result final">
+        ${word ? wordImg(word, 'head') : `<h2 class="a-place-head">${r.place}位</h2>`}
+        <div class="a-result-body">
+          <div class="a-result-left">
+            ${standings(t, finalRows ? 'final' : 'prelim', finalRows ? 0 : FINALISTS)}
+          </div>
+          <div class="a-result-right">
+            <dl class="m-dl a-result-stats">
+              <dt>組</dt><dd>${emblem(t.league, 'tiny')}${L.name}</dd>
+              <dt>順位</dt><dd><b>${r.place}位</b> / ${t.seats.length}人</dd>
+              <dt>合計点</dt><dd>${r.score}点</dd>
+              <dt>正解</dt><dd>${t.player.filter(m => m.correct).length} / ${t.player.length}問</dd>
+              ${r.promoted ? `<dt>昇格</dt><dd class="a-up">${emblem(r.promoted, 'tiny')}${LEAGUES[r.promoted].name}へ！${wordImg('promote', 'inline')}</dd>` : ''}
+              ${r.demoted ? `<dt>組</dt><dd class="a-down">${LEAGUES[r.demoted].name}へ</dd>` : ''}
+            </dl>
+          </div>
+        </div>
+        ${r.earned.length ? `<div class="a-new-titles">${wordImg('title', 'small')}<div class="a-new-plates">${r.earned.map(id => `<button class="a-wear${rec().wearing === id ? ' on' : ''}" data-act="wear" data-title="${id}" title="名乗る">${plate(id, r.earned.length > 3 ? 'small' : '')}<small>${rec().wearing === id ? '名乗っている' : '押すと名乗る'}</small></button>`).join('')}</div></div>` : ''}
+        <div class="m-accept-buttons">
+          ${btn('share', '結果を共有', 'big-button sub a-share-btn')}
+          ${btn('lobby', '闘技場へ', 'big-button sub')}
+          ${btn('again', nextFee ? `もう一度（${gold(nextFee)}）` : 'もう一度', 'big-button', `data-focus${can ? '' : ' disabled'}`)}
+        </div>
+      </div>
+    </div>
+    ${tapTalk(lines)}`, {
+    share: () => void openShare(t, r),
+    lobby: () => lobby(),
+    again: () => enter(),
+    wear: el => {
+      const id = el.dataset.title as TitleId;
+      setRec({ ...rec(), wearing: id });
+      result(t, r, true);
+    },
+    talk: el => {
+      // 台詞が2つ以上あるときは、押すたびに次へ
+      const i = Number(el.dataset.i ?? 0) + 1;
+      if (i >= lines.length) return;
+      el.dataset.i = String(i);
+      el.querySelector('p')!.innerHTML = lines[i][0];
+      el.querySelector<HTMLImageElement>('img')!.src = asset(ANNOUNCER_FACES[lines[i][1]]);
+      document.querySelector<HTMLImageElement>('.a-stand')!.src = asset(ANNOUNCER_STANDS[lines[i][1]]);
+      el.querySelector('.a-talk-more')?.toggleAttribute('hidden', i >= lines.length - 1);
+    },
+  });
+}
+
+/** 台詞が続くときは、会話の窓を押すと次の台詞へ（▼ の印） */
+const tapTalk = (lines: Line[]) => `
+  <div class="m-bottom"><button class="window m-talk a-talk a-talk-btn" data-act="talk" data-i="0"><img class="m-goddess is-announcer" src="${asset(ANNOUNCER_FACES[lines[0][1]])}" alt="${ANNOUNCER}"><div class="m-talk-body"><b class="a-announcer-name">${AL.ANNOUNCER_ROLE} ${ANNOUNCER}</b><p>${lines[0][0]}</p></div>${lines.length > 1 ? '<span class="a-talk-more" aria-hidden="true">▼</span>' : ''}</button></div>`;
+
+/** 紙吹雪（優勝のとき） */
+function confetti() {
+  const colors = ['#ffd24d', '#ff5a5a', '#5ab0ff', '#7cf09a', '#ffffff', '#ff8ae6'];
+  return `<div class="a-confetti" aria-hidden="true">${Array.from({ length: 60 }, (_, i) =>
+    `<i style="--x:${(i * 37) % 100}%;--d:${(i % 10) * 0.18}s;--r:${(i * 53) % 360}deg;--c:${colors[i % colors.length]};--s:${0.8 + (i % 5) * 0.15};--t:${2.6 + (i % 7) * 0.25}s"></i>`).join('')}</div>`;
+}
+
+// ===== 記録（称号の一覧・戦績） =====
+function records() {
+  const r = rec();
+  const owned = r.titles.length;
+  ctx.render('arena-records', `
+    ${bgPicture('prelim')}${shade()}
+    ${backBtn('back', '闘技場へ')}
+    <div class="m-center a-records-wrap">
+      <div class="window m-card a-records">
+        <div class="m-accept-head">称号と記録</div>
+        <div class="a-records-body">
+          <section class="a-record-stats">
+            <h3>戦績</h3>
+            <dl class="m-dl">
+              <dt>いまの組</dt><dd>${emblem(r.league, 'tiny')}${LEAGUES[r.league].name}</dd>
+              <dt>最高の組</dt><dd>${emblem(r.best, 'tiny')}${LEAGUES[r.best].name}</dd>
+              <dt>出た大会</dt><dd>${r.entries}回</dd>
+              <dt>優勝</dt><dd>${r.wins}回</dd>
+              <dt>準優勝</dt><dd>${r.runnerUps}回</dd>
+              <dt>最長の連覇</dt><dd>${r.bestStreak}連覇${r.streak >= 2 ? `（いま${r.streak}連覇中）` : ''}</dd>
+              <dt>最高点</dt><dd>${r.bestScore}点</dd>
+              <dt>最速の正解</dt><dd>${r.fastest}問</dd>
+            </dl>
+            <p class="a-wearing">名乗る称号：${r.wearing ? plate(r.wearing, 'small') : 'なし'}${r.wearing ? btn('unwear', '外す', 'm-tool-btn') : ''}</p>
+          </section>
+          <section class="a-title-list">
+            <h3>称号 <small>${owned} / ${TITLE_IDS.length}</small></h3>
+            ${TITLE_GROUPS.map(g => `<h4>${g.label}</h4><div class="a-titles">${TITLE_IDS.filter(id => TITLES[id].group === g.group).map(id => {
+              const t = TITLES[id];
+              const has = r.titles.includes(id);
+              if (!has && t.hidden) return '<div class="a-title-row unknown"><span class="a-plate locked"><span>？？？</span></span><small>？？？</small></div>';
+              return has
+                ? `<button class="a-title-row${r.wearing === id ? ' wearing' : ''}" data-act="wear" data-title="${id}">${plate(id)}<small>${esc(t.how)}</small>${r.wearing === id ? '<i class="a-wear-mark">名乗っている</i>' : ''}</button>`
+                : `<div class="a-title-row locked"><span class="a-plate locked"><span>${esc(t.name)}</span></span><small>${esc(t.how)}</small></div>`;
+            }).join('')}</div>`).join('')}
+          </section>
+        </div>
+      </div>
+    </div>`, {
+    back: () => lobby(),
+    wear: el => {
+      setRec({ ...rec(), wearing: el.dataset.title as TitleId });
+      records();
+    },
+    unwear: () => {
+      setRec({ ...rec(), wearing: null });
+      records();
+    },
+  });
+}
+
+// ===== 共有（結果の絵を作って、SNS に出す） =====
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+const GAME_NAME = 'クイズ異世界テスト無双';
+const shareText = (t: Tournament, r: Settled) => {
+  const L = LEAGUES[t.league].name;
+  const head = r.place === 1 ? `闘技場の${L}で優勝！` : r.place === 2 ? `闘技場の${L}で準優勝！` : `闘技場の${L}で${r.place}位！`;
+  const titles = r.earned.length ? ` 称号${r.earned.map(id => `【${TITLES[id].name}】`).join('')}を手に入れた！` : '';
+  return `${head}（${r.score}点）${titles} #${GAME_NAME}`;
+};
+
+/** 結果の絵（1200×630）：台紙・組の紋章・順位・名前と称号・点 */
+async function shareImage(t: Tournament, r: Settled): Promise<Blob | null> {
+  const c = document.createElement('canvas');
+  c.width = 1200;
+  c.height = 630;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const [frame, em, plateImg, face] = await Promise.all([
+    loadImage(asset(SHARE_FRAME)), loadImage(asset(`arena/${LEAGUES[t.league].emblem}`)),
+    rec().wearing ? loadImage(asset(PLATES[TITLES[rec().wearing!].tier])) : Promise.resolve(null), loadImage(asset(ANNOUNCER_STANDS.cheer)),
+  ]);
+  g.fillStyle = '#3a0d12';
+  g.fillRect(0, 0, 1200, 630);
+  if (frame) g.drawImage(frame, 0, 0, 1200, 630);
+  const font = (px: number) => `800 ${px}px "M PLUS Rounded 1c", sans-serif`;
+  const outline = (text: string, x: number, y: number, px: number, fill: string, align: CanvasTextAlign = 'left') => {
+    g.font = font(px);
+    g.textAlign = align;
+    g.lineJoin = 'round';
+    g.lineWidth = px / 6;
+    g.strokeStyle = '#2a0a0a';
+    g.strokeText(text, x, y);
+    g.fillStyle = fill;
+    g.fillText(text, x, y);
+  };
+  if (face) {
+    const h = 520;
+    g.drawImage(face, 1200 - 380, 630 - h + 40, (face.width / face.height) * h, h);
+  }
+  if (em) g.drawImage(em, 120, 130, 200, 200);
+  // ゲームの名前は、台紙の上の赤いリボンの中に
+  outline(GAME_NAME, 600, 66, 34, '#ffe9a8', 'center');
+  outline(`ギルド闘技場 ${LEAGUES[t.league].name}`, 350, 175, 40, '#fff');
+  const placeText = r.place === 1 ? '優勝！' : r.place === 2 ? '準優勝！' : `${r.place}位`;
+  outline(placeText, 350, 285, r.place <= 2 ? 110 : 96, r.place === 1 ? '#ffd24d' : '#fff');
+  outline(`${r.score}点 ・ ${t.player.filter(m => m.correct).length}/${t.player.length}問正解`, 350, 345, 34, '#fff');
+  const w = rec().wearing;
+  if (w) {
+    if (plateImg) g.drawImage(plateImg, 110, 395, 560, 112);
+    outline(TITLES[w].name, 390, 465, 40, '#fff', 'center');
+  }
+  outline(playerName(), w ? 700 : 120, w ? 465 : 470, 52, '#fff', 'left');
+  if (r.earned.length) outline(`新しい称号：${r.earned.map(id => TITLES[id].name).join('・')}`, 120, 565, 30, '#ffe9a8');
+  return new Promise(resolve => c.toBlob(b => resolve(b), 'image/png'));
+}
+
+/** 共有の窓：結果の絵を見せ、端末の共有（絵つき）・X に投稿・絵を保存を選べる */
+async function openShare(t: Tournament, r: Settled) {
+  const blob = await shareImage(t, r);
+  const text = shareText(t, r);
+  const url = new URL(import.meta.env.BASE_URL, location.origin).href;
+  const file = blob ? new File([blob], 'arena-result.png', { type: 'image/png' }) : null;
+  const canFiles = !!file && !!navigator.canShare?.({ files: [file] });
+  const src = blob ? URL.createObjectURL(blob) : '';
+  const intent = `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
+  const box = document.createElement('div');
+  box.className = 'a-share';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', '結果を共有');
+  box.innerHTML = `<div class="window m-card a-share-card">
+    <div class="m-accept-head">結果を共有</div>
+    ${src ? `<img class="a-share-img" src="${src}" alt="結果の絵">` : ''}
+    <p class="a-share-text">${esc(text)}</p>
+    <div class="m-accept-buttons">
+      ${canFiles ? '<button class="big-button" data-share="native">絵つきで共有</button>' : ''}
+      <a class="big-button ${canFiles ? 'sub' : ''}" href="${intent}" target="_blank" rel="noopener noreferrer" data-share="x">Xに投稿</a>
+      ${src ? `<a class="big-button sub" href="${src}" download="arena-result.png" data-share="save">絵を保存</a>` : ''}
+      <button class="big-button sub" data-share="close">閉じる</button>
+    </div>
+    ${canFiles ? '' : '<p class="m-note">Xに投稿するときは、保存した絵を添えると結果が伝わりやすいよ</p>'}
+  </div>`;
+  document.getElementById('screen')!.appendChild(box);
+  const close = () => {
+    box.remove();
+    if (src) setTimeout(() => URL.revokeObjectURL(src), 1000);
+  };
+  box.addEventListener('click', e => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-share]');
+    if (!el && e.target === box) close();
+    if (!el) return;
+    playSe('select');
+    if (el.dataset.share === 'close') close();
+    if (el.dataset.share === 'native' && file) void navigator.share({ files: [file], text, url }).catch(() => {});
+  });
+  box.querySelector<HTMLElement>('[data-share]')?.focus();
+}
+
+// ===== 確認用（開発中だけ、main.ts の #arena-… から呼ぶ） =====
+export const arenaDebug = {
+  lobby: () => lobby(),
+  intro: () => tutorial(0),
+  records: () => records(),
+  /** 大会を組んで、入場から */
+  match: (league: LeagueId = rec().league) => entrance(startTournament(league, 1234, {}, ctx.allow), 0),
+  /** 予選を答えたことにして、予選の結果から（pass：通過する答え方） */
+  prelim: (pass = true) => {
+    const t = startTournament(rec().league, 77, {}, ctx.allow);
+    t.player = Array.from({ length: PRELIM_QUESTIONS }, () => (pass ? { correct: true, elapsed: 1 } : { correct: false, elapsed: 9 }));
+    storeMatch(t);
+    prelimResult(t);
+  },
+  /** 全部答えたことにして、結果から（優勝） */
+  win: (league: LeagueId = rec().league) => {
+    const t = startTournament(league, 55, {}, ctx.allow);
+    t.player = Array.from({ length: PRELIM_QUESTIONS + FINAL_QUESTIONS }, () => ({ correct: true, elapsed: 0.8 }));
+    finish(t);
+  },
+};
