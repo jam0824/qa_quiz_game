@@ -24,6 +24,8 @@ export const UI_ART = {
   plank: 'plank_heading.webp',
   /** 世界地図のまわりに敷き詰める紙。地図の絵の紙と同じ色と目で、上下左右がつながる */
   mapPaper: 'map_paper.webp',
+  /** 最初の水晶のあとに受付が出す、最初の依頼書。金の画鋲・角飾り・ギルドの封蝋つきで、掲示板の手配書より格上の紙（字は上に重ねる） */
+  questPaper: 'quest_paper.webp',
 } as const;
 
 /**

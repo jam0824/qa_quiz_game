@@ -104,6 +104,7 @@ const UI_IMAGES = {
   '--img-label-once': UI_ART.labelOnce,
   '--img-plank': UI_ART.plank,
   '--img-map-paper': UI_ART.mapPaper,
+  '--img-quest-paper': UI_ART.questPaper,
 };
 // 変数の url() は、使う側の CSS ファイル（ビルド後は static/ の中）からの相対で読まれるので、ページを基準にした絶対の URL にして渡す
 for (const [name, file] of Object.entries(UI_IMAGES)) document.documentElement.style.setProperty(name, `url("${new URL(asset(file), document.baseURI).href}")`);
@@ -533,10 +534,16 @@ function license(i = 0) {
  * （前は受付が箇条書きの窓で戦い方の基本を4行まとめて話していた。docs/teach_in_place.md、2026-12-08）
  */
 function basics() {
+  // 最初の依頼書。敵はまだ影だけ見せ、「依頼を見る」で姿と中身を出す
   render('basics', `
     ${dimBg('bg_guild.png')}
     ${clerkStand()}
-    ${center(`<div class="m-accept-buttons">${btn('next', '依頼を見る', 'big-button', 'data-focus')}</div>`, 'with-clerk')}
+    ${center(`<div class="m-firstquest">
+      <span class="m-fq-head">QUEST</span>
+      <span class="m-fq-sub">はじめての依頼</span>
+      <span class="m-fq-pic"><img src="${asset(enemyArt(REGIONS[0].quests[0].id))}" alt=""><b aria-hidden="true">？</b></span>
+      ${btn('next', '依頼を見る', 'big-button', 'data-focus')}
+    </div>`, 'with-clerk')}
     ${clerk(BASICS_LINE)}`, {
     next: () => accept(REGIONS[0], REGIONS[0].quests[0]),
   });
@@ -3297,6 +3304,8 @@ const DEV_JUMP: Record<string, () => void> = {
   // 白い空間の女神（#void は1つめ、#void3 のように番号で途中から）
   ...Object.fromEntries(VOID_TALK.map((_, i) => [i ? `void${i}` : 'void', () => voidTalk(i)])),
   quests: () => route(REGIONS[0]), quest: () => nextStage(REGIONS[0], startRun('basic')),
+  // 水晶のあとの、最初の依頼書
+  basics: () => basics(),
   // 3問続けて正解したあとの戦い（1問目が難問）。遊び方の本の絵を撮るのにも使う
   'quest-ramp': () => nextStage(REGIONS[0], { ...startRun('basic'), stage: 1, streak: 3 }), howto: () => howtoBook(),
   // 草原の3体目・4体目（1周目なら、組み合わせ・並べ替えが1問目に出る）と、マネジメントの1体目（「2つ選べ」が出る）

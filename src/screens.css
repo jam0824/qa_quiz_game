@@ -1044,6 +1044,33 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
   font-weight: 900; font-size: .85em; color: #fff8e0; background: linear-gradient(#2f7f6c, #1f5a4c); border: 2px solid #dcb04e; border-radius: 999px;
 }
 .m-poster:hover .m-poster-go { filter: brightness(1.15); }
+/* 最初の依頼書（水晶のあと）：金の画鋲と封蝋の紙の絵（2:3）の上に、見出し・敵の影・ボタンを重ねる。
+   字の大きさは紙の高さに合わせる。ボタンまでを紙の高さの74%（封蝋の上の端）より上に収める。紙は上からはらりと下りてくる */
+.m-firstquest {
+  container-type: size; display: grid; justify-items: center; align-content: start;
+  aspect-ratio: 2 / 3; color: #3a2410; text-align: center;
+  background: var(--img-quest-paper) center / 100% 100% no-repeat;
+  transform: rotate(-1deg); /* 手配書と同じく、字の載る紙には影の filter を付けない（字が欠けて描かれることがある） */
+  animation: m-fq-drop .6s cubic-bezier(.25, .9, .35, 1.15) both;
+}
+@keyframes m-fq-drop { from { opacity: 0; transform: translateY(-14%) rotate(-7deg); } }
+@media (prefers-reduced-motion: reduce) { .m-firstquest { animation: none; } }
+.m-fq-head { margin-top: 10.5cqh; font-family: Georgia, "Times New Roman", serif; font-weight: 900; font-size: 10cqh; line-height: 1; letter-spacing: .06em; color: #4a1c08; transform: scaleY(1.15); }
+.m-fq-sub { margin-top: 1.8cqh; padding: .4cqh 4cqw; font-size: 3.4cqh; font-weight: 900; letter-spacing: .3em; border-top: .4cqh solid #4a2a12; border-bottom: .4cqh solid #4a2a12; }
+/* 敵はまだ影だけ。紙に刷ったように見えるよう、黒くして紙の色に重ねる */
+.m-fq-pic { position: relative; display: grid; place-items: center; width: 42cqw; aspect-ratio: 1; margin-top: 2.6cqh; border: .9cqh double #4a2a12; background: rgba(120, 80, 30, .12); }
+.m-fq-pic img { width: 88%; height: 88%; object-fit: contain; filter: brightness(0); opacity: .62; mix-blend-mode: multiply; }
+.m-fq-pic b { position: absolute; font-family: Georgia, "Times New Roman", serif; font-size: 13cqh; color: #f3e2b8; text-shadow: 0 0 .1em #4a1c08, 0 0 .1em #4a1c08; }
+.mock .m-firstquest .big-button { margin-top: 3cqh; padding-inline: 1.2em; font-size: max(15px, 3.4cqh); white-space: nowrap; }
+/* 横長の画面では、紙を会話の窓（高さは --talk-h。main.ts の measureTalk で測る）の上までに収める。縦の短いスマホの横持ちで、封蝋が窓の裏に隠れていた */
+@media (min-aspect-ratio: 4/5) {
+  .m-center.with-clerk:has(> .m-firstquest) { bottom: calc(var(--talk-h, 20%) + .4em); padding-top: 1.5%; padding-bottom: 0; }
+  .m-firstquest { height: min(94%, 34em); }
+}
+/* 縦持ちでは、封蝋のリボンが受付の頭にかからないよう、紙を上に寄せて少し小さくする */
+@media (max-aspect-ratio: 4/5) {
+  .m-firstquest { align-self: start; margin-top: calc(3% + env(safe-area-inset-top)); height: min(78%, 34em); }
+}
 .m-own { display: grid; gap: .35em; }
 .m-own-row { display: grid; grid-template-columns: auto 1fr auto auto; gap: .6em; align-items: center; padding: .35em .5em; background: rgba(255, 250, 240, .7); border-radius: 6px; }
 .m-own-row span { font-weight: 700; font-size: .9em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
