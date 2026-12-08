@@ -9,10 +9,11 @@ export const UI_ART = {
   titleGoddess: 'title_goddess.webp',
   /** 適性検査の水晶 */
   crystal: 'crystal.webp',
-  /** 交換所の品：道具のカードの束・持ち枠のポーチ・古い地図 */
+  /** 交換所の品：道具のカードの束・持ち枠のポーチ・古い地図・闘技場の招待状 */
   pack: 'shop_pack.webp',
   slots: 'shop_slots.webp',
   oldmap: 'shop_oldmap.webp',
+  invite: 'shop_invite.webp',
   /** 賞金の額の前に置く金貨 */
   coin: 'coin.webp',
   /** 結果の見出しの下に敷く帯（字は上に重ねる） */

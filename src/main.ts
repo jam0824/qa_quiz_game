@@ -54,7 +54,7 @@ import {
   type Save,
 } from './progress';
 import { CARDS, CARD_TOTAL, vowCard, collectionRate, earnCards, gotLine, gotMood, keptLine, lostLine, newCards, noteNewCards, ownedCards, type Card } from './cards';
-import { regionOpen, regionHint, openShelves, shelfQuestions, specialsOpen, specialQuestions, winSpecial, MAP_PRICE, buyMap, dungeonOpen, takeNews, type Special } from './unlock';
+import { regionOpen, regionHint, openShelves, shelfQuestions, specialsOpen, specialQuestions, winSpecial, MAP_PRICE, buyMap, dungeonOpen, INVITE_PRICE, buyInvite, arenaOpen, takeNews, type Special } from './unlock';
 import {
   DUNGEON_FLOORS, DUNGEON_LORD, HEAL_REWARD, floorMoney, startDelve, winFloor, rewardOptions, takeReward, noteDepth, bankDelve,
   ROOMS, ROOM_IDS, RELICS, DEBT_HP, REST_HEAL, RETRY_HEAL, REGRESSION_HEAL, REGRESSION_DAMAGE, SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, HAMMER_HP, LORD_REST,
@@ -604,8 +604,9 @@ function guild(said?: string | ClerkLine) {
         ${menuBtn('review', '見直し', `最近の${REVIEW_COUNT}問`)}
         ${menuBtn('shop', '交換所')}
         ${menuBtn('items', '持ち物', `カード ${save.items.length} / ${save.slots}`)}
-        ${menuBtn('roster', 'ギルド名簿', '', save.finalDefeated ? '' : 'wide')}
-        ${save.finalDefeated ? menuBtn('arena', 'ギルド闘技場', arenaOf(save).entries ? LEAGUES[arenaOf(save).league].name : 'NEW!', 'arena') : ''}
+        ${menuBtn('roster', 'ギルド名簿', '', arenaOpen(save) ? '' : 'wide')}
+        ${/* 闘技場は、交換所で招待状を買うと出る（2026-12-08。最後のルートコーズを倒したあとだけだった） */ ''}
+        ${arenaOpen(save) ? menuBtn('arena', 'ギルド闘技場', arenaOf(save).entries ? LEAGUES[arenaOf(save).league].name : 'NEW!', 'arena') : ''}
       </div>
     </div>
     ${/* 遊び方の本は何度も見返すものではないので、メニューには並べず、受付の会話の窓の右上の隅に小さく置く */ ''}
@@ -1759,6 +1760,11 @@ function shop(line = pick(SHOP_LINES)) {
         <div class="m-shop-text"><h3>持ち枠を広げる</h3></div>
         ${price === null ? '<button class="big-button sub" disabled>最大まで広げた</button>' : btn('slot', `広げる<small>${coin()}${gold(price)}</small>`, 'big-button sub', save.money < price ? 'disabled' : '')}
       </div>
+      ${arenaOpen(save) ? '' : `<div class="m-shop-row">
+        <img class="m-shop-icon" src="${asset(UI_ART.invite)}" alt="">
+        <div class="m-shop-text"><h3>闘技場の招待状</h3><p class="m-note">ギルド闘技場で、ほかの転生者と腕くらべができる。<span class="m-keep">一度きりの品</span></p></div>
+        ${btn('invite', `買う<small>${coin()}${gold(INVITE_PRICE)}</small>`, 'big-button sub', save.money < INVITE_PRICE ? 'disabled' : '')}
+      </div>`}
       ${dungeonOpen(save) ? '' : `<div class="m-shop-row">
         <img class="m-shop-icon" src="${asset(UI_ART.oldmap)}" alt="">
         <div class="m-shop-text"><h3>古い地図</h3><p class="m-note">地下迷宮の入口が描かれているという地図。<span class="m-keep">一度きりの品</span></p></div>
@@ -1775,6 +1781,12 @@ function shop(line = pick(SHOP_LINES)) {
       const start = startArrange(save, r.drawn.length);
       const a = autoArrange(start);
       packOpen(a, { fresh: a.slots.flatMap((c, i) => (c && !start.slots[i] ? [i] : [])) });
+    },
+    invite: () => {
+      const s = buyInvite(save);
+      if (!s) return;
+      persist(s);
+      shop('闘技場の招待状、お買い上げありがとうございます。ギルドのメニューに「ギルド闘技場」が出ていますよ。');
     },
     map: () => {
       const s = buyMap(save);
@@ -3386,7 +3398,7 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) {
   // ?seed=clear：最後のルートコーズまで倒した記録（闘技場の確認用）。賞金はクリアのころの残りに近い 600G
   // （3回目のプレイテストで、地図と持ち枠を買ったあと 765〜1000 残った。そこからクロウのカード 800 を買うと減る）
   if (new URLSearchParams(location.search).get('seed') === 'clear') {
-    persist({ ...save, rank: 'S', points: 5000, bosses: [...MAIN_REGIONS, 'domain', 'design'] as GenreId[], finalDefeated: true, money: 600 });
+    persist({ ...save, rank: 'S', points: 5000, bosses: [...MAIN_REGIONS, 'domain', 'design'] as GenreId[], finalDefeated: true, money: 600, keys: [...save.keys, 'arena'] });
   }
 }
 // プレイテスト（?fx=off で開く）では音を鳴らさない

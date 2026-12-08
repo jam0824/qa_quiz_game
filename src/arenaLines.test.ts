@@ -193,8 +193,8 @@ describe('台詞の数', () => {
 describe('最初の説明と、ほかの転生者の記録', () => {
   it('記録の置き場がある版だけ、記録がほかの人の大会に出ることを、お試しの前に知らせる', async () => {
     const { tutorialLines, TUTORIAL, TUTORIAL_GHOST } = await import('./arenaLines');
-    expect(tutorialLines(false)).toEqual(TUTORIAL);
-    const on = tutorialLines(true);
+    expect(tutorialLines(false, true)).toEqual(TUTORIAL);
+    const on = tutorialLines(true, true);
     expect(on).toHaveLength(TUTORIAL.length + 1);
     expect(on[on.length - 2]).toBe(TUTORIAL_GHOST);
     expect(on[on.length - 1]).toBe(TUTORIAL[TUTORIAL.length - 1]);
@@ -379,5 +379,26 @@ describe('プレイヤーを褒める場面', () => {
       [AL.CHAMPION, ['name', 'league']], [AL.NEW_BEST, ['points']], [AL.PROMOTE, ['league', 'name']], [AL.PRELIM_PASS, ['name']],
     ];
     for (const [list, keys] of allowed) for (const [text] of list) for (const m of text.matchAll(/\{(\w+)\}/g)) expect(keys, text).toContain(m[1]);
+  });
+});
+
+// 2026-12-08：闘技場は交換所の招待状で開くので、最後のルートコーズを倒す前にも入れる
+describe('クリア前に入った人への台詞', () => {
+  const hero = /最後のルートコーズ|世界を救|英雄/;
+  it('最初の説明で「最後のルートコーズを倒した」と言うのは、倒した人にだけ', () => {
+    expect(AL.tutorialLines(false, true).some(([t]) => hero.test(t))).toBe(true);
+    for (const [t] of AL.tutorialLines(false, false)) expect(t).not.toMatch(hero);
+    for (const [t] of AL.tutorialLines(true, false)) expect(t).not.toMatch(hero);
+    expect(AL.tutorialLines(false, false)).toHaveLength(AL.TUTORIAL.length);
+  });
+  it('自分の入場の紹介で英雄と言う台詞は、倒した人の台詞に分ける（ほかの台詞だけでも20本ある）', () => {
+    for (const [t] of AL.ENTRANCE_PLAYER) expect(t).not.toMatch(hero);
+    for (const [t] of AL.ENTRANCE_PLAYER_HERO) expect(t).toMatch(hero);
+    expect(AL.ENTRANCE_PLAYER.length).toBeGreaterThanOrEqual(20);
+    expect(AL.entrancePlayerLines(true)).toEqual([...AL.ENTRANCE_PLAYER, ...AL.ENTRANCE_PLAYER_HERO]);
+    expect(AL.entrancePlayerLines(false)).toEqual(AL.ENTRANCE_PLAYER);
+  });
+  it('本物の転生者（ゴースト）も、世界を救ったとは限らないので「英雄」「世界を救った」と言わない', () => {
+    for (const [t] of [...AL.ENTRANCE_GHOST, ...AL.REACT_PASS_GHOST]) expect(t).not.toMatch(hero);
   });
 });

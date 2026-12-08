@@ -581,21 +581,31 @@ describe('保存と読み込み', () => {
     const { cardOrder: _o, ...old } = { ...newSave('a'), cards: [43, 81, 82, 101, 104] };
     store.setItem('qa-isekai-quest/save', JSON.stringify(old));
     const s = loadSave(store)!;
-    expect(s.cards).toEqual([48, 86, 87, 107, 110]);
-    expect(s.cardOrder).toBe(3);
+    expect(s.cards).toEqual([48, 86, 87, 108, 111]);
+    expect(s.cardOrder).toBe(4);
     // 読み替えたあとに保存し直しても、二度はずらさない
     storeSave(s, store);
-    expect(loadSave(store)!.cards).toEqual([48, 86, 87, 107, 110]);
+    expect(loadSave(store)!.cards).toEqual([48, 86, 87, 108, 111]);
   });
 
   it('クロウから買うカード（No.090）を足す前の保存データは、No.090 以降の番号を1つずらす', () => {
     const store = memory();
     store.setItem('qa-isekai-quest/save', JSON.stringify({ ...newSave('a'), cards: [87, 89, 90, 106, 117], cardOrder: 2 }));
     const s = loadSave(store)!;
-    expect(s.cards).toEqual([87, 89, 91, 107, 118]);
-    expect(s.cardOrder).toBe(3);
+    expect(s.cards).toEqual([87, 89, 92, 108, 119]);
+    expect(s.cardOrder).toBe(4);
     storeSave(s, store);
-    expect(loadSave(store)!.cards).toEqual([87, 89, 91, 107, 118]);
+    expect(loadSave(store)!.cards).toEqual([87, 89, 92, 108, 119]);
+  });
+
+  it('闘技場の招待状（No.091）を足す前の保存データは、No.091 以降の番号を1つずらす', () => {
+    const store = memory();
+    store.setItem('qa-isekai-quest/save', JSON.stringify({ ...newSave('a'), cards: [89, 90, 91, 107, 118], cardOrder: 3 }));
+    const s = loadSave(store)!;
+    expect(s.cards).toEqual([89, 90, 92, 108, 119]);
+    expect(s.cardOrder).toBe(4);
+    storeSave(s, store);
+    expect(loadSave(store)!.cards).toEqual([89, 90, 92, 108, 119]);
   });
 
   it('保存したデータをそのまま読み込める', () => {

@@ -150,8 +150,8 @@ describe('統合テスト：誓約と連続正解が、連戦・戦闘・賞金�
     const plain = r.quests.reduce((n, q) => n + defeatBounty('quest', q.stars), defeatBounty('boss'));
     expect(Math.abs(run.money - plain * 1.4)).toBeLessThanOrEqual(5);
     const s = earnCards(bankRun(newSave('a'), run));
-    expect(s.cards).toEqual(expect.arrayContaining([107, 108]));
-    expect(s.cards).not.toContain(109);
+    expect(s.cards).toEqual(expect.arrayContaining([108, 109]));
+    expect(s.cards).not.toContain(110);
   });
 
   it('連続正解：戦いの終わりの連続正解を連戦に持ちこすと、次の戦いは難しい問題から始まる', () => {

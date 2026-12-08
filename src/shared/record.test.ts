@@ -75,12 +75,16 @@ describe('送られた記録の確かめ', () => {
   });
   describe('闘技場の記録', () => {
     const arena = (over: Partial<NonNullable<Upload['arena']>>) => good({ arena: { ...good().arena!, ...over } });
-    it('A・S ランクでなければはじく', () => {
-      expect(reason(good({ rank: 'B', points: 3500 }))).toBe('arena');
+    // 2026-12-08：闘技場は交換所の招待状で開くので、クリアの前（どのランクでも）に入れる
+    it('ランクは問わない', () => {
+      expect(reason(good({ rank: 'B', points: 3500 }))).toBe('ok');
+      expect(reason(good({ rank: 'E', points: 300 }))).toBe('ok');
     });
-    it('答えた数が少なすぎればはじく', () => {
-      const few = Object.fromEntries(Object.keys(good().stats).map(g => [g, [10, 8]])) as Upload['stats'];
-      expect(reason(good({ stats: few, points: 4500 }))).toBe('arena');
+    it('答えた数が、お試しの予選（8問）より少なければはじく', () => {
+      const few = Object.fromEntries(Object.keys(good().stats).map((g, i) => [g, i === 0 ? [7, 5] : [0, 0]])) as Upload['stats'];
+      expect(reason(good({ rank: 'F', stats: few, points: 50, arena: { ...good().arena!, seenOk: [], seenNg: [] } }))).toBe('arena');
+      const enough = Object.fromEntries(Object.keys(good().stats).map((g, i) => [g, i === 0 ? [8, 5] : [0, 0]])) as Upload['stats'];
+      expect(reason(good({ rank: 'F', stats: enough, points: 50, arena: { ...good().arena!, seenOk: [], seenNg: [] } }))).toBe('ok');
     });
     it('組と称号はあるものだけ', () => {
       expect(reason(arena({ league: 'pro' as never }))).toBe('shape');

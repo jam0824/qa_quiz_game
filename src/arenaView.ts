@@ -144,7 +144,8 @@ export function arenaEntry() {
 }
 
 function tutorial(i: number, prev?: Cheer) {
-  const lines = AL.tutorialLines(ctx.online());
+  // 最後のルートコーズを倒す前にも入れるので、倒していない人は英雄として迎えない（2026-12-08）
+  const lines = AL.tutorialLines(ctx.online(), ctx.save().finalDefeated);
   const line = say(lines[i], { fee: gold(LEAGUES.unit.fee) });
   ctx.render('arena-talk', `
     ${bgPicture('prelim')}${shade()}
@@ -284,7 +285,8 @@ function seatCard(id: string, i: number, spot: boolean) {
 function entrance(t: Tournament, step: number) {
   const L = LEAGUES[t.league];
   const ghosts = t.seats.filter(id => id !== PLAYER && contestant(id).kind === 'ghost').length;
-  const line = step === 1 ? pick('entrance-me', AL.ENTRANCE_PLAYER, { title: titleTag(rec().wearing) })
+  const hero = ctx.save().finalDefeated;
+  const line = step === 1 ? pick(hero ? 'entrance-me-hero' : 'entrance-me', AL.entrancePlayerLines(hero), { title: titleTag(rec().wearing) })
     : ghosts ? pick('entrance-ghost', AL.ENTRANCE_GHOST, { league: L.name, n: ghosts })
     : pick('entrance', AL.ENTRANCE, { league: L.name });
   if (step === 0) playSe('rankup');

@@ -114,6 +114,19 @@ export function buyMap(s: Save): Save | null {
   return { ...s, money: s.money - MAP_PRICE, keys: [...s.keys, 'map'] };
 }
 
+/**
+ * 闘技場の招待状の値段。交換所で買うと、ギルドに「ギルド闘技場」が出る（2026-12-08。最後のルートコーズを倒したあとだけ開いていた）。
+ * 古い地図（300G）より上、クロウの羽根ペン（800G）より下。入門の地域を2〜3周すると届く
+ */
+export const INVITE_PRICE = 500;
+/** 闘技場に入れるか（交換所で招待状を買った） */
+export const arenaOpen = (s: Save) => s.keys.includes('arena');
+/** 交換所で闘技場の招待状を買う。賞金が足りないか、もう持っていれば null。最初から買える */
+export function buyInvite(s: Save): Save | null {
+  if (arenaOpen(s) || s.money < INVITE_PRICE) return null;
+  return { ...s, money: s.money - INVITE_PRICE, keys: [...s.keys, 'arena'] };
+}
+
 // ===== 開いたことの知らせ =====
 export type News = { id: string; text: string };
 

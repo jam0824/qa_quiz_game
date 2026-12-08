@@ -11,6 +11,7 @@ describe('画面の飾りの絵', () => {
       pack: 'shop_pack.webp',
       slots: 'shop_slots.webp',
       oldmap: 'shop_oldmap.webp',
+      invite: 'shop_invite.webp',
     });
   });
 

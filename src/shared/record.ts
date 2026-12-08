@@ -18,7 +18,7 @@ export const TITLE_KEYS = [
   'sage-basic', 'sage-mgmt', 'sage-design', 'sage-tech', 'sage-auto', 'sage-agile', 'sage-ai', 'sage-domain', 'sage-terms', 'mukan', 'dr', 'shinsoku',
 ] as const;
 /** コレクションのカードの総数（src/cards.ts の CARD_TOTAL） */
-export const CARD_COUNT = 118;
+export const CARD_COUNT = 119;
 /** 誓約の数（src/battle.ts の VOW_IDS） */
 export const VOW_COUNT = 5;
 /** 名前の字の数の上限（登録の用紙と同じ） */
@@ -27,14 +27,15 @@ export const NAME_MAX = 12;
 /**
  * ありえない記録をはじく境目（仮の値。プレイテストの記録を見て決める。docs/backend.md の「ありえない記録をはじく」）
  * - pointsPerCorrect：貢献度は正解1問で10と勝ちのボーナス。正解数の合計のこの倍を超えない
- * - minAnsweredArena：闘技場に入るには6地域のボスと昇格試験と最後のルートコーズを越えている
+ * - minAnsweredArena：闘技場の記録があるなら、少なくともお試しの大会の予選（8問）に答えている。
+ *   闘技場は交換所の招待状で開き、どのランクでも入れる（2026-12-08。前は最後のルートコーズを越えた A・S ランクだけで、150問）
  * - maxRate：全部のジャンルを合わせた正答率の上限（答えた数が maxRateFrom 以上のとき）
  * - perfectFrom：この数以上答えたジャンルで全問正解ならはじく
  * - minLordQ：迷宮の主を倒すのにかかる問題数の下限
  * - minPace：闘技場で答える速さの割合（答えた秒数÷制限時間）の平均の下限（paceFrom 問以上答えた答え方で見る）
  */
 export const LIMITS = {
-  pointsPerCorrect: 50, minAnsweredArena: 150, maxRate: 0.97, maxRateFrom: 100, perfectFrom: 30, minLordQ: 2, minPace: 0.1, paceFrom: 5,
+  pointsPerCorrect: 50, minAnsweredArena: 8, maxRate: 0.97, maxRateFrom: 100, perfectFrom: 30, minLordQ: 2, minPace: 0.1, paceFrom: 5,
   maxIds: 3000, maxIdLength: 32, maxPoints: 10_000_000,
 } as const;
 
@@ -130,7 +131,7 @@ export function checkUpload(raw: unknown): Check {
   const correct = stats.reduce((s, [, c]) => s + c, 0);
   if (u.arena) {
     if (u.arena.seenOk.length + u.arena.seenNg.length > answered || u.arena.seenOk.length > correct) return fail('stats');
-    if ((u.rank !== 'A' && u.rank !== 'S') || answered < LIMITS.minAnsweredArena) return fail('arena');
+    if (answered < LIMITS.minAnsweredArena) return fail('arena');
   }
   if (u.points > correct * LIMITS.pointsPerCorrect) return fail('points');
   if (answered >= LIMITS.maxRateFrom && correct / answered > LIMITS.maxRate) return fail('too-strong');

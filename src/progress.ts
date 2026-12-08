@@ -50,15 +50,18 @@ export const SELL_PRICE = 10;
 const GENRES: GenreId[] = ['basic', 'mgmt', 'design', 'tech', 'auto', 'agile', 'ai', 'domain'];
 /** 答えた数を数えるジャンル：8地域と言の葉の書庫 */
 const ALL_GENRES: GenreId[] = [...GENRES, 'terms'];
-/** いまのカードの番号の振り方。2：書庫の討伐のカード（No.042〜046）を足し、もとの No.042 以降を5つずらした。3：クロウから買うカード（No.090）を足し、もとの No.090 以降を1つずらした */
-const CARD_ORDER = 3;
+/**
+ * いまのカードの番号の振り方。2：書庫の討伐のカード（No.042〜046）を足し、もとの No.042 以降を5つずらした。3：クロウから買うカード（No.090）を足し、もとの No.090 以降を1つずらした。
+ * 4：交換所で買う「闘技場の招待状」（No.091）を足し、もとの No.091 以降を1つずらした
+ */
+const CARD_ORDER = 4;
 /** 最初から開いている地域 */
 export const START_REGIONS: GenreId[] = ['basic', 'agile'];
 /** 最後のルートコーズに挑むのに、ボスを倒しておく地域（ランクで開く6地域。港町と水晶の森は寄り道） */
 export const MAIN_REGIONS: GenreId[] = ['basic', 'mgmt', 'design', 'tech', 'auto', 'agile'];
 
 /** 場所を開くアイテム：船の切符（港町）・水晶の鍵（水晶の森）・古い地図（地下迷宮） */
-export type KeyId = 'ticket' | 'crystal' | 'map';
+export type KeyId = 'ticket' | 'crystal' | 'map' | 'arena';
 
 /** 条件つきのカードの判定に使う記録 */
 export type Tally = {
@@ -447,9 +450,10 @@ export function loadSave(store: Store = localStorage): Save | null {
     // カードの番号の振り方が変わる前の記録は、いまの番号に読み替える。
     // 1→2：書庫の討伐のカード（No.042〜046）を足して、もとの No.042 以降が5つずれた（No.042 は最後のルートコーズで、記録には入らない）
     // 2→3：クロウから買うカード（No.090）を足して、もとの No.090 以降が1つずれた
+    // 3→4：交換所で買う「闘技場の招待状」（No.091）を足して、もとの No.091 以降が1つずれた
     const oldCards: number[] = Array.isArray(d.cards) ? d.cards.filter((x: unknown) => typeof x === 'number') : [];
     const order = typeof d.cardOrder === 'number' ? d.cardOrder : 1;
-    const cards = oldCards.map(n => (order < 2 && n >= 42 ? n + 5 : n)).map(n => (order < 3 && n >= 90 ? n + 1 : n));
+    const cards = oldCards.map(n => (order < 2 && n >= 42 ? n + 5 : n)).map(n => (order < 3 && n >= 90 ? n + 1 : n)).map(n => (order < 4 && n >= 91 ? n + 1 : n));
     // 討伐のカードは、前は倒した記録と同じものだった。分ける前の記録では、倒した敵のカードを持っていることにする
     const huntCards = Array.isArray(d.huntCards) ? strings(d.huntCards) : strings(d.clearedQuests);
     const huntMiss = Object.fromEntries(

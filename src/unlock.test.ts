@@ -4,7 +4,7 @@ import { REGIONS } from './content';
 import { questionsFor } from './pool';
 import { difficulty } from './difficulty';
 import {
-  regionOpen, regionHint, openShelves, shelfQuestions, SPECIALS, specialsOpen, specialQuestions, winSpecial, MAP_PRICE, buyMap, dungeonOpen, takeNews,
+  regionOpen, regionHint, openShelves, shelfQuestions, SPECIALS, specialsOpen, specialQuestions, winSpecial, MAP_PRICE, buyMap, dungeonOpen, takeNews, INVITE_PRICE, buyInvite, arenaOpen,
 } from './unlock';
 
 const s0 = () => newSave('a');
@@ -151,5 +151,22 @@ describe('開いたことの知らせ', () => {
   it('知らせることが無ければ、記録は変えない', () => {
     const s = s0();
     expect(takeNews(s).save).toBe(s);
+  });
+});
+
+// 2026-12-08：闘技場は、交換所で「闘技場の招待状」を買うと開く（最後のルートコーズを倒したあとだけだった）
+describe('闘技場の招待状', () => {
+  it('交換所で500Gを払って招待状を買うと、闘技場が開く。最初から買える', () => {
+    expect(INVITE_PRICE).toBe(500);
+    expect(arenaOpen(s0())).toBe(false);
+    const s = buyInvite({ ...s0(), money: INVITE_PRICE + 7 })!;
+    expect(s.money).toBe(7);
+    expect(s.keys).toContain('arena');
+    expect(arenaOpen(s)).toBe(true);
+  });
+
+  it('賞金が足りないとき・もう持っているときは買えない', () => {
+    expect(buyInvite({ ...s0(), money: INVITE_PRICE - 1 })).toBeNull();
+    expect(buyInvite({ ...s0(), money: 9999, keys: ['arena'] })).toBeNull();
   });
 });

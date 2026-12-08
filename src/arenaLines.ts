@@ -192,8 +192,16 @@ export const TUTORIAL: Line[] = [
 ];
 /** 記録の置き場がある版だけ、説明の「SNS」の次に足す（記録がほかの人の大会に出ることを、先に知らせる。docs/backend.md） */
 export const TUTORIAL_GHOST: Line = ['この闘技場には、ほかの転生者の記録も出場します！ あなたの記録も、ほかの人の大会に出ますよ。止めたいときはギルド名簿で！', 'point'];
-/** 最初の説明の台詞。online なら、ほかの転生者の記録が出ることを足す */
-export const tutorialLines = (online: boolean): Line[] => (online ? [...TUTORIAL.slice(0, -1), TUTORIAL_GHOST, TUTORIAL[TUTORIAL.length - 1]] : TUTORIAL);
+/**
+ * 最初の説明で、最後のルートコーズを倒していない人に言う台詞（TUTORIAL の3つ目の代わり）。
+ * 闘技場は交換所の招待状で開くので、クリアの前にも入れる（2026-12-08）
+ */
+export const TUTORIAL_NEWCOMER: Line = ['招待状、たしかに受け取りました！ あなたが{name}さんですね！ ギルドで噂の転生者だ……！', 'blush'];
+/** 最初の説明の台詞。online なら、ほかの転生者の記録が出ることを足す。hero（最後のルートコーズを倒した）でなければ、英雄として迎えない */
+export const tutorialLines = (online: boolean, hero: boolean): Line[] => {
+  const base = hero ? TUTORIAL : TUTORIAL.map((l, i) => (i === 2 ? TUTORIAL_NEWCOMER : l));
+  return online ? [...base.slice(0, -1), TUTORIAL_GHOST, base[base.length - 1]] : base;
+};
 
 /** 説明を聞いたすぐあと（まだ一度も出ていない） */
 export const LOBBY_FIRST: Line[] = [
@@ -264,13 +272,13 @@ export const ENTRANCE: Line[] = [
 /** 入場の呼び込み：本物の転生者のゴーストが座っているとき。{n} はその人数 */
 export const ENTRANCE_GHOST: Line[] = [
   ['{league}の大会、選手入場です！ 今日は本物の転生者が{n}人、記録を引っさげて参戦！！', 'shout'],
-  ['お待たせしました！ {league}の8人が入場！ ほかの世界を救った転生者も{n}人来ています！', 'cheer'],
+  ['お待たせしました！ {league}の8人が入場！ ほかの世界の転生者も{n}人来ています！', 'cheer'],
   ['観客席がどよめいています！ {league}に、本物の転生者が{n}人！ 選手入場！！', 'surprise'],
   ['実況席のキララです！ {league}の大会、本物の転生者{n}人を迎えて開幕です！！', 'wink'],
   ['照明、落とします！ {league}の大会、本物の転生者が{n}人エントリー！ 選手入場！！', 'serious'],
   ['{league}の舞台に、腕に覚えのある転生者が集まりました！ 本物の挑戦者は{n}人！ 入場！！', 'point'],
   ['{league}に本物の転生者が{n}人！ 今日の大会は一味違います！', 'surprise'],
-  ['ほかの世界の英雄{n}人が、{league}に挑みに来ました！ 選手入場！！', 'shout'],
+  ['ほかの世界の腕自慢{n}人が、{league}に挑みに来ました！ 選手入場！！', 'shout'],
   ['本物の記録が{n}人ぶん、{league}の席に座ります！ 開幕です！', 'point'],
   ['{league}の大会、本物の転生者{n}人との真剣勝負！ 入場！！', 'shout'],
   ['観客が待っていたのはこれ！ 本物の転生者{n}人が{league}に参戦！', 'cheer'],
@@ -278,27 +286,40 @@ export const ENTRANCE_GHOST: Line[] = [
 ];
 /** 入場：自分の紹介。{title} は名乗っている称号（無ければ空） */
 export const ENTRANCE_PLAYER: Line[] = [
-  ['そして！ 最後のルートコーズを倒した英雄！ {title}{name}！！', 'shout'],
-  ['お待ちかね！ 世界を救った転生者！ {title}{name}の登場だーっ！！', 'cheer'],
   ['……わたしのイチオシ！ あ、いや、公平に紹介します！ {title}{name}！！', 'blush'],
   ['そして、この人の登場です！ {title}{name}！！', 'shout'],
   ['観客席がざわついています！ {title}{name}の入場です！！', 'surprise'],
-  ['テストの知識で世界を救った転生者！ {title}{name}！！', 'point'],
   ['会場の空気が変わりました！ {title}{name}、入場！！', 'surprise'],
   ['待ってました！ {title}{name}！！', 'cheer'],
   ['みなさん、大きな拍手を！ {title}{name}の登場です！！', 'cheer'],
   ['本日の注目選手！ {title}{name}！！', 'point'],
-  ['世界を救った知識は、闘技場でも健在か！？ {title}{name}！！', 'shout'],
-  ['ルートコーズたちが震える名前！ {title}{name}！！', 'shout'],
+  ['ギルドが誇る転生者！ {title}{name}！！', 'shout'],
   ['照明、この人に！ {title}{name}！！', 'cheer'],
   ['観客席から名前を呼ぶ声が！ {title}{name}、入場です！！', 'cheer'],
   ['……実況席、ちょっと緊張してます！ {title}{name}！！', 'blush'],
-  ['英雄の帰還です！ {title}{name}！！', 'shout'],
   ['お待たせしました、主役の登場！ {title}{name}！！', 'cheer'],
-  ['あの最後のルートコーズを倒した腕前、今日も見せてくれるか！ {title}{name}！！', 'point'],
   ['この人の早押しを見に来た方も多いはず！ {title}{name}！！', 'wink'],
   ['堂々の入場！ {title}{name}！！', 'shout'],
+  ['依頼で鍛えた知識、ここで見せてもらいましょう！ {title}{name}！！', 'point'],
+  ['観客のみなさん、この名前を覚えてください！ {title}{name}！！', 'cheer'],
+  ['今日の台風の目になるか！？ {title}{name}！！', 'surprise'],
+  ['シラバスを味方につけた転生者！ {title}{name}！！', 'point'],
+  ['拍手でお迎えください！ {title}{name}、入場！！', 'cheer'],
+  ['招待状を握りしめて、この人が来た！ {title}{name}！！', 'wink'],
+  ['バグ退治の腕は確かな転生者！ {title}{name}！！', 'shout'],
+];/** 自分の入場の紹介：最後のルートコーズを倒した人にだけ混ぜる台詞（クリアの前に入った人を英雄と呼ばない。2026-12-08） */
+export const ENTRANCE_PLAYER_HERO: Line[] = [
+  ['そして！ 最後のルートコーズを倒した英雄！ {title}{name}！！', 'shout'],
+  ['お待ちかね！ 世界を救った転生者！ {title}{name}の登場だーっ！！', 'cheer'],
+  ['テストの知識で世界を救った転生者！ {title}{name}！！', 'point'],
+  ['世界を救った知識は、闘技場でも健在か！？ {title}{name}！！', 'shout'],
+  ['英雄の帰還です！ {title}{name}！！', 'shout'],
+  ['あの最後のルートコーズを倒した腕前、今日も見せてくれるか！ {title}{name}！！', 'point'],
+  ['最後のルートコーズまで倒した英雄に、ルートコーズたちが震えています！ {title}{name}！！', 'shout'],
 ];
+/** 自分の入場の紹介の台詞。hero（最後のルートコーズを倒した）なら英雄の台詞も混ぜる */
+export const entrancePlayerLines = (hero: boolean): Line[] => (hero ? [...ENTRANCE_PLAYER, ...ENTRANCE_PLAYER_HERO] : ENTRANCE_PLAYER);
+
 
 /** 予選・決勝の始め */
 export const PRELIM_START = ['予選、開始です！ 上位4人が決勝へ！', '予選スタート！ 8問で4人に絞られます！', 'さあ予選開始！ 最初の1問から全力でどうぞ！', '予選、はじめ！ 決勝の照明を浴びるのは誰だ！？'];
@@ -451,7 +472,7 @@ export const REACT_PASS_GHOST: Line[] = [
   ['本物の転生者にも負けません！ {who}、{rival}を抜きました！', 'cheer'],
   ['{rival}、抜かれた！ {who}の勢いが止まりません！', 'surprise'],
   ['{who}、本物の{rival}をとらえました！ 順位逆転です！', 'point'],
-  ['ほかの世界の英雄{rival}を、{who}がかわしました！', 'cheer'],
+  ['ほかの世界の腕自慢{rival}を、{who}がかわしました！', 'cheer'],
 ];
 /** 自分がまちがえたが、まだ追いつける */
 export const REACT_MISS_ME: Line[] = [
