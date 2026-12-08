@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pickLine } from './lines';
 import * as DL from './dungeonLines';
+import * as QL from './questLines';
 
 const memoryStore = () => {
   const m = new Map<string, string>();
@@ -75,5 +76,32 @@ describe('地下迷宮の女神の台詞', () => {
     for (const f of DL.EVENT_TEXT.debt) expect(f('70G')).toContain('70G');
     for (const f of DL.EVENT_TEXT.pair) expect(f('8G')).toContain('8G');
     for (const f of DL.EVENT_TEXT.regression) expect(f(20, 10)).toMatch(/20[\s\S]*10/);
+  });
+});
+
+describe('地域の連戦・手配書・ボス・試験の女神の台詞', () => {
+  it('よく出る場面ほど多く用意する（10回遊んでもかぶらない程度）', () => {
+    const at = (n: number, ...ls: (readonly unknown[])[]) => ls.map(l => [l, n] as const);
+    const rules = [
+      ...at(30, QL.QUEST_WON),
+      ...at(20, QL.QUEST_WON_SHAKY, QL.QUEST_WON_HURT),
+      ...at(18, QL.WANTED_WON_GUILD, QL.WANTED_WON_OWN, QL.WANTED_LOST_LEAD),
+      ...at(15, QL.QUEST_FALLEN),
+      ...at(10, QL.QUEST_EXHAUSTED, QL.BOSS_NEXT, QL.BOSS_NEXT_HURT, QL.BOSS_FALLEN),
+      ...at(8, QL.FINAL_FALLEN, QL.EXAM_FAILED_CLOSE, QL.EXAM_FAILED),
+    ];
+    for (const [l, n] of rules) expect(l.length).toBeGreaterThanOrEqual(n);
+    expect(rules.length).toBe(Object.keys(QL).length);
+  });
+
+  it('同じ場面に、同じ台詞が2つ入っていない', () => {
+    for (const list of Object.values(QL) as (readonly unknown[])[]) {
+      const texts = list.map(x => JSON.stringify(typeof x === 'function' ? (x as (n: number) => unknown)(42) : x));
+      expect(new Set(texts).size).toBe(texts.length);
+    }
+  });
+
+  it('ボスの手前で HP が少ないときの台詞は、残りのHPを言う', () => {
+    for (const f of QL.BOSS_NEXT_HURT) expect(f(37)[0]).toContain('37');
   });
 });

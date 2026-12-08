@@ -77,6 +77,7 @@ import { FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, RANK_EMBLEMS, STAT_ICONS
 import { VOID_TALK, type GoddessLine, type Mood } from './goddess';
 import { pickLine } from './lines';
 import * as DL from './dungeonLines';
+import * as QL from './questLines';
 import { debugBosses, normalEnding, staffRoll, trueEnding, type EndingStep, type Picture, type Prevention } from './ending';
 import { countAt, splitCount } from './countUp';
 import { gold } from './gold';
@@ -978,7 +979,7 @@ async function questBattle(r: Region, run: Run, first = false, resume?: BattleSa
     return;
   }
   if (!out.won) {
-    fallen(out, run, before, pick<GoddessLine>([['ドンマイ！ 解説を読んだら、次はきっと勝てるよ。……バグが強いのはワタシのせいだけど。', 'teehee'], ['ちょっと!? テストのプロでしょ!? もう1回！ もう1回だけお願い！', 'panic']]));
+    fallen(out, run, before, qline('fallen', QL.QUEST_FALLEN));
     return;
   }
   // 敵を倒した賞金は、持ち帰るまで預かり（倒れるとなくなる）
@@ -993,10 +994,10 @@ async function questBattle(r: Region, run: Run, first = false, resume?: BattleSa
   const line: GoddessLine = first
     ? ['はじめての討伐、おみごと！ まずはギルドへ帰って、報告しよう。', 'joy']
     : hurt
-      ? pick<GoddessLine>([['倒せた……！ でもHPがだいぶ減ってるよ。帰るのも作戦だからね。', 'worry'], ['勝てたけど、HPが心配……。無理はしないでね。', 'worry']])
+      ? qline('wonHurt', QL.QUEST_WON_HURT)
       : shaky
-        ? pick<GoddessLine>([['なんとか倒せたね！ まちがえた問題は、解説をもう一度見ておこう。', 'explain'], ['勝てた！ 次は解説を思い出しながらいこう。', 'smile']])
-        : pick<GoddessLine>([['さすがテストのプロ！ ……え、ワタシのコード？ 見なくていいよ!?', 'dodge'], ['やった！ この調子で、ほかのバグもよろしくね〜。', 'point'], ['いい指摘！ ワタシのバグ、ちょっと減った気がする！', 'joy']]);
+        ? qline('wonShaky', QL.QUEST_WON_SHAKY)
+        : qline('won', QL.QUEST_WON);
   const got = d.drop ? pendingCards(won).find(c => c.source === q.id) : undefined;
   if (got) cardPops.push({ card: got, mode: 'got', picked: true });
   // カードが落ちなかったことは書かない（ポップアップが出ないので分かる）。次に倒せば必ず落ちることだけ知らせる
@@ -1020,7 +1021,7 @@ async function questBattle(r: Region, run: Run, first = false, resume?: BattleSa
       line: healed
         ? [`応急手当でHPが ${next.hp} になったよ。さあ、どうする？`, 'smile']
         : bossNext
-          ? [`${next.hp <= MAX_HP / 2 ? `次はこの地域のボス、ルートコーズだよ。HPが残り ${next.hp} しかないから、一度帰って出直すのもアリ。倒れたら、拾ったカードは全部なくなっちゃう。` : '次はこの地域のボス、ルートコーズだよ！'}<br>${bossFrontNote()}`, next.hp <= MAX_HP / 2 ? 'worry' : 'explain']
+          ? withNote(next.hp <= MAX_HP / 2 ? qline('bossNextHurt', QL.BOSS_NEXT_HURT)(next.hp) : qline('bossNext', QL.BOSS_NEXT), bossFrontNote())
           : line,
       tools: stopTools(next, first, healed => choose(healed, true)),
       buttons: stopButtons(r, next, first),
@@ -1220,7 +1221,7 @@ function exhaustedHome(out: Fought, run: Run, before: Save) {
   result(out, {
     head: '力尽きて帰還',
     notes: got || run.money ? [`${[...(got ? [`拾ったカード ${got}枚`] : []), ...(run.money ? [gold(run.money)] : [])].join('と')}を<br>持ち帰った`] : [],
-    line: ['正解したのに、反撃でHPが尽きちゃった……。でも、まちがえて倒れたんじゃないから、拾ったものは全部持ち帰れるよ。HPと相談して帰るのも作戦だね。', 'worry'],
+    line: qline('exhausted', QL.QUEST_EXHAUSTED),
     buttons: [['guild', 'ギルドへ戻る', '', () => guild('おかえりなさい！ 力尽きて戻ってきたんですね。拾ったものはお預かりしました。HPは満タンにしておきましたよ。')]],
   });
 }
@@ -1371,7 +1372,7 @@ async function examBattle() {
     head: '昇格試験 不合格……',
     stats: [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['合格ライン', `${EXAM.pass}問`]],
     notes: [],
-    line: [`${EXAM.pass - out.state.correctCount === 1 ? 'あと1問だったのに〜！' : 'うーん、惜しい！'} 解説を読んで、また挑もう！`, 'worry'],
+    line: EXAM.pass - out.state.correctCount === 1 ? qline('examClose', QL.EXAM_FAILED_CLOSE) : qline('exam', QL.EXAM_FAILED),
     buttons: [['retry', 'もう一度受ける', 'sub', examBattle], ['guild', 'ギルドへ戻る', '', () => guild()]],
   });
 }
@@ -1433,7 +1434,7 @@ async function bossBattle(r: Region, run: Run, resume?: BattleSave) {
     return;
   }
   if (!out.won) {
-    fallen(out, run, before, ['ルートコーズは手強いね……。ここまで来られたんだから、次はきっといけるよ！', 'worry']);
+    fallen(out, run, before, qline('bossFallen', QL.BOSS_FALLEN));
     return;
   }
   // ルートコーズを倒したら、そこまでのカードと賞金を全部持ち帰る
@@ -1487,7 +1488,7 @@ async function finalBattle() {
   result(out, {
     head: '討伐失敗……',
     notes: [],
-    line: ['あとちょっとだったのに……！ ワタシも応援してるから！', 'worry'],
+    line: qline('finalFallen', QL.FINAL_FALLEN),
     buttons: [['guild', 'ギルドへ戻る', '', () => guild(BACK_HURT)]],
   });
 }
@@ -1984,8 +1985,11 @@ async function specialBattle(x: Special) {
 }
 
 // ===== 地下迷宮 =====
-/** 地下迷宮の女神の台詞を、場面ごとに「全部を一度ずつ出すまで同じものを出さない」で選ぶ（dungeonLines.ts） */
+/** 地下迷宮の女神の台詞を、場面ごとに「全部を一度ずつ出すまで同じものを出さない」で選ぶ（dungeonLines.ts）。連戦・手配書・試験は qline（questLines.ts） */
 const dline = <T>(key: string, list: readonly T[]): T => pickLine(`dungeon.${key}`, list);
+const qline = <T>(key: string, list: readonly T[]): T => pickLine(`quest.${key}`, list);
+/** 台詞の後ろに、改行して決まった知らせ（ボスのルールなど）を足す */
+const withNote = ([text, mood]: GoddessLine, note: string): GoddessLine => [note ? `${text}<br>${note}` : text, mood];
 const ALL_ENEMIES = REGIONS.flatMap(r => r.quests.map(q => ({ q, r })));
 const hasRelic = (d: Delve, r: RelicId) => !!d.relics?.includes(r);
 
@@ -2481,12 +2485,13 @@ async function hunt(id: string) {
     line: out.won
       ? fromClue
         ? ['つかまえた！ カードの手がかりの問題、これで1つ正解だよ。', 'joy']
-        : pick<GoddessLine>([['手配書のバグ、確保！ 賞金もちゃんと入ったよ。', 'joy'], fromGuild ? ['ギルドの手配書を一発で！ さすがテストのプロ！', 'point'] : ['さすが！ まちがえた問題を、ちゃんと取り返したね。', 'smile']])
-      : [fromClue
-        ? '逃げられちゃった……。手がかりの手配書ははがされたよ。解説を読んだら、また情報屋に聞いてみよう。'
+        : fromGuild ? qline('wantedGuild', QL.WANTED_WON_GUILD) : qline('wantedOwn', QL.WANTED_WON_OWN)
+      // 逃げられたときは、はじめの一言だけ変え、手配書がどうなったかの説明は決まった文で出す
+      : [qline('wantedLost', QL.WANTED_LOST_LEAD) + (fromClue
+        ? '手がかりの手配書ははがされたよ。解説を読んだら、また情報屋に聞いてみよう。'
         : fromGuild
-        ? '逃げられちゃった……。ギルドの手配書ははがされて、自分の手配書に移ったよ。解説を読んだら、取り返しに行こう！'
-        : '逃げられちゃった……。解説を読んだら、また挑もう！ 手配書は貼られたままだよ。', 'worry'],
+        ? 'ギルドの手配書ははがされて、自分の手配書に移ったよ。解説を読んだら、取り返しに行こう！'
+        : '解説を読んだら、また挑もう！ 手配書は貼られたままだよ。'), 'worry'],
     buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['board', '手配書へ戻る', '', () => wantedBoard()]],
   });
 }
