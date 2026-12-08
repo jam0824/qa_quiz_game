@@ -316,7 +316,7 @@ GET /ghosts?league=unit&me=<自分のID>&q=fl-1,tta-3,...（14問）&r=<大会�
 1. 解説（戦闘の解説・見直しの窓）の出典の下にある「まちがいを報告」を押すと、問題・正解・解説と、意見を書く欄の窓が開く（`src/reportView.ts`）
 2. 送るのは **問題の ID・ゲームの版・意見** の3つだけ（`src/online.ts` の `sendReport`）。問題文は送らない（書きかえた問題文が混ざらないように、読む側はリポジトリから引く）。ゲームの版はビルドのときの `VITE_BUILD`（Actions ではコミットの SHA の頭12字。手元では `dev`）
 3. Worker が `reports` の表に未処理として残す
-4. 定期実行が `GET /reports` で未処理を読み、処理したら `POST /reports/:id` で印を付ける（この先はまだ作っていない）
+4. 定期実行が `GET /reports` で未処理を読み、シラバスと比べて直す PR を出し、`POST /reports/:id` で印を付ける。手順は [report-triage.md](report-triage.md)
 
 ### API
 
