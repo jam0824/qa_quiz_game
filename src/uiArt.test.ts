@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, RANK_EMBLEMS, STAT_ICONS, UI_ART } from './uiArt';
+import { CLERK_FACES, CLERK_MOODS, CLERK_STANDS, FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, RANK_EMBLEMS, STAT_ICONS, UI_ART } from './uiArt';
 import { RANKS } from './progress';
 import { MOODS } from './goddess';
 
@@ -60,9 +60,18 @@ describe('画面の飾りの絵', () => {
     expect(FACE_ICONS.clerk).toBe('face_clerk.webp');
   });
 
+  it('受付（ミーナ）は表情ごとに、全身の立ち絵と、会話の窓に出す顔のアイコンがある（笑顔は最初の絵）', () => {
+    expect(Object.keys(CLERK_STANDS)).toEqual([...CLERK_MOODS]);
+    expect(Object.keys(CLERK_FACES)).toEqual([...CLERK_MOODS]);
+    expect(CLERK_STANDS.smile).toBe('receptionist_stand.webp');
+    expect(CLERK_FACES.smile).toBe(FACE_ICONS.clerk);
+    expect(new Set(Object.values(CLERK_STANDS)).size).toBe(CLERK_MOODS.length);
+    expect(new Set(Object.values(CLERK_FACES)).size).toBe(CLERK_MOODS.length);
+  });
+
   it('絵のファイルがそろっている', () => {
     const files = new Set(Object.keys(import.meta.glob('../public/assets/*.webp')).map(f => f.replace('../public/assets/', '')));
-    const missing = [...Object.values(UI_ART), ...Object.values(MENU_ICONS), ...Object.values(MARKS), ...Object.values(STAT_ICONS), ...Object.values(FACE_ICONS), ...Object.values(GODDESS_STANDS), ...Object.values(RANK_EMBLEMS)].filter(path => !files.has(path));
+    const missing = [...Object.values(UI_ART), ...Object.values(MENU_ICONS), ...Object.values(MARKS), ...Object.values(STAT_ICONS), ...Object.values(FACE_ICONS), ...Object.values(GODDESS_STANDS), ...Object.values(RANK_EMBLEMS), ...Object.values(CLERK_STANDS), ...Object.values(CLERK_FACES)].filter(path => !files.has(path));
     expect(missing).toEqual([]);
   });
 });

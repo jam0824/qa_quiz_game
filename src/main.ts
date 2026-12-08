@@ -72,13 +72,14 @@ import {
 import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, crowCard, buyCrowCard, offerOf } from './clues';
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { difficulty } from './difficulty';
-import { BASICS_LINE, ROUTE_LINES, firstQuestConfig, heardRouteTalk, routeStand, routeTalkDue, seeNotes, unseenNotes } from './lessons';
+import { BASICS_LINE, ROUTE_LINES, examClerkLine, firstQuestConfig, heardRouteTalk, routeStand, routeTalkDue, seeNotes, unseenNotes } from './lessons';
 import { HOWTO, coachDue, coachLearn, howtoOpen } from './coach';
-import { FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, RANK_EMBLEMS, STAT_ICONS, UI_ART, type StatIcon } from './uiArt';
+import { CLERK_FACES, CLERK_STANDS, FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, RANK_EMBLEMS, STAT_ICONS, UI_ART, type ClerkLine, type ClerkMood, type StatIcon } from './uiArt';
 import { VOID_TALK, type GoddessLine, type Mood } from './goddess';
 import { pickLine } from './lines';
 import * as DL from './dungeonLines';
 import * as QL from './questLines';
+import { GUILD_HERO, GUILD_IDLE, LIBRARY_LINE } from './guildLines';
 import { debugBosses, normalEnding, staffRoll, trueEnding, type EndingStep, type Picture, type Prevention } from './ending';
 import { countAt, splitCount } from './countUp';
 import { gold } from './gold';
@@ -114,9 +115,10 @@ const toasts: string[] = [];
 /** カードのポップアップ：手に入れた・失った・保険で守った。次に画面を描いたあと、1枚ずつ順に出す */
 /**
  * カードのポップアップ。picked は、連戦の途中で敵が落としたカード（持ち帰るまで自分のものではなく、倒れると失う）。
- * 結果画面の「拾ったカード N枚」と言葉をそろえて「拾った」と出す。正解・条件つきのカードは、その場で自分のものになるので「手に入れた」
+ * 結果画面の「拾ったカード N枚」と言葉をそろえて「拾った」と出す。正解・条件つきのカードは、その場で自分のものになるので「手に入れた」。
+ * say は女神の台詞（無ければ、そのカードを手に入れた理由の台詞）。敵が落としたカードは何十回も拾うので、questLines.ts の QUEST_PICKED から選ぶ
  */
-type CardPop = { card: Card; mode: 'got' | 'lost' | 'kept'; picked?: boolean };
+type CardPop = { card: Card; mode: 'got' | 'lost' | 'kept'; picked?: boolean; say?: GoddessLine };
 /** 地域のバグが止まった・道が開いた などの大きな出来事。カードと同じ並びで、絵と見出しだけを出す */
 type NewsPop = { news: string; image: string };
 /** 昇格試験を受けられるようになった（とてもめでたいので、次のランクの紋章を大きく出して祝う）。points：届いた貢献度 */
@@ -275,9 +277,11 @@ const goddessStand = (mood: Mood | undefined, prev?: Mood, enter = '') => {
   return (fade ? `<img class="m-goddess-big fade-out" src="${asset(GODDESS_STANDS[prev])}" alt="">` : '')
     + (mood ? `<img class="m-goddess-big${enter ? ` ${enter}` : fade ? ' fade-in' : ''}" src="${asset(GODDESS_STANDS[mood])}" alt="女神">` : '');
 };
-/** 受付：ギルドの仕組み（登録・ランク・依頼・昇格試験） */
-const clerk = (text: string, extra = '') => `
-  <div class="m-bottom">${extra}<div class="window m-talk">${face('clerk')}<div class="m-talk-body"><b class="m-clerk">受付 ミーナ</b><p>${text}</p></div></div></div>`;
+/** 受付：ギルドの仕組み（登録・ランク・依頼・昇格試験）。台詞ごとに表情（顔のアイコン）を変える */
+const clerk = (text: string, extra = '', mood: ClerkMood = 'smile') => `
+  <div class="m-bottom">${extra}<div class="window m-talk"><img class="m-goddess is-clerk" src="${asset(CLERK_FACES[mood])}" alt="受付"><div class="m-talk-body"><b class="m-clerk">受付 ミーナ</b><p>${text}</p></div></div></div>`;
+/** 受付の台詞：文字だけの台詞は、ふだんの笑顔 */
+const clerkSay = (line: string | ClerkLine): ClerkLine => (typeof line === 'string' ? [line, 'smile'] : line);
 /** 地下迷宮の行商人：横持ちでは立ち絵（merchant_stand.webp）を出し、縦持ちでは立ち絵をやめて会話の窓の顔のアイコンで出す */
 const merchant = (text: string) => `
   <div class="m-bottom"><div class="window m-talk">${face('merchant')}<div class="m-talk-body"><b class="m-merchant">行商人 ベンダ</b><p>${esc(text)}</p></div></div></div>`;
@@ -285,7 +289,7 @@ const merchant = (text: string) => `
 const informant = (text: string) => `
   <div class="m-bottom"><div class="window m-talk"><div class="m-talk-body"><b class="m-informant">情報屋 クロウ</b><p>${esc(text)}</p></div></div></div>`;
 /** 受付の全身の立ち絵。足元は会話ウィンドウの裏に隠す（背景のすぐ後に置き、手前の窓より奥に描く） */
-const clerkStand = (cls = '') => `<img class="m-clerk-stand ${cls}" src="${asset('receptionist_stand.webp')}" alt="">`;
+const clerkStand = (cls = '', mood: ClerkMood = 'smile') => `<img class="m-clerk-stand ${cls}" src="${asset(CLERK_STANDS[mood])}" alt="">`;
 /** メッセージだけの画面：画面のどこを押しても次へ進む（全体を覆う透明なボタン。右下の ▼ が合図） */
 const tapNext = () => `<button class="m-tap-next" data-act="next" data-focus aria-label="次へ"><span class="m-next-mark" aria-hidden="true">▼</span></button>`;
 /** 左上の戻るボタン。スマホの縦持ちでは ◀ だけの四角いボタンにする（行き先は aria-label で読み上げる） */
@@ -531,35 +535,28 @@ function basics() {
 }
 
 // ===== 8 ギルド =====
-function guildLine(): string {
+function guildLine(): ClerkLine {
   const next = nextRank(save.rank);
-  if (canTakeExam(save) && next) return `昇格の条件がそろいましたね。${next}ランクの昇格試験を受けられますよ。`;
+  if (canTakeExam(save) && next) return [`昇格の条件がそろいましたね。${next}ランクの昇格試験を受けられますよ。`, 'joy'];
   // 貢献度は届いたが、ボスがまだのときは、どこのボスかを教える
   const needs = examNeeds(save);
   if (next && needs && !needs.points) {
-    if (needs.bosses) return `貢献度は届いていますね。あとは${bossesToBeat(save)}のボスを倒せば、${next}ランクの昇格試験を受けられますよ。`;
-    if (needs.final) return `貢献度は届いていますね。あとは最後のルートコーズを倒せば、${next}ランクの昇格試験を受けられますよ。`;
+    if (needs.bosses) return [`貢献度は届いていますね。あとは${bossesToBeat(save)}のボスを倒せば、${next}ランクの昇格試験を受けられますよ。`, 'smile'];
+    if (needs.final) return [`貢献度は届いていますね。あとは最後のルートコーズを倒せば、${next}ランクの昇格試験を受けられますよ。`, 'smile'];
   }
-  if (save.finalDefeated) return 'おかえりなさい、英雄さん。……とはいえ小さなバグの依頼は、まだまだ届いていますよ？';
-  if (finalUnlocked(save)) return '世界の中心に、最後のルートコーズが現れました。地図から向かえます。どうか、ご無事で。';
-  const library = '地図のまん中あたりに、言の葉の書庫があります。シラバスの用語を覚えるなら、あそこがおすすめですよ。';
+  // クリアのあとも何度も戻るので、英雄への台詞をふだんの台詞に混ぜる（1本だけだと、毎回同じ台詞だった）
+  if (save.finalDefeated) return pickLine('guild.hero', [...GUILD_HERO, ...GUILD_IDLE]);
+  if (finalUnlocked(save)) return ['世界の中心に、最後のルートコーズが現れました。地図から向かえます。どうか、ご無事で。', 'worry'];
   // まだ書庫で遊んでいない人には、書庫のことを多めに話す
-  if (!save.stats.terms.answered && save.clearedQuests.length && Math.random() < 0.5) return library;
-  return pick([
-    library,
-    'おかえりなさい。依頼は「クエストへ」から、地図で地域を選んでくださいね。',
-    'ランクが上がると、行ける地域が増えますよ。地図の霧の向こうにも、依頼が待っています。',
-    '掲示板もときどき見てくださいね。特別な依頼が貼られることがありますから。',
-    '地域の依頼は一本道です。4体を倒しきった先に、その地域のルートコーズがいるそうですよ。',
-    '無理は禁物ですよ。危ないと思ったら、カードを持って帰ってきてくださいね。',
-  ]);
+  if (!save.stats.terms.answered && save.clearedQuests.length && Math.random() < 0.5) return LIBRARY_LINE;
+  return pickLine('guild.idle', GUILD_IDLE);
 }
 
 /** ギルドのメニューのボタン：行き先の絵・名前・いまの数（あるものだけ） */
 const menuBtn = (act: keyof typeof MENU_ICONS, label: string, info = '', cls = '', attrs = '') =>
   `<button class="m-menu-btn${cls ? ` ${cls}` : ''}" data-act="${act}"${attrs ? ` ${attrs}` : ''}><img class="m-menu-icon" src="${asset(MENU_ICONS[act])}" alt=""><span>${label}</span>${info ? `<small>${info}</small>` : ''}</button>`;
 
-function guild(line?: string) {
+function guild(said?: string | ClerkLine) {
   // 全部そろったら、真のエンディングへ（一度だけ）
   if (!save.trueEnding && collectionRate(save).owned >= CARD_TOTAL) return showTrueEnding();
   // ギルドの手配書は、討伐されて減った分をギルドに来るたびに貼り直す
@@ -569,12 +566,12 @@ function guild(line?: string) {
   persist(told);
   for (const n of news) toasts.push(`<b>${n.text}</b>`);
   const special = specialsOpen(save).find(x => news.some(n => n.id === `special:${x.key}`));
-  line ??= special ? special.line : news.length ? `${news[0].text.replace(/が開いた！$/, 'が開きました').replace(/が増えた！$/, 'が増えました')}よ。地図で確かめてみてくださいね。` : guildLine();
+  const [text, mood] = clerkSay(said ?? (special ? special.line : news.length ? [`${news[0].text.replace(/が開いた！$/, 'が開きました').replace(/が増えた！$/, 'が増えました')}よ。地図で確かめてみてくださいね。`, 'joy'] : guildLine()));
   const next = nextRank(save.rank);
   const specials = specialsOpen(save).length;
   render('guild', `
     <img class="m-bg" src="${asset('bg_guild.png')}" alt="">
-    ${clerkStand('at-guild')}
+    ${clerkStand('at-guild', mood)}
     <div class="m-guild">
       ${playerPlate(save)}
       <div class="m-menu">
@@ -590,7 +587,7 @@ function guild(line?: string) {
       </div>
     </div>
     ${/* 遊び方の本は何度も見返すものではないので、メニューには並べず、受付の会話の窓の右上の隅に小さく置く */ ''}
-    ${clerk(line, howtoOpen(save).length ? `<button class="m-howto-open" data-act="howto"><img src="${asset(MENU_ICONS.howto)}" alt="">遊び方</button>` : '')}`, {
+    ${clerk(text, howtoOpen(save).length ? `<button class="m-howto-open" data-act="howto"><img src="${asset(MENU_ICONS.howto)}" alt="">遊び方</button>` : '', mood)}`, {
     exam: examConfirm,
     map: () => worldMap(),
     roster: () => roster(),
@@ -1038,7 +1035,7 @@ async function questBattle(r: Region, run: Run, first = false, resume?: BattleSa
         ? qline('wonShaky', QL.QUEST_WON_SHAKY)
         : qline('won', QL.QUEST_WON);
   const got = d.drop ? pendingCards(won).find(c => c.source === q.id) : undefined;
-  if (got) cardPops.push({ card: got, mode: 'got', picked: true });
+  if (got) cardPops.push({ card: got, mode: 'got', picked: true, say: qline('picked', QL.QUEST_PICKED)(q.name, got.name) });
   // カードが落ちなかったことは書かない（ポップアップが出ないので分かる）。次に倒せば必ず落ちることだけ知らせる
   const pity = !d.drop && !save.huntCards.includes(q.id) && (save.huntMiss[q.id] ?? 0) >= DROP_PITY ? [`次に${esc(q.name)}を倒せば、カードを必ず落とす！`] : [];
   popExamReady(before);
@@ -1261,12 +1258,12 @@ function exhaustedHome(out: Fought, run: Run, before: Save) {
     head: '力尽きて帰還',
     notes: got || run.money ? [`${[...(got ? [`拾ったカード ${got}枚`] : []), ...(run.money ? [gold(run.money)] : [])].join('と')}を<br>持ち帰った`] : [],
     line: qline('exhausted', QL.QUEST_EXHAUSTED),
-    buttons: [['guild', 'ギルドへ戻る', '', () => guild('おかえりなさい！ 力尽きて戻ってきたんですね。拾ったものはお預かりしました。HPは満タンにしておきましたよ。')]],
+    buttons: [['guild', 'ギルドへ戻る', '', () => guild(['おかえりなさい！ 力尽きて戻ってきたんですね。拾ったものはお預かりしました。HPは満タンにしておきましたよ。', 'worry'])]],
   });
 }
 
 /** 負けてギルドへ運ばれたときの受付の台詞 */
-const BACK_HURT = 'おかえりなさい……！ 倒れて運ばれてきたんですよ。手当てをしたので、HPは満タンです。';
+const BACK_HURT: ClerkLine = ['おかえりなさい……！ 倒れて運ばれてきたんですよ。手当てをしたので、HPは満タンです。', 'worry'];
 
 // ===== 13 結果 =====
 /** 結果の表の1行：項目の名前・値・行の頭の記号（省くと記号を置かない） */
@@ -1374,9 +1371,12 @@ function result(out: Fought, o: ResultOpts) {
 function examConfirm() {
   const next = nextRank(save.rank)!;
   const genres = examGenres(save).map(g => regionOf(g).label).join('、');
+  // 台詞を出し切るまで同じものを出さない数え方は、ランクごとに分ける（同じランクで何度か落ちても、続けてかぶらない）
+  const say = examClerkLine(save, next as Exclude<Rank, 'F'>, list => pickLine(`guild.examCheer.${next}`, list));
+  persist(seeNotes(save, ['exam']));
   render('exam', `
     ${dimBg('bg_guild.png')}
-    ${clerkStand()}
+    ${clerkStand('', say[1])}
     ${center(`<div class="window m-card m-accept">
       <div class="m-accept-head">昇格試験</div>
       <div class="m-accept-body">
@@ -1388,7 +1388,7 @@ function examConfirm() {
       </div>
       <div class="m-accept-buttons">${btn('back', 'あとで', 'big-button sub')}${btn('go', '受ける', 'big-button', 'data-focus')}</div>
     </div>`, 'with-clerk')}
-    ${clerk('落ちても何も失いませんから、気楽にどうぞ。')}`, {
+    ${clerk(say[0], '', say[1])}`, {
     back: () => guild(),
     go: examBattle,
   });
@@ -1428,7 +1428,7 @@ function rankUp() {
       <div class="m-rank-steps">${RANKS.map((r, i) => `<span class="${i < now ? 'past' : i === now ? 'now' : 'next'}">${rankEmblem(r)}</span>`).join('<i>›</i>')}</div>
       ${btn('next', 'つづける', 'big-button', 'data-focus')}
     </div>`)}`, {
-    next: () => guild(save.rank === 'S' ? 'Sランク……！ ギルドの歴史に名前が残りますよ。' : `${save.rank}ランクへの昇格、おめでとうございます！ これからも頼りにしていますね。`),
+    next: () => guild(save.rank === 'S' ? ['Sランク……！ ギルドの歴史に名前が残りますよ。', 'surprise'] : [`${save.rank}ランクへの昇格、おめでとうございます！ これからも頼りにしていますね。`, 'joy']),
   });
 }
 
@@ -3080,11 +3080,11 @@ function examPop({ exam, points, bosses, final }: ExamPop, more: boolean): Promi
 }
 
 /** カード1枚のポップアップ。閉じたら終わる */
-function cardPop({ card: c, mode, picked }: CardPop, more: boolean): Promise<void> {
+function cardPop({ card: c, mode, picked, say }: CardPop, more: boolean): Promise<void> {
   const pop = document.createElement('div');
   pop.className = `m-gotpop ${mode} r${c.rarity}${FX ? '' : ' still'}`;
   if (mode !== 'lost') playSe(cardSound(c.rarity, mode));
-  const line = mode === 'got' ? `${gotLine(c)}${picked ? ' 倒れずにギルドへ持ち帰れば、キミのものだよ。' : ''}` : mode === 'kept' ? keptLine(c) : lostLine(c);
+  const line = say?.[0] ?? (mode === 'got' ? gotLine(c) : mode === 'kept' ? keptLine(c) : lostLine(c));
   const title = picked ? `「${c.name}」を拾った！` : POP_TITLE[mode](c.name);
   const sparkles = mode === 'lost' ? '' : popSparkles();
   pop.innerHTML = `
@@ -3097,7 +3097,7 @@ function cardPop({ card: c, mode, picked }: CardPop, more: boolean): Promise<voi
       </div>
       <div class="m-gotpop-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span></div>
       <h2>${esc(title)}</h2>
-      <div class="window m-talk">${face(mode === 'got' ? gotMood(c) : mode === 'kept' ? 'smile' : 'worry')}<div class="m-talk-body"><b>女神</b><p>${esc(line)}</p></div></div>
+      <div class="window m-talk">${face(say?.[1] ?? (mode === 'got' ? gotMood(c) : mode === 'kept' ? 'smile' : 'worry'))}<div class="m-talk-body"><b>女神</b><p>${esc(line)}</p></div></div>
       <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>
     </div>`;
   return openPop(pop);

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { pickLine } from './lines';
 import * as DL from './dungeonLines';
 import * as QL from './questLines';
+import { GUILD_HERO, GUILD_IDLE } from './guildLines';
+import { CLERK_MOODS } from './uiArt';
 
 const memoryStore = () => {
   const m = new Map<string, string>();
@@ -96,6 +98,8 @@ describe('地域の連戦・手配書・ボス・試験の女神の台詞', () =
     const at = (n: number, ...ls: (readonly unknown[])[]) => ls.map(l => [l, n] as const);
     const rules = [
       ...at(30, QL.QUEST_WON),
+      // 連戦で敵がカードを落としたとき：持っていないカードの数だけ出て、倒れて失えばまた出る
+      ...at(25, QL.QUEST_PICKED),
       ...at(20, QL.QUEST_WON_SHAKY, QL.QUEST_WON_HURT),
       ...at(18, QL.WANTED_WON_GUILD, QL.WANTED_WON_OWN, QL.WANTED_LOST_LEAD),
       ...at(15, QL.QUEST_FALLEN),
@@ -111,6 +115,12 @@ describe('地域の連戦・手配書・ボス・試験の女神の台詞', () =
       const texts = list.map(x => JSON.stringify(typeof x === 'function' ? (x as (n: number) => unknown)(42) : x));
       expect(new Set(texts).size).toBe(texts.length);
     }
+  });
+
+  it('敵がカードを落としたときの台詞は、敵やカードの名前を入れて言い、持ち帰りの決まりは言い直さない（連戦の最初に話してある）', () => {
+    const said = QL.QUEST_PICKED.map(f => f('ENEMY', 'CARD'));
+    for (const [text] of said) expect(text).not.toMatch(/倒れ|持ち帰|預か/);
+    expect(said.filter(([text]) => text.includes('ENEMY') || text.includes('CARD')).length).toBeGreaterThanOrEqual(said.length / 2);
   });
 
   it('ボスの手前で HP が少ないときの台詞は、残りのHPを言う', () => {
@@ -154,5 +164,20 @@ describe('遺物を選ぶ画面の女神のおしゃべり（「どれにする�
     }
     for (const p of DL.RELIC_PAIRS) expect(p.lines.length).toBeGreaterThanOrEqual(2);
     expect(DL.RELIC_CHAT.length).toBeGreaterThanOrEqual(8);
+  });
+});
+
+describe('ギルドに戻ったときの受付（ミーナ）のひと言', () => {
+  it('ギルドには何度も戻るので、30本以上を用意し、同じ台詞を2つ入れない', () => {
+    expect(GUILD_IDLE.length).toBeGreaterThanOrEqual(30);
+    expect(new Set(GUILD_IDLE.map(([text]) => text)).size).toBe(GUILD_IDLE.length);
+    // 案内ばかりの笑顔にせず、話に合わせて表情を変える
+    expect(new Set(GUILD_IDLE.map(([, mood]) => mood)).size).toBe(CLERK_MOODS.length);
+  });
+
+  it('最後のルートコーズを倒したあとは、英雄への台詞をふだんの台詞に混ぜる（英雄への台詞は何本かあり、ふだんの台詞と重ならない）', () => {
+    expect(GUILD_HERO.length).toBeGreaterThanOrEqual(5);
+    const idle = GUILD_IDLE.map(([text]) => text);
+    expect(GUILD_HERO.filter(([text]) => idle.includes(text))).toEqual([]);
   });
 });
