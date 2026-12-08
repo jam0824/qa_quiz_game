@@ -1,0 +1,16 @@
+# 記録の置き場（docs/backend.md）。ゲームは GitHub Pages、この Worker は workers.dev から配る
+name = "qa-isekai"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[vars]
+# 記録を読み書きしてよいページのオリジン（「,」区切り）。手元では npm run dev で localhost を足す
+ALLOW_ORIGINS = "https://jam0824.github.io"
+# "1" にすると、名簿の一覧とゴーストを空で返す（ゲームを出し直さずに止める）
+OFF = ""
+
+[[d1_databases]]
+binding = "DB"
+database_name = "qa-isekai"
+# 本番の D1 を作ったら（wrangler d1 create qa-isekai）、出てきた ID に書きかえる。手元ではこのままで動く
+database_id = "00000000-0000-0000-0000-000000000000"

@@ -7,5 +7,7 @@ export default defineConfig({
   build: { assetsDir: 'static' },
   test: {
     environment: 'node',
+    // Worker（worker/）のテストは worker の中で npm test する（手元の D1 を使うため、依存も別）
+    exclude: ['**/node_modules/**', 'worker/**'],
   },
 });

@@ -10,3 +10,7 @@ dist/
 
 # 個人の Claude Code 設定
 .claude/settings.local.json
+
+# Worker を手元で動かしたときの D1 などの置き場
+.wrangler/
+.dev.vars
