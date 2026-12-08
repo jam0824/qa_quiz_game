@@ -1,4 +1,4 @@
-# ゲームのバックエンド（設計、2026-12-08 合意。手元で作って確かめた。まだ出していない）
+# ゲームのバックエンド（設計、2026-12-08 合意。Worker と D1 は出した。ゲームはまだつないでいない）
 
 いまは保存がすべてブラウザの中（localStorage）にあり、ほかの転生者はゲームに書いた決まった顔ぶれ（NPC）だけ。本物のプレイヤーの記録を、ギルド名簿・踏破者の石碑・闘技場に出すための、記録の置き場の設計。置き場は Cloudflare Workers ＋ D1（[decisions.md](decisions.md) の「闘技場」の「本物の転生者のゴースト」で決めた）。リアルタイムの同期は作らない。
 
@@ -142,7 +142,7 @@ CREATE TABLE board (
 
 ## API
 
-置き場所は `https://qa-isekai.<アカウント名>.workers.dev`（Worker の名前は仮）。ゲームはビルドのときの `VITE_API` でこの URL を知る。空ならどこにも通信せず、いまと同じNPCだけで動く。
+置き場所は `https://qa-isekai.<workers.dev のサブドメイン>.workers.dev`。ゲームはビルドのときの `VITE_API` でこの URL を知る。空ならどこにも通信せず、いまと同じNPCだけで動く。
 
 ### 記録を送る：`POST /me`
 
@@ -310,7 +310,7 @@ GET /ghosts?league=unit&me=<自分のID>&q=fl-1,tta-3,...（14問）&r=<大会�
 
 ## 作ったもの（2026-12-08、ワークツリー arena-backend）
 
-手順1〜8まで作り、手元の D1 と workerd で確かめた。手順9（本番の D1 と Worker を作って出す）はまだ。
+手順1〜8まで作り、手元の D1 と workerd で確かめた。手順9のうち、本番の D1 を作り、表を用意し、Worker を出した（2026-12-08）。ゲームをつなぐ（リポジトリの Variables の `VITE_API` に Worker の URL を入れ、このブランチを main に入れる）のはまだ。
 
 | 場所 | 中身 |
 | --- | --- |
@@ -319,7 +319,7 @@ GET /ghosts?league=unit&me=<自分のID>&q=fl-1,tta-3,...（14問）&r=<大会�
 | `src/online.ts` | ゲームの通信：記録を送る（`syncRecord`）、名簿の一覧（`refreshBoard`・`boardOthers`）、ゴースト（`fetchGhosts`）、見せる／見せない（`setShare`）。ID と鍵は `qa-isekai-quest/me`、一覧は `qa-isekai-quest/board` |
 | `src/arena.ts` | ゴーストの席（`seatGhosts`・`ghostAnswer`・`useGhosts`・`shortName`）、速さの割合（`pace`） |
 | `worker/src/app.ts`・`index.ts` | Worker の中身と入口。workerd は入口のファイルから処理の入口以外を export すると起動しないので分けた |
-| `worker/schema.sql`・`wrangler.toml` | 表と設定。`database_id` は本番の D1 を作ったら書きかえる |
+| `worker/schema.sql`・`wrangler.toml` | 表と設定。`database_id` は本番の D1（`qa-isekai`、APAC） |
 | `worker/test/worker.test.ts` | 手元の D1（wrangler の `getPlatformProxy`）での統合テスト。`cd worker && npm test` |
 | `public/assets/arena/ghost.webp` | ゴーストの席の顔：自分の席の紋章（盾と羽根ペン）を、青白い水晶の記録の写しにした絵（Codex CLI） |
 
@@ -339,6 +339,9 @@ GET /ghosts?league=unit&me=<自分のID>&q=fl-1,tta-3,...（14問）&r=<大会�
 6. 闘技場につなぐ：`src/arenaView.ts` の大会の始まり（いまは `startTournament` をすぐ呼ぶ）を、問題を選ぶ → ゴーストを取る（2.5秒まで）→ 席を決める、にする。`Tournament` にゴーストの席を足し、`markOf` でゴーストの答えを出す。ゴーストの顔の絵（Codex CLI で描く。名簿の20人と見分けのつく絵）、キララの入場の台詞（本物の転生者を呼び込む）と最初の説明の1行
 7. 送る：ギルドに戻ったとき・大会を終えたときに POST。名簿の下の「記録を見せる／見せない」
 8. 統合テスト：通信が成功・2.5秒を超える・エラー・空のとき、名簿は NPC と自分がそろって並び、闘技場は8席そろって始まり、読み込み直しても結果が変わらないこと
-9. **まだ**　出す：`wrangler d1 create qa-isekai`（出てきた ID を `wrangler.toml` の `database_id` に）・`wrangler d1 execute qa-isekai --remote --file schema.sql`・`wrangler deploy`。`.github/workflows/pages.yml` のビルドに `VITE_API` を渡す。Worker を出すのは手で（GitHub Actions に Cloudflare の鍵を置かない）
+9. 出す：`wrangler d1 create qa-isekai`（出てきた ID を `wrangler.toml` の `database_id` に）・`wrangler d1 execute qa-isekai --remote --file schema.sql`・`wrangler deploy`。Worker を出すのは手で（GitHub Actions に Cloudflare の鍵を置かない）
+   - 2026-12-08 に出した。本番で `GET /board`（200、空の一覧）と `GET /ghosts`（200、空）を確かめ、Origin が `https://jam0824.github.io` のときだけ `Access-Control-Allow-Origin` が付くのも見た。`POST /me` はまだ試していない
+   - `.github/workflows/pages.yml` のビルドには、リポジトリの Variables の `VITE_API` を渡すようにした。Variables に入れるまでは空で、ゲームは通信しない
+   - **まだ**：Variables の `VITE_API` に Worker の URL を入れ、このブランチを main に入れる（ゲームがつながるのはそこから）
 10. プレイテスト：手元の D1 にペルソナの記録を入れて遊び、はじく条件の数（×50・150問・97%・0.10。`src/shared/record.ts` の `LIMITS`）と、ゴーストの強さを確かめる
 
