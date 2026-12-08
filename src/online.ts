@@ -1,0 +1,202 @@
+// 記録の置き場（docs/backend.md）との通信：記録を送る・名簿と石碑の一覧を取る・闘技場のゴーストを取る。
+// 置き場の URL（ビルドのときの VITE_API）が空なら通信しない。失敗は画面に出さず、残っている一覧かNPCだけで遊べるようにする
+import type { Save } from './progress';
+import type { Member } from './roster';
+import { arenaOf, type LeagueId } from './arena';
+import { collectionRate } from './cards';
+import { checkUpload, FORM_IDS, GENRE_IDS, type BoardRow, type GhostData, type Pair, type Upload } from './shared/record';
+
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+/** 通信に使うもの（テストで差しかえる） */
+export type Net = {
+  /** 置き場の URL（末尾の / なし）。空なら通信しない */
+  api: string;
+  fetch: (url: string, init?: RequestInit) => Promise<Response>;
+  store: Store;
+  now: () => number;
+};
+
+export const defaultNet = (): Net => ({
+  api: String(import.meta.env.VITE_API ?? '').replace(/\/+$/, ''),
+  fetch: (url, init) => fetch(url, init),
+  store: localStorage,
+  now: () => Date.now(),
+});
+
+/** 返事を待つ長さ（闘技場の入場の演出のあいだに待つ） */
+export const TIMEOUT = 2500;
+/** 前に送ってから、次に送るまでの間（置き場の上書きは30秒に1回まで） */
+export const SEND_GAP = 60 * 1000;
+/** 名簿の一覧を取り直すまでの間（置き場のスナップショットも10分ごとに作り直す） */
+export const BOARD_TTL = 10 * 60 * 1000;
+
+// ===== 自分の ID と鍵 =====
+const ME_KEY = 'qa-isekai-quest/me';
+export type MeState = {
+  id: string;
+  /** 上書きの鍵。置き場には SHA-256 だけが残る */
+  secret: string;
+  /** ほかの転生者に記録を見せる（初めは見せる。2026-12-08） */
+  share: boolean;
+  /** 前に送った時刻と中身（変わっていなければ送らない） */
+  sentAt: number;
+  sent: string;
+  /** 置き場が、名前をほかの人に出せると言ったか（NG の言葉なら false） */
+  nameShown: boolean;
+};
+
+const hex = (bytes: Uint8Array) => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+/** 自分の ID と鍵（無ければ作る）。はじめから遊び直しても同じ ID のまま（Save とは別に残す） */
+export function meState(store: Store): MeState {
+  try {
+    const d = JSON.parse(store.getItem(ME_KEY) ?? 'null');
+    if (d && typeof d.id === 'string' && typeof d.secret === 'string') {
+      return { id: d.id, secret: d.secret, share: d.share !== false, sentAt: Number(d.sentAt) || 0, sent: typeof d.sent === 'string' ? d.sent : '', nameShown: d.nameShown !== false };
+    }
+  } catch {
+    // 読めなければ作り直す
+  }
+  const me: MeState = { id: crypto.randomUUID(), secret: hex(crypto.getRandomValues(new Uint8Array(32))), share: true, sentAt: 0, sent: '', nameShown: true };
+  saveMe(store, me);
+  return me;
+}
+function saveMe(store: Store, me: MeState) {
+  try {
+    store.setItem(ME_KEY, JSON.stringify(me));
+  } catch {
+    // 残せなくても遊べる
+  }
+}
+
+// ===== 送る記録 =====
+const pair = (v: { answered: number; correct: number } | undefined): Pair => [v?.answered ?? 0, v?.correct ?? 0];
+
+/** Save から、置き場に送る記録を作る */
+export function uploadOf(s: Save, me: Pick<MeState, 'id' | 'secret'>): Upload {
+  const rec = arenaOf(s);
+  const u: Upload = {
+    ver: 1, id: me.id, secret: me.secret,
+    name: s.name, rank: s.rank, points: s.points, cards: collectionRate(s).owned,
+    stats: Object.fromEntries(GENRE_IDS.map(g => [g, pair(s.stats[g])])) as Upload['stats'],
+  };
+  if (s.tally.dungeonLordQ > 0) u.dungeon = { vows: s.tally.dungeonVows, lordQ: s.tally.dungeonLordQ };
+  if (rec.entries > 0) {
+    const seen = Object.entries(s.seen);
+    u.arena = {
+      league: rec.league, wearing: rec.wearing,
+      seenOk: seen.filter(([, v]) => v.ok).map(([id]) => id),
+      seenNg: seen.filter(([, v]) => !v.ok).map(([id]) => id),
+      pace: Object.fromEntries(FORM_IDS.flatMap(f => (rec.pace[f] ? [[f, [rec.pace[f]!.n, rec.pace[f]!.sum]]] : []))),
+    };
+  }
+  return u;
+}
+
+/** 返事を TIMEOUT まで待つ fetch。待ちきれない・通信できないときは null */
+async function request(net: Net, path: string, init: RequestInit = {}): Promise<Response | null> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), TIMEOUT);
+  try {
+    return await net.fetch(`${net.api}${path}`, { ...init, signal: abort.signal });
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+let sending = false;
+export type SyncResult = 'off' | 'same' | 'wait' | 'sent' | 'failed' | 'busy';
+/**
+ * 記録を送る：名簿・石碑・闘技場に出る値が前に送ったときから変わっていて、前に送ってから SEND_GAP たっていれば。
+ * 送れなかったら、次に呼ばれたときに送り直す（ギルドに戻ったとき・闘技場の大会を終えたとき）
+ */
+export async function syncRecord(s: Save, net: Net = defaultNet()): Promise<SyncResult> {
+  if (!net.api || !s.name) return 'off';
+  const me = meState(net.store);
+  if (!me.share) return 'off';
+  const u = uploadOf(s, me);
+  const { id: _id, secret: _secret, ...content } = u;
+  const sent = JSON.stringify(content);
+  if (sent === me.sent) return 'same';
+  if (net.now() - me.sentAt < SEND_GAP) return 'wait';
+  // 置き場ではじかれる記録は送らない（数を仮に決めた境目に、まともな人がかかったときも通信を増やさない）
+  if (!checkUpload(u).ok) return 'same';
+  if (sending) return 'busy';
+  sending = true;
+  try {
+    const res = await request(net, '/me', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(u) });
+    if (!res?.ok) return 'failed';
+    const body = (await res.json().catch(() => ({}))) as { nameShown?: unknown };
+    saveMe(net.store, { ...meState(net.store), sentAt: net.now(), sent, nameShown: body.nameShown !== false });
+    return 'sent';
+  } finally {
+    sending = false;
+  }
+}
+
+/** ほかの転生者に記録を見せるか。見せないなら、置き場の記録を消してもらう */
+export async function setShare(on: boolean, net: Net = defaultNet()): Promise<void> {
+  const me = meState(net.store);
+  saveMe(net.store, { ...me, share: on, sent: '', sentAt: 0 });
+  if (!on && net.api) await request(net, '/me', { method: 'DELETE', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ id: me.id, secret: me.secret }) });
+}
+
+// ===== 名簿と石碑の一覧 =====
+const BOARD_KEY = 'qa-isekai-quest/board';
+type BoardCache = { at: number; rows: BoardRow[] };
+function boardCache(store: Store): BoardCache | null {
+  try {
+    const d = JSON.parse(store.getItem(BOARD_KEY) ?? 'null');
+    return d && typeof d.at === 'number' && Array.isArray(d.rows) ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 一覧が古ければ取り直す。取り直して変わったら true（名簿を描き直す） */
+export async function refreshBoard(net: Net = defaultNet()): Promise<boolean> {
+  if (!net.api) return false;
+  const cache = boardCache(net.store);
+  if (cache && net.now() - cache.at < BOARD_TTL) return false;
+  const res = await request(net, '/board');
+  if (!res?.ok) return false;
+  const body = (await res.json().catch(() => null)) as { rows?: unknown } | null;
+  if (!body || !Array.isArray(body.rows)) return false;
+  try {
+    net.store.setItem(BOARD_KEY, JSON.stringify({ at: net.now(), rows: body.rows }));
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+const isRow = (r: unknown): r is BoardRow =>
+  Array.isArray(r) && typeof r[0] === 'string' && typeof r[1] === 'string' && typeof r[2] === 'string' && typeof r[3] === 'number' && typeof r[4] === 'number';
+
+/** 残っている一覧の、ほかの本物の転生者（自分の行は外す。自分はいまの Save から足す） */
+export function boardOthers(store: Store = localStorage): Member[] {
+  const cache = boardCache(store);
+  if (!cache) return [];
+  const myId = meState(store).id;
+  return cache.rows.filter(isRow).filter(r => r[0] !== myId).map(([, name, rank, points, cards, vows, lordQ]) => ({
+    name, rank, points, cards, me: false,
+    ...(typeof vows === 'number' && typeof lordQ === 'number' ? { dungeon: { vows, lordQ } } : {}),
+  }));
+}
+
+// ===== 闘技場のゴースト =====
+const isGhost = (g: unknown): g is GhostData => {
+  const d = g as GhostData;
+  return !!d && typeof d.name === 'string' && typeof d.rank === 'string' && Array.isArray(d.known) && !!d.stats && typeof d.stats === 'object' && !!d.pace && typeof d.pace === 'object';
+};
+
+/** 同じ組のゴーストを取る。取れなければ空（大会はNPCだけで組む） */
+export async function fetchGhosts(league: LeagueId, qids: string[], seed: number, net: Net = defaultNet()): Promise<GhostData[]> {
+  if (!net.api) return [];
+  const q = new URLSearchParams({ league, me: meState(net.store).id, q: qids.join(','), r: String(seed) });
+  const res = await request(net, `/ghosts?${q}`);
+  if (!res?.ok) return [];
+  const body = (await res.json().catch(() => null)) as { ghosts?: unknown } | null;
+  return body && Array.isArray(body.ghosts) ? body.ghosts.filter(isGhost).filter(g => g.known.length === qids.length) : [];
+}

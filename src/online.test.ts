@@ -1,0 +1,188 @@
+import { describe, expect, it, vi } from 'vitest';
+import { newSave, type Save } from './progress';
+import { newArena } from './arena';
+import { OTHERS, rosterRows, rosterTop, type Member } from './roster';
+import { CARD_TOTAL } from './cards';
+import { boardOthers, fetchGhosts, meState, refreshBoard, setShare, syncRecord, uploadOf, type Net } from './online';
+import { checkUpload, type BoardRow } from './shared/record';
+
+function memStore() {
+  const m = new Map<string, string>();
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+}
+type Call = { url: string; init?: RequestInit };
+/** 返事を決めた偽の fetch。呼ばれた URL と中身を覚える */
+function fakeNet(reply: (c: Call) => Response | Promise<Response> = () => new Response('{"ok":true,"nameShown":true}'), now = { t: 1_000_000 }) {
+  const calls: Call[] = [];
+  const net: Net = {
+    api: 'https://api.test', store: memStore(), now: () => now.t,
+    fetch: async (url, init) => {
+      const c = { url: String(url), init };
+      calls.push(c);
+      return reply(c);
+    },
+  };
+  return { net, calls, now };
+}
+
+/** 最後のルートコーズを倒して闘技場に出た記録 */
+function cleared(): Save {
+  const s = newSave('テスト太郎');
+  return {
+    ...s, rank: 'S', points: 5000, finalDefeated: true,
+    stats: { basic: { answered: 60, correct: 48 }, mgmt: { answered: 50, correct: 40 }, design: { answered: 40, correct: 30 }, tech: { answered: 40, correct: 31 },
+      auto: { answered: 30, correct: 24 }, agile: { answered: 40, correct: 33 }, ai: { answered: 20, correct: 14 }, domain: { answered: 20, correct: 15 }, terms: { answered: 30, correct: 25 } },
+    seen: { 'fl-1': { n: 1, ok: true }, 'fl-2': { n: 2, ok: false } },
+    tally: { ...s.tally, dungeonVows: 2, dungeonLordQ: 6 },
+    cards: [1, 2, 3],
+    arena: { ...newArena(), entries: 3, league: 'integration', wearing: 'first-win', titles: ['first-win'], pace: { choice: { n: 10, sum: 4 } } },
+  };
+}
+
+describe('送る記録の中身', () => {
+  it('名簿・石碑・闘技場に出るものと、確かめに使う答えた数を入れる', () => {
+    const u = uploadOf(cleared(), { id: '00000000-0000-4000-8000-000000000001', secret: 'a'.repeat(64) });
+    expect(u).toMatchObject({
+      ver: 1, name: 'テスト太郎', rank: 'S', points: 5000, dungeon: { vows: 2, lordQ: 6 },
+      arena: { league: 'integration', wearing: 'first-win', seenOk: ['fl-1'], seenNg: ['fl-2'], pace: { choice: [10, 4] } },
+    });
+    expect(u.stats.basic).toEqual([60, 48]);
+    expect(u.cards).toBeGreaterThanOrEqual(1);
+    expect(checkUpload(u).ok).toBe(true);
+  });
+  it('迷宮を踏破していなければ迷宮の記録を、闘技場に出ていなければ闘技場の記録を入れない', () => {
+    const u = uploadOf(newSave('はじめ'), { id: '00000000-0000-4000-8000-000000000001', secret: 'a'.repeat(64) });
+    expect(u.dungeon).toBeUndefined();
+    expect(u.arena).toBeUndefined();
+  });
+});
+
+describe('記録を送る', () => {
+  it('置き場の URL が無ければ通信しない', async () => {
+    const { net, calls } = fakeNet();
+    expect(await syncRecord(cleared(), { ...net, api: '' })).toBe('off');
+    expect(await fetchGhosts('unit', ['fl-1'], 1, { ...net, api: '' })).toEqual([]);
+    expect(await refreshBoard({ ...net, api: '' })).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+  it('はじめて送るときに ID と鍵を作り、体を text/plain で送る（前もっての問い合わせを飛ばさない）', async () => {
+    const { net, calls } = fakeNet();
+    expect(await syncRecord(cleared(), net)).toBe('sent');
+    expect(calls[0].url).toBe('https://api.test/me');
+    expect(calls[0].init?.method).toBe('POST');
+    expect((calls[0].init?.headers as Record<string, string>)['Content-Type']).toBe('text/plain');
+    const body = JSON.parse(String(calls[0].init?.body));
+    const me = meState(net.store);
+    expect(body.id).toBe(me.id);
+    expect(body.secret).toBe(me.secret);
+  });
+  it('変わっていなければ送らない。変わっても前に送ってから60秒たつまでは待つ', async () => {
+    const { net, calls, now } = fakeNet();
+    await syncRecord(cleared(), net);
+    expect(await syncRecord(cleared(), net)).toBe('same');
+    const more = { ...cleared(), points: 5100 };
+    now.t += 59_999;
+    expect(await syncRecord(more, net)).toBe('wait');
+    now.t += 1;
+    expect(await syncRecord(more, net)).toBe('sent');
+    expect(calls).toHaveLength(2);
+  });
+  it('送れなかったら、次の機会に送り直す', async () => {
+    let fail = true;
+    const { net, calls } = fakeNet(() => (fail ? Promise.reject(new Error('offline')) : new Response('{"ok":true,"nameShown":true}')));
+    expect(await syncRecord(cleared(), net)).toBe('failed');
+    fail = false;
+    expect(await syncRecord(cleared(), net)).toBe('sent');
+    expect(calls).toHaveLength(2);
+  });
+  it('名前をほかの人に出せないと言われたら覚える', async () => {
+    const { net } = fakeNet(() => new Response('{"ok":true,"nameShown":false}'));
+    await syncRecord(cleared(), net);
+    expect(meState(net.store).nameShown).toBe(false);
+  });
+  it('「見せない」にしたら記録を消してもらい、以後は送らない', async () => {
+    const { net, calls } = fakeNet();
+    await syncRecord(cleared(), net);
+    await setShare(false, net);
+    expect(calls[1].init?.method).toBe('DELETE');
+    expect(JSON.parse(String(calls[1].init?.body)).secret).toBe(meState(net.store).secret);
+    expect(await syncRecord({ ...cleared(), points: 9000 }, net)).toBe('off');
+    await setShare(true, net);
+    expect(await syncRecord(cleared(), net)).toBe('sent');
+  });
+});
+
+describe('名簿と石碑の一覧', () => {
+  const rows: BoardRow[] = [
+    ['00000000-0000-4000-8000-000000000009', '本物の人', 'S', 4800, 60, 5, 3],
+    ['00000000-0000-4000-8000-000000000008', 'まだの人', 'D', 1500, 20, null, null],
+  ];
+  it('10分たつまでは取り直さない。古ければ取り直して残す', async () => {
+    const { net, calls, now } = fakeNet(() => new Response(JSON.stringify({ rows, builtAt: 1 })));
+    expect(await refreshBoard(net)).toBe(true);
+    now.t += 599_999;
+    expect(await refreshBoard(net)).toBe(false);
+    now.t += 1;
+    expect(await refreshBoard(net)).toBe(true);
+    expect(calls).toHaveLength(2);
+    expect(boardOthers(net.store)).toHaveLength(2);
+  });
+  it('取れなければ、残っている一覧のまま', async () => {
+    const { net, now } = fakeNet(() => new Response(JSON.stringify({ rows, builtAt: 1 })));
+    await refreshBoard(net);
+    now.t += 700_000;
+    const down = { ...net, fetch: async () => new Response('', { status: 500 }) };
+    expect(await refreshBoard(down)).toBe(false);
+    expect(boardOthers(net.store)).toHaveLength(2);
+  });
+  it('自分の行は外し、迷宮の記録は踏破した人だけに付ける', async () => {
+    const { net } = fakeNet(() => new Response(JSON.stringify({ rows, builtAt: 1 })));
+    await syncRecord(cleared(), { ...net, fetch: async () => new Response('{"ok":true,"nameShown":true}') });
+    const me = meState(net.store).id;
+    await refreshBoard({ ...net, fetch: async () => new Response(JSON.stringify({ rows: [...rows, [me, 'テスト太郎', 'S', 5000, 3, 2, 6]], builtAt: 1 })) });
+    const others = boardOthers(net.store);
+    expect(others.map(m => m.name)).toEqual(['本物の人', 'まだの人']);
+    expect(others[0]).toEqual({ name: '本物の人', rank: 'S', points: 4800, cards: 60, me: false, dungeon: { vows: 5, lordQ: 3 } });
+    expect(others[1].dungeon).toBeUndefined();
+  });
+  it('統合テスト：取った本物を NPC と同じ並びに混ぜ、名簿と石碑の順位に入る', async () => {
+    const { net } = fakeNet(() => new Response(JSON.stringify({ rows, builtAt: 1 })));
+    await refreshBoard(net);
+    const me: Member = { name: 'あなた', rank: 'B', points: 3500, cards: 30, me: true, dungeon: { vows: 4, lordQ: 4 } };
+    const others = [...OTHERS, ...boardOthers(net.store)];
+    // 貢献度：本物の 4,800 が NPC のいちばん上（りん 4,380）より上
+    expect(rosterRows('points', others, me, CARD_TOTAL)[0].name).toBe('本物の人');
+    // 迷宮（石碑）：誓約5つの本物が1位、誓約4つの自分は NPC のりん（4つ・5問）より主を早く倒したので2位
+    const stone = rosterTop(rosterRows('dungeon', others, me, CARD_TOTAL), 10);
+    expect(stone.top.slice(0, 3).map(x => x.member.name)).toEqual(['本物の人', 'あなた', 'りん']);
+  });
+});
+
+describe('闘技場のゴーストを取る', () => {
+  const ghost = { name: '本物', rank: 'S', wearing: null, known: [1], stats: {}, pace: {} };
+  it('組・自分の ID・問題・種を付けて取る', async () => {
+    const { net, calls } = fakeNet(() => new Response(JSON.stringify({ ghosts: [ghost] })));
+    expect(await fetchGhosts('system', ['fl-1', 'tta-2'], 42, net)).toEqual([]); // 問題の数と正誤の数が合わない返事は使わない
+    const two = { ...ghost, known: [1, null] };
+    const ok = fakeNet(() => new Response(JSON.stringify({ ghosts: [two] })));
+    expect(await fetchGhosts('system', ['fl-1', 'tta-2'], 42, ok.net)).toEqual([two]);
+    const url = new URL(calls[0].url);
+    expect(url.pathname).toBe('/ghosts');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ league: 'system', me: meState(net.store).id, q: 'fl-1,tta-2', r: '42' });
+  });
+  it('エラー・おかしな返事なら空（大会はNPCだけで組む）', async () => {
+    expect(await fetchGhosts('unit', ['fl-1'], 1, fakeNet(() => new Response('', { status: 503 })).net)).toEqual([]);
+    expect(await fetchGhosts('unit', ['fl-1'], 1, fakeNet(() => new Response('{"ghosts":3}')).net)).toEqual([]);
+  });
+  it('2.5秒で返らなければあきらめる', async () => {
+    vi.useFakeTimers();
+    try {
+      const { net } = fakeNet(c => new Promise((_, reject) => c.init?.signal?.addEventListener('abort', () => reject(new Error('abort')))));
+      const p = fetchGhosts('unit', ['fl-1'], 1, net);
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(await p).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
