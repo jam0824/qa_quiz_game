@@ -25,6 +25,8 @@ export const ANNOUNCER_FACES: Record<Cheer, string> = Object.fromEntries(
 const MAX_POINTS = { prelim: 100, final: 150 } as const;
 /** 制限時間のこの割合より速くいちばんに正解したら「目にも止まらぬ早押し」と言ってよい */
 const QUICK_RATIO = 0.25;
+/** 決勝の途中で、自分のいるトップ争いを実況する点差（1問の最高点 150 よりずっと小さい、競り合いの差） */
+const DUEL_GAP = 10;
 
 /** 自分が答えたあとの1問の場面 */
 export type ReactionCtx = {
@@ -48,7 +50,7 @@ export type ReactionCtx = {
 export type Reaction =
   | 'allmiss' | 'lead-me' | 'lead' | 'border' | 'fast-me' | 'quick-me' | 'fast'
   | 'miss-me' | 'miss-me-late' | 'miss-hard' | 'miss-me-top' | 'miss-me-in'
-  | 'prelim-end' | 'final-end-me' | 'final-end-other' | 'final-end-me-reversal' | 'final-end-other-reversal';
+  | 'prelim-end' | 'final-end-me' | 'final-end-other' | 'final-end-me-reversal' | 'final-end-other-reversal' | 'duel';
 
 /** 残りの問題を全部いちばんに取れば、target の点に届くか */
 const canCatch = (gap: number, left: number, kind: 'prelim' | 'final') => gap <= left * MAX_POINTS[kind];
@@ -85,6 +87,8 @@ export function chooseReaction(c: ReactionCtx): Reaction {
     const gap = Math.max(0, target - me);
     return left > 0 && canCatch(gap, left, c.kind) ? 'miss-me' : 'miss-me-late';
   }
+  // 決勝で、自分が1位か2位のトップ争いが競っていれば、その点差を言う（僅差の山場を拾っていなかった。30回目）
+  if (c.kind === 'final' && c.index >= 1 && c.meRank <= 2 && top - second <= DUEL_GAP) return 'duel';
   return 'fast';
 }
 
@@ -110,6 +114,43 @@ export const finalMargin = (standings: number[]): 'close' | 'clear' => ((standin
 
 /** 準優勝の台詞：1位との差が CLOSE_GAP までなら「あとほんの少し」 */
 export const runnerUpLine = (gap: number): 'close' | 'far' => (gap <= CLOSE_GAP ? 'close' : 'far');
+
+/** 「たった N点」と言ってよい点差（1問の速さの差くらい） */
+export const NECK_GAP = 5;
+/**
+ * 点差の段階：同点・たった（NECK_GAP まで）・わずか（CLOSE_GAP まで）・ふつう。
+ * 748対747 の1点差で負けても「わずかな差でした」と言うだけで、何点差かを言っていなかった（30回目のプレイテスト）
+ */
+export type Margin = 'tie' | 'neck' | 'close' | 'clear';
+export const marginTier = (gap: number): Margin => (gap <= 0 ? 'tie' : gap <= NECK_GAP ? 'neck' : gap <= CLOSE_GAP ? 'close' : 'clear');
+
+/** 決勝の最後の問題のあと（逆転でないとき）の場面。自分が2位なら、1位との点差の段階で言い分ける */
+export function finalEndScene(meRank: number, standings: number[]): `me-${Margin}` | `other-${Exclude<Margin, 'clear'>}` | 'other' {
+  const m = marginTier((standings[0] ?? 0) - (standings[1] ?? 0));
+  if (meRank === 1) return `me-${m}`;
+  return meRank === 2 && m !== 'clear' ? `other-${m}` : 'other';
+}
+
+/** 同点のときの決め手（順位は点 → 正解の数 → 答えた時間の合計で決める）。a が上の人 */
+export const tieBreakBy = (a: { correct: number; time: number }, b: { correct: number; time: number }): string => (a.correct !== b.correct ? '正解の数' : '答えの速さ');
+
+/**
+ * 予選の最後の問題のあとの場面。決勝の境目（4位と5位）との差が CLOSE_GAP までならその点差を、
+ * 境目が離れていても上位4人がひしめいていれば「大混戦」を言う（597・596・588・584 の団子を流していた。30回目）。
+ * gap は、通った人は5位との差（大混戦なら1位と4位の差）、落ちた人は4位との差
+ */
+export function prelimEndScene(standings: number[], meRank: number): { scene: 'in' | 'in-tie' | 'in-close' | 'in-pack' | 'out' | 'out-tie' | 'out-close'; gap: number } {
+  const me = standings[meRank - 1] ?? 0;
+  if (meRank <= 4) {
+    const gap = me - (standings[4] ?? 0);
+    if (gap <= 0) return { scene: 'in-tie', gap: 0 };
+    if (gap <= CLOSE_GAP) return { scene: 'in-close', gap };
+    const spread = (standings[0] ?? 0) - (standings[3] ?? 0);
+    return spread <= CLOSE_GAP ? { scene: 'in-pack', gap: spread } : { scene: 'in', gap };
+  }
+  const gap = (standings[3] ?? 0) - me;
+  return gap <= 0 ? { scene: 'out-tie', gap: 0 } : gap <= CLOSE_GAP ? { scene: 'out-close', gap } : { scene: 'out', gap };
+}
 
 /** 台詞の中の呼び名。ルートコーズの名前は文になっているので「」で囲む（「性能はリリース後に」が正解！） */
 export const speaker = (name: string, quote: boolean) => (quote ? `「${name}」` : name);
@@ -205,7 +246,10 @@ export const PRELIM_START = ['予選、開始です！ 上位4人が決勝へ！
 export const FINAL_START = ['決勝戦、開始！ 全員0点から、点はすべて1.5倍！', 'いよいよ決勝！ 予選の点はリセット、全員0点からです！', '決勝戦スタート！ 全員0点から、王座に座るのは誰だ！？', '決勝、はじめ！ 全員0点から、ここからが本当の勝負です！'];
 
 // ===== 1問ごとの実況（自分が答えたあと）。{who} は名前、{sec} は秒 =====
-/** 自分が速く（制限時間の4分の1より前に）いちばんに正解 */
+/**
+ * 自分が速く（制限時間の4分の1より前に）いちばんに正解。
+ * 自分がいちばんに正解する問題は1大会に何度もあるので、速いとき・遅めのときとも14本以上にする（6本で、6大会で各3回出た。30回目）
+ */
 export const REACT_FASTEST_ME: Line[] = [
   ['速いっ！！ 最速正解は{who}！ {sec}秒！！', 'surprise'],
   ['{who}、目にも止まらぬ速さ！ {sec}秒です！', 'shout'],
@@ -214,24 +258,60 @@ export const REACT_FASTEST_ME: Line[] = [
   ['最速正解、{who}！ ……かっこいい……！ あっ、実況中でした！', 'blush'],
   ['{who}、迷いがない！ {sec}秒で正解！', 'shout'],
   ['今のは速い！ {who}、{sec}秒！ 観客席から拍手が！', 'cheer'],
+  ['電光石火！ {who}、{sec}秒で決めました！', 'shout'],
+  ['{who}の早押しが炸裂！ {sec}秒！', 'cheer'],
+  ['問題が出たと思ったら、もう{who}が正解しています！', 'surprise'],
+  ['{sec}秒！ {who}、キレッキレです！', 'shout'],
+  ['{who}、まるで答えを知っていたかのよう！ {sec}秒！', 'surprise'],
+  ['ほかの選手がまだ読んでいるうちに、{who}が正解！', 'point'],
+  ['{who}、一閃！ {sec}秒で最速正解！', 'shout'],
+  ['あまりの速さに、実況が追いつきません！ {who}、{sec}秒！', 'blush'],
 ];
-/** 自分がいちばんに正解したが、速くはない（「最速」「慎重」「じっくり」は言わない。速さと褒め方が食い違って聞こえた。26回目） */
+/**
+ * 自分がいちばんに正解したが、速くはない（「最速」「慎重」「じっくり」は言わない。速さと褒め方が食い違って聞こえた。26回目）。
+ * 「答えが出るのを待ってました！」は、7.4秒（制限29秒）の正解にも出て、遅かったように聞こえたので外した（30回目）
+ */
 export const REACT_QUICKEST_ME: Line[] = [
   ['{who}がいちばん乗り！ {sec}秒で正解！', 'smile'],
   ['ほかの選手が迷うなか、{who}が先に決めた！', 'point'],
   ['この1問は{who}のもの！', 'point'],
   ['{who}、落ち着いて正解！ {sec}秒！', 'smile'],
-  ['答えが出るのを待ってました！ {who}、正解！', 'wink'],
   ['{who}、ここは取った！ {sec}秒！', 'point'],
+  ['{who}、確かな手応えで一番手！', 'point'],
+  ['先に答えを出したのは{who}！ 見事です！', 'cheer'],
+  ['{who}、狙いすました一押し！', 'point'],
+  ['{who}、この問題をきっちり先取り！', 'smile'],
+  ['正解者の先頭は{who}！ {sec}秒！', 'point'],
+  ['{who}、ブレずに正解！ ほかの選手より一足先です！', 'smile'],
+  ['いい判断！ {who}が一番に正解しました！', 'wink'],
+  ['{who}、問題を読み切って先手！', 'point'],
+  ['{who}が先に正解をつかみました！', 'cheer'],
+  ['会場から拍手！ この1問、{who}が先んじました！', 'cheer'],
 ];
-/** ほかの人がいちばんに正解（その問題でいちばんなだけなので、全体の「リード」「抜け出した」とは言わない。26回目） */
+/**
+ * ほかの人がいちばんに正解（その問題でいちばんなだけなので、全体の「リード」「抜け出した」とは言わない。26回目）。
+ * 自分が正解して最速でなかった問題は全部ここに来るので、1大会に何度も出る。6本だったころは「今日も指がよく動いています！」が
+ * 6大会で6〜10回出た（29回目）。速くない正解にも出るので「目にも止まらぬ」のような速さの言い過ぎもしない。秒数は名前と同じ文で言う
+ */
 export const REACT_FASTEST_OTHER: Line[] = [
-  ['最速正解は{who}！ {sec}秒！', 'point'],
-  ['{who}が速い！', 'shout'],
-  ['{sec}秒！ {who}に先を越されました！', 'surprise'],
-  ['{who}、この1問は速さで制しました！', 'shout'],
-  ['早押しなら{who}！ 今日も指がよく動いています！', 'smile'],
+  ['最速正解は{who}、{sec}秒！', 'point'],
+  ['{who}に{sec}秒で先を越されました！', 'surprise'],
+  ['この1問、いちばん乗りは{who}！', 'shout'],
   ['{who}、迷わず正解！', 'point'],
+  ['{who}が先に決めました！', 'point'],
+  ['お見事！ {who}、{sec}秒で決めました！', 'cheer'],
+  ['{who}、自信たっぷりの一押し！', 'smile'],
+  ['会場がどよめく！ {who}が真っ先に正解！', 'surprise'],
+  ['ここは{who}が一歩早かった！', 'shout'],
+  ['{who}の答え、ためらいがありません！', 'point'],
+  ['{who}、{sec}秒！ この問題はいただきです！', 'wink'],
+  ['{who}が一番に答えを出しました！', 'point'],
+  ['この問題、{who}の得意分野だったかも？', 'smile'],
+  ['{who}、きっちり{sec}秒で仕留めました！', 'shout'],
+  ['正解者の中で、いちばん早かったのは{who}！', 'point'],
+  ['{who}、押すのが早い！ ほかの選手も負けていられません！', 'serious'],
+  ['観客席から{who}コールが起きています！', 'cheer'],
+  ['{who}、すばやく正解！ 拍手が起きています！', 'smile'],
 ];
 /** 自分がまちがえたが、まだ追いつける */
 export const REACT_MISS_ME: Line[] = [
@@ -319,6 +399,45 @@ export const PRELIM_END_OUT: Line[] = [
   ['全8問、終了。{who}、{rank}位……くやしい結果です。', 'sorry'],
   ['予選が終わりました。{who}は{rank}位、次の大会で決勝を目指しましょう！', 'smile'],
 ];
+/** 予選の最後の問題のあと：通ったが、5位との差が CLOSE_GAP まで（{gap} は5位との差） */
+export const PRELIM_END_IN_CLOSE: Line[] = [
+  ['予選終了！ {who}は{rank}位で決勝へ！ 5位とはわずか{gap}点差！', 'surprise'],
+  ['決勝進出！ {who}、{rank}位！ 境目との差は{gap}点、ひやひやしました！', 'surprise'],
+  ['予選終了です！ {who}、5位を{gap}点かわして{rank}位通過！', 'shout'],
+  ['{gap}点差で決勝の4枠を死守！ {who}は{rank}位です！', 'cheer'],
+  ['全8問、終了！ {who}は{rank}位、5位とは{gap}点差の決勝進出！', 'shout'],
+  ['{gap}点差のせめぎあいを抜けて、{who}が{rank}位で決勝へ！', 'cheer'],
+];
+/** 予選の最後の問題のあと：通ったが、5位と同点（決め手で上回った） */
+export const PRELIM_END_IN_TIE: Line[] = [
+  ['予選終了！ 5位と同点！ 決め手で上回った{who}が、{rank}位で決勝へ！', 'surprise'],
+  ['同点の境目を制しました！ {who}、{rank}位で決勝進出！', 'shout'],
+  ['なんと同点！ {who}、ぎりぎりで決勝の4枠に滑りこみ！', 'surprise'],
+];
+/** 予選の最後の問題のあと：通った。境目は離れているが、上位4人がひしめいている（{gap} は1位と4位の差） */
+export const PRELIM_END_IN_PACK: Line[] = [
+  ['予選終了！ 上位4人が{gap}点差にひしめく大混戦！ {who}は{rank}位で決勝へ！', 'surprise'],
+  ['大混戦の予選！ 1位から4位まで{gap}点差！ {who}、{rank}位通過！', 'shout'],
+  ['予選終了！ 上位4人の差は{gap}点！ {who}は{rank}位で決勝へ！', 'surprise'],
+  ['団子のまま予選が終わりました！ 4人が{gap}点差！ {who}、{rank}位で決勝へ！', 'cheer'],
+  ['予選終了！ 上位は{gap}点差の大接戦！ {who}は{rank}位！', 'shout'],
+  ['4人が{gap}点差に並んで決勝へ！ {who}、{rank}位通過です！', 'cheer'],
+];
+/** 予選の最後の問題のあと：落ちたが、4位との差が CLOSE_GAP まで（{gap} は4位との差） */
+export const PRELIM_END_OUT_CLOSE: Line[] = [
+  ['予選終了……！ {who}は{rank}位、4位まであと{gap}点でした……！', 'sorry'],
+  ['決勝まで、わずか{gap}点……！ {who}、{rank}位です……。', 'sorry'],
+  ['予選終了。{who}、{gap}点差で決勝の4枠に届かず……！', 'sorry'],
+  ['あと{gap}点……！ {who}は{rank}位、本当に紙一重でした！', 'surprise'],
+  ['予選、終了です。4位とは{gap}点差、{who}は{rank}位……くやしい！', 'sorry'],
+  ['全8問、終了。{who}、{rank}位。決勝の背中は{gap}点先でした……！', 'sorry'],
+];
+/** 予選の最後の問題のあと：4位と同点で、決め手で落ちた */
+export const PRELIM_END_OUT_TIE: Line[] = [
+  ['予選終了……！ 4位と同点！ でも決め手で一歩及ばず、{who}は{rank}位……！', 'sorry'],
+  ['なんと4位と同点！ {who}、紙一重で決勝に届きませんでした……！', 'surprise'],
+  ['同点の境目で涙……！ {who}は{rank}位です……。', 'sorry'],
+];
 /** 決勝の最後の問題のあと：自分の優勝が決まった（{gap} は2位との差） */
 export const FINAL_END_ME_CLOSE: Line[] = [
   ['決着ーっ！！ わずか{gap}点差で、{who}が逃げ切りました！！', 'surprise'],
@@ -327,6 +446,20 @@ export const FINAL_END_ME_CLOSE: Line[] = [
   ['決勝終了！ {who}、{gap}点差で優勝をつかみました！！', 'cheer'],
   ['わずか{gap}点！ {who}、薄氷の勝利です！！', 'surprise'],
   ['手に汗にぎる{gap}点差！ 勝ったのは{who}！！', 'cheer'],
+];
+/** 自分の優勝、2位と同点（{by} は決め手：正解の数・答えの速さ） */
+export const FINAL_END_ME_TIE: Line[] = [
+  ['同点ーっ！！ {by}の差で、{who}が優勝をつかみました！！', 'surprise'],
+  ['決勝は同点！ 決め手は{by}！ 王座は{who}のもの！！', 'shout'],
+  ['なんと同点決着！ {by}で上回った{who}の優勝です！！', 'surprise'],
+  ['同点！ 最後は{by}がものを言いました！ 優勝は{who}！！', 'cheer'],
+];
+/** 自分の優勝、2位との差が NECK_GAP まで */
+export const FINAL_END_ME_NECK: Line[] = [
+  ['たった{gap}点！！ {who}、ぎりぎりで逃げ切りました！！', 'surprise'],
+  ['その差、たった{gap}点！ {who}、執念の優勝です！！', 'shout'],
+  ['{gap}点差の決着！ 心臓に悪い！ 優勝は{who}！！', 'surprise'],
+  ['たった{gap}点が王座を分けました！ {who}、優勝です！！', 'cheer'],
 ];
 export const FINAL_END_ME_CLEAR: Line[] = [
   ['決着！ {who}、{gap}点差で文句なしの優勝です！！', 'cheer'],
@@ -345,6 +478,29 @@ export const FINAL_END_OTHER: Line[] = [
   ['決勝終了です！ {winner}が逃げ切りました！ {who}は{rank}位！', 'serious'],
   ['決勝が終わりました！ 優勝は{winner}！ {who}は{gap}点差の{rank}位！', 'serious'],
 ];
+/** ほかの人の優勝、自分は2位で同点（{by} は決め手） */
+export const FINAL_END_OTHER_TIE: Line[] = [
+  ['同点ーっ！！ でも{by}で{winner}が上！ {who}は2位！', 'surprise'],
+  ['なんと同点！ 決め手の{by}で、王座は{winner}に……！ {who}、くやしい2位！', 'sorry'],
+  ['同点決着！ {by}の差で{winner}の優勝！ {who}、本当に紙一重でした！', 'surprise'],
+  ['点は同点！ {by}で{winner}が王座へ！ {who}は2位です！', 'serious'],
+];
+/** ほかの人の優勝、自分は2位で、差が NECK_GAP まで */
+export const FINAL_END_OTHER_NECK: Line[] = [
+  ['たった{gap}点！！ 優勝は{winner}、{who}は{gap}点及ばず2位！', 'surprise'],
+  ['その差、たった{gap}点……！ {winner}の優勝！ {who}、あと少しの速さでした！', 'sorry'],
+  ['{gap}点差の決着！ 王座は{winner}に！ {who}、本当に惜しい2位！', 'surprise'],
+  ['勝負を分けたのは、たった{gap}点！ {winner}が優勝、{who}は2位！', 'serious'],
+];
+/** ほかの人の優勝、自分は2位で、差が CLOSE_GAP まで */
+export const FINAL_END_OTHER_CLOSE: Line[] = [
+  ['決着！ 優勝は{winner}！ {who}はわずか{gap}点差の2位！', 'serious'],
+  ['{gap}点差の大接戦を制したのは{winner}！ {who}、惜しい2位！', 'surprise'],
+  ['わずか{gap}点！ 王座は{winner}に！ {who}、あと一歩でした！', 'sorry'],
+  ['決勝終了！ {winner}と{who}の差は、わずか{gap}点！', 'serious'],
+  ['手に汗にぎる{gap}点差！ 優勝は{winner}、{who}は2位！', 'surprise'],
+  ['{who}、{gap}点差まで迫りました！ 優勝は{winner}！', 'serious'],
+];
 /** 決勝の最後の問題で、自分がトップを奪って優勝した（{gap} は2位との差） */
 export const FINAL_END_ME_REVERSAL: Line[] = [
   ['ぎゃ、逆転ーっ！！ 最後の1問で、{who}がトップを奪いました！！', 'surprise'],
@@ -362,6 +518,22 @@ export const FINAL_END_OTHER_REVERSAL: Line[] = [
   ['最後の最後で{winner}が逆転優勝！ {who}、{rank}位です！', 'sorry'],
   ['まさかの逆転劇！ {winner}が首位に立って決着！ {who}は{rank}位！', 'surprise'],
   ['ひっくり返したのは{winner}！ {who}は{gap}点及ばず{rank}位！', 'sorry'],
+];
+/** 決勝の途中、自分のいるトップ争いが DUEL_GAP 点差まで。{lead} は1位、{chase} は2位、{gap} は点差 */
+export const REACT_DUEL: Line[] = [
+  ['トップ争いは{gap}点差！ {lead}を{chase}が追う！', 'serious'],
+  ['決勝はデッドヒート！ {lead}と{chase}、その差わずか{gap}点！', 'surprise'],
+  ['{lead}が首位、{chase}が{gap}点差で食らいつく！', 'shout'],
+  ['目が離せません！ 首位{lead}と2位{chase}の差は{gap}点！', 'serious'],
+  ['{gap}点差の一騎打ち！ {lead}か、{chase}か！', 'shout'],
+  ['優勝争いは{lead}と{chase}！ その差、{gap}点！', 'point'],
+];
+/** 決勝の途中、自分のいるトップ争いが同点 */
+export const REACT_DUEL_TIE: Line[] = [
+  ['{lead}と{chase}、同点でトップに並んだ！', 'surprise'],
+  ['首位は同点！ {lead}と{chase}、一歩も譲りません！', 'shout'],
+  ['同点の首位争い！ {lead}と{chase}、どちらが抜け出す！？', 'serious'],
+  ['並んだーっ！ {lead}と{chase}が同点でトップ！', 'shout'],
 ];
 /** 予選の終わりごろ、自分が決勝の境目（4位・5位）で競っている。{rank} は自分の順位 */
 export const REACT_BORDER: Line[] = [
@@ -468,10 +640,23 @@ export const CHAMPION: Line[] = [
   ['{league}、制覇！！ {name}、おめでとうございます！！', 'cheer'],
   ['王座に座ったのは{name}！！ 見事な優勝です！！', 'shout'],
 ];
+/** 準優勝で、1位と同点（{by} は決め手） */
+export const RUNNER_UP_TIE: Line[] = [
+  ['同点の準優勝！ {by}の差だけでした……！ 次は勝てます！', 'sorry'],
+  ['点は1位と同点！ {by}で分かれた2位です！', 'point'],
+  ['同点、{by}で2位！ ここまで競った決勝は、なかなかありません！', 'surprise'],
+];
+/** 準優勝で、1位との差が NECK_GAP まで */
+export const RUNNER_UP_NECK: Line[] = [
+  ['準優勝！ 優勝まで、たった{gap}点でした……！', 'sorry'],
+  ['たった{gap}点差の2位！ 次はその{gap}点を取りにいきましょう！', 'point'],
+  ['{gap}点差の準優勝！ 実況席も思わず立ち上がりました！', 'surprise'],
+];
+/** 準優勝で、1位との差が CLOSE_GAP まで（何点差かを言う。30回目） */
 export const RUNNER_UP_CLOSE: Line[] = [
-  ['準優勝！ 優勝まで、あとほんの少しでした！ 堂々の2位です！', 'smile'],
-  ['惜しくも2位！ わずかな差でした！', 'sorry'],
-  ['準優勝！ 次は、あの1位の席に座りましょう！', 'point'],
+  ['準優勝！ 優勝まで、あと{gap}点でした！ 堂々の2位です！', 'smile'],
+  ['惜しくも2位！ その差わずか{gap}点！', 'sorry'],
+  ['準優勝！ {gap}点差、次はあの1位の席に座りましょう！', 'point'],
 ];
 export const RUNNER_UP_FAR: Line[] = [
   ['準優勝です！ 決勝で2位、立派な成績ですよ！', 'smile'],
@@ -545,6 +730,8 @@ export const LINES_PER_SCENE: Record<string, number> = {
   missMeTop: REACT_MISS_ME_TOP.length, missMeIn: REACT_MISS_ME_IN.length, prelimEndIn: PRELIM_END_IN.length, prelimEndOut: PRELIM_END_OUT.length, prelimOutResult: PRELIM_OUT_RESULT.length,
   finalEndMeClose: FINAL_END_ME_CLOSE.length, finalEndMeClear: FINAL_END_ME_CLEAR.length, finalEndOther: FINAL_END_OTHER.length, lastLockedLast: LAST_FINAL_LOCKED_LAST.length,
   finalEndMeReversal: FINAL_END_ME_REVERSAL.length, finalEndOtherReversal: FINAL_END_OTHER_REVERSAL.length,
+  duel: REACT_DUEL.length, finalEndOtherClose: FINAL_END_OTHER_CLOSE.length,
+  prelimEndInClose: PRELIM_END_IN_CLOSE.length, prelimEndInPack: PRELIM_END_IN_PACK.length, prelimEndOutClose: PRELIM_END_OUT_CLOSE.length,
 };
 
 /** 文の中の {name} などを差しこむ */

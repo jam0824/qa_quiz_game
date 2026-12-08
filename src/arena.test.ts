@@ -3,6 +3,7 @@ import {
   LEAGUES, LEAGUE_IDS, CONTESTANTS, PLAYER, PRELIM_QUESTIONS, FINAL_QUESTIONS, SEATS, FINALISTS, ROOT_IDS,
   scoreOf, limitOf, hasTie, npcAnswer, startTournament, markOf, roundRows, finalists, placing, settle, newArena, arenaOf,
   canEnter, entryFee, contestant, questionOf, seededRng, recordPace, SHORT_NAMES, afterReload, seatGhosts, ghostAnswer, shortName, GHOST_SEATS,
+  GHOST_FACES, ghostFaces, ghostsBeaten, ghostFeat, correctSummary, entranceAfterWait,
   type Tournament, type Mark, type ArenaRecord,
 } from './arena';
 import { TITLES, TITLE_IDS, titleOf, wearable, ROOT_COUNT, notable, showcase } from './arenaTitles';
@@ -241,6 +242,25 @@ describe('挑戦料', () => {
     const rec = { ...newArena(), trialUsed: true };
     expect(canEnter(rec, LEAGUES.unit.fee - 1)).toBe(false);
     expect(canEnter(rec, LEAGUES.unit.fee)).toBe(true);
+  });
+
+  // 29回目のプレイテスト：結果の画面から挑むと、払ったのに入場が出なかった（入口の画面にいるときだけ入場を出していた）
+  it('ゴーストを待つあいだに画面を移っていなければ、どの画面から挑んでも入場を出す', () => {
+    expect(entranceAfterWait('arena', 'arena')).toBe(true);
+    expect(entranceAfterWait('arena-result', 'arena-result')).toBe(true);
+    // 待つあいだにギルドや入口へ移っていたら出さない（入口では「大会の続きから」になる）
+    expect(entranceAfterWait('arena-result', 'guild')).toBe(false);
+    expect(entranceAfterWait('arena-result', 'arena')).toBe(false);
+    expect(entranceAfterWait('arena', 'guild')).toBe(false);
+  });
+});
+
+describe('結果の画面と共有の正解の数', () => {
+  // 29回目のプレイテスト：「予選 786点 ・ 14/14問正解」が予選だけの正解の数に読めた（5人）
+  it('予選と決勝を合わせた数だと分かるように、全部の問題の数から書く', () => {
+    const t = startTournament('unit', 3, {});
+    expect(correctSummary(played(t, [...Array.from({ length: PRELIM_QUESTIONS }, () => ok()), ...Array.from({ length: FINAL_QUESTIONS }, (_, i) => (i ? ok() : ng()))]))).toBe('全14問中13問正解');
+    expect(correctSummary(played(t, Array.from({ length: PRELIM_QUESTIONS }, (_, i) => (i < 6 ? ok() : ng()))))).toBe('全8問中6問正解');
   });
 });
 
@@ -638,6 +658,60 @@ describe('本物の転生者のゴースト', () => {
     const id = t.seats.find(s => s.startsWith('ghost-'))!;
     for (let i = 0; i < PRELIM_QUESTIONS; i++) expect(markOf(again, id, i)).toEqual(markOf(t, id, i));
     expect(contestant(id).name).toBe('a');
+  });
+  it('ゴーストの顔は名前で決まり、同じ人はどの大会でも同じ顔', () => {
+    const face = (t: Tournament, name: string) => contestant(t.seats.find(s => s.startsWith('ghost-') && contestant(s).name === name)!).face;
+    const a = seatGhosts(base(), [ghost('品質の門番', all(1)), ghost('カオス職人', all(1))]);
+    const b = seatGhosts(startTournament('system', 5, {}), [ghost('ベテランQA', all(1)), ghost('品質の門番', all(1))]);
+    expect(GHOST_FACES).toHaveLength(8);
+    expect(GHOST_FACES).toContain(face(a, '品質の門番'));
+    expect(face(b, '品質の門番')).toBe(face(a, '品質の門番'));
+  });
+  it('同じ大会のゴーストは、名前で決まる顔が重なっても、別の顔にする', () => {
+    const names = ['ベテランQA', '探索テスト勢', '境界の番人', 'のんびり検証', 'テストの鬼', 'シフトレフト', 'リグレッション屋', 'ペアワイズ姫', '夜間バッチ', '品質の門番', 'モブ検証員', 'カオス職人'];
+    for (let i = 0; i + 4 <= names.length; i++) {
+      const faces = ghostFaces(names.slice(i, i + 4));
+      expect(new Set(faces).size).toBe(4);
+    }
+    // 名前が同じでも、席が別なら別の顔
+    expect(new Set(ghostFaces(['同名', '同名'])).size).toBe(2);
+    // 1人なら、名前で決まる顔そのまま
+    expect(ghostFaces(['品質の門番'])[0]).toBe(ghostFaces(['品質の門番', 'カオス職人'])[0]);
+  });
+  // 30回目のプレイテスト：総合組の同じ4人なのに、大会ごとに顔が入れ替わった（重なったときに席の順で次の顔へずらしていた。
+  // 名前から番号を出す計算も偏っていて、12人のうち6人が同じ番号だった）
+  it('同じ顔ぶれなら、席の順が変わっても一人一人の顔は変わらない', () => {
+    const s = ['ベテランQA', '品質の門番', 'モブ検証員', 'カオス職人'];
+    const byName = (names: string[]) => Object.fromEntries(names.map((n, i) => [n, ghostFaces(names)[i]]));
+    const first = byName(s);
+    for (const order of [[...s].reverse(), [s[2], s[0], s[3], s[1]], [s[1], s[3], s[0], s[2]]]) expect(byName(order)).toEqual(first);
+  });
+  it('名前で決まる顔は、8種類に均等にばらける（似た名前が多くても、どの顔も平均の7割〜13割）', () => {
+    const names = Array.from({ length: 1600 }, (_, i) => [`テスト${i}`, `QA担当${i}号`, `探索の${String.fromCodePoint(0x3042 + (i % 80))}${i}`, `転生者${i * 7}`][i % 4]);
+    const count = new Map<string, number>();
+    for (const n of names) count.set(ghostFaces([n])[0], (count.get(ghostFaces([n])[0]) ?? 0) + 1);
+    expect(count.size).toBe(8);
+    for (const [, c] of count) expect(c).toBeGreaterThanOrEqual(200 * 0.7), expect(c).toBeLessThanOrEqual(200 * 1.3);
+  });
+  it('自分より下の順位になったゴーストの数を数える（共有で「本物の転生者に勝利」と言うため）', () => {
+    const t = seatGhosts(base(), [ghost('いつも正解', all(1)), ghost('いつも誤答', all(0)), ghost('誤答2', all(0))]);
+    // 自分は全問まちがい：誤答のゴーストとは同点で、時間の速い自分が上
+    const lose = played(t, Array.from({ length: PRELIM_QUESTIONS }, () => ng(1)));
+    expect(ghostsBeaten(lose)).toEqual({ seated: 3, beaten: 2 });
+    // 自分が全問正解で優勝：3人とも下
+    const win = played(t, Array.from({ length: PRELIM_QUESTIONS + FINAL_QUESTIONS }, () => ok(0.1)));
+    expect(placing(win).place).toBe(1);
+    expect(ghostsBeaten(win)).toEqual({ seated: 3, beaten: 3 });
+    // ゴーストのいない大会
+    expect(ghostsBeaten(played(base(), []))).toEqual({ seated: 0, beaten: 0 });
+  });
+  it('共有で言う手柄：自分より下のゴーストがいれば「本物の転生者 N人に勝利」', () => {
+    const t = seatGhosts(base(), [ghost('いつも正解', all(1)), ghost('いつも誤答', all(0)), ghost('誤答2', all(0))]);
+    expect(ghostFeat(played(t, Array.from({ length: PRELIM_QUESTIONS }, () => ng(1))))).toBe('本物の転生者2人に勝利');
+    expect(ghostFeat(played(base(), Array.from({ length: PRELIM_QUESTIONS }, () => ok(1))))).toBeNull();
+    // ゴーストが全員自分より上なら言わない
+    const above = seatGhosts(base(), [ghost('いつも正解', all(1))]);
+    expect(ghostFeat(played(above, Array.from({ length: PRELIM_QUESTIONS }, () => ng(30))))).toBeNull();
   });
   it('統合テスト：ゴーストのいる大会でも、順位・決勝・結果まで組める', () => {
     const t = played(seatGhosts(base(), [ghost('a', all(1)), ghost('b', all(0))]), Array.from({ length: PRELIM_QUESTIONS + FINAL_QUESTIONS }, () => ok(2)));

@@ -84,6 +84,14 @@ describe('実況の台詞の選び方（画面の事実と食い違わない）'
     for (const [text] of REACT_FASTEST_OTHER) expect(text).not.toMatch(/リード|抜け出/);
   });
 
+  // 29回目のプレイテスト：1大会に何度も出る場面なのに6本しかなく、「今日も指がよく動いています！」が6大会で6〜10回出た（5人）
+  it('ほかの人がいちばんに正解した台詞は、1大会に何度も出るので16本以上あり、口ぐせのような決まり文句を言わない', () => {
+    expect(REACT_FASTEST_OTHER.length).toBeGreaterThanOrEqual(16);
+    for (const [text] of REACT_FASTEST_OTHER) expect(text).not.toMatch(/今日も|いつも|指/);
+    // 秒数を言うときは、だれの秒数か分かるように名前と並べる（「12.7秒！ ○○に先を越されました」は自分の秒数に読めた）
+    for (const [text] of REACT_FASTEST_OTHER) if (text.includes('{sec}')) expect(text).toMatch(/\{who\}[^！？]*\{sec\}秒|\{sec\}秒[^！？]*\{who\}/);
+  });
+
   it('遅めにいちばんに正解したときの台詞は「最速」「慎重」「じっくり」を言わない（褒め方が中で食い違っていた）', () => {
     for (const [text] of REACT_QUICKEST_ME) expect(text).not.toMatch(/最速|慎重|じっくり|正確さで/);
   });
@@ -228,5 +236,84 @@ describe('実況の言い方をそろえすぎない・事実と食い違わな�
     expect(AL.resultOpening(3, true)).toBe('rest');
     expect(AL.resultOpening(6, false)).toBe('out');
     for (const t of texts(AL.PRELIM_OUT_RESULT)) expect(t).not.toMatch(/でも|くやし|次は|次こそ|惜し/);
+  });
+});
+
+// 30回目のプレイテスト：決勝 748対747 の1点差で負けても「わずかな差でした」だけで何点差か言わず、
+// 予選の 597・596・588・584 の団子も、ふつうの「決勝進出です！」で流していた。僅差の山場を、点差の数字で盛り上げる
+describe('僅差の山場を点差で言う', () => {
+  it('点差の段階：0点は同点、5点までは「たった」、30点までは「わずか」、それより大きければふつう', () => {
+    expect(AL.marginTier(0)).toBe('tie');
+    expect(AL.marginTier(1)).toBe('neck');
+    expect(AL.marginTier(AL.NECK_GAP)).toBe('neck');
+    expect(AL.marginTier(AL.NECK_GAP + 1)).toBe('close');
+    expect(AL.marginTier(CLOSE_GAP)).toBe('close');
+    expect(AL.marginTier(CLOSE_GAP + 1)).toBe('clear');
+  });
+
+  it('決勝の決着：自分が2位で負けたときも、1位との点差の段階で言い分ける（3位以下はこれまでどおり）', () => {
+    expect(AL.finalEndScene(1, [748, 747])).toBe('me-neck');
+    expect(AL.finalEndScene(1, [700, 700])).toBe('me-tie');
+    expect(AL.finalEndScene(1, [700, 680])).toBe('me-close');
+    expect(AL.finalEndScene(1, [700, 600])).toBe('me-clear');
+    expect(AL.finalEndScene(2, [748, 747])).toBe('other-neck');
+    expect(AL.finalEndScene(2, [700, 700])).toBe('other-tie');
+    expect(AL.finalEndScene(2, [700, 690])).toBe('other-close');
+    expect(AL.finalEndScene(2, [700, 600])).toBe('other');
+    expect(AL.finalEndScene(3, [748, 747, 700])).toBe('other');
+  });
+
+  it('予選の終わり：決勝の境目（4位と5位）との差が30点までなら、その点差を言う。上位4人がひしめいていたら大混戦と言う', () => {
+    // 2位で通過、5位とは20点差
+    expect(AL.prelimEndScene([620, 600, 590, 585, 580, 400, 300, 200], 2)).toEqual({ scene: 'in-close', gap: 20 });
+    // 4位と5位が同点で、自分が4位
+    expect(AL.prelimEndScene([620, 600, 590, 585, 585, 400, 300, 200], 4)).toEqual({ scene: 'in-tie', gap: 0 });
+    // 5位で落ちた、4位とは3点差
+    expect(AL.prelimEndScene([620, 600, 590, 585, 582, 400, 300, 200], 5)).toEqual({ scene: 'out-close', gap: 3 });
+    // 29回目の団子：597・596・588・584 で2位、5位は離れている → 大混戦（1位と4位の差）
+    expect(AL.prelimEndScene([597, 596, 588, 584, 450, 400, 300, 200], 2)).toEqual({ scene: 'in-pack', gap: 13 });
+    // 離れていれば、これまでどおり
+    expect(AL.prelimEndScene([800, 600, 500, 450, 300, 200, 100, 50], 1)).toEqual({ scene: 'in', gap: 500 });
+    expect(AL.prelimEndScene([800, 600, 500, 450, 300, 200, 100, 50], 6)).toEqual({ scene: 'out', gap: 250 });
+  });
+
+  it('決勝の途中、自分が1位か2位で、トップ争いが10点差までなら、その競り合いを実況する（最後の問題の決着は別）', () => {
+    const duel = { kind: 'final' as const, count: 6, seats: 4, index: 2, correctCount: 3, meCorrect: true, leaderChanged: false, fastest: { me: false, ratio: 0.3 } };
+    expect(chooseReaction({ ...duel, standings: [400, 395, 200, 100], meRank: 2 })).toBe('duel');
+    expect(chooseReaction({ ...duel, standings: [400, 400, 200, 100], meRank: 1 })).toBe('duel');
+    // 11点差なら、ふつうの実況
+    expect(chooseReaction({ ...duel, standings: [400, 389, 200, 100], meRank: 1 })).toBe('fast');
+    // 自分が3位なら言わない
+    expect(chooseReaction({ ...duel, standings: [400, 395, 300, 100], meRank: 3 })).toBe('fast');
+    // 自分がいちばんに正解したときは、その褒め言葉を先に
+    expect(chooseReaction({ ...duel, standings: [400, 395, 200, 100], meRank: 1, fastest: { me: true, ratio: 0.1 } })).toBe('fast-me');
+    // 予選では言わない（境目の争いは別の実況）
+    expect(chooseReaction({ ...duel, kind: 'prelim', count: 8, seats: 8, standings: [400, 395, 200, 100, 0, 0, 0, 0], meRank: 1 })).toBe('fast');
+  });
+
+  it('点差の台詞は、どれも点差（同点なら決め手）を数字や言葉で入れる', () => {
+    const withGap = [AL.FINAL_END_ME_NECK, AL.FINAL_END_OTHER_NECK, AL.FINAL_END_OTHER_CLOSE, AL.RUNNER_UP_NECK, AL.RUNNER_UP_CLOSE, AL.PRELIM_END_IN_CLOSE, AL.PRELIM_END_OUT_CLOSE, AL.PRELIM_END_IN_PACK, AL.REACT_DUEL];
+    for (const list of withGap) for (const [text] of list) expect(text).toMatch(/\{gap\}点/);
+    for (const list of [AL.FINAL_END_ME_TIE, AL.FINAL_END_OTHER_TIE, AL.RUNNER_UP_TIE, AL.PRELIM_END_IN_TIE, AL.PRELIM_END_OUT_TIE]) for (const [text] of list) expect(text).toMatch(/同点/);
+    for (const list of [AL.FINAL_END_ME_TIE, AL.FINAL_END_OTHER_TIE, AL.RUNNER_UP_TIE]) for (const [text] of list) expect(text).toMatch(/\{by\}/);
+    // 「たった」は5点差まで、「大接戦」「わずか」は30点差までの場面だけ
+    for (const [text] of [...AL.FINAL_END_ME_CLEAR, ...AL.FINAL_END_OTHER, ...AL.RUNNER_UP_FAR, ...AL.PRELIM_END_IN, ...AL.PRELIM_END_OUT]) expect(text).not.toMatch(/たった|わずか|大接戦/);
+  });
+
+  it('同点の決め手は、正解の数が多ければ「正解の数」、同じなら「答えの速さ」', () => {
+    expect(AL.tieBreakBy({ correct: 6, time: 40 }, { correct: 5, time: 20 })).toBe('正解の数');
+    expect(AL.tieBreakBy({ correct: 6, time: 20 }, { correct: 6, time: 40 })).toBe('答えの速さ');
+  });
+});
+
+// 30回目のプレイテスト：自分がいちばんに正解したときの台詞が6本で、6大会で各3回出た。
+// 7.4秒（制限29秒）の速い正解にも「答えが出るのを待ってました！」と、遅かったように聞こえる台詞が出た
+describe('自分がいちばんに正解したときの台詞', () => {
+  it('速いとき・遅めのときとも14本以上ある', () => {
+    expect(AL.REACT_FASTEST_ME.length).toBeGreaterThanOrEqual(14);
+    expect(REACT_QUICKEST_ME.length).toBeGreaterThanOrEqual(14);
+  });
+  it('遅めのときの台詞は、遅かった・待たされたように聞こえる言い方をしない', () => {
+    for (const [text] of REACT_QUICKEST_ME) expect(text).not.toMatch(/待って|待った|やっと|ようやく|ゆっくり|のんびり/);
   });
 });

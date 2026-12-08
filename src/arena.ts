@@ -298,8 +298,44 @@ export function markOf(t: Tournament, seat: string, i: number): Mark | undefined
 // ===== 本物の転生者のゴースト（docs/backend.md） =====
 /** ゴーストに渡す席の数。残りの席は NPC（全部をゴーストにすると、総合組でルートコーズが席に出ず「根本原因を断つ者」が取れなくなるため） */
 export const GHOST_SEATS = 4;
-/** ゴーストの席の顔（名簿の20人と見分けのつく絵） */
-export const GHOST_FACE = 'arena/ghost.webp';
+/**
+ * ゴーストの席の顔：自分の紋章を青白い記録の写しにした絵。盾の中の図柄と色味を変えた8種類
+ * （1種類だけだったころは、ゴースト同士を名前の頭の3文字でしか見分けられなかった。29回目のプレイテスト）
+ */
+export const GHOST_FACES = Array.from({ length: 8 }, (_, i) => `arena/ghost_${i + 1}.webp`);
+
+/**
+ * 名前から決まる顔の番号（同じ人は、どの大会でも同じ顔）。FNV-1a に murmur3 の最後のかき混ぜを足して、8種類にばらけさせる
+ * （31 倍して足すだけの計算は、8で割った余りが字の交互の和でしか決まらず、12人のうち6人が同じ番号になった。30回目）
+ */
+function faceIndex(name: string): number {
+  let h = 0x811c9dc5;
+  for (const ch of name) h = Math.imul(h ^ ch.codePointAt(0)!, 0x01000193);
+  // murmur3 の最後のかき混ぜ。8種類は上の3ビットで選ぶ（掛け算でかき混ぜた数は、上の桁ほどよく混ざる）
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b);
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35);
+  h ^= h >>> 16;
+  return Math.floor(((h >>> 0) / 2 ** 32) * GHOST_FACES.length);
+}
+
+/**
+ * 大会のゴーストの顔。名前で決まる顔が重なったら、空いている次の顔にする。
+ * 重なりは名前の順で解く（席の順で解いていたので、同じ4人でも座る順で顔が入れ替わった。30回目）
+ */
+export function ghostFaces(names: string[]): string[] {
+  const used = new Set<number>();
+  const faces: string[] = [];
+  const order = names.map((_, i) => i).sort((a, b) => (names[a] < names[b] ? -1 : names[a] > names[b] ? 1 : a - b));
+  for (const i of order) {
+    let f = faceIndex(names[i]);
+    while (used.has(f) && used.size < GHOST_FACES.length) f = (f + 1) % GHOST_FACES.length;
+    used.add(f);
+    faces[i] = GHOST_FACES[f];
+  }
+  return faces;
+}
 /** 闘技場に出たことの無いゴーストの速さ（NPC の「ふつう」と同じ） */
 const GHOST_DEFAULT_PACE = 0.45;
 /** ジャンルの正答率を使うのに要る、そのジャンルの答えた数（少なければ全部のジャンルを合わせる） */
@@ -338,19 +374,21 @@ export function ghostAnswer(g: GhostData, q: QuizQuestion, known: Known, limit: 
 }
 
 /** ゴーストの席に出すもの。得意な分野は、10問以上答えたジャンルでいちばん正答率の高いもの */
-function ghostContestant(id: string, g: GhostData): Contestant {
+function ghostContestant(id: string, g: GhostData, face: string): Contestant {
   const best = (Object.keys(GENRE_LABEL) as GenreId[])
     .filter(x => (g.stats[x]?.[0] ?? 0) >= GHOST_GENRE_MIN)
     .sort((a, b) => ghostRate(g, b) - ghostRate(g, a))[0];
   return {
-    id, name: g.name, kind: 'ghost', rank: g.rank, face: GHOST_FACE, wearing: g.wearing,
+    id, name: g.name, kind: 'ghost', rank: g.rank, face, wearing: g.wearing,
     accuracy: ghostRate(g, 'basic'), speed: ghostPace(g), jitter: 0.6, fav: best ? [best] : [], intro: '',
   };
 }
 
-/** 大会のゴーストの席を、名前などを引けるようにする（読み込み直した大会にも使う） */
+/** 大会のゴーストの席を、名前などを引けるようにする（読み込み直した大会にも使う）。顔は席の順（ghost-種-0 から）に決める */
 export function useGhosts(t: Tournament): void {
-  for (const [id, g] of Object.entries(t.ghosts ?? {})) GHOST_BY_ID.set(id, ghostContestant(id, g));
+  const entries = Object.entries(t.ghosts ?? {}).sort(([a], [b]) => Number(a.split('-').pop()) - Number(b.split('-').pop()));
+  const faces = ghostFaces(entries.map(([, g]) => g.name));
+  entries.forEach(([id, g], i) => GHOST_BY_ID.set(id, ghostContestant(id, g, faces[i])));
 }
 
 /**
@@ -419,6 +457,31 @@ export function placing(t: Tournament): { place: number; finalist: boolean; prel
   const order = [...finalOrder, ...prelim.slice(FINALISTS)];
   return { place: order.indexOf(PLAYER) + 1, finalist: prelimPlace <= FINALISTS, prelimPlace, order };
 }
+
+/** 席にいたゴーストの数と、そのうち自分より下の順位になった数 */
+export function ghostsBeaten(t: Tournament): { seated: number; beaten: number } {
+  const { order, place } = placing(t);
+  const ghost = (id: string) => id in (t.ghosts ?? {});
+  return { seated: t.seats.filter(ghost).length, beaten: order.slice(place).filter(ghost).length };
+}
+
+/**
+ * 共有で言う手柄「本物の転生者 N人に勝利」（自分より下のゴーストがいなければ null）。
+ * 本物の人と競えることが自慢の種なのに、共有の文にも絵にも出ていなかった（29回目のプレイテスト）
+ */
+export function ghostFeat(t: Tournament): string | null {
+  const { beaten } = ghostsBeaten(t);
+  return beaten ? `本物の転生者${beaten}人に勝利` : null;
+}
+
+/** 結果の画面と共有の正解の数。予選と決勝を合わせた数なので、全部の問題の数から書く（「予選 N点 ・ 14/14」が予選だけの数に読めた。29回目） */
+export const correctSummary = (t: Tournament): string => `全${t.player.length}問中${t.player.filter(m => m.correct).length}問正解`;
+
+/**
+ * 挑戦料を払ってゴーストを待ったあと、入場を出すか：待つあいだに画面を移っていなければ出す。
+ * 入口の画面のときだけ出していたので、結果の画面から挑むと払ったのに入場へ進まなかった（29回目のプレイテスト）
+ */
+export const entranceAfterWait = (from: string | undefined, now: string | undefined): boolean => from !== undefined && from === now;
 
 /** 1問ごとに、正解した席の中でいちばん速かったか（自分の数） */
 function fastestCount(t: Tournament): number {

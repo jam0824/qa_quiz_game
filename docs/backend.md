@@ -321,7 +321,7 @@ GET /ghosts?league=unit&me=<自分のID>&q=fl-1,tta-3,...（14問）&r=<大会�
 | `worker/src/app.ts`・`index.ts` | Worker の中身と入口。workerd は入口のファイルから処理の入口以外を export すると起動しないので分けた |
 | `worker/schema.sql`・`wrangler.toml` | 表と設定。`database_id` は本番の D1（`qa-isekai`、APAC） |
 | `worker/test/worker.test.ts` | 手元の D1（wrangler の `getPlatformProxy`）での統合テスト。`cd worker && npm test` |
-| `public/assets/arena/ghost.webp` | ゴーストの席の顔：自分の席の紋章（盾と羽根ペン）を、青白い水晶の記録の写しにした絵（Codex CLI） |
+| `public/assets/arena/ghost_1.webp`〜`ghost_8.webp` | ゴーストの席の顔：自分の席の紋章を、水晶の記録の写しにした絵。盾の中の図柄（虫めがね・歯車・剣・鍵・本・砂時計・巻物・方位磁針）と淡い色味を変えた8種類で、名前から決める（Codex CLI。1種類だったころはゴースト同士を見分けられなかった。29回目のプレイテスト） |
 
 手元で確かめるとき：
 1. `cd worker && npm install && npm run db:local`（手元の D1 に表を作る）
