@@ -998,7 +998,6 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
   border: 0 solid transparent; border-image: var(--img-label-once) 0 80 0 185 fill / 0 .76em 0 1.76em stretch;
 }
 .m-board-tag.once { text-shadow: 0 .06em 0 #3a0808; }
-.m-board-tag.safe { border-image-source: var(--img-label-safe); text-shadow: 0 .06em 0 #0c2a22; }
 .m-posters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2em; padding: .4em .6em 0; margin-bottom: 1.6em; }
 /* 手配書1枚：古い紙の絵の上に文字を重ねる。文字の大きさは紙の幅に合わせる */
 .m-poster {

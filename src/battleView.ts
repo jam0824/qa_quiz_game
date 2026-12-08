@@ -615,7 +615,7 @@ function allyCut() {
 function previewCard(p: PresentedQuestion): string {
   if (!state || hidesPreview(state.config)) {
     const why = state?.config.rule === 'blind' ? '何を元にテストするのか分からない……！' : '誓約により、札が見えない！';
-    return `<span class="q-tag">次の問題</span><div class="q-preview blind"><b>？？？</b></div><p class="q-preview-note">${why} 難しさも答え方も分からないまま、作戦を決めよう。</p>`;
+    return `<span class="q-tag">次の問題</span><div class="q-preview blind"><b>？？？</b></div><p class="q-preview-note">${why}</p>`;
   }
   const { form, level } = questionPreview(p.question, !!p.ramped);
   const lv = level === '易しい' ? 'easy' : level === 'ふつう' ? 'normal' : 'hard';

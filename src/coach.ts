@@ -86,7 +86,7 @@ export type HowtoPage = { id: string; title: string; coaches: readonly CoachId[]
 
 export const HOWTO: readonly HowtoPage[] = [
   { id: 'time', title: '残り時間と答え方', coaches: ['timer', 'choices'], image: 'howto/time.webp',
-    lines: ['左上の円が残り時間。なくなると時間切れ', '正しいと思う答えを押す。数字のキーでも選べる'] },
+    lines: ['左上の円が残り時間', '正しいと思う答えを押す。数字のキーでも選べる'] },
   { id: 'attack', title: '攻撃とクリティカル', coaches: ['attack', 'critical'], image: 'howto/attack.webp',
     lines: ['正解するとバグに攻撃。HPを0にすれば勝ち', `時間の${DEFAULT_CONFIG.criticalRatio * 10}割までに正解でクリティカル（ダメージ${DEFAULT_CONFIG.criticalMultiplier}倍）`] },
   { id: 'damage', title: 'まちがいとHP', coaches: ['damage'], image: 'howto/damage.webp',

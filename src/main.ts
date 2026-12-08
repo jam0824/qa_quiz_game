@@ -98,7 +98,6 @@ const UI_IMAGES = {
   '--img-ribbon-win': UI_ART.ribbonWin,
   '--img-ribbon-lose': UI_ART.ribbonLose,
   '--img-label-once': UI_ART.labelOnce,
-  '--img-label-safe': UI_ART.labelSafe,
   '--img-plank': UI_ART.plank,
   '--img-map-paper': UI_ART.mapPaper,
 };
@@ -617,7 +616,7 @@ function howtoBook() {
   const open = howtoOpen(save);
   const page = (p: (typeof HOWTO)[number]) => open.includes(p.id)
     ? `<section class="m-howto-page"><h3>${p.title}</h3><button class="m-howto-shot" data-act="zoom" data-src="${asset(p.image)}" aria-label="${p.title}の画面を大きく見る"><img src="${asset(p.image)}" alt="" loading="lazy"></button><ul>${p.lines.map(l => `<li>${l}</li>`).join('')}</ul></section>`
-    : '<section class="m-howto-page locked"><h3>？？？</h3><p>まだ出会っていない</p></section>';
+    : '<section class="m-howto-page locked"><h3>？？？</h3></section>';
   render('howto', `
     ${dimBg('bg_guild.png')}
     <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">遊び方</div></div>
@@ -694,7 +693,7 @@ function openReview(items: { question: QuizQuestion; ok: boolean }[], heading: s
   wrap.className = 'm-confirm m-review-wrap';
   wrap.innerHTML = `<div class="window m-card m-review" role="dialog" aria-modal="true" aria-label="見直し">
     <h2>見直し</h2>
-    <p class="m-note">${esc(heading)}。押すと、正解と解説が出る</p>
+    <p class="m-note">${esc(heading)}</p>
     <div class="m-review-list">${rows.length ? rows.join('') : '<p class="m-note">まだ答えた問題が無い。</p>'}</div>
     <div class="m-accept-buttons">${btn('close', '閉じる', 'big-button sub')}</div>
   </div>`;
@@ -756,8 +755,7 @@ function worldMap(selected: MapPin = mapSelected) {
       <div class="m-side-label">霧に包まれた地域</div>
       <h3>${r.place}</h3>
       <div class="m-side-place">${r.label}（${r.level}）</div>
-      <p class="m-maphint">${regionHint(r.genre)}</p>
-      <button class="big-button" disabled>まだ行けない</button>`;
+      <p class="m-maphint">${regionHint(r.genre)}</p>`;
     if (r?.genre === 'terms') return `
       <div class="m-side-label">選んでいる場所</div>
       <h3>${r.place}</h3>
@@ -776,15 +774,16 @@ function worldMap(selected: MapPin = mapSelected) {
       <h3>地下迷宮</h3>
       <div class="m-side-place">忘れられた地下迷宮（10階）</div>
       ${dOpen ? `<dl class="m-dl"><dt>出題</dt><dd>全部のジャンル</dd><dt>最深</dt><dd>${save.tally.dungeonBest ? `地下${save.tally.dungeonBest}階まで突破${save.tally.dungeonVows ? `（誓約${save.tally.dungeonVows}つで踏破）` : ''}` : 'まだ'}</dd></dl>
-      <p class="m-note">階ごとに、2つの扉から次の部屋（敵・休憩所・宝箱・行商人など）を選ぶ。強敵や宝箱で、その潜りのあいだだけ効く遺物が手に入る。HPは持ち越し。賞金は地上へ帰るまで預かりで、倒れるとなくなる</p>
+      ${/* 細かい決まり（扉・遺物・預かりの賞金）は、入口と各部屋で、初めてのときに出す（地図では長文を読ませていた。docs/usability.md、2026-12-08） */ ''}
+      <p class="m-note">10階の迷宮の主を目指す。HPは階をまたいで持ち越し</p>
       ${btn('dungeon', '迷宮の入口へ', 'big-button', 'data-focus')}`
-      : `<p class="m-maphint">入口の場所は、古い地図に描かれているらしい。ギルドの交換所で売られているとか……</p><button class="big-button" disabled>まだ行けない</button>`}`;
+      : `<p class="m-maphint">入口の場所は、古い地図に描かれているらしい。ギルドの交換所で売られているとか……</p>`}`;
     return `
       <div class="m-side-label">世界の中心</div>
       <h3>最後のルートコーズ</h3>
       <div class="m-side-place">バグの大元</div>
       <dl class="m-dl"><dt>出題</dt><dd>8つの分野の全部（書庫の用語は出ない）</dd><dt>開く条件</dt><dd>ランクで開く6地域のボスを倒す（${mainBeaten} / 6）</dd></dl>
-      ${finalOpen ? btn('final', '挑む', 'big-button', 'data-focus') : '<button class="big-button" disabled>まだ挑めない</button>'}`;
+      ${finalOpen ? btn('final', '挑む', 'big-button', 'data-focus') : ''}`;
   };
   render('map', `
     <div class="m-mapscroll"><div class="m-map">
@@ -845,7 +844,7 @@ let vowPick: VowId[] = [];
 
 /** 誓約の見出しの説明：選んだ数での賞金の倍率と、ルートコーズを倒すと届くカード */
 function vowSummary(n: number): string {
-  if (!n) return `選ぶほど危なくなる。1つにつき、敵を倒した賞金 +${Math.round(VOW_BOUNTY * 100)}%`;
+  if (!n) return `1つにつき、敵を倒した賞金 +${Math.round(VOW_BOUNTY * 100)}%`;
   const card = vowCard(n)!;
   const owned = ownedCards(save).includes(card.no);
   return `${n}つ：賞金 ×${(1 + VOW_BOUNTY * n).toFixed(1)}。ルートコーズを倒すと「${card.name}」${owned ? '（持っている）' : ''}`;
@@ -866,7 +865,7 @@ function shelfPanel(chosen: ShelfId[]): string {
     return `<button class="m-shelf${on ? ' on' : ''}" data-act="shelf" data-shelf="${g}" aria-pressed="${on}">${bookmarkTag}<b>${label}</b><small>${m.mastered}/${m.total}</small><i class="m-shelf-bar"><i style="width:${m.total ? (m.mastered / m.total) * 100 : 0}%"></i></i></button>`;
   };
   return `<div class="m-shelves">
-    <div class="m-vows-head">棚を選ぶ<small>${chosen.length ? `選んだ${chosen.length}つの棚から出題。ボスを倒すと、その棚の栞がもらえる` : '開いている棚の全部から出題。棚を選んでボスを倒すと栞がもらえる'}。数字は覚えた問題の数</small></div>
+    <div class="m-vows-head">棚を選ぶ</div>
     <div class="m-shelf-list">${SHELF_IDS.map(row).join('')}</div>
   </div>`;
 }
@@ -881,7 +880,7 @@ function route(r: Region, talkAt = 0) {
   const vowPanel = beaten
     ? `<div class="m-vows">
         <div class="m-vows-head">誓約<small>${vowSummary(vows.length)}</small></div>
-        <div class="m-vow-list">${VOW_IDS.map(v => `<button class="m-vow${vows.includes(v) ? ' on' : ''}" data-act="vow" data-vow="${v}" aria-pressed="${vows.includes(v)}"><b>${VOWS[v].name}</b><small>${VOWS[v].note}</small></button>`).join('')}</div>
+        <div class="m-vow-list">${VOW_IDS.map(v => `<button class="m-vow${vows.includes(v) ? ' on' : ''}" data-act="vow" data-vow="${v}" aria-pressed="${vows.includes(v)}"><b>${VOWS[v].name}</b>${VOWS[v].note ? `<small>${VOWS[v].note}</small>` : ''}</button>`).join('')}</div>
       </div>`
     : '';
   const resumeAt = save.resume[r.genre];
@@ -1384,8 +1383,7 @@ function examConfirm() {
         ${rankEmblem(next, 'm-exam-emblem')}
         <div>
           <h2>${next}ランク昇格試験</h2>
-          <dl class="m-dl"><dt>出題</dt><dd>${genres}</dd><dt>問題数</dt><dd>最大${EXAM.questions}問</dd><dt>合格</dt><dd>${EXAM.pass}問 正解した時点で合格</dd></dl>
-          <p class="m-note">これまでに遊んだジャンルから、まだ見ていない問題を中心に出る。上のランクの試験ほど難問が多い。HPは減らない。</p>
+          <dl class="m-dl"><dt>出題</dt><dd>${genres}</dd><dt>問題数</dt><dd>最大${EXAM.questions}問</dd><dt>合格</dt><dd>${EXAM.pass}問正解</dd></dl>
         </div>
       </div>
       <div class="m-accept-buttons">${btn('back', 'あとで', 'big-button sub')}${btn('go', '受ける', 'big-button', 'data-focus')}</div>
@@ -1780,8 +1778,8 @@ function packOpen(a: Arrange, { fresh, sel }: { fresh?: number[]; sel?: Spot } =
       ${selId
         ? `<p class="m-arr-detail"><b>${ITEMS[selId].name}</b><span class="m-item-when">${TIMING_LABEL[ITEMS[selId].timing]}</span>${esc(ITEMS[selId].effect)}</p>`
         : `<p class="m-note">${a.tray.length
-          ? '新しいカードを<b>持ち枠</b>へドラッグして入れてね。埋まっている枠へ入れると入れ替わる。残したカードは売る'
-          : 'いらないカードは<b>捨てる枠</b>へドラッグしてね'}</p>`}
+          ? '新しいカードを<b>持ち枠</b>へドラッグ'
+          : 'いらないカードは<b>捨てる枠</b>へドラッグ'}</p>`}
       ${a.tray.length ? `<div class="m-arr-label">新しいカード</div>
       <div class="m-arr-row m-arr-tray">${a.tray.map((id, i) => spot('tray', i, id, fresh ? i : null)).join('')}</div>` : ''}
       <div class="m-arr-label">持ち枠 ${a.slots.filter(Boolean).length} / ${a.slots.length}</div>
@@ -1903,9 +1901,8 @@ const questionOf = (id: string) => ALL_QUESTIONS.find(q => q.id === id);
 /** ギルドの手配書の危険度：問題の難しさ（「難しい」は★3つ、「ふつう」は★2つ） */
 const danger = (id: string) => (difficulty(id) === 'hard' ? '★★★' : '★★');
 const OWN_SHOWN = 30;
-/** 見出しの横の札。ギルドの手配書・手がかりの手配書は、まちがえると、はがされる（自分の手配書は何度でも挑める）。特別依頼は負けても何も失わない */
+/** 見出しの横の札。ギルドの手配書・手がかりの手配書は、まちがえると、はがされる（自分の手配書は何度でも挑める）。特別依頼の「負けても何も失わない」は、受ける画面と二重なので札にしない */
 const ONCE_LABEL = '<span class="m-board-tag once">挑戦は一度きり</span>';
-const SAFE_LABEL = '<span class="m-board-tag safe">負けても何も失わない</span>';
 /** 掲示板の区切りの見出し：木の板に名前を書き、決まりの札があれば板の右端に打ちつける */
 const boardHead = (title: string, tag = '', attrs = '') => `<div class="m-board-head" ${attrs}><span class="m-board-plank">${title}</span>${tag}</div>`;
 /** 自分の手配書。ギルドの手配書・手がかりの手配書にもなっている問題は、そちらにだけ出す */
@@ -1954,7 +1951,7 @@ function wantedBoard(toClue = false) {
     ${dimBg('bg_guild.png')}
     <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">掲示板</div><span class="m-progress">${coin()}${gold(save.money)}</span></div>
     <div class="window m-wanted"><div class="m-wanted-body">
-      ${specials.length ? `${boardHead('特別依頼', SAFE_LABEL)}
+      ${specials.length ? `${boardHead('特別依頼', '')}
       <div class="m-notices">${specials.map(notice).join('')}</div>` : ''}
       ${boardHead('ギルドの手配書', ONCE_LABEL)}
       <div class="m-posters">${guildIds.map(poster).join('') || '<p class="m-note">いまは貼られていない</p>'}</div>
@@ -2187,18 +2184,19 @@ function dungeonGate(said?: GoddessLine) {
   const preps = PREP_IDS.filter(p => prepPick.includes(p));
   const cost = gateCost(vows, preps);
   const short = cost > save.money;
-  // 石碑は押すと開く（入口の窓の中に並べていたころは、準備・誓約と詰めこまれて見にくかった）。ここには自分の順位だけ
+  // 石碑は押すと開く（入口の窓の中に並べていたころは、準備・誓約と詰めこまれて見にくかった）。ここには自分の順位だけ。
+  // まだ刻まれていないときは何も書かない（「キミの名前はまだ刻まれていない」と、分かっていることを突きつけていた。2026-12-08）
   const mine = stoneRows().find(x => x.member.me);
-  const stone = `<button class="m-stone-open" data-act="stone"><img src="${asset('dungeon/stone_tablet.webp')}" alt=""><span><b>踏破者の石碑</b><small>${
-    mine?.member.dungeon ? `キミは ${mine.no}位（${dungeonRecord(mine.member)}）` : 'キミの名前はまだ刻まれていない'}</small></span><i>見る ▶</i></button>`;
+  const stone = `<button class="m-stone-open" data-act="stone"><img src="${asset('dungeon/stone_tablet.webp')}" alt=""><span><b>踏破者の石碑</b>${
+    mine?.member.dungeon ? `<small>キミは ${mine.no}位（${dungeonRecord(mine.member)}）</small>` : ''}</span><i>見る ▶</i></button>`;
   const prepList = `<div class="m-vows m-preps">
-      <div class="m-vows-head">準備<small>この潜りのあいだだけ。所持金で買う</small></div>
+      <div class="m-vows-head">準備</div>
       <div class="m-vow-list">${PREP_IDS.map(p => `<button class="m-vow${preps.includes(p) ? ' on' : ''}" data-act="prep" data-prep="${p}" aria-pressed="${preps.includes(p)}"><b>${PREPS[p].name}</b><small>${PREPS[p].note}（${gold(PREPS[p].price)}）</small></button>`).join('')}</div>
     </div>`;
   const vowList = open
     ? `<div class="m-vows">
-        <div class="m-vows-head">誓約<small>${vows.length ? `${vows.length}つ：賭け金 ${gold(VOW_STAKE * vows.length)}。踏破すれば倍で返り、記録に残る` : `選ぶほど危なくなる。1つにつき ${gold(VOW_STAKE)} を賭け、踏破すれば倍で返る`}</small></div>
-        <div class="m-vow-list">${VOW_IDS.map(v => `<button class="m-vow${vows.includes(v) ? ' on' : ''}" data-act="vow" data-vow="${v}" aria-pressed="${vows.includes(v)}"><b>${VOWS[v].name}</b><small>${VOWS[v].note}</small></button>`).join('')}</div>
+        <div class="m-vows-head">誓約<small>${vows.length ? `${vows.length}つ：賭け金 ${gold(VOW_STAKE * vows.length)}。踏破すれば倍で返り、記録に残る` : `1つにつき ${gold(VOW_STAKE)} を賭け、踏破すれば倍で返る`}</small></div>
+        <div class="m-vow-list">${VOW_IDS.map(v => `<button class="m-vow${vows.includes(v) ? ' on' : ''}" data-act="vow" data-vow="${v}" aria-pressed="${vows.includes(v)}"><b>${VOWS[v].name}</b>${VOWS[v].note ? `<small>${VOWS[v].note}</small>` : ''}</button>`).join('')}</div>
       </div>`
     : '<p class="m-note">一度踏破すると、誓約を立てて潜れるようになる</p>';
   // 「もどる」と「もぐる」は字面が似ていて押しまちがえやすいので、行き先の分かる言葉にする
@@ -2458,7 +2456,7 @@ function genreRoom(d: Delve) {
   const genres = d.genres ?? [];
   roomScreen(d, {
     head: `地下${d.floor}階 分野の扉`,
-    body: '<p class="m-note">扉の向こうのバグは、選んだ分野の問題だけを出してくる。得意な分野で安全に行くか、苦手を鍛えるか。</p>',
+    body: '<p class="m-note">選んだ分野の問題だけが出る</p>',
     line: dline('genre', DL.GENRE_INTRO),
     buttons: genres.map((g, i) => [`g${i}`, regionOf(g).label, i === genres.length - 1 ? '' : 'sub', () => void floorBattle({ ...d, genre: g })] as const),
   });
@@ -2521,7 +2519,7 @@ function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward' | 'st
     ${dimBg(DUNGEON_BG)}
     ${center(`<div class="window m-card m-result-card m-relic-pick">
       <h2>遺物を1つ選ぶ</h2>
-      ${first ? '<p class="m-note">遺物は、この潜りのあいだだけ効く。地上へは持ち帰れない</p>' : ''}
+      ${first ? '<p class="m-note">遺物は、この潜りのあいだだけ効く</p>' : ''}
       <div class="m-relic-choices">${offers.map((r, i) => `<button class="m-relic-choice" data-act="relic${i}"${i === 0 ? ' data-focus' : ''}><img src="${asset(RELICS[r].image)}" alt=""><b>${RELICS[r].name}</b><small>${RELICS[r].effect}</small></button>`).join('')}</div>
       ${relicList(d)}
     </div>`, 'm-tall')}
@@ -2541,11 +2539,11 @@ function rewardScreen(d: Delve, line: GoddessLine) {
   });
 }
 
-/** 宝箱：鍵の問題に答える。正解で遺物（全部持っていれば賞金）、まちがえると罠（倒れはしない） */
+/** 宝箱：鍵の問題に答える。正解で遺物（全部持っていれば賞金）、まちがえると罠 */
 function chestRoom(d: Delve) {
   roomScreen(d, {
     head: `地下${d.floor}階 宝箱`,
-    body: '<p class="m-note">鍵のかかった宝箱。鍵の問題に正解すれば開き、遺物が1つ入っている（何が入っているかは開けてのお楽しみ）。まちがえると罠が作動する（罠では倒れない）。</p>',
+    body: '<p class="m-note">鍵の問題に正解すると遺物が1つ。まちがえると罠</p>',
     line: dline('chest', DL.CHEST_INTRO),
     ...(d.quiz ? { auto: 'open' } : {}),
     buttons: [
@@ -2770,7 +2768,7 @@ function roster(tab: RosterTab = 'points') {
       ${view.me ? `${view.gap ? '<div class="m-roster-gap" aria-hidden="true">⋮</div>' : ''}${row(view.me)}` : ''}`;
   };
   // 殿堂入りは、まだ誰もいないときも表の形のまま、空いていることと載る条件を出す
-  const fameEmpty = `<div class="m-roster-empty">まだ誰もいない。カードを ${total} 枚すべて集めると載る（いま ${owned} / ${total} 枚）</div>`;
+  const fameEmpty = `<div class="m-roster-empty">カードを ${total} 枚すべて集めると載る（いま ${owned} / ${total} 枚）</div>`;
   // 迷宮：踏破した人だけ。自分がまだなら、載る条件を下に出す
   const dungeonNote = me.dungeon ? '' : '<div class="m-roster-empty">地下迷宮を踏破すると載る。誓約が多いほど、迷宮の主を早く倒すほど上</div>';
   // 列が狭いので、誓約の数と迷宮の主を倒した問題数を「4／5問」と短く出す（石碑では長く書く）

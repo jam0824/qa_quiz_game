@@ -64,9 +64,9 @@ const RAW = {
   'first-win': { name: 'ファーストリリース', how: '初めて優勝する', tier: 'bronze', group: 'feat', check: r => r.wins >= 1 },
   // 連覇は「止まらずに動き続ける」系の言葉（3 安定稼働・5 高可用性・10 ゼロダウンタイム）。
   // 5連覇は、はじめ「ファイブナイン」（稼働率99.999%）だったが、5の語呂合わせで意味が合わないので替えた（25回目のプレイテスト）
-  streak3: { name: '安定稼働', how: '3回続けて優勝する（組は問わない）', tier: 'silver', group: 'feat', ...counted(3, r => r.streak) },
-  streak5: { name: '高可用性', how: '5回続けて優勝する（組は問わない）', tier: 'gold', group: 'feat', ...counted(5, r => r.streak) },
-  streak10: { name: 'ゼロダウンタイム', how: '10回続けて優勝する（組は問わない）', tier: 'rainbow', group: 'feat', ...counted(10, r => r.streak) },
+  streak3: { name: '安定稼働', how: '3回続けて優勝する', tier: 'silver', group: 'feat', ...counted(3, r => r.streak) },
+  streak5: { name: '高可用性', how: '5回続けて優勝する', tier: 'gold', group: 'feat', ...counted(5, r => r.streak) },
+  streak10: { name: 'ゼロダウンタイム', how: '10回続けて優勝する', tier: 'rainbow', group: 'feat', ...counted(10, r => r.streak) },
   perfect: { name: 'オールグリーン', how: '全問正解で優勝する', tier: 'gold', group: 'feat', check: (_, o) => won(o) && o!.perfect },
   // 予選の4位は、決勝に残れる境目ちょうど。はじめ「ホットフィックス」（緊急の修正）だったが、意味が合わないので替えた
   boundary: { name: '境界値突破', how: '予選を4位（決勝に残れる境目）で通って優勝する', tier: 'silver', group: 'feat', check: (_, o) => won(o) && o!.prelimPlace === 4 },

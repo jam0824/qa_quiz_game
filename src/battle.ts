@@ -157,13 +157,16 @@ export const BOSS_RULES: Record<BossRule, { tag: string; line: string }> = {
 };
 // ===== 誓約：慣れた人が出発前に自分で選ぶ危険。1つ足すごとに賞金が増える（貢献度は増えない） =====
 export type VowId = 'quick' | 'dark' | 'blind' | 'pain' | 'tough';
-/** short は戦闘の札に出す短い名前 */
+/**
+ * short は戦闘の札に出す短い名前。note は誓約を選ぶボタンの下に出す数字（名前で分かるものは書かない。
+ * 名前と同じことを言い直していた。docs/usability.md の「説明の入れすぎの見直し」、2026-12-08）
+ */
 export const VOWS: Record<VowId, { name: string; short: string; note: string }> = {
-  quick: { name: '時間が短い', short: '時短', note: '制限時間が7割' },
-  dark: { name: '予告が見えない', short: '予告なし', note: '次の行動が「？？？」' },
-  blind: { name: '札が見えない', short: '札なし', note: '次の問題の難しさと答え方が見えない' },
-  pain: { name: '痛手', short: '痛手', note: '食らうダメージ1.5倍' },
-  tough: { name: '敵が硬い', short: '敵HP増', note: '敵のHPが1.5倍' },
+  quick: { name: '時間が短い', short: '時短', note: '時間 ×0.7' },
+  dark: { name: '予告が見えない', short: '予告なし', note: '' },
+  blind: { name: '札が見えない', short: '札なし', note: '' },
+  pain: { name: '痛手', short: '痛手', note: 'ダメージ ×1.5' },
+  tough: { name: '敵が硬い', short: '敵HP増', note: '敵HP ×1.5' },
 };
 export const VOW_IDS = Object.keys(VOWS) as VowId[];
 const hasVow = (c: BattleConfig, v: VowId) => c.vows?.includes(v) ?? false;

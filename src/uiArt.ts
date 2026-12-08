@@ -18,9 +18,8 @@ export const UI_ART = {
   /** 結果の見出しの下に敷く帯（字は上に重ねる） */
   ribbonWin: 'ribbon_win.webp',
   ribbonLose: 'ribbon_lose.webp',
-  /** 掲示板の見出しの横の札。赤は「挑戦は一度きり」、青緑は「負けても何も失わない」（字は上に重ねる） */
+  /** 掲示板の見出しの横の札「挑戦は一度きり」（字は上に重ねる）。特別依頼の「負けても何も失わない」の札は、受ける画面と二重なので外した（2026-12-08） */
   labelOnce: 'label_once.webp',
-  labelSafe: 'label_safe.webp',
   /** 掲示板の区切りの見出しの木の板（区切りの名前は上に重ねる） */
   plank: 'plank_heading.webp',
   /** 世界地図のまわりに敷き詰める紙。地図の絵の紙と同じ色と目で、上下左右がつながる */

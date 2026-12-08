@@ -23,7 +23,7 @@ export type Item = {
 export const ITEMS: Record<ItemId, Item> = {
   cut: {
     name: '切り分け', timing: 'battle', weight: 24, image: 'items/cut.webp',
-    effect: 'まちがいの選択肢を2つ消す（3択なら1つ）。○×・並べ替え・組み合わせには使えない',
+    effect: 'まちがいの選択肢を2つ消す（3択なら1つ）',
   },
   debugger: {
     name: 'デバッガ', timing: 'battle', weight: 22, image: 'items/debugger.webp',
@@ -31,7 +31,7 @@ export const ITEMS: Record<ItemId, Item> = {
   },
   retry: {
     name: 'リトライ', timing: 'battle', weight: 18, image: 'items/retry.webp',
-    effect: '戦闘中に押して準備しておくと、そのあと最初にまちがえたとき1回だけ、ダメージを受けずに答え直せる（時間切れは守れない）。まちがえないまま戦闘が終われば、カードは残る',
+    effect: '戦闘中に押して準備しておくと、そのあと最初にまちがえたとき1回だけ、ダメージを受けずに答え直せる',
   },
   laststand: {
     name: '背水', timing: 'battle', weight: 12, image: 'items/laststand.webp',
