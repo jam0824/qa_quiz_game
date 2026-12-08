@@ -2503,6 +2503,14 @@ function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward' | 'st
   // 遺物の決まり（この潜りのあいだだけ効く）は、初めて選ぶときだけ言う（選ぶたびに出していた。2026-12-08）
   const first = unseenNotes(save, ['relic']).length > 0;
   persist(seeNotes(save, ['relic']));
+  // 女神は、並んだ遺物・持っている遺物との組み合わせ・HP・主までの近さに反応しておしゃべりする（「どれにする？」だけでは面白みがなかった）
+  const said = DL.relicTalk({ offers, held: d.relics ?? [], hp: d.hp, maxHp: delveMaxHp(d), floor: d.floor, first });
+  const chat: GoddessLine = said.kind === 'first' ? DL.RELIC_FIRST[0]
+    : said.kind === 'pair' ? dline(`relicPair.${said.pair.join('-')}`, DL.RELIC_PAIRS.find(p => p.pair === said.pair)!.lines)
+    : said.kind === 'low' ? dline('relicLow', DL.RELIC_LOW_HP)
+    : said.kind === 'deep' ? dline('relicDeep', DL.RELIC_DEEP)
+    : said.kind === 'relic' ? dline(`relicTalk.${said.relic}`, DL.RELIC_TALK[said.relic])
+    : dline('relicChat', DL.RELIC_CHAT);
   render('relic', `
     ${dimBg(DUNGEON_BG)}
     ${center(`<div class="window m-card m-result-card m-relic-pick">
@@ -2511,7 +2519,7 @@ function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward' | 'st
       <div class="m-relic-choices">${offers.map((r, i) => `<button class="m-relic-choice" data-act="relic${i}"${i === 0 ? ' data-focus' : ''}><img src="${asset(RELICS[r].image)}" alt=""><b>${RELICS[r].name}</b><small>${RELICS[r].effect}</small></button>`).join('')}</div>
       ${relicList(d)}
     </div>`, 'm-tall')}
-    ${talk(first ? 'どれにする？ 組み合わせ次第で、もっと深くまで行けるかも！' : 'どれにする？', 'explain')}`, handlers);
+    ${talk(...chat)}`, handlers);
 }
 
 /** 倒した階のごほうびを1つ選ぶ画面（強敵の遺物を選んだあと・読み込み直したとき）。d は次の階へ進んだあと */

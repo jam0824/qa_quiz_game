@@ -5,6 +5,7 @@
 // 女神はドジで人間くさい。迷宮は女神が「あとで消す」と言って消し忘れた試作品の山なので、ばつが悪そうにすることもある（goddess.ts）。
 // 一人称は「ワタシ」、相手は「キミ」。言っていることが画面の事実と食い違わないようにする（回復量・賞金の額は呼ぶ側の数字を入れる）
 import type { GoddessLine } from './goddess';
+import type { RelicId } from './dungeon';
 
 type Line = GoddessLine;
 
@@ -792,3 +793,143 @@ export const DELVE_EXHAUSTED: readonly Line[] = [
   ['守るを選ぶと、反撃も小さくなるよ。賞金は無事に持ち帰れたからね。', 'explain'],
   ['力尽きたけど、キミの正解は本物だよ。賞金も持ち帰り！', 'point'],
 ];
+
+// ===== 遺物を選ぶ画面のおしゃべり =====
+// 初めての1回は決まり（この潜りのあいだだけ効く）にふれ、そのあとは「どれにする？」だけでは面白みがなかったので、
+// 並んだ遺物・持っている遺物との組み合わせ・HP・主までの近さに反応しておしゃべりする（2026-12-08）。
+// 遺物の話は効き目の言いかえにとどめ、数字や決まりを言い切らない（効き目の説明と食い違わないように）
+
+/** 初めて遺物を選ぶとき */
+export const RELIC_FIRST: readonly Line[] = [['どれにする？ 組み合わせ次第で、もっと深くまで行けるかも！', 'explain']];
+
+/** 並んだ遺物の1つにふれる */
+export const RELIC_TALK: Record<RelicId, readonly Line[]> = {
+  harness: [
+    ['テストハーネスがあると、各階の出だしが落ち着くんだよね。', 'smile'],
+    ['ハーネスは土台。土台がしっかりしてると、焦らずに済むよ。', 'explain'],
+    ['テストハーネス、地味だけど頼りになるよ。……ワタシは作り忘れがちだったけど。', 'dodge'],
+  ],
+  assertion: [
+    ['アサーション……正解し続ける自信、ある？', 'sly'],
+    ['アサーションは、正解を重ねるほど頼もしくなるよ。早く手に入れるほどお得！', 'point'],
+    ['期待どおりか、毎回確かめる。アサーション、ワタシの迷宮に足りなかったもの……。', 'dodge'],
+  ],
+  hammer: [
+    ['リファクタリングの槌！ 進むたびに、キミが少しずつ丈夫になるよ。', 'joy'],
+    ['リファクタリングは、こつこつ続けるほど効くんだよね。槌も同じ！', 'explain'],
+    ['槌かあ……ワタシのコードも、これで叩き直してほしいかも。', 'teehee'],
+  ],
+  log: [
+    ['ログがあれば、まちがえても次の問題で取り返しやすいね。', 'smile'],
+    ['ログは、困ったときに読み返すもの。まちがえたあとこそ効くよ！', 'explain'],
+    ['ログ……ワタシ、出しておけばよかったって何度思ったことか。', 'worry'],
+  ],
+  lamp: [
+    ['モニタリングの灯があれば、見通しの悪いところでも敵の次の手が見えるよ。', 'point'],
+    ['見えないものを見えるようにする。監視って大事だよね！', 'explain'],
+    ['灯、きれいでしょ？ ……本番で何が起きてるか、ワタシも見ておくべきだった。', 'dodge'],
+  ],
+  toggle: [
+    ['フィーチャートグル！ 問題を見てから作戦を切り替えられるの、ずるいくらい便利だよ。', 'sly'],
+    ['トグルは、いざというときの切り替えスイッチ。使いどころが腕の見せどころ！', 'point'],
+    ['トグル……ワタシ、本番でスイッチを戻し忘れたことがあって……。', 'teehee'],
+  ],
+};
+
+/** 持っている遺物と、並んだ遺物の相性のいい組み合わせ */
+export const RELIC_PAIRS: readonly { pair: readonly [RelicId, RelicId]; lines: readonly Line[] }[] = [
+  { pair: ['lamp', 'toggle'], lines: [
+    ['灯で敵の手を読んで、トグルで作戦を切り替える……完璧な組み合わせじゃない？', 'smug'],
+    ['見えて、切り替えられる。灯とトグル、相性ばっちりだよ！', 'joy'],
+  ] },
+  { pair: ['assertion', 'hammer'], lines: [
+    ['アサーションと槌、どっちも進むほど育つ遺物だね。深くもぐるほど強くなれるよ！', 'joy'],
+    ['育つ遺物が2つ……！ 長くもぐるつもりなら、いい組み合わせだね。', 'point'],
+  ] },
+  { pair: ['log', 'toggle'], lines: [
+    ['ログとトグルがあれば、まちがえても立て直しやすいね。', 'smile'],
+    ['転んでも起き上がれる組み合わせ。ログとトグル、心強いよ！', 'joy'],
+  ] },
+  { pair: ['harness', 'hammer'], lines: [
+    ['ハーネスで出だしを守って、槌で丈夫になる。手堅い組み合わせだね！', 'point'],
+    ['守りながら育つ……ハーネスと槌、ワタシ好みの組み合わせ！', 'joy'],
+  ] },
+  { pair: ['assertion', 'toggle'], lines: [
+    ['自信のある問題でトグルを使って攻めれば、アサーションもどんどん育つね！', 'sly'],
+    ['トグルとアサーション、攻めどころが分かる人には最高の組み合わせだよ。', 'point'],
+  ] },
+  { pair: ['lamp', 'harness'], lines: [
+    ['灯で反撃が来るか読めて、ハーネスで出だしは守れる。安心感がちがうね！', 'smile'],
+    ['見える灯と守るハーネス、慎重派のキミにぴったりかも。', 'point'],
+  ] },
+];
+
+/** HPが少ないとき */
+export const RELIC_LOW_HP: readonly Line[] = [
+  ['HPが心もとないね……。いまのキミを助けてくれそうなのはどれかな。', 'worry'],
+  ['ちょっと傷が深いね。今は守りを固める遺物もありかも。', 'worry'],
+  ['無理は禁物だよ。どの遺物なら、次の階を越えられそう？', 'sincere'],
+  ['ボロボロだね……。帰るのも勇気だけど、遺物しだいでまだ行けるかも。', 'worry'],
+  ['HPが少ないときこそ、落ち着いて選ぼう。', 'sincere'],
+];
+
+/** 迷宮の主が近いとき（8階から） */
+export const RELIC_DEEP: readonly Line[] = [
+  ['迷宮の主はもうすぐそこ。最後に頼れるのはどれかな。', 'point'],
+  ['ここまで来たら、主との戦いで効く遺物を選びたいね。', 'explain'],
+  ['主の気配がする……。この遺物が勝負を分けるかも。', 'worry'],
+  ['もう深いところまで来たね。キミならきっと主まで届くよ！', 'joy'],
+  ['ここで選ぶ遺物、主の前でも頼りになるといいね。', 'smile'],
+];
+
+/** 女神らしいおしゃべり */
+export const RELIC_CHAT: readonly Line[] = [
+  ['どれにする？ どれもワタシの自信作……のはず！', 'smug'],
+  ['迷うよね。ワタシも試作のとき、どれを残すか迷ったもん。', 'teehee'],
+  ['この遺物たち、ワタシが「あとで片づける」って置きっぱなしにしてたやつかも……。', 'dodge'],
+  ['どれを選んでも、キミの戦い方が変わるはず。ワクワクするね！', 'joy'],
+  ['直感で選ぶのもいいし、じっくり考えるのもいいよ。', 'smile'],
+  ['ここの遺物、ちょっと埃をかぶってるけど使えるよ。たぶん！', 'teehee'],
+  ['キミならどれを選ぶかな？ ワタシ、当ててみよっか。……やっぱりやめとく！', 'sly'],
+  ['手持ちの遺物との相性も考えると、選ぶのが楽しくなるよ。', 'point'],
+  ['遺物を集めるのって、なんだかコレクションみたいで楽しいね！', 'joy'],
+  ['うーん、どれも捨てがたい！ キミが決めて！', 'smile'],
+];
+
+export type RelicTalkCtx = { offers: readonly RelicId[]; held: readonly RelicId[]; hp: number; maxHp: number; floor: number; first: boolean };
+export type RelicTalk =
+  | { kind: 'first' } | { kind: 'pair'; pair: readonly [RelicId, RelicId] } | { kind: 'low' } | { kind: 'deep' }
+  | { kind: 'relic'; relic: RelicId } | { kind: 'chat' };
+
+/** HPがこの割合以下なら HP の話をしてよい */
+const RELIC_LOW_RATIO = 0.4;
+/** この階から、迷宮の主が近い話をしてよい */
+const RELIC_DEEP_FLOOR = 8;
+
+/** 並んだ遺物と持っている遺物で、相性のいい組み合わせ（無ければ null） */
+export function pairOf(c: RelicTalkCtx): readonly [RelicId, RelicId] | null {
+  const hit = RELIC_PAIRS.find(({ pair: [a, b] }) => (c.offers.includes(a) && c.held.includes(b)) || (c.offers.includes(b) && c.held.includes(a)));
+  return hit ? hit.pair : null;
+}
+
+/**
+ * 何の話をするか：画面の事実（並んだ遺物・持っている遺物・HP・階）から、言ってよい話を集めて重みをつけて選ぶ。
+ * 組み合わせ・HP・主の話は、それが当てはまるときだけ候補に入る
+ */
+export function relicTalk(c: RelicTalkCtx, rng: () => number = Math.random): RelicTalk {
+  if (c.first) return { kind: 'first' };
+  const pair = pairOf(c);
+  const pool: [RelicTalk, number][] = [
+    ...(pair ? [[{ kind: 'pair', pair }, 3] as [RelicTalk, number]] : []),
+    ...(c.hp <= c.maxHp * RELIC_LOW_RATIO ? [[{ kind: 'low' }, 2] as [RelicTalk, number]] : []),
+    ...(c.floor >= RELIC_DEEP_FLOOR ? [[{ kind: 'deep' }, 1] as [RelicTalk, number]] : []),
+    ...c.offers.map(relic => [{ kind: 'relic', relic }, 1] as [RelicTalk, number]),
+    [{ kind: 'chat' }, 1],
+  ];
+  let x = rng() * pool.reduce((n, [, w]) => n + w, 0);
+  for (const [t, w] of pool) {
+    x -= w;
+    if (x < 0) return t;
+  }
+  return pool[pool.length - 1][0];
+}

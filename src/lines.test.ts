@@ -63,6 +63,8 @@ describe('地下迷宮の女神の台詞', () => {
     rules.push(...at(7, DL.SHOP_LEAVE_TRADED, DL.SHOP_LEAVE_BROWSED));
     // 持ち物や選び方で分ける、出る回数の少ない場面
     rules.push(...at(6, DL.TRAP_LAMP_TEXT, DL.TRAP_LAMP_TAKEN, DL.FLAKY_LEFT));
+    // 遺物を選ぶ画面：初めての1回だけの台詞・並んだ遺物ごと・組み合わせ・HPや主の近さ・女神のおしゃべり（混ぜて選ぶので、合わせて多い）
+    rules.push(...at(1, DL.RELIC_FIRST), ...at(3, ...Object.values(DL.RELIC_TALK)), ...at(6, DL.RELIC_PAIRS), ...at(5, DL.RELIC_LOW_HP, DL.RELIC_DEEP), ...at(10, DL.RELIC_CHAT));
     for (const [l, n] of rules) expect(l.length).toBeGreaterThanOrEqual(n);
     // 全部の場面を数えている（場面を足したら、ここにも足す）
     const all = Object.values(DL).flatMap(v => (Array.isArray(v) ? [v] : Object.values(v)));
@@ -113,5 +115,44 @@ describe('地域の連戦・手配書・ボス・試験の女神の台詞', () =
 
   it('ボスの手前で HP が少ないときの台詞は、残りのHPを言う', () => {
     for (const f of QL.BOSS_NEXT_HURT) expect(f(37)[0]).toContain('37');
+  });
+});
+
+describe('遺物を選ぶ画面の女神のおしゃべり（「どれにする？」だけでは面白みがなかった。2026-12-08）', () => {
+  const ctx = (o: Partial<DL.RelicTalkCtx> = {}): DL.RelicTalkCtx => ({ offers: ['log', 'assertion', 'lamp'], held: [], hp: 80, maxHp: 100, floor: 3, first: false, ...o });
+  const kinds = (c: DL.RelicTalkCtx) => new Set(Array.from({ length: 50 }, (_, i) => DL.relicTalk(c, () => i / 50).kind));
+
+  it('初めて選ぶときは、遺物の決まりにふれる最初の台詞', () => {
+    expect(DL.relicTalk(ctx({ first: true }), () => 0.5).kind).toBe('first');
+  });
+
+  it('相性のいい組み合わせは、持っている遺物と並んだ遺物がその組のときだけ言う', () => {
+    expect(kinds(ctx())).not.toContain('pair');
+    const c = ctx({ held: ['toggle'], offers: ['lamp', 'hammer', 'harness'] });
+    expect(kinds(c)).toContain('pair');
+    expect(DL.pairOf(c)).toEqual(['lamp', 'toggle']);
+  });
+
+  it('HPが少ないときだけ HP の話、主が近い階（8階から）でだけ主の話をする', () => {
+    expect(kinds(ctx())).not.toContain('low');
+    expect(kinds(ctx({ hp: 30 }))).toContain('low');
+    expect(kinds(ctx())).not.toContain('deep');
+    expect(kinds(ctx({ floor: 8 }))).toContain('deep');
+  });
+
+  it('遺物の話は、並んでいる遺物のどれかについてだけ言う', () => {
+    for (let i = 0; i < 50; i++) {
+      const t = DL.relicTalk(ctx(), () => i / 50);
+      if (t.kind === 'relic') expect(ctx().offers).toContain(t.relic);
+    }
+  });
+
+  it('どの遺物にも、組み合わせにも台詞があり、遺物の話は数字や決まりを言い切らない（効き目の説明と食い違わないように）', () => {
+    for (const lines of Object.values(DL.RELIC_TALK)) {
+      expect(lines.length).toBeGreaterThanOrEqual(3);
+      for (const [text] of lines) expect(text).not.toMatch(/[0-9０-９]/);
+    }
+    for (const p of DL.RELIC_PAIRS) expect(p.lines.length).toBeGreaterThanOrEqual(2);
+    expect(DL.RELIC_CHAT.length).toBeGreaterThanOrEqual(8);
   });
 });
