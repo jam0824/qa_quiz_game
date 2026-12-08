@@ -38,7 +38,8 @@ export const ROOMS: Record<Room, { name: string; note: string; image: string; we
   rest: { name: '休憩所', note: 'HPを回復する（まちがえた問題があれば、同じところの問題で確かめることも）', image: 'dungeon/room_rest.webp', weight: 12 },
   shop: { name: '行商人', note: '預かりの賞金で、道具のカードや遺物を買える', image: 'dungeon/room_shop.webp', weight: 10 },
   chest: { name: '宝箱', note: '鍵の問題に正解すると遺物。まちがえると罠', image: 'dungeon/room_chest.webp', weight: 12 },
-  event: { name: 'なにかの気配', note: '何が起きるかは、入ってのお楽しみ', image: 'dungeon/room_event.webp', weight: 12 },
+  // イベントは7種類あるのに、重み12では1回の潜りで2〜3回しか入れず、技術的負債に一度も会わない人がいた（23回目のプレイテスト）
+  event: { name: 'なにかの気配', note: '何が起きるかは、入ってのお楽しみ', image: 'dungeon/room_event.webp', weight: 20 },
   genre: { name: '分野の扉', note: '次の敵の問題の分野を、自分で選ぶ', image: 'dungeon/room_genre.webp', weight: 10 },
 };
 export const ROOM_IDS = Object.keys(ROOMS) as Room[];
@@ -57,14 +58,15 @@ export const RELICS: Record<RelicId, { name: string; effect: string; image: stri
 };
 export const RELIC_IDS = Object.keys(RELICS) as RelicId[];
 
-export type DungeonEvent = 'debt' | 'trap' | 'regression' | 'pair';
+export type DungeonEvent = 'debt' | 'trap' | 'regression' | 'pair' | 'review' | 'outage' | 'flaky';
 
 /**
  * 迷宮にもぐっているあいだの状態。floor は次に入る階、asked は降りているあいだに出た問題のID（同じ問題を出さないため）、
  * streak は前の階が終わったときの連続正解の数（地域の連戦と同じく、次の階へ持ちこす）。
  * 分かれ道で足したもの：
  * - relics 持っている遺物、maxHp 最大HP（リファクタリングの槌でふえる）、hits この潜りで正解した数（アサーション）、missed この潜りでまちがえた問題
- * - debt 技術的負債を借りた数、next 次に戦う階だけの効き目（本番環境の罠・ペアテストの仲間）、doubled そのごほうびの賞金が2倍（罠の階を倒した）
+ * - debt 技術的負債を借りた数、next 次に戦う階だけの効き目（本番環境の罠・ペアテストの仲間・レビュー・隔離したフレーキーなテスト）、
+ *   doubled そのごほうびの賞金が2倍（罠の階を倒した）、halved 半分（フレーキーなテストを隔離した階を倒した）
  * - doors いま選べる扉、room いまいる部屋、rule 強敵のルール、event イベント、shop 商人の品、genres・genre 分野の扉
  */
 export type Delve = {
@@ -78,8 +80,9 @@ export type Delve = {
   hits?: number;
   missed?: string[];
   debt?: number;
-  next?: { trap?: boolean; pair?: boolean };
+  next?: { trap?: boolean; pair?: boolean; review?: boolean; flaky?: boolean };
   doubled?: boolean;
+  halved?: boolean;
   doors?: Room[];
   room?: Room;
   rule?: BossRule;
@@ -142,7 +145,7 @@ export function winFloor(d: Delve, hpLeft: number, asked: string[] = [], streak?
   const battled = d.room === undefined || BATTLE_ROOMS.includes(d.room);
   const grow = has(d, 'hammer') ? HAMMER_HP : 0;
   const maxHp = delveMaxHp(d) + grow;
-  const { doors: _doors, room: _room, rule: _rule, event: _event, shop: _shop, genres: _genres, genre: _genre, doubled: _doubled, ...rest } = d;
+  const { doors: _doors, room: _room, rule: _rule, event: _event, shop: _shop, genres: _genres, genre: _genre, doubled: _doubled, halved: _halved, ...rest } = d;
   return {
     ...rest,
     floor: d.floor + 1,
@@ -150,7 +153,7 @@ export function winFloor(d: Delve, hpLeft: number, asked: string[] = [], streak?
     asked: [...(d.asked ?? []), ...asked],
     ...(grow ? { maxHp } : {}),
     ...(streak !== undefined ? { streak } : {}),
-    ...(battled ? { next: undefined, ...(d.next?.trap ? { doubled: true } : {}) } : {}),
+    ...(battled ? { next: undefined, ...(d.next?.trap ? { doubled: true } : {}), ...(d.next?.flaky ? { halved: true } : {}) } : {}),
   };
 }
 /** 10階まで倒しきったか */
@@ -186,7 +189,7 @@ export function pickDoors(d: Delve, rng: () => number = Math.random): Room[] {
 }
 
 /** イベントの部屋で起きうること。回帰の部屋は、この潜りでまちがえた問題があるときだけ */
-export const eventsFor = (d: Delve): DungeonEvent[] => ['debt', 'trap', 'pair', ...(d.missed?.length ? ['regression' as const] : [])];
+export const eventsFor = (d: Delve): DungeonEvent[] => ['debt', 'trap', 'pair', 'review', 'outage', 'flaky', ...(d.missed?.length ? ['regression' as const] : [])];
 
 /** 強敵に付けるボスのルール（1問ずつの戦いで効くもの） */
 const ELITE_RULES: BossRule[] = (['armor', 'streak', 'regen', 'liar', 'hurry', 'echo', 'enrage'] as BossRule[]).filter(r => r in BOSS_RULES);
@@ -229,6 +232,7 @@ export function roomConfig(d: Delve): BattleConfig {
     playerMaxHp: delveMaxHp(d),
     ...(elite && d.rule ? { rule: d.rule } : {}),
     ...(d.next?.trap ? { trap: true } : {}),
+    ...(d.next?.flaky ? { extraTime: FLAKY_SECONDS } : {}),
     ...(Object.keys(relics).length ? { relics } : {}),
     ...(vowsOf(d).length ? { vows: vowsOf(d) } : {}),
   };
@@ -294,8 +298,19 @@ export const enterTrap = (d: Delve): Delve => ({ ...d, next: { ...d.next, trap: 
 /** ペアテストの仲間：預かりの賞金の2割を分け前に取る */
 export const hirePair = (d: Delve): Delve => ({ ...d, money: Math.floor(d.money * 0.8), next: { ...d.next, pair: true } });
 
-/** 罠のダメージ（宝箱・回帰の部屋）。罠では倒れない（HP1で止まる） */
+/** 罠のダメージ（宝箱・回帰の部屋・イベント）。罠では倒れない（HP1で止まる） */
 const hurt = (d: Delve, damage: number): Delve => ({ ...d, hp: Math.max(1, d.hp - damage) });
+
+/** レビューの誘い：レビューに付き合うとHPが減り、次に戦う階で、最初のまちがいを1回だけ答え直せる（リトライのカードと同じ。カードは使わない） */
+export const REVIEW_HP = 10;
+export const acceptReview = (d: Delve): Delve => ({ ...hurt(d, REVIEW_HP), next: { ...d.next, review: true } });
+/** テスト環境の故障：直すのを手伝う1問。正解なら賞金、まちがえたらHPが減る（倒れない） */
+export const outageMoney = (floor: number) => 30 + floor * 10;
+export const OUTAGE_HP = 10;
+export const outageResult = (d: Delve, correct: boolean): Delve => (correct ? { ...d, money: d.money + outageMoney(d.floor) } : hurt(d, OUTAGE_HP));
+/** フレーキーなテストを隔離する：次に戦う階は、どの問題も制限時間がのびる。そのかわり、その階のごほうびの賞金は半分 */
+export const FLAKY_SECONDS = 5;
+export const quarantine = (d: Delve): Delve => ({ ...d, next: { ...d.next, flaky: true } });
 export const chestTrap = (d: Delve): Delve => hurt(d, floorConfig(d.floor).enemyAttack);
 /** 回帰の部屋で、正解したときの回復と、まちがえたときのダメージ */
 export const REGRESSION_HEAL = 20;
@@ -364,14 +379,14 @@ export function genreChoices(open: readonly GenreId[], rng: () => number = Math.
 export type Reward = 'heal' | 'money' | 'item';
 /** 選べるごほうび。持ち枠が埋まっていたら道具のカードは選べない */
 export const rewardOptions = (s: Save): Reward[] => (s.items.length < s.slots ? ['heal', 'money', 'item'] : ['heal', 'money']);
-/** ごほうびの賞金：倒した階×10。本番環境の罠の階を倒したなら2倍 */
-export const rewardMoney = (d: Delve) => floorMoney(d.floor - 1) * (d.doubled ? 2 : 1);
-/** 迷宮の主を倒した賞金 */
-export const lordMoney = (_d: Delve) => floorMoney(DUNGEON_FLOORS);
+/** ごほうびの賞金：倒した階×10。本番環境の罠の階を倒したなら2倍、フレーキーなテストを隔離した階なら半分 */
+export const rewardMoney = (d: Delve) => Math.round(floorMoney(d.floor - 1) * (d.doubled ? 2 : 1) * (d.halved ? 0.5 : 1));
+/** 迷宮の主を倒した賞金。d は倒したあとの状態で、罠・フレーキーなテストの2倍・半分も、ふつうの階と同じく効く */
+export const lordMoney = (d: Delve) => Math.round(floorMoney(DUNGEON_FLOORS) * (d.doubled ? 2 : 1) * (d.halved ? 0.5 : 1));
 
 /** ごほうびを受け取る。d は次の階へ進んだあとの状態（倒した階は d.floor - 1） */
 export function takeReward(s: Save, d: Delve, r: Reward, rng: () => number = Math.random): { save: Save; delve: Delve; item?: ItemId } {
-  const { doubled: _doubled, ...rest } = d;
+  const { doubled: _doubled, halved: _halved, ...rest } = d;
   if (r === 'heal') return { save: s, delve: { ...rest, hp: Math.min(delveMaxHp(d), d.hp + HEAL_REWARD) } };
   if (r === 'money') return { save: s, delve: { ...rest, money: d.money + rewardMoney(d) } };
   if (s.items.length >= s.slots) return { save: s, delve: rest };

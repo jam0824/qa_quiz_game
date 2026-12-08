@@ -5,7 +5,7 @@ import { answerQuestion, chooseTactic, createBattle, proceed, type BattleState, 
 import {
   DUNGEON_FLOORS, delveMaxHp, enterRoom, gainRelic, noteAnswers, pickDoors, relicChoices, restHeal, retryResult, roomConfig, winFloor, restBeforeLord,
   chestRelic, keyQuestion, ELITE_RELICS, SHOP_RELIC_PRICE, retryQuestion,
-  borrowDebt, enterTrap, hirePair, chestTrap, regressionResult, buyShopRelic, takeReward,
+  borrowDebt, enterTrap, hirePair, acceptReview, outageResult, chestTrap, regressionResult, buyShopRelic, takeReward,
   type Delve, type Room,
 } from './dungeon';
 import { ALL_QUESTIONS, askedLast } from './pool';
@@ -107,10 +107,16 @@ function fight(d: Delve, p: Player, rng: () => number, v: Variant = {}) {
     keepOrder: true, playerHp: d.hp, streak: d.streak ?? 0, difficultyOf: difficulty, asked: d.asked,
   });
   const answers: { id: string; correct: boolean }[] = [];
+  // レビューの誘いを受けた階：最初のまちがいを1回だけ答え直す（まちがえた選択肢は外して選び直すので、仲間と同じく当たりやすい）
+  let review = !!d.next?.review;
   while (s.phase === 'question' && answers.length < 300) {
     s = chooseTactic(s, p.tactic(s));
     const q = s.current.question as QuizQuestion;
-    const ok = rng() < chance(p, q, !!d.next?.pair);
+    let ok = rng() < chance(p, q, !!d.next?.pair);
+    if (!ok && review) {
+      review = false;
+      ok = rng() < chance(p, q, true);
+    }
     // クリティカルは制限時間の4割以内に答えたとき
     const elapsed = s.current.timeLimit * (ok && rng() < p.critical ? 0.3 : 0.6);
     s = answerQuestion(s, ok ? correctResponse(q) : wrongResponse(q), elapsed);
@@ -210,6 +216,12 @@ export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): De
       if (r.event === 'debt' && p.bold) after = borrowDebt(r);
       if (r.event === 'trap' && p.bold) after = enterTrap(r);
       if (r.event === 'pair') after = hirePair(r);
+      // レビュー：HPに余裕があれば受ける。故障：倒れないので手伝う。フレーキーなテスト：時間切れを数えないので、試算では隔離しない
+      if (r.event === 'review' && r.hp > delveMaxHp(r) * 0.5) after = acceptReview(r);
+      if (r.event === 'outage') {
+        const a = quiz(r, p, rng);
+        after = outageResult(r, a.correct);
+      }
       if (r.event === 'regression') {
         const a = quiz(r, p, rng, (r.missed ?? []).at(-1));
         after = regressionResult(r, a.id, a.correct);

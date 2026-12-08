@@ -60,7 +60,7 @@ import {
   ROOMS, ROOM_IDS, RELICS, DEBT_HP, REST_HEAL, RETRY_HEAL, REGRESSION_HEAL, REGRESSION_DAMAGE, SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, HAMMER_HP, LORD_REST,
   enterRoom, roomConfig, restBeforeLord, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, restHeal, retryResult, borrowDebt, debtMoney, delvePayout,
   ELITE_RELICS, chestRelic, keyQuestion, retryQuestion, PREPS, PREP_IDS, VOW_STAKE, gateCost, prepareDelve, doorsFor, noteClear, sellShopItem, SHOP_SELL_PRICE, RETRY_MISS_HEAL,
-  enterTrap, hirePair, chestTrap, regressionResult, buyShopItem, buyShopRelic, genreChoices, rewardMoney,
+  enterTrap, hirePair, acceptReview, REVIEW_HP, outageResult, outageMoney, OUTAGE_HP, quarantine, FLAKY_SECONDS, chestTrap, regressionResult, buyShopItem, buyShopRelic, genreChoices, rewardMoney,
   type Delve, type Reward, type Room, type RelicId, type DungeonEvent, type PrepId,
 } from './dungeon';
 import { storeJourney, loadJourney, clearJourney, type Journey, type BattleSave } from './journey';
@@ -2010,7 +2010,7 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
     art: lord ? 'dungeon-lord' : q.id, tint: lord || elite ? BOSS_GLOW : undefined, music: battleMusic(lord || elite ? 'boss' : 'quest', true),
     // 降りるほど暗くする
     bg: DUNGEON_BG, bgFilter: `brightness(${(1 - d.floor * 0.04).toFixed(2)})`, startHp: d.hp, streak: d.streak, asked: d.asked,
-    toggle: hasRelic(d, 'toggle'), ally: !!d.next?.pair, relics: d.relics,
+    toggle: hasRelic(d, 'toggle'), ally: !!d.next?.pair, review: !!d.next?.review, relics: d.relics,
   });
   persist({ ...countAnswers(save, out.answers), points: save.points + out.points });
   const noted = noteAnswers(d, out.answers);
@@ -2084,7 +2084,8 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
     hp: next.hp,
     maxHp: delveMaxHp(next),
     more: [['預かりの賞金', gold(next.money), 'coin']],
-    line: next.doubled ? dline('reward2', DL.REWARD_INTRO_DOUBLED) : dline('reward', DL.REWARD_INTRO),
+    // 罠とフレーキーなテストが重なったら、2倍と半分で打ち消し合うので、ふつうの台詞
+    line: next.doubled && !next.halved ? dline('reward2', DL.REWARD_INTRO_DOUBLED) : next.halved && !next.doubled ? dline('rewardHalf', DL.REWARD_INTRO_HALVED) : dline('reward', DL.REWARD_INTRO),
     buttons: rewardButtons(next),
   });
 }
@@ -2199,6 +2200,8 @@ function delveNotes(d: Delve): string {
   const notes = [
     ...(d.next?.trap ? ['次に戦う階は本番環境：敵の予告が見えない（賞金2倍）'] : []),
     ...(d.next?.pair ? ['ペアテストの仲間：次に戦う階で、選択肢を1つ消してくれる'] : []),
+    ...(d.next?.review ? ['レビューのお礼：次に戦う階で、最初のまちがいを1回だけダメージなしで答え直せる'] : []),
+    ...(d.next?.flaky ? [`フレーキーなテストを隔離：次に戦う階は、どの問題も制限時間+${FLAKY_SECONDS}秒（その階の賞金は半分）`] : []),
     ...(d.relics?.includes('hammer') ? [`リファクタリングの槌：最大HP ${MAX_HP} → ${delveMaxHp(d)}（階を突破するたびに+${HAMMER_HP}）`] : []),
     ...(vowed.length ? [`誓約 ${vowed.map(v => VOWS[v].short).join('・')}：どの階にも効く。賭け金 ${gold(d.stake ?? 0)} は、踏破すれば倍で返る`] : []),
     ...(d.debt ? [`技術的負債 ${d.debt}：この先の敵のHPが${Math.round(DEBT_HP * d.debt * 100)}%多い。借りた ${gold(d.borrowed ?? 0)} は、帰るときに預かりの賞金から返す`] : []),
@@ -2515,6 +2518,29 @@ function eventRoom(d: Delve) {
         const after = regressionResult(got.delve, q.id, got.won);
         leaveRoom(after, n => (got.won ? dline('regressionWon', DL.REGRESSION_WON)(n.hp) : dline('regressionLost', DL.REGRESSION_LOST)), [q.id]);
       },
+    },
+    review: {
+      title: 'レビューの誘い', mood: 'smile',
+      text: () => dline('review', DL.EVENT_TEXT.review)(REVIEW_HP),
+      yes: `付き合う（HP -${REVIEW_HP}・次に戦う階で、最初のまちがいを1回答え直せる）`, no: '断る',
+      take: () => leaveRoom(acceptReview(d), dline('reviewTaken', DL.EVENT_TAKEN.review)),
+    },
+    outage: {
+      title: 'テスト環境の故障', mood: 'panic',
+      text: () => dline('outage', DL.EVENT_TEXT.outage)(gold(outageMoney(d.floor)), OUTAGE_HP),
+      yes: '直すのを手伝う（1問）', no: '通り過ぎる',
+      take: async () => {
+        const q = keyQuestion(fresh(ALL_QUESTIONS), d.asked ?? [])!;
+        const got = await roomQuiz(d, q, { enemy: 'テスト環境の故障', art: wantedArtId(q.id, q.genre), found: 'テスト環境を直そう！ この問題に正解すれば動くはず。', won: '直った！ テスト環境、復旧！', miss: '直らない……！ サーバーがまた煙を……！' });
+        const after = outageResult(got.delve, got.won);
+        leaveRoom(after, n => (got.won ? dline('outageWon', DL.OUTAGE_WON)(gold(outageMoney(d.floor))) : dline('outageLost', DL.OUTAGE_LOST)(n.hp)), [q.id]);
+      },
+    },
+    flaky: {
+      title: 'フレーキーなテスト', mood: 'worry',
+      text: () => dline('flaky', DL.EVENT_TEXT.flaky)(FLAKY_SECONDS),
+      yes: `隔離する（次に戦う階：どの問題も+${FLAKY_SECONDS}秒・賞金半分）`, no: 'そのままにする',
+      take: () => leaveRoom(quarantine(d), dline('flakyTaken', DL.EVENT_TAKEN.flaky)),
     },
   };
   const x = ev[e];
@@ -3003,7 +3029,7 @@ const DEV_JUMP: Record<string, () => void> = {
   // 地下迷宮の部屋から始める（#room-shop・#room-chest など。#room-enemy・#room-elite は戦いから）。
   // #event-debt などはイベントを決めて、#relic は遺物を選ぶ画面から。どれも地下4階・HP70・預かり200G・遺物1つ・まちがえた問題2つ
   ...Object.fromEntries(ROOM_IDS.map(r => [`room-${r}`, () => goRoom(openRoom(debugDelve(), r))])),
-  ...Object.fromEntries((['debt', 'trap', 'pair', 'regression'] as DungeonEvent[]).map(e => [`event-${e}`, () => goRoom({ ...debugDelve(), room: 'event', event: e })])),
+  ...Object.fromEntries((['debt', 'trap', 'pair', 'regression', 'review', 'outage', 'flaky'] as DungeonEvent[]).map(e => [`event-${e}`, () => goRoom({ ...debugDelve(), room: 'event', event: e })])),
   relic: () => relicPick(debugDelve(), relicChoices(debugDelve(), Math.random, ELITE_RELICS), 'reward'),
   // 地下迷宮の入口（一度踏破したあと、誓約を選ぶ画面）
   gate: () => dungeonGate(),

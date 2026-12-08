@@ -55,7 +55,8 @@ describe('地下迷宮の女神の台詞', () => {
       ...at(25, DL.REWARD_INTRO, DL.REWARD_HEALED, DL.REWARD_MONEY, DL.REWARD_ITEM),
       ...at(12, DL.REST_INTRO_RETRY, DL.REST_INTRO, DL.RESTED, DL.RETRY_WON, DL.RETRY_LOST, DL.CHEST_INTRO, DL.CHEST_SKIP, DL.CHEST_TRAP,
         DL.CHEST_RELIC, DL.ELITE_WON, DL.RELIC_GOT, DL.GENRE_INTRO, DL.EVENT_DECLINED),
-      ...at(10, DL.SHOP_LEAVE, DL.LORD_FRONT, DL.GATE_FIRST, DL.GATE_OPEN, DL.REWARD_INTRO_DOUBLED, ...Object.values(DL.EVENT_TEXT), ...Object.values(DL.EVENT_TAKEN), DL.REGRESSION_WON, DL.REGRESSION_LOST,
+      ...at(10, DL.SHOP_LEAVE, DL.LORD_FRONT, DL.GATE_FIRST, DL.GATE_OPEN, DL.REWARD_INTRO_DOUBLED, DL.REWARD_INTRO_HALVED, ...Object.values(DL.EVENT_TEXT), ...Object.values(DL.EVENT_TAKEN), DL.REGRESSION_WON, DL.REGRESSION_LOST,
+        DL.OUTAGE_WON, DL.OUTAGE_LOST,
         DL.DELVE_CLEARED, DL.DELVE_FALLEN, DL.DELVE_EXHAUSTED),
     ];
     // 店を出るときは、どちらでも言える台詞と合わせて選ぶので、合わせて15本以上
@@ -78,6 +79,11 @@ describe('地下迷宮の女神の台詞', () => {
     for (const f of DL.EVENT_TEXT.debt) expect(f('70G')).toContain('70G');
     for (const f of DL.EVENT_TEXT.pair) expect(f('8G')).toContain('8G');
     for (const f of DL.EVENT_TEXT.regression) expect(f(20, 10)).toMatch(/20[\s\S]*10/);
+    for (const f of DL.EVENT_TEXT.review) expect(f(10)).toContain('10');
+    for (const f of DL.EVENT_TEXT.outage) expect(f('70G', 10)).toMatch(/70G[\s\S]*10/);
+    for (const f of DL.EVENT_TEXT.flaky) expect(f(5)).toContain('+5秒');
+    for (const f of DL.OUTAGE_WON) expect(f('70G')[0]).toContain('70G');
+    for (const f of DL.OUTAGE_LOST) expect(f(33)[0]).toContain('33');
   });
 });
 

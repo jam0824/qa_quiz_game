@@ -84,6 +84,8 @@ export type BattleConfig = {
   relics?: { harness?: boolean; assertion?: number; log?: boolean; lamp?: boolean };
   /** 地下迷宮のイベント「本番環境の罠」：敵の予告が見えない（そのかわり、その階の賞金が2倍） */
   trap?: boolean;
+  /** どの問題も制限時間をこの秒数のばす（地下迷宮のイベント「フレーキーなテスト」を隔離した階） */
+  extraTime?: number;
 };
 
 /** 遺物「ログ」：まちがえた次の問題で、のばす制限時間（秒） */
@@ -342,7 +344,7 @@ function present(question: Question, config: BattleConfig, rng: () => number, en
   const ratio = Math.min(INTENTS[intent].time, config.rule === 'hurry' ? HURRY_RATIO : 1, hasVow(config, 'quick') ? QUICK_RATIO : 1);
   // 作戦は問題文の前に選び、時計は問題文が出てから動くので、作戦を選ぶ時間は足さない
   const paceLimit = Math.ceil(readSeconds(question) + thinkSeconds(question, config) * ratio);
-  const timeLimit = Math.ceil(paceLimit * GRACE_RATIO);
+  const timeLimit = Math.ceil(paceLimit * GRACE_RATIO) + (config.extraTime ?? 0);
   const base = { question, choiceOrder: [], orderItems: [], matchLeft: [], matchRight: [], intent, shownIntent, paceLimit, ...(revealed ? { revealed } : {}) };
   if (question.type === 'order') {
     const items = shuffle(question.items, rng);

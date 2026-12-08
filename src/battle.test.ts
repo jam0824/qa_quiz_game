@@ -1194,6 +1194,11 @@ describe('地下迷宮の遺物と、本番環境の罠（戦闘の側の効き�
     expect(a2.lastResult!.damageToEnemy).toBe(plain + 4);
   });
 
+  it('隔離したフレーキーなテスト：その戦いのどの問題も、制限時間がのびる', () => {
+    expect(fight({ extraTime: 5 }).current.timeLimit).toBe(fight().current.timeLimit + 5);
+    expect(proceed(answerCorrectly(fight({ extraTime: 5 }))).current.timeLimit).toBe(proceed(answerCorrectly(fight())).current.timeLimit + 5);
+  });
+
   it('ログ：まちがえた次の問題は、制限時間が5秒のびる', () => {
     const normal = proceed(answerWrongly(fight())).current.timeLimit;
     expect(proceed(answerWrongly(fight({ relics: { log: true } }))).current.timeLimit).toBe(normal + 5);

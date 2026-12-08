@@ -11,6 +11,7 @@ import {
   dungeonVowsOpen, rewardMoney, lordMoney,
   SHOP_FLOOR, SHOP_SELL_PRICE, sellShopItem, ELITE_RELICS, chestRelic, retryResult, RETRY_HEAL, RETRY_MISS_HEAL, keyQuestion,
   sectionOf, retryQuestion, PREPS, FOOD_HP, VOW_STAKE, prepareDelve, doorsFor, noteClear,
+  acceptReview, REVIEW_HP, outageResult, outageMoney, quarantine, FLAKY_SECONDS,
 } from './dungeon';
 
 describe('地下迷宮の階', () => {
@@ -190,6 +191,34 @@ describe('地下迷宮の分かれ道', () => {
     expect(takeReward(newSave('a'), won, 'money').delve.money).toBe(floorMoney(4) * 2);
   });
 
+  it('レビューの誘いを受けると、HPが10減り、次に戦う階で最初のまちがいを1回だけ答え直せる（倒れはしない）', () => {
+    const d = acceptReview(at({ floor: 3, hp: 50 }));
+    expect(d.hp).toBe(50 - REVIEW_HP);
+    expect(d.next?.review).toBe(true);
+    expect(acceptReview(at({ hp: 5 })).hp).toBe(1);
+    expect(winFloor({ ...d, room: 'enemy' }, 40).next?.review).toBeFalsy();
+  });
+
+  it('テスト環境の故障：直すのを手伝って正解なら賞金、まちがえたらHPが10減る（倒れはしない）', () => {
+    expect(outageResult(at({ floor: 4, money: 10 }), true).money).toBe(10 + outageMoney(4));
+    expect(outageMoney(4)).toBe(30 + 10 * 4);
+    expect(outageResult(at({ floor: 4, hp: 50 }), false).hp).toBe(40);
+    expect(outageResult(at({ hp: 5 }), false).hp).toBe(1);
+  });
+
+  it('フレーキーなテストを隔離すると、次に戦う階はどの問題も制限時間+5秒、そのかわりその階のごほうびの賞金は半分', () => {
+    const d = quarantine(at({ floor: 3 }));
+    expect(roomConfig({ ...d, floor: 4, room: 'enemy' }).extraTime).toBe(FLAKY_SECONDS);
+    const won = winFloor({ ...d, floor: 4, room: 'enemy' }, 80);
+    expect(roomConfig(won).extraTime).toBeUndefined();
+    expect(takeReward(newSave('a'), won, 'money').delve.money).toBe(floorMoney(4) / 2);
+  });
+
+  it('イベントは7種類（回帰の部屋は、まちがえた問題があるときだけ）。「なにかの気配」の扉は出やすくした', () => {
+    expect(eventsFor(at({ missed: ['q1'] })).sort()).toEqual(['debt', 'flaky', 'outage', 'pair', 'regression', 'review', 'trap']);
+    expect(ROOMS.event.weight).toBe(20);
+  });
+
   it('罠は、戦わない部屋をはさんでも次に戦う階まで残る', () => {
     const d = winFloor({ ...enterTrap(at({ floor: 3 })), room: 'rest' }, 80);
     expect(roomConfig({ ...d, room: 'enemy' }).trap).toBe(true);
@@ -340,6 +369,10 @@ describe('地下迷宮の誓約（一度踏破すると、出発の前に選べ�
     const plain = { floor: 5, hp: 50, money: 0 };
     expect(rewardMoney({ ...plain, vows: ['pain', 'tough'] })).toBe(rewardMoney(plain));
     expect(lordMoney({ ...plain, vows: ['quick'] })).toBe(floorMoney(DUNGEON_FLOORS));
+    // 9階で本番環境の罠・フレーキーなテストを受けたら、迷宮の主の賞金も2倍・半分（イベントの説明どおり）
+    const lord = winFloor({ ...plain, floor: DUNGEON_FLOORS, next: { flaky: true } }, 50);
+    expect(lordMoney(lord)).toBe(floorMoney(DUNGEON_FLOORS) / 2);
+    expect(lordMoney(winFloor({ ...plain, floor: DUNGEON_FLOORS, next: { trap: true } }, 50))).toBe(floorMoney(DUNGEON_FLOORS) * 2);
   });
 });
 

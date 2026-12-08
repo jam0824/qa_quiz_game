@@ -122,6 +122,8 @@ export type BattleOptions = {
   relics?: RelicId[];
   /** 地下迷宮のイベント「ペアテストの仲間」：4択の問題で、まちがいの選択肢を1つ消してくれる */
   ally?: boolean;
+  /** 地下迷宮のイベント「レビューの誘い」：この戦いで最初にまちがえたとき、1回だけダメージなしで答え直せる（リトライのカードと同じ。カードは使わない） */
+  review?: boolean;
   /** 道具のカードを1枚使ったとき（記録から減らすため） */
   onUseItem?: (id: ItemId) => void;
   /** 読み込み直す前に保存した戦いの途中。渡すと、その続き（出ていた問題・HP・答えた問題）から始める */
@@ -217,6 +219,8 @@ let timerFrame = 0;
 // 道具のカード：手札、リトライの準備ができているか、デバッガで時間を止めたか、切り分けを使ったか（いまの問題）
 let hand: ItemId[] = [];
 let retryArmed = false;
+/** レビューの答え直しを、この戦いでまだ使っていないか */
+let reviewArmed = false;
 /** フィーチャートグルを、この戦いでまだ使っていないか */
 let toggleLeft = false;
 /** この戦いで、モニタリングの灯の一言をもう出した */
@@ -636,7 +640,7 @@ function renderHand() {
   const lastStand = !!state?.lastStand;
   const tactic = tacticChip();
   const relics = relicButton();
-  handEl.hidden = isTest() || (!cards.length && !retryArmed && !lastStand && !tactic && !relics);
+  handEl.hidden = isTest() || (!cards.length && !retryArmed && !reviewArmed && !lastStand && !tactic && !relics);
   handEl.innerHTML =
     cards
       // 背水は使えるときだけ光らせる（使える場面が「HPが少なく、作戦を選ぶあいだ」に限られ、見落としやすいので）
@@ -644,6 +648,7 @@ function renderHand() {
         <img src="${asset(ITEMS[id].image)}" alt=""><span>${esc(ITEMS[id].name)}</span></button>`)
       .join('') +
     (retryArmed ? '<span class="hand-armed">リトライ準備OK</span>' : '') +
+    (reviewArmed ? '<span class="hand-armed">レビュー</span>' : '') +
     (lastStand ? '<span class="hand-armed laststand">背水の陣</span>' : '') +
     (opts?.ally ? '<span class="hand-armed ally">仲間</span>' : '') +
     tactic +
@@ -1166,12 +1171,17 @@ function record() {
 
 async function submit(response: Response, chosen: HTMLButtonElement | null) {
   if (!state || busy || state.phase !== 'question') return;
-  // リトライの準備ができていれば、まちがえても1回だけダメージを受けずに答え直す（時間は止めない）
-  if (retryArmed && !isCorrect(state.current.question, response)) {
-    retryArmed = false;
-    opts?.onUseItem?.('retry');
+  // リトライの準備ができていれば（レビューの誘いを受けた階も）、まちがえても1回だけダメージを受けずに答え直す（時間は止めない）。
+  // レビューを先に使う（カードを残すため）
+  if ((reviewArmed || retryArmed) && !isCorrect(state.current.question, response)) {
+    const by = reviewArmed ? 'レビュー' : 'リトライ';
+    if (reviewArmed) reviewArmed = false;
+    else {
+      retryArmed = false;
+      opts?.onUseItem?.('retry');
+    }
     const c = centerOf(field);
-    popText(pops, 'リトライ！ ダメージなし', c.left + c.width * 0.2, c.top + c.height * 0.45, 'item-pop');
+    popText(pops, `${by}！ ダメージなし`, c.left + c.width * 0.2, c.top + c.height * 0.45, 'item-pop');
     if (chosen) {
       chosen.disabled = true;
       chosen.classList.add('wrong');
@@ -1694,6 +1704,7 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   enemyDown = false;
   hand = isTest() ? [] : [...(o.hand ?? [])];
   retryArmed = false;
+  reviewArmed = !!o.review && !isTest();
   toggleLeft = !!o.toggle;
   lampTold = false;
   tacticPick = null;
