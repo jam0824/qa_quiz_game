@@ -186,3 +186,21 @@ describe('闘技場のゴーストを取る', () => {
     }
   });
 });
+
+describe('統合テスト：ゴーストを取って闘技場の席に座らせる', () => {
+  it('取れれば4人まで座り、取れなければ8席ともNPCで組む。読み込み直しても答えは変わらない', async () => {
+    const { startTournament, seatGhosts, markOf, PLAYER, SEATS, PRELIM_QUESTIONS, contestant } = await import('./arena');
+    const base = startTournament('unit', 321, {});
+    const g = { name: '本物', rank: 'S', wearing: null, known: base.questions.map(() => 1), stats: {}, pace: {} };
+    const up = fakeNet(() => new Response(JSON.stringify({ ghosts: [g, { ...g, name: '本物2' }] })));
+    const t = seatGhosts(base, await fetchGhosts('unit', base.questions, base.seed, up.net));
+    expect(t.seats).toHaveLength(SEATS);
+    expect(t.seats.filter(s => s !== PLAYER && contestant(s).kind === 'ghost').map(s => contestant(s).name).sort()).toEqual(['本物', '本物2']);
+    const again = JSON.parse(JSON.stringify(t));
+    for (let i = 0; i < PRELIM_QUESTIONS; i++) for (const s of t.seats) if (s !== PLAYER) expect(markOf(again, s, i)).toEqual(markOf(t, s, i));
+    const down = fakeNet(() => Promise.reject(new Error('offline')));
+    const npc = seatGhosts(base, await fetchGhosts('unit', base.questions, base.seed, down.net));
+    expect(npc).toEqual(base);
+    expect(npc.seats.every(s => s === PLAYER || contestant(s).kind !== 'ghost')).toBe(true);
+  });
+});

@@ -3,11 +3,12 @@
 // 画面の部品（render など）は main.ts から ArenaCtx で受け取る（main.ts の変更を小さくするため）
 import './arena.css';
 import {
-  LEAGUES, LEAGUE_IDS, PLAYER, PRELIM_QUESTIONS, FINAL_QUESTIONS, FINALISTS, GENRE_LABEL, SHORT_NAMES,
-  afterReload, arenaOf, canEnter, hasTie, contestant, entryFee, finalists, limitOf, markOf, placing, questionOf, roundRows, settle, startTournament,
+  LEAGUES, LEAGUE_IDS, PLAYER, PRELIM_QUESTIONS, FINAL_QUESTIONS, FINALISTS, GENRE_LABEL, GHOST_FACE,
+  afterReload, arenaOf, canEnter, hasTie, contestant, entryFee, seatGhosts, shortName, useGhosts, finalists, limitOf, markOf, placing, questionOf, roundRows, settle, startTournament,
   type ArenaRecord, type LeagueId, type Mark, type Tournament,
 } from './arena';
 import { TITLES, TITLE_GROUPS, TITLE_IDS, notable, showcase, type Tier, type TitleId } from './arenaTitles';
+import type { GhostData } from './shared/record';
 import * as AL from './arenaLines';
 import { ANNOUNCER, ANNOUNCER_FACES, ANNOUNCER_STANDS, fill, chooseReaction, lastQuestionLine, runnerUpLine, speaker, finalMargin, type Cheer, type Line } from './arenaLines';
 import { asset, esc, type BattleOptions, type BattleOutcome } from './battleView';
@@ -32,6 +33,12 @@ export type ArenaCtx = {
   allow: (q: QuizQuestion) => boolean;
   /** 戦闘の画面で問題を出す（答えは記録に残す） */
   fight: (o: BattleOptions) => Promise<BattleOutcome>;
+  /** 同じ組の本物の転生者のゴーストを取る（取れなければ空。大会はNPCだけで組む） */
+  ghosts: (league: LeagueId, questions: string[], seed: number) => Promise<GhostData[]>;
+  /** 記録を置き場へ送る（大会を終えたとき） */
+  sync: () => void;
+  /** 記録の置き場がある版か（最初の説明で、ほかの転生者の記録が出ることを知らせる） */
+  online: () => boolean;
 };
 let ctx: ArenaCtx;
 export const installArena = (c: ArenaCtx) => (ctx = c);
@@ -61,6 +68,7 @@ function preloadArena() {
   preloaded = true;
   for (const name of ARENA_IMAGES) new Image().src = asset(name);
   for (const c of LEAGUE_IDS.flatMap(l => LEAGUES[l].seats)) new Image().src = asset(contestant(c).face);
+  new Image().src = asset(GHOST_FACE);
 }
 
 // ===== 部品 =====
@@ -114,6 +122,8 @@ function loadMatch(): Tournament | null {
     const raw = localStorage.getItem(MATCH_KEY);
     if (!raw) return null;
     const t = JSON.parse(raw) as Tournament;
+    // 座っていたゴーストの名前などを引けるようにする（答えは大会の記録の中にあるので、置き場に取り直さない）
+    if (t && typeof t === 'object' && t.ghosts && typeof t.ghosts === 'object') useGhosts(t);
     const ok = LEAGUE_IDS.includes(t.league) && Array.isArray(t.seats) && t.seats.includes(PLAYER) && Array.isArray(t.questions)
       && t.questions.length === PRELIM_QUESTIONS + FINAL_QUESTIONS && t.questions.every(id => !!questionOf(id)) && Array.isArray(t.player)
       && t.seats.every(s => s === PLAYER || !!contestant(s));
@@ -132,7 +142,8 @@ export function arenaEntry() {
 }
 
 function tutorial(i: number, prev?: Cheer) {
-  const line = say(AL.TUTORIAL[i], { fee: gold(LEAGUES.unit.fee) });
+  const lines = AL.tutorialLines(ctx.online());
+  const line = say(lines[i], { fee: gold(LEAGUES.unit.fee) });
   ctx.render('arena-talk', `
     ${bgPicture('prelim')}${shade()}
     ${prev && prev !== line[1] && ctx.fx() ? stand(prev, 'big fade-out') : ''}${stand(line[1], `big${prev && prev !== line[1] && ctx.fx() ? ' fade-in' : i === 0 ? ' enter' : ''}`)}
@@ -140,7 +151,7 @@ function tutorial(i: number, prev?: Cheer) {
     ${tapNext()}
     ${call(line)}`, {
     next: () => {
-      if (i + 1 < AL.TUTORIAL.length) tutorial(i + 1, line[1]);
+      if (i + 1 < lines.length) tutorial(i + 1, line[1]);
       else {
         setRec({ ...rec(), toldIntro: true });
         lobby();
@@ -221,6 +232,7 @@ function confirmPay(fee: number, onOk: () => void) {
 
 /** 挑戦料を払って大会を組み、入場へ */
 function enter() {
+  if (entering) return;
   const r = rec();
   const s = ctx.save();
   if (!canEnter(r, s.money)) return lobby();
@@ -229,10 +241,19 @@ function enter() {
   ctx.persist({ ...s, money: s.money - fee, arena: { ...r, trialUsed: true } });
   if (fee) playSe('coin');
   const seed = (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
-  const t = startTournament(r.league, seed, ctx.save().seen, ctx.allow);
-  storeMatch(t);
-  entrance(t, 0);
+  const base = startTournament(r.league, seed, ctx.save().seen, ctx.allow);
+  // 待っているあいだに読み込み直しても、NPCだけの大会として続けられるよう先に残す
+  storeMatch(base);
+  entering = true;
+  void ctx.ghosts(r.league, base.questions, seed).then(ghosts => {
+    entering = false;
+    const t = seatGhosts(base, ghosts);
+    storeMatch(t);
+    entrance(t, 0);
+  });
 }
+/** ゴーストを取っているあいだ（長くて2.5秒）に、もう一度挑戦を押せないように */
+let entering = false;
 
 /** 入場の札。i は並びの何番目か（順に飛び込んでくる） */
 function seatCard(id: string, i: number, spot: boolean) {
@@ -242,15 +263,20 @@ function seatCard(id: string, i: number, spot: boolean) {
     return `<div class="a-card me${spot ? ' spot' : ''}" ${attrs}><img class="a-face" src="${asset(PLAYER_SEAT)}" alt=""><b>${esc(playerName())}</b>${w ? plate(w, 'tiny') : '<small class="a-tag">あなた</small>'}</div>`;
   }
   const c = contestant(id);
-  const tag = c.kind === 'root' ? '<small class="a-tag root">ルートコーズ</small>' : `<small class="a-tag">${c.rank}ランク</small>`;
+  const tag = c.kind === 'root' ? '<small class="a-tag root">ルートコーズ</small>'
+    : c.kind === 'ghost' && c.wearing && c.wearing in TITLES ? plate(c.wearing as TitleId, 'tiny')
+    : `<small class="a-tag">${c.rank}ランク</small>`;
   // 得意な分野は、札を押したときだけ出す（札に全部を書くと詰めこみすぎだった。2026-12-08）
-  return `<div class="a-card ${c.kind}" ${attrs} data-act="fav" title="押すと得意な分野"><img class="a-face" src="${asset(c.face)}" alt=""><b>${esc(c.name)}</b>${tag}<small class="a-fav" hidden>得意：${c.fav.length > 3 ? '全分野' : c.fav.map(g => GENRE_LABEL[g]).join('・')}</small></div>`;
+  return `<div class="a-card ${c.kind}" ${attrs} data-act="fav" title="押すと得意な分野"><img class="a-face" src="${asset(c.face)}" alt=""><b>${esc(c.name)}</b>${tag}${c.fav.length ? `<small class="a-fav" hidden>得意：${c.fav.length > 3 ? '全分野' : c.fav.map(g => GENRE_LABEL[g]).join('・')}</small>` : ''}</div>`;
 }
 
 /** 入場：8人の札が順に出てくる。step 0 は呼び込み、step 1 は自分の紹介、step 2 で予選へ */
 function entrance(t: Tournament, step: number) {
   const L = LEAGUES[t.league];
-  const line = step === 0 ? pick('entrance', AL.ENTRANCE, { league: L.name }) : pick('entrance-me', AL.ENTRANCE_PLAYER, { title: titleTag(rec().wearing) });
+  const ghosts = t.seats.filter(id => id !== PLAYER && contestant(id).kind === 'ghost').length;
+  const line = step === 1 ? pick('entrance-me', AL.ENTRANCE_PLAYER, { title: titleTag(rec().wearing) })
+    : ghosts ? pick('entrance-ghost', AL.ENTRANCE_GHOST, { league: L.name, n: ghosts })
+    : pick('entrance', AL.ENTRANCE, { league: L.name });
   if (step === 0) playSe('rankup');
   ctx.render(step === 0 ? 'arena-entrance' : 'arena-entrance2', `
     ${bgPicture('prelim')}${shade()}
@@ -302,7 +328,7 @@ function seatsOverlay(t: Tournament, kind: 'prelim' | 'final'): Seats {
       <img class="a-seat-face" src="${asset(me ? PLAYER_SEAT : c!.face)}" alt="">
       <span class="a-seat-light" aria-hidden="true"></span>
       <span class="a-seat-mark" aria-hidden="true"></span>
-      <b class="a-seat-name"><span class="full">${esc(me ? playerName() : c!.name)}</span><span class="short">${esc(me ? 'あなた' : SHORT_NAMES[id] ?? c!.name)}</span></b>
+      <b class="a-seat-name"><span class="full">${esc(me ? playerName() : c!.name)}</span><span class="short">${esc(me ? 'あなた' : shortName(id))}</span></b>
       <span class="a-seat-pts">0</span>
     </div>`;
   }).join('')}</div>
@@ -526,6 +552,7 @@ function finish(t: Tournament) {
   const r = settle(before, t);
   setRec(r.record);
   storeMatch(null);
+  ctx.sync();
   result(t, r);
 }
 

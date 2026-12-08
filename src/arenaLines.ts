@@ -133,6 +133,10 @@ export const TUTORIAL: Line[] = [
   ['結果はSNSで自慢もできます！ ぜひ、わたしの実況ごと広めてくださいね！', 'wink'],
   ['今日は特別に、1回目は挑戦料なしのお試しです！ さっそく単体組で腕試し、いってみましょう！！', 'shout'],
 ];
+/** 記録の置き場がある版だけ、説明の「SNS」の次に足す（記録がほかの人の大会に出ることを、先に知らせる。docs/backend.md） */
+export const TUTORIAL_GHOST: Line = ['この闘技場には、ほかの転生者の記録も出場します！ あなたの記録も、ほかの人の大会に出ますよ。止めたいときはギルド名簿で！', 'point'];
+/** 最初の説明の台詞。online なら、ほかの転生者の記録が出ることを足す */
+export const tutorialLines = (online: boolean): Line[] => (online ? [...TUTORIAL.slice(0, -1), TUTORIAL_GHOST, TUTORIAL[TUTORIAL.length - 1]] : TUTORIAL);
 
 /** 説明を聞いたすぐあと（まだ一度も出ていない） */
 export const LOBBY_FIRST: Line[] = [
@@ -175,6 +179,15 @@ export const ENTRANCE: Line[] = [
   ['照明、落とします！ {league}の大会、開幕です！！', 'serious'],
   ['{league}の舞台に、今日も8人の転生者が集まりました！ 選手、入場！！', 'shout'],
   ['実況席のキララです！ {league}の大会、まもなく始まります！ 選手入場！！', 'wink'],
+];
+/** 入場の呼び込み：本物の転生者のゴーストが座っているとき。{n} はその人数 */
+export const ENTRANCE_GHOST: Line[] = [
+  ['{league}の大会、選手入場です！ 今日は本物の転生者が{n}人、記録を引っさげて参戦！！', 'shout'],
+  ['お待たせしました！ {league}の8人が入場！ ほかの世界を救った転生者も{n}人来ています！', 'cheer'],
+  ['観客席がどよめいています！ {league}に、本物の転生者が{n}人！ 選手入場！！', 'surprise'],
+  ['実況席のキララです！ {league}の大会、本物の転生者{n}人を迎えて開幕です！！', 'wink'],
+  ['照明、落とします！ {league}の大会、本物の転生者が{n}人エントリー！ 選手入場！！', 'serious'],
+  ['{league}の舞台に、腕に覚えのある転生者が集まりました！ 本物の挑戦者は{n}人！ 入場！！', 'point'],
 ];
 /** 入場：自分の紹介。{title} は名乗っている称号（無ければ空） */
 export const ENTRANCE_PLAYER: Line[] = [
@@ -507,7 +520,7 @@ export const LOST_CHAMPION: Line[] = [
 
 /** 大会中によく出る場面の台詞の数（かぶりにくさのテストに使う） */
 export const LINES_PER_SCENE: Record<string, number> = {
-  entrance: ENTRANCE.length, entrancePlayer: ENTRANCE_PLAYER.length, fastestMe: REACT_FASTEST_ME.length, quickestMe: REACT_QUICKEST_ME.length,
+  entrance: ENTRANCE.length, entranceGhost: ENTRANCE_GHOST.length, entrancePlayer: ENTRANCE_PLAYER.length, fastestMe: REACT_FASTEST_ME.length, quickestMe: REACT_QUICKEST_ME.length,
   fastestOther: REACT_FASTEST_OTHER.length, missMe: REACT_MISS_ME.length, missMeLate: REACT_MISS_ME_LATE.length, missHard: REACT_MISS_HARD.length,
   allMiss: REACT_ALL_MISS.length, leadMe: REACT_LEAD_ME.length, leadOther: REACT_LEAD_OTHER.length, border: REACT_BORDER.length,
   lastPrelim: LAST_PRELIM.length, lastOpen: LAST_FINAL_OPEN.length, lastLockedMe: LAST_FINAL_LOCKED_ME.length, lastLockedOther: LAST_FINAL_LOCKED_OTHER.length,

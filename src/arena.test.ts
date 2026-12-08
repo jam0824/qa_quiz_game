@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   LEAGUES, LEAGUE_IDS, CONTESTANTS, PLAYER, PRELIM_QUESTIONS, FINAL_QUESTIONS, SEATS, FINALISTS, ROOT_IDS,
   scoreOf, limitOf, hasTie, npcAnswer, startTournament, markOf, roundRows, finalists, placing, settle, newArena, arenaOf,
-  canEnter, entryFee, contestant, questionOf, seededRng, recordPace, SHORT_NAMES, afterReload,
+  canEnter, entryFee, contestant, questionOf, seededRng, recordPace, SHORT_NAMES, afterReload, seatGhosts, ghostAnswer, shortName, GHOST_SEATS,
   type Tournament, type Mark, type ArenaRecord,
 } from './arena';
 import { TITLES, TITLE_IDS, titleOf, wearable, ROOT_COUNT, notable, showcase } from './arenaTitles';
@@ -10,6 +10,7 @@ import { ALL_QUESTIONS } from './pool';
 import { formOf } from './forms';
 import { difficulty } from './difficulty';
 import { createBattle, DEFAULT_CONFIG } from './battle';
+import type { GhostData } from './shared/record';
 
 const ok = (elapsed = 3): Mark => ({ correct: true, elapsed });
 const ng = (elapsed = 8): Mark => ({ correct: false, elapsed });
@@ -556,5 +557,94 @@ describe('記録の読み込み', () => {
       const b = createBattle([q], { ...DEFAULT_CONFIG, exam: { questions: 1, pass: 0 } }, seededRng(1), { keepOrder: true });
       expect(limitOf(q)).toBe(b.current.timeLimit);
     }
+  });
+});
+
+describe('本物の転生者のゴースト', () => {
+  const stats = (a: number, c: number) => Object.fromEntries(['basic', 'mgmt', 'design', 'tech', 'auto', 'agile', 'ai', 'domain', 'terms'].map(g => [g, [a, c]])) as GhostData['stats'];
+  const ghost = (name: string, known: GhostData['known'], over: Partial<GhostData> = {}): GhostData =>
+    ({ name, rank: 'S', wearing: 'first-win', known, stats: stats(100, 70), pace: { choice: [20, 6], ox: [10, 2] }, ...over });
+  const base = () => startTournament('system', 99, {});
+  const all = (k: 1 | 0 | null) => Array.from({ length: PRELIM_QUESTIONS + FINAL_QUESTIONS }, () => k);
+
+  it('ゴーストは4席まで。NPC の席と入れかえ、ルートコーズの席は後に回す', () => {
+    const t = seatGhosts(base(), ['a', 'b', 'c', 'd', 'e'].map(n => ghost(n, all(1))));
+    const ghosts = t.seats.filter(s => s.startsWith('ghost-'));
+    expect(GHOST_SEATS).toBe(4);
+    expect(ghosts).toHaveLength(4);
+    expect(t.seats).toHaveLength(SEATS);
+    expect(t.seats).toContain(PLAYER);
+    const before = base().seats.filter(s => s !== PLAYER);
+    const kept = t.seats.filter(s => s !== PLAYER && !s.startsWith('ghost-'));
+    // 入れかえたのは、名簿の転生者から（足りなければルートコーズ）
+    const npcBefore = before.filter(s => contestant(s).kind === 'npc').length;
+    expect(kept.filter(s => contestant(s).kind === 'root').length).toBe(before.filter(s => contestant(s).kind === 'root').length - Math.max(0, 4 - npcBefore));
+  });
+  it('ゴーストがいなければ、席はそのまま', () => {
+    expect(seatGhosts(base(), [])).toEqual(base());
+  });
+  it('ゴーストの席は、名前・ランク・名乗っている称号を出し、短い呼び名は4文字まで（長ければ3文字と「…」）', () => {
+    const t = seatGhosts(base(), [ghost('とても長い名前の転生者', all(1))]);
+    const id = t.seats.find(s => s.startsWith('ghost-'))!;
+    const c = contestant(id);
+    expect(c).toMatchObject({ name: 'とても長い名前の転生者', kind: 'ghost', rank: 'S' });
+    expect(c.wearing).toBe('first-win');
+    expect(shortName(id)).toBe('とても…');
+    const four = seatGhosts(startTournament('unit', 7, {}), [ghost('四文字だ', all(1))]);
+    expect(shortName(four.seats.find(x => x.startsWith('ghost-'))!)).toBe('四文字だ');
+    expect(shortName('npc_rin')).toBe(SHORT_NAMES.npc_rin);
+  });
+  it('答えたことのある問題は、最後の正誤のまま答える', () => {
+    const right = seatGhosts(base(), [ghost('いつも正解', all(1))]);
+    const wrong = seatGhosts(base(), [ghost('いつも誤答', all(0))]);
+    const g = (t: Tournament) => t.seats.find(s => s.startsWith('ghost-'))!;
+    for (let i = 0; i < PRELIM_QUESTIONS; i++) {
+      expect(markOf(right, g(right), i)!.correct).toBe(true);
+      expect(markOf(wrong, g(wrong), i)!.correct).toBe(false);
+    }
+  });
+  it('答えたことの無い問題は、ジャンルの正答率で決める', () => {
+    const q = ALL_QUESTIONS.find(x => formOf(x) === 'choice')!;
+    const rate = (g: GhostData) => {
+      let n = 0;
+      for (let i = 0; i < 2000; i++) if (ghostAnswer(g, q, null, 20, seededRng(i)).correct) n++;
+      return n / 2000;
+    };
+    expect(rate(ghost('x', [], { stats: stats(100, 80) }))).toBeCloseTo(0.8, 1);
+    expect(rate(ghost('x', [], { stats: stats(100, 30) }))).toBeCloseTo(0.3, 1);
+    // 正答率は 0.05〜0.95 に抑える
+    expect(rate(ghost('x', [], { stats: stats(100, 100) }))).toBeCloseTo(0.95, 1);
+  });
+  it('答える速さは、その答え方の割合の平均で、0.10 より速くしない', () => {
+    const q = ALL_QUESTIONS.find(x => formOf(x) === 'choice')!;
+    const avg = (g: GhostData) => {
+      let sum = 0, n = 0;
+      for (let i = 0; i < 1000; i++) {
+        const m = ghostAnswer(g, q, 1, 20, seededRng(i));
+        sum += m.elapsed;
+        n++;
+      }
+      return sum / n / 20;
+    };
+    expect(avg(ghost('x', [], { pace: { choice: [10, 3] } }))).toBeCloseTo(0.3, 1);
+    expect(avg(ghost('x', [], { pace: { choice: [10, 0.1] } }))).toBeGreaterThanOrEqual(0.1);
+    // 闘技場に出たことが無ければ、NPC の「ふつう」と同じ 0.45 のあたり
+    expect(avg(ghost('x', [], { pace: {} }))).toBeCloseTo(0.45, 1);
+  });
+  it('読み込み直しても、ゴーストの答えは変わらない', () => {
+    const t = seatGhosts(base(), [ghost('a', all(null))]);
+    const again = JSON.parse(JSON.stringify(t)) as Tournament;
+    seatGhosts(startTournament('system', 100, {}), [ghost('ほかの大会', all(0))]);
+    const id = t.seats.find(s => s.startsWith('ghost-'))!;
+    for (let i = 0; i < PRELIM_QUESTIONS; i++) expect(markOf(again, id, i)).toEqual(markOf(t, id, i));
+    expect(contestant(id).name).toBe('a');
+  });
+  it('統合テスト：ゴーストのいる大会でも、順位・決勝・結果まで組める', () => {
+    const t = played(seatGhosts(base(), [ghost('a', all(1)), ghost('b', all(0))]), Array.from({ length: PRELIM_QUESTIONS + FINAL_QUESTIONS }, () => ok(2)));
+    const rows = roundRows(t, 'prelim');
+    expect(rows).toHaveLength(SEATS);
+    expect(finalists(t)).toHaveLength(FINALISTS);
+    const r = settle(newArena(), t);
+    expect(r.place).toBeGreaterThanOrEqual(1);
   });
 });

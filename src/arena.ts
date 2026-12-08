@@ -8,6 +8,7 @@ import { formOf, type Form } from './forms';
 import { DEFAULT_CONFIG, GRACE_RATIO, readSeconds, thinkSeconds } from './battle';
 import type { Rank } from './progress';
 import { newTitles, TITLES, type TitleId } from './arenaTitles';
+import type { GhostData, Known } from './shared/record';
 
 // ===== 組 =====
 export type LeagueId = 'unit' | 'integration' | 'system';
@@ -45,8 +46,8 @@ type League = {
 export type Contestant = {
   id: string;
   name: string;
-  /** npc：ギルド名簿の転生者 ／ root：更生して出場してきたルートコーズ */
-  kind: 'npc' | 'root';
+  /** npc：ギルド名簿の転生者 ／ root：更生して出場してきたルートコーズ ／ ghost：本物の転生者のゴースト */
+  kind: 'npc' | 'root' | 'ghost';
   /** ギルドのランク（ルートコーズは無し） */
   rank?: Rank;
   /** 席に出す顔の絵 */
@@ -63,6 +64,8 @@ export type Contestant = {
   weak?: GenreId[];
   /** 入場のときに実況が言う、ひとことの紹介 */
   intro: string;
+  /** ゴーストが名乗っている称号 */
+  wearing?: string | null;
 };
 
 /** 席に出す短い呼び名（スマホの縦持ちでは席が狭く、長い名前は「品質…」のように切れて誰か分からないため） */
@@ -124,7 +127,18 @@ export const CONTESTANTS: Contestant[] = [
 ];
 export const ROOT_IDS = CONTESTANTS.filter(c => c.kind === 'root').map(c => c.id);
 const BY_ID = new Map(CONTESTANTS.map(c => [c.id, c] as const));
-export const contestant = (id: string): Contestant => BY_ID.get(id)!;
+/** 座ったゴーストの席（ID に大会の種を入れるので、大会どうしでまざらない） */
+const GHOST_BY_ID = new Map<string, Contestant>();
+export const contestant = (id: string): Contestant => BY_ID.get(id) ?? GHOST_BY_ID.get(id)!;
+/**
+ * 席に出す短い呼び名。ゴーストは4文字までならそのまま、長ければ頭の3文字に「…」
+ * （4文字で切ると「テストの」「境界の番」のように、切れたことが分からなかった）
+ */
+export function shortName(id: string): string {
+  if (SHORT_NAMES[id]) return SHORT_NAMES[id];
+  const chars = [...contestant(id).name];
+  return chars.length <= 4 ? chars.join('') : `${chars.slice(0, 3).join('')}…`;
+}
 
 export const LEAGUES: Record<LeagueId, League> = {
   unit: {
@@ -227,6 +241,8 @@ export type Tournament = {
   player: Mark[];
   /** いま出している問題（何問目か）。答えたら外す。読み込み直したときに、出ていた問題を時間切れにするため */
   asking?: number;
+  /** 座った本物の転生者のゴースト（席の ID → 記録）。答えはここから決めるので、読み込み直しても置き場に取り直さない */
+  ghosts?: Record<string, GhostData>;
 };
 
 /**
@@ -273,7 +289,89 @@ export function startTournament(league: LeagueId, seed: number, seen: Seen, allo
 export function markOf(t: Tournament, seat: string, i: number): Mark | undefined {
   if (seat === PLAYER) return t.player[i];
   const q = questionOf(t.questions[i]);
-  return npcAnswer(contestant(seat), q, limitOf(q), seededRng(hash(`${t.seed}:${seat}:${i}`)));
+  const rng = seededRng(hash(`${t.seed}:${seat}:${i}`));
+  const g = t.ghosts?.[seat];
+  if (g) return ghostAnswer(g, q, g.known[i] ?? null, limitOf(q), rng);
+  return npcAnswer(contestant(seat), q, limitOf(q), rng);
+}
+
+// ===== 本物の転生者のゴースト（docs/backend.md） =====
+/** ゴーストに渡す席の数。残りの席は NPC（全部をゴーストにすると、総合組でルートコーズが席に出ず「根本原因を断つ者」が取れなくなるため） */
+export const GHOST_SEATS = 4;
+/** ゴーストの席の顔（名簿の20人と見分けのつく絵） */
+export const GHOST_FACE = 'arena/ghost.webp';
+/** 闘技場に出たことの無いゴーストの速さ（NPC の「ふつう」と同じ） */
+const GHOST_DEFAULT_PACE = 0.45;
+/** ジャンルの正答率を使うのに要る、そのジャンルの答えた数（少なければ全部のジャンルを合わせる） */
+const GHOST_GENRE_MIN = 10;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** ゴーストの、そのジャンルの正答率（使うときは 0.05〜0.95 に抑える） */
+function ghostRate(g: GhostData, genre: GenreId): number {
+  const [a, c] = g.stats[genre] ?? [0, 0];
+  if (a >= GHOST_GENRE_MIN) return c / a;
+  const all = Object.values(g.stats).reduce(([sa, sc], [x, y]) => [sa + x, sc + y], [0, 0]);
+  return all[0] > 0 ? all[1] / all[0] : 0.5;
+}
+/** ゴーストの、全部の答え方を合わせた速さの割合 */
+function ghostPace(g: GhostData): number {
+  const [n, sum] = Object.values(g.pace).reduce(([a, b], p) => [a + (p?.[0] ?? 0), b + (p?.[1] ?? 0)], [0, 0]);
+  return n > 0 ? sum / n : GHOST_DEFAULT_PACE;
+}
+
+/**
+ * ゴーストが1問に答える。正誤は、その問題に答えたことがあれば最後の正誤（known）のまま、無ければジャンルの正答率で決める。
+ * 速さは、その答え方の割合の平均（無ければ全部の平均）。まちがえるときの遅れと時間切れは NPC と同じ。
+ * 置き場ではじく境目をすり抜けた記録でもありえない強さにならないよう、正答率は 0.05〜0.95、速さは 0.10 より速くしない
+ */
+export function ghostAnswer(g: GhostData, q: QuizQuestion, known: Known, limit: number, rng: () => number): Mark {
+  const form = formOf(q);
+  const correct = known !== null ? known === 1 : rng() < clamp(ghostRate(g, q.genre), 0.05, 0.95);
+  const own = g.pace[form];
+  let f = own && own[0] > 0 ? own[1] / own[0] : ghostPace(g) + (HEAVY_FORMS.includes(form) ? 0.08 : 0);
+  f *= 1 + 0.6 * (rng() - 0.5);
+  if (!correct) {
+    f += 0.12;
+    if (rng() < 0.3) return { correct: false, elapsed: limit, timedOut: true };
+  }
+  return { correct, elapsed: Math.round(clamp(f, 0.1, 0.97) * limit * 10) / 10 };
+}
+
+/** ゴーストの席に出すもの。得意な分野は、10問以上答えたジャンルでいちばん正答率の高いもの */
+function ghostContestant(id: string, g: GhostData): Contestant {
+  const best = (Object.keys(GENRE_LABEL) as GenreId[])
+    .filter(x => (g.stats[x]?.[0] ?? 0) >= GHOST_GENRE_MIN)
+    .sort((a, b) => ghostRate(g, b) - ghostRate(g, a))[0];
+  return {
+    id, name: g.name, kind: 'ghost', rank: g.rank, face: GHOST_FACE, wearing: g.wearing,
+    accuracy: ghostRate(g, 'basic'), speed: ghostPace(g), jitter: 0.6, fav: best ? [best] : [], intro: '',
+  };
+}
+
+/** 大会のゴーストの席を、名前などを引けるようにする（読み込み直した大会にも使う） */
+export function useGhosts(t: Tournament): void {
+  for (const [id, g] of Object.entries(t.ghosts ?? {})) GHOST_BY_ID.set(id, ghostContestant(id, g));
+}
+
+/**
+ * 同じ組のゴーストを、GHOST_SEATS 席まで NPC の席と入れかえる。入れかえるのは名簿の転生者から（後ろの席から）、
+ * 足りなければルートコーズ。ルートコーズを残すのは「根本原因を断つ者」とルートコーズの性格を大会に残すため
+ */
+export function seatGhosts(t: Tournament, ghosts: GhostData[]): Tournament {
+  const take = ghosts.slice(0, GHOST_SEATS);
+  if (!take.length) return t;
+  const others = t.seats.filter(s => s !== PLAYER);
+  const order = [...others.filter(s => contestant(s).kind === 'npc').reverse(), ...others.filter(s => contestant(s).kind !== 'npc').reverse()];
+  const seats = [...t.seats];
+  const map: Record<string, GhostData> = {};
+  take.forEach((g, i) => {
+    const id = `ghost-${t.seed}-${i}`;
+    seats[seats.indexOf(order[i])] = id;
+    map[id] = g;
+  });
+  const next = { ...t, seats, ghosts: map };
+  useGhosts(next);
+  return next;
 }
 
 export type Row = { id: string; points: number; correct: number; time: number; marks: (Mark | undefined)[] };

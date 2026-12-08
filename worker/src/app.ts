@@ -29,6 +29,9 @@ const MAX_QUESTIONS = 20;
 /** 闘技場の席に選ぶ1人：組と乱数の点から、索引で1行だけ読む */
 export const GHOST_SQL =
   'SELECT id, name, name_ok, rank, wearing, seen_ok, seen_ng, stats, pace FROM players WHERE league = ?1 AND hidden = 0 AND pick >= ?2 ORDER BY pick LIMIT 1';
+/** 点から引いて足りなかったとき：索引の頭から、席の数の2倍まで（人が少ないときに取りこぼさない） */
+export const GHOST_FILL_SQL =
+  'SELECT id, name, name_ok, rank, wearing, seen_ok, seen_ng, stats, pace FROM players WHERE league = ?1 AND hidden = 0 ORDER BY pick LIMIT ?2';
 /** 名簿と石碑のスナップショットを、D1 の中で JSON に組んで作り直す（Worker の CPU を使わない） */
 const BOARD_BUILD_SQL = `INSERT OR REPLACE INTO board (k, rows, built_at)
   SELECT 1, json_group_array(json_array(id, CASE name_ok WHEN 1 THEN name ELSE ?1 END, rank, points, cards, vows, lord_q)), ?2
@@ -185,20 +188,21 @@ async function getGhosts(url: URL, env: Env, reply: Reply): Promise<Response> {
   if (env.OFF === '1') return reply(200, { ghosts: [] });
   const rng = rngOf(seed);
   const points = Array.from({ length: PICK_POINTS }, () => Math.floor(rng() * PICK_RANGE));
-  // いちばん大きい点より後ろに誰もいないときのために、先頭（pick が最小）の1人も引いておく
-  const stmts = [...points, 0].map(p => env.DB.prepare(GHOST_SQL).bind(league, p));
-  const results = await env.DB.batch<GhostRow>(stmts);
+  const results = await env.DB.batch<GhostRow>(points.map(p => env.DB.prepare(GHOST_SQL).bind(league, p)));
   const seen = new Set<string>([me]);
   const ghosts: GhostData[] = [];
-  for (const r of results) {
-    const row = r.results[0];
-    if (!row || seen.has(row.id)) continue;
-    seen.add(row.id);
-    ghosts.push({
-      name: row.name_ok === 1 ? row.name : HIDDEN_NAME, rank: row.rank, wearing: row.wearing,
-      known: knownOf(row.seen_ok, row.seen_ng, qids), stats: JSON.parse(row.stats), pace: JSON.parse(row.pace),
-    });
-    if (ghosts.length >= GHOST_SEATS) break;
-  }
+  const take = (rows: GhostRow[]) => {
+    for (const row of rows) {
+      if (ghosts.length >= GHOST_SEATS || seen.has(row.id)) continue;
+      seen.add(row.id);
+      ghosts.push({
+        name: row.name_ok === 1 ? row.name : HIDDEN_NAME, rank: row.rank, wearing: row.wearing,
+        known: knownOf(row.seen_ok, row.seen_ng, qids), stats: JSON.parse(row.stats), pace: JSON.parse(row.pace),
+      });
+    }
+  };
+  take(results.flatMap(r => r.results.slice(0, 1)));
+  // 点が近くに固まって足りなかったら（人が少ないときに起きやすい）、索引の頭から足す
+  if (ghosts.length < GHOST_SEATS) take((await env.DB.prepare(GHOST_FILL_SQL).bind(league, GHOST_SEATS * 2).all<GhostRow>()).results);
   return reply(200, { ghosts });
 }

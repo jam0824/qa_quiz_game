@@ -84,7 +84,7 @@ import { countAt, splitCount } from './countUp';
 import { gold } from './gold';
 import { DIGITS, DIGIT_COLORS, WORD_ART, digitArt } from './wordArt';
 import { OTHERS, rosterRows, rosterTop, type Member, type RosterTab } from './roster';
-import { boardOthers, defaultNet, meState, refreshBoard, setShare, syncRecord } from './online';
+import { boardOthers, defaultNet, fetchGhosts, meState, refreshBoard, setShare, syncRecord } from './online';
 import { nameAllowed } from './shared/names';
 import { HIDDEN_NAME } from './shared/record';
 import { installArena, arenaEntry, arenaDebug, clearArenaMatch } from './arenaView';
@@ -648,6 +648,9 @@ installArena({
   toGuild: () => guild(),
   fx: () => FX,
   allow: q => openToPlayer(save, q),
+  ghosts: (league, questions, seed) => fetchGhosts(league, questions, seed),
+  sync: () => void syncRecord(save),
+  online: () => !!defaultNet().api,
   fight: async o => {
     let battle!: Promise<BattleOutcome>;
     const fade = fadeFor(currentScreen, 'battle');

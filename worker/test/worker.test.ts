@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { getPlatformProxy } from 'wrangler';
-import { handle, GHOST_SQL, type Env } from '../src/app';
+import { handle, GHOST_SQL, GHOST_FILL_SQL, type Env } from '../src/app';
 import { HIDDEN_NAME, type Upload } from '../../src/shared/record';
 
 const PAGES = 'https://jam0824.github.io';
@@ -146,6 +146,13 @@ describe('闘技場のゴースト（GET /ghosts）', () => {
     }
     expect(new Set(r.json.ghosts.map((g: { name: string }) => g.name)).size).toBe(4);
   });
+  it('人が少なくても、いる人は取りこぼさない', async () => {
+    for (let n = 1; n <= 5; n++) await send(n);
+    for (const r of [1, 2, 3, 42, 99, 12345]) {
+      const got = await ghosts(`league=unit&me=${idOf(1)}&q=q-1&r=${r}`);
+      expect(got.json.ghosts.map((g: { name: string }) => g.name).sort()).toEqual(['転生者2', '転生者3', '転生者4', '転生者5']);
+    }
+  });
   it('人が少なければ、いる人だけ返す', async () => {
     await send(1);
     await send(2);
@@ -166,6 +173,8 @@ describe('闘技場のゴースト（GET /ghosts）', () => {
   it('席を選ぶ問い合わせは索引を使う（読む行を増やさない）', async () => {
     const plan = await env.DB.prepare(`EXPLAIN QUERY PLAN ${GHOST_SQL}`).bind('unit', 0).all<{ detail: string }>();
     expect(plan.results.map(r => r.detail).join(' ')).toContain('players_pick');
+    const fill = await env.DB.prepare(`EXPLAIN QUERY PLAN ${GHOST_FILL_SQL}`).bind('unit', 8).all<{ detail: string }>();
+    expect(fill.results.map(r => r.detail).join(' ')).toContain('players_pick');
   });
 });
 

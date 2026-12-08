@@ -180,3 +180,14 @@ describe('台詞の数', () => {
     for (const [scene, n] of Object.entries(LINES_PER_SCENE)) expect(n, scene).toBeGreaterThanOrEqual(6);
   });
 });
+
+describe('最初の説明と、ほかの転生者の記録', () => {
+  it('記録の置き場がある版だけ、記録がほかの人の大会に出ることを、お試しの前に知らせる', async () => {
+    const { tutorialLines, TUTORIAL, TUTORIAL_GHOST } = await import('./arenaLines');
+    expect(tutorialLines(false)).toEqual(TUTORIAL);
+    const on = tutorialLines(true);
+    expect(on).toHaveLength(TUTORIAL.length + 1);
+    expect(on[on.length - 2]).toBe(TUTORIAL_GHOST);
+    expect(on[on.length - 1]).toBe(TUTORIAL[TUTORIAL.length - 1]);
+  });
+});
