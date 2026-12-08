@@ -884,7 +884,6 @@ function route(r: Region, talkAt = 0) {
   // 話し終わるまでは出発のボタンを出さない。最後の台詞でボタンが出たら、立ち絵を消して会話の窓の顔にもどす
   const stand = tell ? routeStand(talkAt) : undefined;
   const talking = stand !== undefined;
-  const enemyAt = (stage: number) => (stage < r.quests.length ? r.quests[stage].name : r.boss.name);
   render('quests', `
     ${dimBg(r.bg)}
     <div class="m-topbar">${backBtn('back', '世界地図へ')}<div class="m-heading"><i class="m-lv lv-${LEVEL_CLASS[r.level]}">${r.level}</i>${library ? r.place : `${r.label} ― ${r.place}`}</div></div>
@@ -904,7 +903,7 @@ function route(r: Region, talkAt = 0) {
       ${vowPanel}
       ${handStrip()}
       ${talking ? '' : `<div class="m-accept-buttons">${resumeAt
-        ? btn('go', '最初から', 'big-button sub') + btn('resume', `続きから（${resumeAt + 1}体目：${enemyAt(resumeAt)}）`, 'big-button', 'data-focus')
+        ? btn('go', '最初から', 'big-button sub') + btn('resume', `続きから（${resumeAt + 1}体目）`, 'big-button', 'data-focus')
         : btn('go', '出発する', 'big-button', 'data-focus')}</div>`}
     </div>
     ${tell ? goddessStand(stand, talkAt ? routeStand(talkAt - 1) : undefined, talkAt === 0 && FX ? 'fade-in' : '') : ''}
@@ -3130,23 +3129,37 @@ function openCard(first: Card) {
     const owned = ownedCards(save).filter(no => no !== 1);
     const i = owned.indexOf(c.no);
     const prev = owned[i - 1], next = owned[i + 1];
+    // 手に入れたカードだけを、左右の矢印（← → のキー・横へのスワイプ）で続けて見られる。何枚目かも出す
     pop.innerHTML = `
       <div class="m-cardpop-shade" data-pop="close"></div>
-      <div class="window m-cardview r${c.rarity}">
-        <div class="m-cardview-pic"><img src="${asset(c.image!)}" alt=""></div>
-        <div class="m-cardview-text">
-          <div class="m-cardview-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span></div>
-          <h2>${esc(c.name)}</h2>
-          <p class="m-lore">${esc(c.lore)}</p>
-          <div class="m-license-label">教え</div>
-          <p class="m-lesson">${esc(c.lesson)}</p>
-          <div class="m-accept-buttons">
-            <button class="big-button sub" data-pop="prev" ${prev ? '' : 'disabled'}>◀ 前</button>
-            <button class="big-button sub" data-pop="next" ${next ? '' : 'disabled'}>次 ▶</button>
-            <button class="big-button" data-pop="close">閉じる</button>
+      <div class="m-cardview-row">
+        <button class="m-cardview-arrow prev" data-pop="prev" aria-label="前のカード" ${prev ? '' : 'disabled'}>◀</button>
+        <div class="window m-cardview r${c.rarity}">
+          <div class="m-cardview-pic"><img src="${asset(c.image!)}" alt=""></div>
+          <div class="m-cardview-text">
+            <div class="m-cardview-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span><span class="m-cardview-count">${i + 1} / ${owned.length}枚</span></div>
+            <h2>${esc(c.name)}</h2>
+            <p class="m-lore">${esc(c.lore)}</p>
+            <div class="m-license-label">教え</div>
+            <p class="m-lesson">${esc(c.lesson)}</p>
+            <div class="m-accept-buttons">
+              <button class="big-button" data-pop="close">閉じる</button>
+            </div>
           </div>
         </div>
+        <button class="m-cardview-arrow next" data-pop="next" aria-label="次のカード" ${next ? '' : 'disabled'}>▶</button>
       </div>`;
+    // 横にスワイプしたら前後のカードへ（スマホで矢印まで指を伸ばさなくていいように）
+    const card = pop.querySelector<HTMLElement>('.m-cardview')!;
+    let from: number | null = null;
+    card.addEventListener('pointerdown', e => (from = e.clientX));
+    card.addEventListener('pointerup', e => {
+      if (from === null) return;
+      const dx = e.clientX - from;
+      from = null;
+      if (dx > 60 && prev) show(CARDS[prev - 1]);
+      if (dx < -60 && next) show(CARDS[next - 1]);
+    });
     pop.querySelectorAll<HTMLElement>('[data-pop]').forEach(el =>
       el.addEventListener('click', () => {
         const act = el.dataset.pop;

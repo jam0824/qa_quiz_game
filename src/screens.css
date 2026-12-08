@@ -787,6 +787,16 @@
 .m-cardpop { inset: 0; z-index: 5; display: grid; place-items: center; }
 .m-cardpop-shade { position: absolute; inset: 0; background: rgba(12, 8, 22, .62); }
 .m-cardpop .m-cardview { position: relative; }
+/* 左右の矢印：カードの窓の両脇に大きく置く（下の小さな「前」「次」では、続けて見るのに押しにくかった） */
+.m-cardview-row { position: relative; display: flex; align-items: center; justify-content: center; gap: .6em; width: 100%; }
+.m-cardview-row .m-cardview { touch-action: pan-y; }
+.m-cardview-arrow {
+  flex: none; width: 2.6em; height: 2.6em; border-radius: 50%; display: grid; place-items: center; font: inherit; font-size: 1.4em; cursor: pointer;
+  color: #fff8e0; background: linear-gradient(#6b5a44, #4a3c2c); border: 3px solid #d9b45a; box-shadow: 0 3px 0 #8a6220, 0 4px 10px rgba(0, 0, 0, .4);
+}
+.m-cardview-arrow:hover:not(:disabled), .m-cardview-arrow:focus-visible { filter: brightness(1.2); outline: 2px solid #ffcf6b; outline-offset: 2px; }
+.m-cardview-arrow:disabled { opacity: .3; cursor: default; }
+.m-cardview-count { margin-left: .8em; font-family: inherit; font-size: .85em; color: #8a7a62; }
 .m-cardview { --rare: #a7784a; width: min(92%, 46em); display: grid; grid-template-columns: 17em 1fr; gap: 1.3em; padding: 1.2em 1.4em; text-align: left; }
 .m-cardview-pic { border: .35em solid var(--rare); border-radius: 10px; overflow: hidden; box-shadow: 0 0 1em color-mix(in srgb, var(--rare) 60%, transparent); align-self: start; }
 .m-cardview-pic img { display: block; width: 100%; aspect-ratio: 1; }
@@ -810,6 +820,11 @@
   .m-cardview { grid-template-columns: 1fr; justify-items: center; text-align: left; max-height: 80vh; overflow: auto; margin-top: 3em; }
   .m-cardview-pic { width: 11em; }
   .m-cardpop .m-cardview { margin-top: 0; max-height: none; overflow: visible; } /* 角の飾りの分だけはみ出してスクロールバーが出るので、重ねるときはスクロールさせない */
+  /* 縦持ちでは横に並べる幅が無いので、矢印はカードの絵の両脇に重ねる */
+  .m-cardview-row { gap: 0; }
+  .m-cardview-arrow { position: absolute; z-index: 2; top: 6.5em; width: 2.1em; height: 2.1em; font-size: 1.1em; }
+  .m-cardview-arrow.prev { left: 1%; }
+  .m-cardview-arrow.next { right: 1%; }
 }
 
 /* 画面の切り替えの幕（黒か白）。閉じるのは FADE_OUT_MS、開くのは FADE_IN_MS（transition.ts）と合わせる */
@@ -878,7 +893,9 @@ button.m-item:hover { filter: brightness(1.06); transform: translateY(-2px); }
 .m-shop-row h3 { margin: 0; }
 .m-shop-row .m-note { margin: .2em 0 0; }
 .m-shop-row .big-button { display: grid; line-height: 1.2; }
-.m-shop-row .big-button small { font-size: .7em; }
+/* ボタンの中の値段：説明文用の暗い字の色と、品の絵用の大きさ（img 2.6em）が効いて、緑のボタンの上で読めなかった。明るい字にし、コインは字の大きさに合わせる */
+.m-shop-row .big-button small { display: flex; align-items: center; justify-content: center; gap: .15em; margin-top: .15em; font-size: .85em; font-weight: 900; color: #ffe9a8; text-shadow: 0 1px 0 rgba(0, 0, 0, .55); }
+.m-shop-row .big-button small .m-coin { height: 1.2em; width: auto; margin: 0; }
 /* 品の絵。持ち枠のポーチには、いまの枠の数を札で重ねる */
 .m-shop-icon { display: block; width: 100%; height: 4.4em; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(60, 35, 10, .35)); }
 div.m-shop-icon { position: relative; filter: none; }
@@ -887,7 +904,7 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
   position: absolute; right: -.3em; bottom: -.2em; padding: 0 .45em; border-radius: 999px; font-weight: 900; line-height: 1.5;
   color: #fff3a8; background: #5a3a14; box-shadow: 0 0 0 2px #dcb04e;
 }
-.m-shop-count small { font-size: .8em; opacity: .85; }
+.m-shop-row .m-shop-count small { font-size: .8em; opacity: .85; color: inherit; }
 /* 束から出るカード：買う品と見分けるため、束の行の下に折りたたみ、開くと一段へこんだ枠に出す */
 .m-shop-peek { margin: 0 0 .2em 6em; border-bottom: 2px dashed rgba(168, 119, 42, .4); padding-bottom: .5em; }
 .m-shop-peek summary { display: inline-block; cursor: pointer; padding: .15em .9em; margin-top: .3em; border-radius: 999px; font-size: .85em; font-weight: 900; color: #6b4a1e; background: rgba(168, 119, 42, .15); list-style: none; }
@@ -1260,7 +1277,7 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
   .m-menu-btn small, .m-menu-btn:not(.main):not(.exam):not(.book) small { font-size: max(12px, .8em); }
   /* 2列のボタンは、名前（「ギルドカード」）が1行に収まるよう、左右の余白と絵との間を詰める */
   .m-menu-btn:not(.main):not(.exam):not(.book) { padding-left: .55em; padding-right: .55em; column-gap: .45em; }
-  .m-shop-row .big-button small { font-size: max(12px, .7em); }
+  .m-shop-row .big-button small { font-size: max(12px, .85em); }
   .m-side-label { font-size: max(12px, .8em); }
   .m-item-when { font-size: max(12px, .8em); }
   .m-note { font-size: max(12px, .85em); }
