@@ -249,7 +249,7 @@ function enter() {
   const fee = entryFee(r, r.league);
   // お試しは、払った時点で使ったことにする（読み込み直して、もう一度お試しにできないように）
   ctx.persist({ ...s, money: s.money - fee, arena: { ...r, trialUsed: true } });
-  if (fee) playSe('coin');
+  if (fee) playSe('buy');
   const seed = (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
   const base = startTournament(r.league, seed, ctx.save().seen, ctx.allow);
   // 待っているあいだに読み込み直しても、NPCだけの大会として続けられるよう先に残す
@@ -577,14 +577,21 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
         callout(seats, line);
         if (reversal && fx) {
           playSe('examReady');
+          playSe('cheer');
           void slamWord('reversal', 1100);
-        } else if (reaction === 'fast-me' && fx) void slamWord('fastest', 900);
+        } else if (reaction === 'fast-me' && fx) {
+          playSe('cheer');
+          void slamWord('fastest', 900);
+        }
         await wait(fx ? 900 : 250);
       },
     },
   });
   // 予選・決勝の始めの書き文字（続きから始めるときは出さない）
-  if (!done) void wait(30).then(() => slamWord(final ? 'final' : 'prelim', 1300));
+  if (!done) {
+    playSe('gong');
+    void wait(30).then(() => slamWord(final ? 'final' : 'prelim', 1300));
+  }
   await out;
   seats.timers.forEach(clearTimeout);
   seats.el.remove();

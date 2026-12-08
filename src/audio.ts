@@ -1,4 +1,4 @@
-// 音楽と効果音。素材は OpenGameArt の CC0 と、正解・攻撃が当たった・クリティカル・敵の攻撃を食らった・敵を倒した・ボスが起き上がる・カードや賞金を受け取る・倒れる・コレクションブックを開く・白い空間へ行く音は効果音ラボ（作者・元のページは下の一覧と docs/audio.html）
+// 音楽と効果音。素材は OpenGameArt の CC0 と効果音ラボ（どの音がどちらかは下の一覧の license。作者・元のページは下の一覧と docs/audio.html）
 // ランクアップ・昇格試験を受けられる・ルートコーズ撃破・レアカードの音は、このゲームのために書いた曲。オーケストラの音色 FluidR3_GM（MIT）で鳴らして書き出した
 // 効果音ラボの規約：クレジットは任意。加工した音の配布と、音を自由に鳴らせる効果音集にすることは禁止。
 // なので効果音ラボの音はダウンロードしたまま入れ、音量はここの volume で合わせる（docs/audio.html は手元で聴く用で、公開しない）
@@ -65,6 +65,15 @@ export const SOUNDS = {
   rareCard: { file: 'audio/se/rare_card.mp3', use: '★4・★5のカードを手に入れる', name: 'レアカードのきらめき', ...ORIGINAL, volume: 0.4 },
   aura: { file: 'audio/se/オーラ2.mp3', use: 'オープニングで白い空間へ行く（画面が白くなる）', name: 'オーラ2', ...LAB, page: 'https://soundeffect-lab.info/sound/battle/battle2.html', volume: 0.6 },
   lose: { file: 'audio/se/ガラスが割れる1.mp3', use: '倒れる・試験に落ちる', name: 'ガラスが割れる1', ...LAB_BATTLE, volume: 0.8 },
+  heal: { file: 'audio/se/回復魔法2.mp3', use: 'HPが回復する・敵が自動で修復する', name: '回復魔法2', ...LAB_BATTLE, volume: 0.6 },
+  guard: { file: 'audio/se/金属タイトル表示2.mp3', use: 'ダメージを防ぐ（リトライ・レビュー・踏みとどまる）・ボスに攻撃が効かない', name: '金属タイトル表示2', ...LAB_ANIME, volume: 0.6 },
+  hard: { file: 'audio/se/重力魔法1.mp3', use: '連続正解で難問が来る', name: '重力魔法1', ...LAB_BATTLE, volume: 0.5 },
+  relic: { file: 'audio/se/キラッ2.mp3', use: '遺物が効く', name: 'キラッ2', ...LAB_ANIME, volume: 0.7 },
+  appear: { file: 'audio/se/敵ユニット出現.mp3', use: '戦闘で敵が現れる', name: '敵ユニット出現', ...LAB, page: 'https://soundeffect-lab.info/sound/battle/battle2.html', volume: 0.6 },
+  buy: { file: 'audio/se/レジスターで精算.mp3', use: '交換所・行商人で買う・闘技場の挑戦料を払う', name: 'レジスターで精算', ...LAB, page: 'https://soundeffect-lab.info/sound/various/', volume: 0.6 },
+  flip: { file: 'audio/se/カードをめくる.mp3', use: '束を開けてカードがめくれる', name: 'カードをめくる', ...LAB, page: 'https://soundeffect-lab.info/sound/various/various3.html', volume: 0.9 },
+  gong: { file: 'audio/se/試合開始のゴング.mp3', use: '闘技場の予選・決勝が始まる', name: '試合開始のゴング', ...LAB_ANIME, volume: 0.6 },
+  cheer: { file: 'audio/se/スタジアムの歓声1.mp3', use: '闘技場で逆転する・最速で答える', name: 'スタジアムの歓声1', ...LAB, page: 'https://soundeffect-lab.info/sound/voice/people.html', volume: 0.5 },
 } satisfies Record<string, SoundDef>;
 export type SoundId = keyof typeof SOUNDS;
 

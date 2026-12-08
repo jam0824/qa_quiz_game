@@ -541,6 +541,7 @@ async function showQuestion() {
     rampedCount++;
     // 敵のHPの棒にかからないよう、戦場のまん中より少し上に出す（棒の下に潜って字が切れていた。22回目のプレイテスト）
     const c = centerOf(field);
+    playSe('hard');
     popText(pops, `${state!.streak}問連続正解！ 難問！`, c.x, c.top + c.height * 0.42, 'rule-pop streak');
   }
   // 読み込み直す前に問題文がもう出ていたら、作戦は選び直させず（保存した作戦のまま）、残り時間から続ける
@@ -918,6 +919,7 @@ function fireRelic(id: RelicId, what?: string) {
   button.classList.add('fired');
   icon?.classList.add('fired');
   if (!what) return;
+  playSe('relic');
   // 戦場の右下（遺物のボタンのすぐ上）に出す。戦場の中に置くので、解説が出て戦場が縮んでも、解説の文にはかからない。続けて効いたら上へ積む
   const toast = document.createElement('div');
   toast.className = 'relic-toast';
@@ -1300,6 +1302,7 @@ async function submit(response: Response, chosen: HTMLButtonElement | null) {
       opts?.onUseItem?.('retry');
     }
     const c = centerOf(field);
+    playSe('guard');
     popText(pops, `${by}！ ダメージなし`, c.left + c.width * 0.2, c.top + c.height * 0.45, 'item-pop');
     if (chosen) {
       chosen.disabled = true;
@@ -1506,7 +1509,10 @@ async function playOutcome() {
     }
     popText(pops, String(r.damageToEnemy), e.x + e.width * 0.14, e.y - e.height * 0.1, `damage big${r.critical ? ' critical' : ''}`);
     if (r.assertion) fireRelic('assertion', `ダメージ+${r.assertion}`);
-    if (r.blocked) popText(pops, '効いてない！ 2問続けて正解しよう', e.x, e.y + e.height * 0.12, 'rule-pop');
+    if (r.blocked) {
+      playSe('guard');
+      popText(pops, '効いてない！ 2問続けて正解しよう', e.x, e.y + e.height * 0.12, 'rule-pop');
+    }
     // 一度だけ起き上がるボスは、いったんHPを0まで減らして見せてから起き上がらせる
     if (r.revived) setBar('enemyFill', 'enemyLag', 0);
     else updateBars();
@@ -1516,6 +1522,7 @@ async function playOutcome() {
       setBar('hpFill', 'hpLag', before / state!.config.playerMaxHp);
       $('hpText').textContent = `${before} / ${state!.config.playerMaxHp}`;
       const hp = centerOf($('hpFill').parentElement!);
+      playSe('heal');
       popText(pops, `+${r.healed}`, hp.left + hp.width * 0.3, hp.y - hp.height * 1.5, 'heal-pop');
     }
     showCombo(r.streak);
@@ -1589,10 +1596,12 @@ async function enemyStrike(damage: number, line: string, regen = 0) {
   // 背水で守っていて、HPが尽きるところを踏みとどまった
   if (state?.lastResult?.heldOn) {
     const c = centerOf(field);
+    playSe('guard');
     popText(pops, '踏みとどまった！', c.x, c.top + c.height * 0.55, 'rule-pop held-pop');
   }
   if (regen) {
     const plate = centerOf(enemyPlate);
+    playSe('heal');
     popText(pops, `+${regen} 自動で修復`, plate.x, plate.y + plate.height * 0.8, 'heal-pop');
   }
   updateBars();
@@ -1916,6 +1925,8 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
     await wait(250);
     enemyImg.classList.remove('hidden-enemy');
     enemyImg.classList.add('glitch');
+    // 宝箱などの部屋の1問勝負は、敵が出てくるわけではないので鳴らさない
+    if (!back && !o.roomQuiz) playSe('appear');
     await wait(450);
     enemyImg.classList.remove('glitch');
     enemyPlate.hidden = false;

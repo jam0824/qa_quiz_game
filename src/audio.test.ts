@@ -46,6 +46,18 @@ describe('音の一覧', () => {
     for (const s of [SOUNDS.revive, SOUNDS.card, SOUNDS.coin, SOUNDS.lose]) expect(s.license, s.file).toBe('効果音ラボの利用規約');
   });
 
+  it('回復・防いだ・難問・遺物・敵が出る・買う・カードをめくる・試合開始・歓声の音は、効果音ラボの音を加工しない mp3 のまま使う', () => {
+    const want = {
+      heal: '回復魔法2', guard: '金属タイトル表示2', hard: '重力魔法1', relic: 'キラッ2', appear: '敵ユニット出現',
+      buy: 'レジスターで精算', flip: 'カードをめくる', gong: '試合開始のゴング', cheer: 'スタジアムの歓声1',
+    } as const;
+    for (const [id, name] of Object.entries(want)) {
+      const s = SOUNDS[id as keyof typeof want];
+      expect(s.file, id).toBe(`audio/se/${name}.mp3`);
+      expect(s.license, id).toBe('効果音ラボの利用規約');
+    }
+  });
+
   it('敵を倒した音は効果音ラボの「聖魔法」を、加工しない mp3 のまま使う', () => {
     expect(SOUNDS.defeat.file).toBe('audio/se/聖魔法.mp3');
     expect(SOUNDS.defeat.license).toBe('効果音ラボの利用規約');

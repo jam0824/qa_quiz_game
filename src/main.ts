@@ -1104,6 +1104,7 @@ function stopTools(run: Run, first: boolean, reshow: (healed: Run) => void): Too
   return [
     ...(save.items.includes('firstaid') && run.hp < MAX_HP ? [['aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, () => {
       persist(useItem(save, 'firstaid'));
+      playSe('heal');
       reshow(healRun(run, FIRST_AID_HP));
     }] as const] : []),
     ...(save.items.includes('snapshot') ? [['snap', `${ITEMS.snapshot.name}を残して帰る`, () => snapHome(run)] as const] : []),
@@ -1776,6 +1777,7 @@ function shop(line = pick(SHOP_LINES)) {
     pack: () => {
       const r = buyPack(save);
       if (!r) return;
+      playSe('buy');
       persist(r.save);
       // 空き枠に全部入るなら、はじめから枠へ入れておく（入った枠のカードがめくれて出る）
       const start = startArrange(save, r.drawn.length);
@@ -1792,6 +1794,7 @@ function shop(line = pick(SHOP_LINES)) {
       ok: () => {
         const s = buyInvite(save);
         if (!s) return;
+        playSe('buy');
         persist(s);
         shop('闘技場の招待状、お買い上げありがとうございます。ギルドのメニューに「ギルド闘技場」が出ていますよ。');
       },
@@ -1799,12 +1802,14 @@ function shop(line = pick(SHOP_LINES)) {
     map: () => {
       const s = buyMap(save);
       if (!s) return;
+      playSe('buy');
       persist(s);
       shop('古い地図、お買い上げありがとうございます。世界地図に、地下迷宮の入口を書きこんでおきますね。');
     },
     slot: () => {
       const s = buySlot(save);
       if (!s) return;
+      playSe('buy');
       persist(s);
       shop(`持ち枠が ${save.slots}枠 になりました。持っていけるカードが1枚増えますね。`);
     },
@@ -1848,7 +1853,11 @@ function packOpen(a: Arrange, { fresh, sel }: { fresh?: number[]; sel?: Spot } =
     </div>`)}`, {
     fill: () => packOpen(fillEmpty(a)),
     ok: () => (left.length ? confirmSellLeft(a) : finishPack(a)),
-  }, () => enableDrag((from, to) => packOpen(moveCard(a, from, to)), at => packOpen(a, { sel: at })));
+  }, () => {
+    enableDrag((from, to) => packOpen(moveCard(a, from, to)), at => packOpen(a, { sel: at }));
+    // めくれる1枚ごとに鳴らす（CSS の m-flip と同じ 0.22秒おき）
+    if (fresh) for (let i = 0; i < (a.tray.length || fresh.length); i++) setTimeout(() => playSe('flip'), i * 220);
+  });
 }
 
 /** 並びを決めて交換所へ戻る。売ったカードがあれば、店の人が引き取ってお金を渡す */
@@ -2209,6 +2218,7 @@ function rewardButtons(next: Delve): Choice[] {
   return rewardOptions(save).map(k => [k, label[k], '', () => {
     const got = takeReward(save, next, k);
     persist(got.save);
+    if (k === 'heal') playSe('heal');
     if (got.item) cardPops.push({ got: 'item', id: got.item, title: `「${ITEMS[got.item].name}」を拾った！` });
     delveBetween(got.delve, got.item
       ? dline('rewardItem', DL.REWARD_ITEM)(ITEMS[got.item].name)
@@ -2386,7 +2396,10 @@ function delveBetween(d: Delve, line: GoddessLine) {
   // 迷宮の主の手前では、休憩所で1回だけ回復する（読み込み直しや応急手当で描き直しても、2回は効かない）
   const here: Delve = lordNext ? restBeforeLord(d) : { ...d, ...doorsFor(d) };
   // 迷宮の主の手前に着いたときは、休憩所で回復したあとのHPを言う台詞にする（前の階の台詞のままだと、回復前の数字やお金の話になっていた）
-  if (lordNext && !d.lordRested) line = dline('lordFront', DL.LORD_FRONT)(here.hp);
+  if (lordNext && !d.lordRested) {
+    line = dline('lordFront', DL.LORD_FRONT)(here.hp);
+    playSe('heal');
+  }
   storeJourney({ kind: 'dungeon', step: 'between', delve: here });
   const max = delveMaxHp(here);
   const canAid = save.items.includes('firstaid') && here.hp < max;
@@ -2420,6 +2433,7 @@ function delveBetween(d: Delve, line: GoddessLine) {
     ${talk(...line)}`, {
     aid: () => {
       persist(useItem(save, 'firstaid'));
+      playSe('heal');
       const hp = Math.min(max, here.hp + FIRST_AID_HP);
       delveBetween({ ...here, hp }, [`応急手当でHPが ${hp} になったよ。`, 'smile']);
     },
@@ -2541,6 +2555,7 @@ function restRoom(d: Delve) {
       }] as const] : []),
       ['rest', `休む（HP +${REST_HEAL}）`, '', () => {
         const after = restHeal(d);
+        playSe('heal');
         leaveRoom(after, n => dline('rested', DL.RESTED)(n.hp));
       }],
     ],
@@ -2656,6 +2671,7 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO)) {
     handlers[`item${i}`] = () => {
       const got = buyShopItem(save, d, i);
       if (!got) return;
+      playSe('buy');
       persist(got.save);
       storeJourney({ kind: 'dungeon', step: 'room', delve: got.delve });
       shopRoom(got.delve, `${ITEMS[id].name}じゃな、毎度あり！ 大事に使うんじゃぞ。`);
@@ -2668,6 +2684,7 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO)) {
     handlers.relic = () => {
       const got = buyShopRelic(d);
       if (!got) return;
+      playSe('buy');
       storeJourney({ kind: 'dungeon', step: 'room', delve: got });
       shopRoom(got, `${RELICS[r].name}に目をつけるとは、おぬし、なかなか分かっとるのう！ 毎度あり！`);
     };
@@ -3034,7 +3051,7 @@ function offerView(c: Card) {
     buy: () => {
       const s = crow ? buyCrowCard(save) : buyClue(save, c);
       if (!s) return;
-      playSe('coin');
+      playSe('buy');
       persist(s);
       if (!crow) return showHint(c, clueLine(save, c));
       cardPops.push({ card: c, mode: 'got' });
