@@ -79,6 +79,8 @@ const SCREEN_MUSIC: Record<string, MusicId> = {
   map: 'map', quests: 'map', accept: 'map', resume: 'map',
   boss: 'boss',
   delve: 'dungeon', void: 'dungeon',
+  // 闘技場：入口・説明・記録は明るい曲、入場と予選の結果は試験の曲を続ける（結果は勝てば勝利の曲）
+  arena: 'title', 'arena-talk': 'title', 'arena-records': 'title', 'arena-entrance': 'exam', 'arena-prelim': 'exam',
 };
 
 /** その画面で流す曲。講座や結果のように、前の曲を続ける画面では undefined */
@@ -89,7 +91,7 @@ export const screenMusic = (screen: string): MusicId | undefined =>
 /** 戦闘で流す曲。dungeon は地下迷宮の階（主の階はボスの曲） */
 export function battleMusic(kind: BattleKind, dungeon = false): MusicId {
   if (kind === 'boss' || kind === 'final') return 'boss';
-  if (kind === 'exam' || kind === 'check') return 'exam';
+  if (kind === 'exam' || kind === 'check' || kind === 'arena') return 'exam';
   return dungeon ? 'dungeon' : 'battle';
 }
 

@@ -1,0 +1,461 @@
+import { describe, it, expect } from 'vitest';
+import {
+  LEAGUES, LEAGUE_IDS, CONTESTANTS, PLAYER, PRELIM_QUESTIONS, FINAL_QUESTIONS, SEATS, FINALISTS, ROOT_IDS,
+  scoreOf, limitOf, npcAnswer, startTournament, markOf, roundRows, finalists, placing, settle, newArena, arenaOf,
+  canEnter, entryFee, contestant, questionOf, seededRng, recordTimes, SHORT_NAMES,
+  type Tournament, type Mark, type ArenaRecord,
+} from './arena';
+import { TITLES, TITLE_IDS, titleOf, wearable } from './arenaTitles';
+import { ALL_QUESTIONS } from './pool';
+import { formOf } from './forms';
+import { difficulty } from './difficulty';
+import { createBattle, DEFAULT_CONFIG } from './battle';
+
+const ok = (elapsed = 3): Mark => ({ correct: true, elapsed });
+const ng = (elapsed = 8): Mark => ({ correct: false, elapsed });
+
+/** 自分の答えを全部入れた大会。marks は予選8問＋決勝6問の順 */
+function played(t: Tournament, marks: Mark[]): Tournament {
+  return { ...t, player: marks };
+}
+
+describe('点の付け方', () => {
+  it('正解は、答えるのが速いほど高く、50〜100点', () => {
+    expect(scoreOf(ok(0), 20, false)).toBe(100);
+    expect(scoreOf(ok(10), 20, false)).toBe(75);
+    expect(scoreOf(ok(20), 20, false)).toBe(50);
+  });
+
+  it('点は切り捨てる', () => {
+    expect(scoreOf(ok(1), 30, false)).toBe(98); // 100×(1−1/30/2)=98.33
+  });
+
+  it('まちがい・時間切れは0点', () => {
+    expect(scoreOf(ng(1), 20, false)).toBe(0);
+    expect(scoreOf({ correct: false, elapsed: 20, timedOut: true }, 20, false)).toBe(0);
+  });
+
+  it('決勝は1.5倍', () => {
+    expect(scoreOf(ok(10), 20, true)).toBe(112); // 75×1.5=112.5
+  });
+});
+
+describe('大会の組み立て', () => {
+  it('8つの席に、自分と組の相手7人が座る', () => {
+    for (const league of LEAGUE_IDS) {
+      const t = startTournament(league, 42, {});
+      expect(t.seats).toHaveLength(SEATS);
+      expect(t.seats.filter(s => s === PLAYER)).toHaveLength(1);
+      const others = t.seats.filter(s => s !== PLAYER);
+      expect(new Set(others).size).toBe(7);
+      for (const id of others) expect(LEAGUES[league].seats).toContain(id);
+    }
+  });
+
+  it('予選8問と決勝6問を、重ならずに選ぶ', () => {
+    const t = startTournament('system', 7, {});
+    expect(t.questions).toHaveLength(PRELIM_QUESTIONS + FINAL_QUESTIONS);
+    expect(new Set(t.questions).size).toBe(t.questions.length);
+  });
+
+  it('同じ乱数の種なら、同じ席と問題になる（読み込み直しても変わらない）', () => {
+    expect(startTournament('integration', 99, {})).toEqual(startTournament('integration', 99, {}));
+  });
+
+  it('単体組は4択と○×だけ、難しい問題は出さない', () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const t = startTournament('unit', seed, {});
+      for (const id of t.questions) {
+        const q = questionOf(id);
+        expect(['ox', 'choice']).toContain(formOf(q));
+        expect(difficulty(id)).not.toBe('hard');
+      }
+    }
+  });
+
+  it('言の葉の書庫の用語の問題も出る', () => {
+    const genres = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) for (const id of startTournament('integration', seed, {}).questions) genres.add(questionOf(id).genre);
+    expect(genres.has('terms')).toBe(true);
+  });
+
+  it('まだ答えていない問題を先に選ぶ', () => {
+    const seen = Object.fromEntries(ALL_QUESTIONS.filter((_, i) => i % 2 === 0).map(q => [q.id, { n: 1, ok: true }]));
+    const t = startTournament('system', 3, seen);
+    expect(t.questions.every(id => !seen[id])).toBe(true);
+  });
+
+  it('出せない答え方の問題は除く', () => {
+    const t = startTournament('system', 5, {}, q => formOf(q) !== 'multi');
+    expect(t.questions.some(id => formOf(questionOf(id)) === 'multi')).toBe(false);
+  });
+});
+
+describe('相手（NPC）の答え', () => {
+  const q = ALL_QUESTIONS.find(x => x.genre === 'design' && x.type === 'choice')!;
+
+  it('同じ乱数なら同じ答えになる', () => {
+    const c = contestant('npc_boundary');
+    expect(npcAnswer(c, q, 20, seededRng(1))).toEqual(npcAnswer(c, q, 20, seededRng(1)));
+  });
+
+  it('答える時間は制限時間の中', () => {
+    for (const c of CONTESTANTS) {
+      for (let i = 0; i < 30; i++) {
+        const m = npcAnswer(c, q, 20, seededRng(i));
+        expect(m.elapsed).toBeGreaterThan(0);
+        expect(m.elapsed).toBeLessThanOrEqual(20);
+        if (m.timedOut) expect(m.correct).toBe(false);
+      }
+    }
+  });
+
+  it('得意な分野の問題は、正解しやすい', () => {
+    const c = contestant('npc_boundary');
+    const other = ALL_QUESTIONS.find(x => x.genre === 'agile' && x.type === 'choice' && difficulty(x.id) === difficulty(q.id))!;
+    const rate = (qq: typeof q) => Array.from({ length: 400 }, (_, i) => npcAnswer(c, qq, 20, seededRng(i)).correct).filter(Boolean).length;
+    expect(rate(q)).toBeGreaterThan(rate(other));
+  });
+
+  it('上の組の相手ほど強い（平均の点が高い）', () => {
+    const avg = (league: keyof typeof LEAGUES) => {
+      let sum = 0, n = 0;
+      for (const id of LEAGUES[league].seats) {
+        for (let i = 0; i < 60; i++) {
+          const qq = ALL_QUESTIONS[(i * 37) % ALL_QUESTIONS.length];
+          sum += scoreOf(npcAnswer(contestant(id), qq, 20, seededRng(i)), 20, false);
+          n++;
+        }
+      }
+      return sum / n;
+    };
+    expect(avg('integration')).toBeGreaterThan(avg('unit'));
+    expect(avg('system')).toBeGreaterThan(avg('integration'));
+  });
+
+  it('どの相手にも、席に出す4文字までの短い呼び名がある', () => {
+    for (const c of CONTESTANTS) {
+      expect(SHORT_NAMES[c.id]).toBeTruthy();
+      expect([...SHORT_NAMES[c.id]].length).toBeLessThanOrEqual(4);
+    }
+  });
+
+  it('総合組には、倒したルートコーズ10体が出てくる', () => {
+    expect(ROOT_IDS).toHaveLength(10);
+    for (const id of ROOT_IDS) expect(LEAGUES.system.seats).toContain(id);
+  });
+
+  it('席の答えは、大会の種と席と問題で決まる', () => {
+    const t = startTournament('unit', 11, {});
+    const npc = t.seats.find(s => s !== PLAYER)!;
+    expect(markOf(t, npc, 3)).toEqual(markOf({ ...t }, npc, 3));
+  });
+});
+
+describe('予選と決勝', () => {
+  const base = startTournament('unit', 21, {});
+
+  it('予選の順位は、点 → 正解の数 → 答えた時間の合計の順に決める', () => {
+    const t = played(base, Array.from({ length: PRELIM_QUESTIONS }, () => ok(0.1)));
+    const rows = roundRows(t, 'prelim');
+    expect(rows).toHaveLength(SEATS);
+    for (let i = 1; i < rows.length; i++) {
+      const a = rows[i - 1], b = rows[i];
+      const order = a.points - b.points || a.correct - b.correct || b.time - a.time;
+      expect(order).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('全問ほぼ0秒で正解すれば、予選は1位', () => {
+    const t = played(base, Array.from({ length: PRELIM_QUESTIONS }, () => ok(0.1)));
+    expect(roundRows(t, 'prelim')[0].id).toBe(PLAYER);
+  });
+
+  it('予選の上位4人が決勝に進む', () => {
+    const t = played(base, Array.from({ length: PRELIM_QUESTIONS }, () => ok(0.1)));
+    const f = finalists(t);
+    expect(f).toHaveLength(FINALISTS);
+    expect(f).toEqual(roundRows(t, 'prelim').slice(0, FINALISTS).map(r => r.id));
+  });
+
+  it('決勝は予選の点を持ち越さない', () => {
+    const t = played(base, [...Array.from({ length: PRELIM_QUESTIONS }, () => ok(0.1)), ...Array.from({ length: FINAL_QUESTIONS }, () => ng())]);
+    const rows = roundRows(t, 'final');
+    expect(rows).toHaveLength(FINALISTS);
+    expect(rows.find(r => r.id === PLAYER)!.points).toBe(0);
+  });
+
+  it('予選で落ちたら、5〜8位を予選の順位で付ける', () => {
+    const t = played(base, Array.from({ length: PRELIM_QUESTIONS }, () => ng()));
+    const p = placing(t);
+    expect(p.place).toBeGreaterThanOrEqual(5);
+    expect(p.finalist).toBe(false);
+  });
+
+  it('決勝まで答えたら、決勝の順位が1〜4位', () => {
+    const t = played(base, [...Array.from({ length: PRELIM_QUESTIONS }, () => ok(0.1)), ...Array.from({ length: FINAL_QUESTIONS }, () => ok(0.1))]);
+    const p = placing(t);
+    expect(p.place).toBe(1);
+    expect(p.finalist).toBe(true);
+  });
+});
+
+describe('挑戦料', () => {
+  it('上の組ほど高い', () => {
+    const used = { ...newArena(), trialUsed: true };
+    expect(entryFee(used, 'integration')).toBeGreaterThan(entryFee(used, 'unit'));
+    expect(entryFee(used, 'system')).toBeGreaterThan(entryFee(used, 'integration'));
+  });
+
+  it('最初の1回はお試しで無料', () => {
+    expect(entryFee(newArena(), 'unit')).toBe(0);
+    expect(entryFee({ ...newArena(), trialUsed: true }, 'unit')).toBe(LEAGUES.unit.fee);
+  });
+
+  it('賞金が足りなければ挑めない', () => {
+    const rec = { ...newArena(), trialUsed: true };
+    expect(canEnter(rec, LEAGUES.unit.fee - 1)).toBe(false);
+    expect(canEnter(rec, LEAGUES.unit.fee)).toBe(true);
+  });
+});
+
+/** 決まった順位で大会を終えた形を作る（席の答えはそのまま、自分の答えで順位を作る） */
+function finish(rec: ArenaRecord, league: ArenaRecord['league'], how: 'win' | 'second' | 'out' | 'perfect', seed = 5) {
+  const t0 = startTournament(league, seed, {});
+  let marks: Mark[];
+  if (how === 'win' || how === 'perfect') marks = Array.from({ length: PRELIM_QUESTIONS + FINAL_QUESTIONS }, () => ok(0.1));
+  else if (how === 'out') marks = Array.from({ length: PRELIM_QUESTIONS }, () => ng());
+  else marks = [...Array.from({ length: PRELIM_QUESTIONS }, () => ok(0.1)), ...Array.from({ length: FINAL_QUESTIONS }, () => ng())];
+  return settle(rec, played(t0, marks));
+}
+
+describe('組の上がり下がり', () => {
+  it('優勝したら1つ上の組へ', () => {
+    const r = finish({ ...newArena(), league: 'unit' }, 'unit', 'win');
+    expect(r.record.league).toBe('integration');
+    expect(r.promoted).toBe('integration');
+  });
+
+  it('総合組で優勝しても、それより上は無い', () => {
+    const r = finish({ ...newArena(), league: 'system' }, 'system', 'win');
+    expect(r.record.league).toBe('system');
+    expect(r.promoted).toBeUndefined();
+  });
+
+  it('2回続けて予選で落ちたら1つ下の組へ', () => {
+    const a = finish({ ...newArena(), league: 'integration' }, 'integration', 'out');
+    expect(a.record.league).toBe('integration');
+    const b = finish(a.record, 'integration', 'out', 6);
+    expect(b.record.league).toBe('unit');
+    expect(b.demoted).toBe('unit');
+  });
+
+  it('単体組より下には下がらない', () => {
+    const a = finish(newArena(), 'unit', 'out');
+    const b = finish(a.record, 'unit', 'out', 6);
+    expect(b.record.league).toBe('unit');
+    expect(b.demoted).toBeUndefined();
+  });
+
+  it('いちばん上まで行った組を覚える', () => {
+    const r = finish({ ...newArena(), league: 'integration', best: 'integration' }, 'integration', 'win');
+    expect(r.record.best).toBe('system');
+  });
+});
+
+describe('戦績', () => {
+  it('出た回数・優勝・連覇・最高点を数える', () => {
+    let rec = newArena();
+    rec = finish(rec, 'unit', 'win').record;
+    rec = finish({ ...rec, league: 'unit' }, 'unit', 'win', 9).record;
+    expect(rec.entries).toBe(2);
+    expect(rec.wins).toBe(2);
+    expect(rec.streak).toBe(2);
+    expect(rec.bestStreak).toBe(2);
+    expect(rec.bestScore).toBeGreaterThan(0);
+    rec = finish(rec, 'integration', 'out').record;
+    expect(rec.streak).toBe(0);
+    expect(rec.bestStreak).toBe(2);
+  });
+
+  it('お試しを使ったことを覚える', () => {
+    expect(finish(newArena(), 'unit', 'out').record.trialUsed).toBe(true);
+  });
+
+  it('分野ごとに正解した数を数える', () => {
+    const t = played(startTournament('unit', 5, {}), Array.from({ length: PRELIM_QUESTIONS + FINAL_QUESTIONS }, () => ok(0.1)));
+    const rec = settle(newArena(), t).record;
+    const total = Object.values(rec.genre).reduce((a, b) => a + (b ?? 0), 0);
+    expect(total).toBe(PRELIM_QUESTIONS + FINAL_QUESTIONS);
+  });
+
+  it('答えた秒数を、答え方ごとに残す（あとで本物の転生者のゴーストに使う）', () => {
+    const t = played(startTournament('unit', 5, {}), Array.from({ length: PRELIM_QUESTIONS }, () => ng(4)));
+    const times = recordTimes({}, t);
+    const n = Object.values(times).reduce((a, b) => a + (b?.n ?? 0), 0);
+    expect(n).toBe(PRELIM_QUESTIONS);
+  });
+});
+
+describe('称号', () => {
+  it('33個あり、名前がかぶらない', () => {
+    expect(TITLE_IDS).toHaveLength(33);
+    expect(new Set(TITLE_IDS.map(id => TITLES[id].name)).size).toBe(33);
+  });
+
+  it('隠しの称号は3つ', () => {
+    expect(TITLE_IDS.filter(id => TITLES[id].hidden)).toHaveLength(3);
+  });
+
+  it('組×順位：単体組で優勝すると、精鋭と覇者とファーストリリース', () => {
+    const r = finish(newArena(), 'unit', 'win');
+    expect(r.earned).toEqual(expect.arrayContaining(['unit-final', 'unit-win', 'first-win']));
+    expect(r.earned).not.toContain('unit-second');
+  });
+
+  it('準優勝なら次席', () => {
+    // 決勝で自分が2位になる大会を探して確かめる
+    let found = false;
+    for (let seed = 1; seed < 200 && !found; seed++) {
+      const t0 = startTournament('unit', seed, {});
+      for (const k of [1, 2, 3, 4, 5]) {
+        const t = played(t0, [...Array.from({ length: PRELIM_QUESTIONS }, () => ok(0.1)), ...Array.from({ length: FINAL_QUESTIONS }, (_, i) => (i < k ? ok(3) : ng()))]);
+        if (placing(t).place !== 2) continue;
+        const r = settle(newArena(), t);
+        expect(r.earned).toEqual(expect.arrayContaining(['unit-second', 'unit-final']));
+        expect(r.earned).not.toContain('unit-win');
+        found = true;
+        break;
+      }
+    }
+    expect(found).toBe(true);
+  });
+
+  it('全問正解で優勝するとオールグリーン', () => {
+    expect(finish(newArena(), 'unit', 'perfect').earned).toContain('perfect');
+  });
+
+  it('一度取った称号はもう一度は数えない', () => {
+    const a = finish(newArena(), 'unit', 'win');
+    const b = finish({ ...a.record, league: 'unit' }, 'unit', 'win', 9);
+    expect(b.earned).not.toContain('unit-win');
+    expect(b.record.titles.filter(id => id === 'unit-win')).toHaveLength(1);
+  });
+
+  it('3回続けて優勝すると安定稼働', () => {
+    let rec = newArena();
+    let earned: string[] = [];
+    for (const seed of [1, 2, 3]) {
+      const r = finish({ ...rec, league: 'unit' }, 'unit', 'win', seed);
+      rec = r.record;
+      earned = [...earned, ...r.earned];
+    }
+    expect(earned).toContain('streak3');
+  });
+
+  it('総合組で優勝すると最終防衛線を名乗れ、総合組で優勝を逃すと外れる', () => {
+    const a = finish({ ...newArena(), league: 'system' }, 'system', 'win');
+    expect(a.record.champion).toBe(true);
+    expect(a.record.titles).toContain('guardian');
+    const b = finish({ ...a.record, wearing: 'guardian' }, 'system', 'out');
+    expect(b.record.champion).toBe(false);
+    expect(b.record.titles).not.toContain('guardian');
+    expect(b.lostChampion).toBe(true);
+    // 名乗っていたら、名乗るのもやめる
+    expect(b.record.wearing).toBeNull();
+  });
+
+  it('予選を4位で通って優勝するとホットフィックス', () => {
+    // 自分の点がちょうど4位になる大会を探して確かめる
+    let found = false;
+    for (let seed = 1; seed < 200 && !found; seed++) {
+      const t0 = startTournament('unit', seed, {});
+      for (const sec of [2, 4, 6, 8, 10, 12, 14]) {
+        const prelim = Array.from({ length: PRELIM_QUESTIONS }, (_, i) => (i < 5 ? ok(sec) : ng()));
+        const t = played(t0, prelim);
+        if (roundRows(t, 'prelim').findIndex(r => r.id === PLAYER) !== 3) continue;
+        const r = settle(newArena(), played(t0, [...prelim, ...Array.from({ length: FINAL_QUESTIONS }, () => ok(0.1))]));
+        expect(r.earned).toContain('hotfix');
+        found = true;
+        break;
+      }
+    }
+    expect(found).toBe(true);
+  });
+
+  it('予選の最初の3問をまちがえてから優勝するとディザスタリカバリ', () => {
+    let found = false;
+    for (let seed = 1; seed < 100 && !found; seed++) {
+      const marks = [ng(), ng(), ng(), ...Array.from({ length: PRELIM_QUESTIONS - 3 + FINAL_QUESTIONS }, () => ok(0.1))];
+      const t = played(startTournament('unit', seed, {}), marks);
+      if (placing(t).place !== 1) continue;
+      expect(settle(newArena(), t).earned).toContain('dr');
+      found = true;
+    }
+    expect(found).toBe(true);
+  });
+
+  it('準優勝が5回で無冠の帝王', () => {
+    expect(TITLES.mukan.check({ ...newArena(), runnerUps: 5 }, null)).toBe(true);
+    expect(TITLES.mukan.check({ ...newArena(), runnerUps: 4 }, null)).toBe(false);
+  });
+
+  it('大会に出た回数で定期実行・デーモン・不滅のデーモン', () => {
+    expect(TITLES['entries10'].check({ ...newArena(), entries: 10 }, null)).toBe(true);
+    expect(TITLES['entries50'].check({ ...newArena(), entries: 49 }, null)).toBe(false);
+    expect(TITLES['entries100'].check({ ...newArena(), entries: 100 }, null)).toBe(true);
+  });
+
+  it('分野の問題に合わせて20問正解で〇〇の賢者', () => {
+    expect(TITLES['sage-ai'].check({ ...newArena(), genre: { ai: 20 } }, null)).toBe(true);
+    expect(TITLES['sage-ai'].check({ ...newArena(), genre: { ai: 19 } }, null)).toBe(false);
+    expect(TITLES['sage-terms'].name).toBe('言の葉の賢者');
+  });
+
+  it('ルートコーズ10体の一人一人に順位で上回ると、根本原因を断つ者', () => {
+    expect(TITLES['root-all'].check({ ...newArena(), beaten: [...ROOT_IDS] }, null)).toBe(true);
+    expect(TITLES['root-all'].check({ ...newArena(), beaten: ROOT_IDS.slice(1) }, null)).toBe(false);
+  });
+
+  it('同じ大会でルートコーズより上の順位なら、そのルートコーズに勝ったことになる', () => {
+    const t = played(startTournament('system', 3, {}), Array.from({ length: PRELIM_QUESTIONS + FINAL_QUESTIONS }, () => ok(0.1)));
+    const roots = t.seats.filter(s => ROOT_IDS.includes(s));
+    const rec = settle({ ...newArena(), league: 'system' }, t).record;
+    expect(rec.beaten).toEqual(expect.arrayContaining(roots));
+  });
+
+  it('称号の名前は QA の言葉', () => {
+    expect(titleOf('streak10').name).toBe('ゼロダウンタイム');
+    expect(titleOf('system-win').name).toBe('総合組の覇者');
+    expect(titleOf('integration-final').name).toBe('結合組の精鋭');
+    expect(titleOf('root-all').name).toBe('根本原因を断つ者');
+  });
+
+  it('名乗れるのは持っている称号だけ', () => {
+    expect(wearable({ ...newArena(), titles: ['unit-win'] }, 'unit-win')).toBe(true);
+    expect(wearable({ ...newArena(), titles: ['unit-win'] }, 'perfect')).toBe(false);
+  });
+});
+
+describe('記録の読み込み', () => {
+  it('記録が無ければ、はじめの値', () => {
+    expect(arenaOf({})).toEqual(newArena());
+  });
+
+  it('おかしな値は、はじめの値に直す', () => {
+    const r = arenaOf({ arena: { league: 'nope', entries: -3, titles: ['unit-win', 'unknown', 5], wearing: 'perfect', genre: { ai: 'x', mgmt: 4 } } });
+    expect(r.league).toBe('unit');
+    expect(r.entries).toBe(0);
+    expect(r.titles).toEqual(['unit-win']);
+    // 持っていない称号は名乗れない
+    expect(r.wearing).toBeNull();
+    expect(r.genre).toEqual({ mgmt: 4 });
+  });
+
+  it('制限時間は、闘技場の戦い（昇格試験と同じ出し方）で画面に出る制限時間と同じ', () => {
+    for (const q of ALL_QUESTIONS.filter((_, i) => i % 97 === 0)) {
+      const b = createBattle([q], { ...DEFAULT_CONFIG, exam: { questions: 1, pass: 0 } }, seededRng(1), { keepOrder: true });
+      expect(limitOf(q)).toBe(b.current.timeLimit);
+    }
+  });
+});

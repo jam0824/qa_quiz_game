@@ -36,7 +36,7 @@ describe('画面の飾りの絵', () => {
   });
 
   it('ギルドのメニューは、行き先ごとに違う絵がつく', () => {
-    expect(Object.keys(MENU_ICONS).sort()).toEqual(['book', 'card', 'exam', 'map', 'review', 'roster', 'shop', 'wanted', 'items'].sort());
+    expect(Object.keys(MENU_ICONS).sort()).toEqual(['book', 'card', 'exam', 'map', 'review', 'roster', 'shop', 'wanted', 'items', 'arena'].sort());
     expect(new Set(Object.values(MENU_ICONS)).size).toBe(Object.keys(MENU_ICONS).length);
   });
 

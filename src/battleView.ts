@@ -65,8 +65,25 @@ const FORM_HINTS: Partial<Record<Form, string>> = {
 /** 「2つ選べ」で選ぶ数 */
 const MULTI_PICKS = 2;
 
-/** 戦闘の種類：クエスト・地域のボス・最後のボス・手配書の討伐（1問勝負）・昇格試験・適性検査（チュートリアルの1問） */
-export type BattleKind = 'quest' | 'boss' | 'final' | 'wanted' | 'exam' | 'check';
+/** 戦闘の種類：クエスト・地域のボス・最後のボス・手配書の討伐（1問勝負）・昇格試験・適性検査（チュートリアルの1問）・闘技場の大会（予選・決勝の1回ぶん） */
+export type BattleKind = 'quest' | 'boss' | 'final' | 'wanted' | 'exam' | 'check' | 'arena';
+
+/**
+ * 闘技場の大会（src/arenaView.ts）が、戦闘の画面に差しこむもの。問題の出し方と答え方は昇格試験と同じで、
+ * 戦場には敵の代わりに8人の席を出し（席は闘技場の側で描く）、答えるたびに全員の○×と点を見せる
+ */
+export type ArenaHooks = {
+  /** 始めるときに言う一言（「予選、開始！」など） */
+  intro: string;
+  /** 戦場の札（何問目か・いまの順位）。answered は答えた問題の数、asking は問題を出しているところか（解説を出しているあいだは false） */
+  sheet: (answered: number, asking: boolean) => string;
+  /** 問題文が出て時計が動いた。i は何問目（0から）、limit は制限時間（秒） */
+  onAsk: (i: number, limit: number) => void;
+  /** 自分が答えた（時間切れも）。全員の○×と点を見せ終えたら解決する */
+  onAnswer: (r: { i: number; correct: boolean; elapsed: number; limit: number; timedOut: boolean }) => Promise<void>;
+  /** 最後の問題の解説で出す、次へ進むボタンの字（「予選の結果へ ▶」など） */
+  endLabel: string;
+};
 
 export type BattleOptions = {
   kind: BattleKind;
@@ -130,6 +147,8 @@ export type BattleOptions = {
   resume?: BattleSave;
   /** 戦いの状態が変わるたび（始め・答えた・次の問題が出た）に呼ぶ。連戦の途中として保存し、読み込み直しても続きから戦えるようにする */
   onCheckpoint?: (b: BattleSave) => void;
+  /** 闘技場の大会（kind が 'arena' のとき） */
+  arena?: ArenaHooks;
 };
 
 export type BattleOutcome = {
@@ -230,7 +249,8 @@ let cutUsed = false;
 /** 作戦を選んでいる途中なら、選んだときに呼ぶ関数（null は、選ぶあいだに時間が切れたとき） */
 let tacticPick: ((t: Tactic | null) => void) | null = null;
 
-const isTest = () => opts?.kind === 'exam' || opts?.kind === 'check';
+/** 敵のいない戦い（昇格試験・適性検査・闘技場の大会）。HPは減らず、決まった数の問題に答える */
+const isTest = () => opts?.kind === 'exam' || opts?.kind === 'check' || opts?.kind === 'arena';
 /** 作戦を選ぶ戦闘か。敵が予告どおりに動く戦闘でだけ選ぶ（試験・適性検査・手配書の1問勝負・最初の依頼では選ばない） */
 const usesTactics = () => !isTest() && opts?.kind !== 'wanted' && !!state?.config.intents;
 
@@ -405,6 +425,11 @@ function updateSheet() {
     sheet.innerHTML = `<img class="m-crystal-gem" src="${asset(UI_ART.crystal)}" alt=""><span>適性検査</span>`;
     return;
   }
+  if (opts.arena) {
+    sheet.className = 'm-arena-sheet';
+    sheet.innerHTML = opts.arena.sheet(state.answeredCount, state.phase === 'question');
+    return;
+  }
   const exam = state.config.exam!;
   const n = Math.min(state.answeredCount + (state.phase === 'question' ? 1 : 0), exam.questions);
   const need = Math.max(0, exam.pass - state.correctCount);
@@ -514,6 +539,7 @@ async function askQuestion(p: PresentedQuestion) {
   allyCut();
   teachForm();
   startTimer(p.timeLimit);
+  opts?.arena?.onAsk(state?.answeredCount ?? 0, p.timeLimit);
   if (p.extended) fireRelic('log', `制限時間+${LOG_EXTRA_SECONDS}秒`);
 }
 
@@ -1205,8 +1231,16 @@ async function submit(response: Response, chosen: HTMLButtonElement | null) {
   if (state.current.question.type === 'order') renderAnswers();
   markAnswers(chosen);
   await playOutcome();
+  await arenaReveal(elapsed, false);
   showFeedback();
   busy = false;
+}
+
+/** 闘技場：自分が答えたら、全員の○×と点を見せる（闘技場の側で演出する） */
+async function arenaReveal(elapsed: number, timedOut: boolean) {
+  if (!opts?.arena || !state?.lastResult) return;
+  await opts.arena.onAnswer({ i: state.answeredCount - 1, correct: state.lastResult.correct, elapsed, limit: state.current.timeLimit, timedOut });
+  updateSheet();
 }
 
 async function onTimeout() {
@@ -1232,6 +1266,7 @@ async function timeUp() {
   checkpoint();
   markAnswers(null);
   await playOutcome();
+  await arenaReveal(state.current.timeLimit, true);
   showFeedback();
 }
 
@@ -1581,7 +1616,7 @@ function showFeedback() {
   const next = document.createElement('button');
   next.className = 'choice next';
   next.id = 'nextBtn';
-  next.innerHTML = opts.kind === 'check' ? '次へ ▶' : willEnd() ? '結果へ ▶' : '次の問題へ ▶';
+  next.innerHTML = opts.kind === 'check' ? '次へ ▶' : willEnd() ? opts.arena?.endLabel ?? '結果へ ▶' : '次の問題へ ▶';
   next.addEventListener('click', goNext);
   // 答えのボタンは片づけて、解説の窓を答えの欄まで広げる（正解とあなたの答えは窓の中に書く）
   answersEl.innerHTML = '';
@@ -1741,7 +1776,7 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   game.classList.remove('defeated');
   game.dataset.battle = o.kind;
   if (!isTest()) await loadArt(o.art ?? 'basic-1');
-  bgImg.src = asset(isTest() ? 'bg_guild.png' : o.bg ?? 'bg_field.png');
+  bgImg.src = asset(isTest() && !o.arena ? 'bg_guild.png' : o.bg ?? 'bg_field.png');
   bgImg.style.filter = !isTest() && o.bgFilter && o.bgFilter !== 'none' ? o.bgFilter : '';
   comboEl.hidden = true;
   speech.hidden = true;
@@ -1763,7 +1798,7 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
 
   if (isTest()) {
     updateSheet();
-    await say(o.kind === 'check' ? '水晶に手をかざすと、問題が浮かんできた……！' : `${o.examTitle ?? '昇格試験'}、はじめ！`);
+    await say(o.kind === 'check' ? '水晶に手をかざすと、問題が浮かんできた……！' : o.arena ? o.arena.intro : `${o.examTitle ?? '昇格試験'}、はじめ！`);
     await wait(400);
   } else {
     enemyImg.classList.add('hidden-enemy');
