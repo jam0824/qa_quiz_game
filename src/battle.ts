@@ -664,12 +664,13 @@ export function snapshotBattle(state: BattleState): BattleSnap {
 
 /**
  * 保存した戦いの状態を戻す。いま出ている問題も選択肢の並びも予告も保存したときのままなので、読み込み直しても問題を引き直せない。
- * 作戦は選び直しにする。山の問題が無くなっていたら（問題を直して消したあと）除き、いま出ている問題が無ければ戻せない（null）
+ * 作戦は選び直しにする。ただし問題文がもう出ていたら（asking）作戦はそのまま（問題を見てから選び直せないように。24回目のプレイテスト）。
+ * 山の問題が無くなっていたら（問題を直して消したあと）除き、いま出ている問題が無ければ戻せない（null）
  */
 export function restoreBattle(
   snap: BattleSnap,
   find: (id: string) => Question | undefined,
-  { rng = Math.random, difficultyOf, solved }: { rng?: () => number; difficultyOf?: (id: string) => Difficulty; solved?: (id: string) => boolean } = {},
+  { rng = Math.random, difficultyOf, solved, asking = false }: { rng?: () => number; difficultyOf?: (id: string) => Difficulty; solved?: (id: string) => boolean; asking?: boolean } = {},
 ): BattleState | null {
   if (!snap || !Array.isArray(snap.pool) || !Array.isArray(snap.queue) || typeof snap.current?.question !== 'string' || !snap.config) return null;
   const look = (ids: string[]) => ids.map(find).filter((q): q is Question => !!q);
@@ -681,7 +682,7 @@ export function restoreBattle(
     pool,
     queue: look(snap.queue),
     current: { ...snap.current, question },
-    ...(snap.phase === 'question' ? { tactic: 'normal' as const } : {}),
+    ...(snap.phase === 'question' && !asking ? { tactic: 'normal' as const } : {}),
     difficultyOf,
     solved,
     rng,

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { storeJourney, loadJourney, clearJourney, stillHas, type Journey } from './journey';
+import { storeJourney, loadJourney, clearJourney, stillHas, askedFor, type Journey } from './journey';
 import { startRun, winStage } from './progress';
 import { startDelve } from './dungeon';
 import { createBattle, snapshotBattle, DEFAULT_CONFIG, type Question } from './battle';
@@ -64,6 +64,14 @@ describe('連戦の途中の記録', () => {
     expect(stillHas(true, 'toggle', resume)).toBe(true);
     expect(stillHas(false, 'toggle', resume)).toBe(false);
     expect(stillHas(true, 'review')).toBe(true);
+  });
+
+  it('問題文が出ていた戦いは、出てから何秒たったかを返す（読み込み直しても制限時間は最初からにならない）', () => {
+    expect(askedFor({ ...battle(), asking: 10_000 }, 25_000)).toBe(15);
+    expect(askedFor(battle(), 25_000)).toBeNull();
+    // 作戦を選び終えて、問題文を打ち出している途中なら、時間はまだ進んでいない（0秒）
+    expect(askedFor({ ...battle(), chose: true }, 25_000)).toBe(0);
+    expect(askedFor(undefined, 25_000)).toBeNull();
   });
 
   it('消すと、もう読み込めない', () => {

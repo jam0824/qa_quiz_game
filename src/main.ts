@@ -2065,7 +2065,7 @@ async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSav
       bounty: total,
       hp: next.hp,
       maxHp: delveMaxHp(next),
-      line: dline('cleared', DL.DELVE_CLEARED),
+      line: next.vows?.length ? dline('clearedVowed', DL.DELVE_CLEARED.filter(l => !l[0].includes('誓約'))) : dline('cleared', DL.DELVE_CLEARED),
       buttons: [['guild', 'ギルドへ', '', () => guild()]],
     });
     return;
@@ -2135,7 +2135,7 @@ const dungeonRecord = (m: Member) => (m.dungeon ? `${m.dungeon.vows ? `誓約${m
  * - 誓約は1つにつき賭け金を払い、踏破したら倍で返る（慣れた人の緊張感。誓約なしならタダで練習できる）
  * - 石碑には、ギルド名簿の転生者と自分の踏破の記録を並べる（踏破の価値を見せる。2026-12-08）
  */
-function dungeonGate() {
+function dungeonGate(said?: GoddessLine) {
   const open = dungeonVowsOpen(save);
   const vows = open ? VOW_IDS.filter(v => delveVowPick.includes(v)) : [];
   const preps = PREP_IDS.filter(p => prepPick.includes(p));
@@ -2157,9 +2157,9 @@ function dungeonGate() {
       </div>`
     : '<p class="m-note">一度踏破すると、誓約を立てて潜れるようになる</p>';
   const goLabel = vows.length ? `誓約${vows.length}つで もぐる` : 'もぐる';
-  const line: GoddessLine = short
-    ? ['お金が足りないみたい……。準備か誓約を減らそう。', 'worry']
-    : open ? dline('gate', DL.GATE_OPEN) : dline('gateFirst', DL.GATE_FIRST);
+  // 台詞は入口に来たときに1回だけ選ぶ（押すたびに選び直すと、携帯食を押したのに誓約の話になっていた。24回目のプレイテスト）
+  const base = said ?? (open ? dline('gate', DL.GATE_OPEN) : dline('gateFirst', DL.GATE_FIRST));
+  const line: GoddessLine = short ? ['お金が足りないみたい……。準備か誓約を減らそう。', 'worry'] : base;
   render('delve', `
     ${dimBg(DUNGEON_BG)}
     ${center(`<div class="window m-card m-result-card m-delve m-gate">
@@ -2176,18 +2176,20 @@ function dungeonGate() {
     prep: el => {
       const p = el.dataset.prep as PrepId;
       prepPick = prepPick.includes(p) ? prepPick.filter(x => x !== p) : [...prepPick, p];
-      dungeonGate();
+      dungeonGate(base);
     },
     vow: el => {
       const v = el.dataset.vow as VowId;
       delveVowPick = delveVowPick.includes(v) ? delveVowPick.filter(x => x !== v) : [...delveVowPick, v];
-      dungeonGate();
+      dungeonGate(base);
     },
     back: () => worldMap('dungeon'),
     go: () => {
       const got = prepareDelve(save, vows, preps);
       if (!got) return;
       persist(got.save);
+      // 準備はその潜りだけの物なので、次の入口では選び直す（前の選択が残っていて、気づかずに払いそうになった。24回目のプレイテスト）
+      prepPick = [];
       // 遺物の準備：出発のときに3つから1つ選んでから、1階へ
       if (preps.includes('relic')) return relicPick(got.delve, relicChoices(got.delve, Math.random, ELITE_RELICS), 'start');
       void floorBattle(got.delve);
@@ -2208,7 +2210,7 @@ function relicList(d: Delve): string {
 function delveNotes(d: Delve): string {
   const vowed = (d.vows ?? []).filter(v => v in VOWS);
   const notes = [
-    ...(d.next?.trap ? ['次に戦う階は本番環境：敵の予告が見えない（賞金2倍）'] : []),
+    ...(d.next?.trap ? [hasRelic(d, 'lamp') ? '次に戦う階は本番環境：モニタリングの灯で予告は見える（賞金2倍）' : '次に戦う階は本番環境：敵の予告が見えない（賞金2倍）'] : []),
     ...(d.next?.pair ? ['ペアテストの仲間：次に戦う階で、選択肢を1つ消してくれる'] : []),
     ...(d.next?.review ? ['レビューのお礼：次に戦う階で、最初のまちがいを1回だけダメージなしで答え直せる'] : []),
     ...(d.next?.flaky ? [`フレーキーなテストを隔離：次に戦う階は、どの問題も制限時間+${FLAKY_SECONDS}秒（その階の賞金は半分）`] : []),
@@ -2297,13 +2299,15 @@ function goRoom(d: Delve) {
  * 部屋を出て、次の階のあいだへ（戦わない部屋も1階に数える）。HPを言う台詞は、階を進めたあと（リファクタリングの槌でふえたあと）のHPで作る
  */
 const leaveRoom = (d: Delve, line: GoddessLine | ((next: Delve) => GoddessLine), asked: string[] = []) => {
-  const next = winFloor(d, d.hp, asked);
+  // 9階の部屋を出たら、主の手前の休憩を先に済ませ、休んだあとのHPで部屋の結果を言う
+  // （主の手前の台詞に差し替えていたころは、9階で確かめた結果が画面のどこにも出なかった。24回目のプレイテスト）
+  const next = restBeforeLord(winFloor(d, d.hp, asked));
   persist(noteDepth(save, next));
   delveBetween(next, typeof line === 'function' ? line(next) : line);
 };
 
 /** 部屋の画面：迷宮の背景に窓を1つ。下に女神のひとこと */
-function roomScreen(d: Delve, o: { head: string; body: string; line: GoddessLine; buttons: Choice[] }) {
+function roomScreen(d: Delve, o: { head: string; body: string; line: GoddessLine; buttons: Choice[]; auto?: string }) {
   const handlers: Handlers = {};
   for (const [act, , , fn] of o.buttons) handlers[act] = fn;
   render('room', `
@@ -2315,19 +2319,30 @@ function roomScreen(d: Delve, o: { head: string; body: string; line: GoddessLine
       <div class="m-accept-buttons m-room-buttons">${o.buttons.map(([act, label, cls], i) => btn(act, label, `big-button ${cls}`, i === o.buttons.length - 1 ? 'data-focus' : '')).join('')}</div>
     </div>`, 'm-tall')}
     ${talk(...o.line)}`, handlers);
+  // 1問勝負の途中で読み込み直したなら、選ぶ画面で止めずに、その続きへ（auto はそのボタン）
+  if (o.auto) void (handlers[o.auto] as () => unknown)();
 }
 
 /** 1問勝負の部屋（宝箱・回帰の部屋・休憩所の解き直し）：その問題に答え、記録と迷宮の状態（まちがえた問題・正解した数）に足す */
 async function roomQuiz(d: Delve, q: QuizQuestion, o: { enemy: string; art: string; found: string; won: string; miss: string }) {
+  // 出した問題を残す。読み込み直したら、部屋の選ぶ画面ではなく、この問題の続きから戦う
+  const { quiz, ...plain } = d;
+  const resume = quiz?.id === q.id ? quiz.battle : undefined;
+  const keep = (battle?: BattleSave) => storeJourney({ kind: 'dungeon', step: 'room', delve: { ...plain, quiz: { id: q.id, ...(battle ? { battle } : {}) } } });
+  if (!resume) keep();
   const out = await fight({
+    resume, onCheckpoint: keep,
     kind: 'wanted', questions: [q], inOrder: true,
     config: { ...DEFAULT_CONFIG, oneShot: true, enemyMaxHp: 1, enemyAttack: 0, clearBonus: 0 },
     enemy: o.enemy, art: o.art, taunts: [], bg: DUNGEON_BG, bgFilter: `brightness(${(1 - d.floor * 0.04).toFixed(2)})`,
     roomQuiz: { found: o.found, won: o.won, miss: o.miss },
   });
   persist({ ...countAnswers(save, out.answers), points: save.points + out.points });
-  return { won: out.won, delve: noteAnswers(d, out.answers, out.points) };
+  return { won: out.won, delve: noteAnswers(plain, out.answers, out.points) };
 }
+/** 部屋の1問勝負の問題：途中で読み込み直したなら残した問題、そうでなければ pick で選ぶ */
+const quizQuestion = (d: Delve, pick: () => QuizQuestion) => (d.quiz && questionOf(d.quiz.id)) || pick();
+
 /** この潜りでまちがえた問題のうち、いちばん最近の1問 */
 const lastMissed = (d: Delve) => {
   const id = d.missed?.[d.missed.length - 1];
@@ -2352,10 +2367,11 @@ function restRoom(d: Delve) {
     head: `地下${d.floor}階 休憩所`,
     body: `<p class="m-note">たき火のそばで、ひと休みできる。${q ? 'この潜りでまちがえた問題と同じところの問題を解いて、身についたか確かめることもできる。' : ''}</p>`,
     line: q ? dline('restRetry', DL.REST_INTRO_RETRY) : dline('rest', DL.REST_INTRO),
+    ...(d.quiz && q ? { auto: 'retry' } : {}),
     buttons: [
       ...(q ? [['retry', `確かめる（正解で HP +${RETRY_HEAL}・まちがいでも +${RETRY_MISS_HEAL}）`, 'sub', async () => {
         // まちがえた問題そのものではなく、同じ節の別の問題を出す（さっき読んだ解説が身についたかを確かめる）
-        const rq = retryQuestion(q, fresh(ALL_QUESTIONS), d.asked ?? []);
+        const rq = quizQuestion(d, () => retryQuestion(q, fresh(ALL_QUESTIONS), d.asked ?? []));
         const got = await roomQuiz(d, rq, { enemy: 'まちがえたところのバグ', art: wantedArtId(rq.id, rq.genre), found: 'まちがえたところのバグが、たき火のそばに出てきた！', won: '正解！ ちゃんと身についてたね。', miss: 'まだ手強い……。解説を読んで、次に生かそう。' });
         const after = retryResult(got.delve, q.id, got.won);
         leaveRoom(after, n => (got.won ? dline('retryWon', DL.RETRY_WON)(n.hp) : dline('retryLost', DL.RETRY_LOST)(n.hp)), [rq.id]);
@@ -2381,7 +2397,7 @@ function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward' | 'st
       const line = dline('relic', DL.RELIC_GOT)(RELICS[r].name);
       if (reward) rewardScreen(got, [`${line}それと、ごほうびも1つ持っていけるよ。`, 'joy']);
       else if (then === 'start') void floorBattle(got);
-      else delveBetween(got, [line, 'joy']);
+      else delveBetween(restBeforeLord(got), [line, 'joy']);
     };
   });
   render('relic', `
@@ -2414,17 +2430,19 @@ function chestRoom(d: Delve) {
     head: `地下${d.floor}階 宝箱`,
     body: '<p class="m-note">鍵のかかった宝箱。鍵の問題に正解すれば開き、遺物が1つ入っている（何が入っているかは開けてのお楽しみ）。まちがえると罠が作動する（罠では倒れない）。</p>',
     line: dline('chest', DL.CHEST_INTRO),
+    ...(d.quiz ? { auto: 'open' } : {}),
     buttons: [
       ['skip', '開けずに先へ', 'sub', () => leaveRoom(d, dline('chestSkip', DL.CHEST_SKIP))],
       ['open', '鍵の問題に答える', '', async () => {
-        const q = keyQuestion(fresh(ALL_QUESTIONS), d.asked ?? [])!;
+        const q = quizQuestion(d, () => keyQuestion(fresh(ALL_QUESTIONS), d.asked ?? [])!);
         const got = await roomQuiz(d, q, { enemy: '鍵のかかった宝箱', art: 'dungeon-chest', found: '鍵のかかった宝箱。鍵の問題に答えよう！', won: 'カチッ。宝箱が開いた！', miss: '罠だ！ 針が飛び出した……！' });
         if (!got.won) {
           const hurt = chestTrap(got.delve);
           leaveRoom(hurt, n => dline('chestTrap', DL.CHEST_TRAP)(n.hp), [q.id]);
           return;
         }
-        const next = winFloor(got.delve, got.delve.hp, [q.id]);
+        // 9階の宝箱なら、主の手前の休憩を先に済ませる（主の手前の台詞に差し替えると、何を拾ったかの台詞が消えるため）
+        const next = restBeforeLord(winFloor(got.delve, got.delve.hp, [q.id]));
         persist(noteDepth(save, next));
         // 宝箱の遺物は1つで、選べない（強敵は3つから選べる）
         const relic = chestRelic(next);
@@ -2504,6 +2522,7 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO)) {
 function eventRoom(d: Delve) {
   const e = d.event ?? 'debt';
   const q = e === 'regression' ? lastMissed(d) : undefined;
+  const lamp = hasRelic(d, 'lamp');
   const ev: Record<DungeonEvent, { title: string; text: () => string; mood: Mood; yes: string; no: string; take: () => void | Promise<void> }> = {
     debt: {
       title: '技術的負債', mood: 'teehee',
@@ -2512,16 +2531,18 @@ function eventRoom(d: Delve) {
       take: () => leaveRoom(borrowDebt(d), dline('debtTaken', DL.EVENT_TAKEN.debt)),
     },
     trap: {
-      title: '本番環境の罠', mood: 'panic',
-      text: () => dline('trap', DL.EVENT_TEXT.trap)(),
-      yes: '入る（次に戦う階：予告が見えない・賞金2倍）', no: '避ける',
-      take: () => leaveRoom(enterTrap(d), dline('trapTaken', DL.EVENT_TAKEN.trap)),
+      title: '本番環境の罠', mood: lamp ? 'sly' : 'panic',
+      // モニタリングの灯を持っていれば予告は見える（「何をしてくるか分からない」と言うと、画面と食い違う。24回目のプレイテスト）
+      text: () => (lamp ? dline('trapLamp', DL.TRAP_LAMP_TEXT)[0] : dline('trap', DL.EVENT_TEXT.trap)()),
+      yes: lamp ? '入る（次に戦う階：灯で予告は見える・賞金2倍）' : '入る（次に戦う階：予告が見えない・賞金2倍）', no: '避ける',
+      take: () => leaveRoom(enterTrap(d), lamp ? dline('trapLampTaken', DL.TRAP_LAMP_TAKEN) : dline('trapTaken', DL.EVENT_TAKEN.trap)),
     },
     pair: {
       title: 'ペアテストの仲間', mood: 'joy',
       text: () => dline('pair', DL.EVENT_TEXT.pair)(gold(d.money - Math.floor(d.money * 0.8))),
       yes: '一緒に行く', no: 'ひとりで行く',
-      take: () => leaveRoom(hirePair(d), dline('pairTaken', DL.EVENT_TAKEN.pair)),
+      // 預かりが無く分け前が0Gなら、「分け前を払った」と言わない
+      take: () => leaveRoom(hirePair(d), d.money - Math.floor(d.money * 0.8) ? dline('pairTaken', DL.EVENT_TAKEN.pair) : dline('pairTakenFree', DL.EVENT_TAKEN.pair.filter(l => !l[0].includes('分け前')))),
     },
     regression: {
       title: '回帰の部屋', mood: 'worry',
@@ -2545,7 +2566,7 @@ function eventRoom(d: Delve) {
       text: () => dline('outage', DL.EVENT_TEXT.outage)(gold(outageMoney(d.floor)), OUTAGE_HP),
       yes: '直すのを手伝う（1問）', no: '通り過ぎる',
       take: async () => {
-        const q = keyQuestion(fresh(ALL_QUESTIONS), d.asked ?? [])!;
+        const q = quizQuestion(d, () => keyQuestion(fresh(ALL_QUESTIONS), d.asked ?? [])!);
         const got = await roomQuiz(d, q, { enemy: 'テスト環境の故障', art: wantedArtId(q.id, q.genre), found: 'テスト環境を直そう！ この問題に正解すれば動くはず。', won: '直った！ テスト環境、復旧！', miss: '直らない……！ サーバーがまた煙を……！' });
         const after = outageResult(got.delve, got.won);
         leaveRoom(after, n => (got.won ? dline('outageWon', DL.OUTAGE_WON)(gold(outageMoney(d.floor))) : dline('outageLost', DL.OUTAGE_LOST)(n.hp)), [q.id]);
@@ -2568,8 +2589,11 @@ function eventRoom(d: Delve) {
     </div>
     ${talk(x.text(), x.mood)}`, {
     yes: () => void x.take(),
-    no: () => leaveRoom(d, dline('declined', DL.EVENT_DECLINED)),
+    // フレーキーなテストをそのままにしたときは、断ったことをほめる台詞（「手堅くいこう！」）が合わないので、別の台詞
+    no: () => leaveRoom(d, e === 'flaky' ? dline('flakyLeft', DL.FLAKY_LEFT) : dline('declined', DL.EVENT_DECLINED)),
   });
+  // 1問勝負（テスト環境の故障・回帰の部屋）の途中で読み込み直したなら、選ぶ画面で止めずに続きへ
+  if (d.quiz && (e === 'outage' || e === 'regression')) void x.take();
 }
 
 /** 手配書の討伐：その問題1問だけの勝負。まちがえても何も失わない（自分の手配書は貼られたまま。ギルドの手配書ははがされ、自分の手配書に移る） */
@@ -2897,7 +2921,7 @@ function cardPop({ card: c, mode, picked }: CardPop, more: boolean): Promise<voi
   const pop = document.createElement('div');
   pop.className = `m-gotpop ${mode} r${c.rarity}${FX ? '' : ' still'}`;
   if (mode !== 'lost') playSe(cardSound(c.rarity, mode));
-  const line = mode === 'got' ? `${gotLine(c)}${picked ? ' 倒れずにギルドへ持ち帰れば、あなたのものだよ。' : ''}` : mode === 'kept' ? keptLine(c) : lostLine(c);
+  const line = mode === 'got' ? `${gotLine(c)}${picked ? ' 倒れずにギルドへ持ち帰れば、キミのものだよ。' : ''}` : mode === 'kept' ? keptLine(c) : lostLine(c);
   const title = picked ? `「${c.name}」を拾った！` : POP_TITLE[mode](c.name);
   const sparkles = mode === 'lost' ? '' : popSparkles();
   pop.innerHTML = `
@@ -3044,6 +3068,11 @@ const DEV_JUMP: Record<string, () => void> = {
   // 地下迷宮の部屋から始める（#room-shop・#room-chest など。#room-enemy・#room-elite は戦いから）。
   // #event-debt などはイベントを決めて、#relic は遺物を選ぶ画面から。どれも地下4階・HP70・預かり200G・遺物1つ・まちがえた問題2つ
   ...Object.fromEntries(ROOM_IDS.map(r => [`room-${r}`, () => goRoom(openRoom(debugDelve(), r))])),
+  // 部屋の1問勝負に、決まった問題を出す（?q=問題のID。画面に収まるかの確認用）
+  roomq: () => {
+    const q = questionOf(new URLSearchParams(location.search).get('q') ?? '') ?? ALL_QUESTIONS[0];
+    void roomQuiz(debugDelve(), q, { enemy: 'テスト環境の故障', art: wantedArtId(q.id, q.genre), found: '確認用', won: '確認用', miss: '確認用' });
+  },
   ...Object.fromEntries((['debt', 'trap', 'pair', 'regression', 'review', 'outage', 'flaky'] as DungeonEvent[]).map(e => [`event-${e}`, () => goRoom({ ...debugDelve(), room: 'event', event: e })])),
   relic: () => relicPick(debugDelve(), relicChoices(debugDelve(), Math.random, ELITE_RELICS), 'reward'),
   // 地下迷宮の入口（一度踏破したあと、誓約を選ぶ画面）

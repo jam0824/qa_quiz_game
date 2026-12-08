@@ -9,6 +9,7 @@ import { difficulty } from './difficulty';
 import { MAX_HP, type Save } from './progress';
 import { drawItem, ITEMS, ITEM_IDS, type ItemId } from './items';
 import type { GenreId, QuizQuestion } from './questions';
+import type { BattleSave } from './journey';
 
 export const DUNGEON_FLOORS = 10;
 /** ごほうびのHP回復の量 */
@@ -103,6 +104,11 @@ export type Delve = {
   /** この潜りで答えた数と、もらった貢献度（踏破の画面に、潜り全体の数字を出すため） */
   answered?: number;
   earned?: number;
+  /**
+   * 部屋の1問勝負（宝箱の鍵・休憩所の確かめる・テスト環境の故障・回帰の部屋）の途中：出した問題と、戦いの途中。
+   * 読み込み直したら、部屋の選ぶ画面へ戻さず、同じ問題の続きから戦う（戻すと、問題を見てから逃げたり引き直したりできた。24回目のプレイテスト）
+   */
+  quiz?: { id: string; battle?: BattleSave };
   /** 誓約の賭け金（踏破したら倍で返る） */
   stake?: number;
   /** アサーションを手に入れたときの、この潜りで正解した数（そこから先の正解だけ数える） */
@@ -469,6 +475,7 @@ export function doorsFor(d: Delve, rng: () => number = Math.random): { doors: Ro
   // この階の扉がもう決まっていれば（読み込み直し・応急手当で描き直し）、見えている次の扉もそのまま
   if (d.doors) return { doors: d.doors, ...(d.ahead ? { ahead: d.ahead } : {}) };
   const doors = d.ahead ?? pickDoors(d, rng);
-  if (!d.mapped || d.floor + 1 >= DUNGEON_FLOORS) return { doors };
+  // 先が見えないときは ahead を消す（前の階で見えていたこの階の扉が残ると、「地下10階の扉は」と無い扉を見せていた）
+  if (!d.mapped || d.floor + 1 >= DUNGEON_FLOORS) return { doors, ahead: undefined };
   return { doors, ahead: pickDoors({ ...d, floor: d.floor + 1 }, rng) };
 }

@@ -430,6 +430,11 @@ describe('地下迷宮の入口：準備と誓約の賭け金', () => {
     expect(doorsFor(at({ floor: 3 }), seq(0.1, 0.5)).ahead).toBeUndefined();
     // 次が迷宮の主の階なら、次の扉は無い
     expect(doorsFor({ ...d, floor: DUNGEON_FLOORS - 1 }, seq(0.1, 0.5)).ahead).toBeUndefined();
+    // 8階で見えていた9階の扉を9階で使ったら、その先（迷宮の主の階）の扉は見せない（前の階の ahead が残り、「地下10階の扉は」と出ていた。24回目のプレイテスト）
+    const ninth = { ...d, floor: DUNGEON_FLOORS - 1, ahead: now.ahead };
+    const shown = { ...ninth, ...doorsFor(ninth, seq(0.1, 0.5)) };
+    expect(shown.doors).toEqual(now.ahead);
+    expect(shown.ahead).toBeUndefined();
   });
 });
 

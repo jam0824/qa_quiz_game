@@ -1468,7 +1468,9 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-ahead { margin: .3em 0 0; font-size: .82em; font-weight: 700; color: #5a4630; text-align: center; }
 .m-ahead b { color: #3d2a6b; }
 /* 支払いと「もぐる」は、窓を流しても下に見えるようにする（スマホで誓約まで並ぶと、窓の外へ押し出されていた） */
-.m-gate-foot { position: sticky; bottom: -1em; z-index: 1; padding: .3em 0 .2em; background: linear-gradient(rgba(250, 240, 215, 0), rgba(250, 240, 215, .97) 30%); }
+/* 下に固定した支払いと出発のボタン。背景を透かすと、後ろに流れる誓約の札の文字と「支払い」が重なって読めなかった（24回目のプレイテスト）ので、
+   不透明にして、境目に線と影を付ける（札が帯の後ろへ流れていることが分かるように） */
+.m-gate-foot { position: sticky; bottom: -1em; z-index: 1; padding: .3em 0 .2em; background: #faf0d7; border-top: 2px solid rgba(160, 120, 60, .45); box-shadow: 0 -.5em .7em -.3em rgba(90, 60, 20, .35); }
 .m-gate-foot .m-gate-cost { margin-top: .2em; font-size: .9em; }
 .m-gate-foot .m-accept-buttons { margin-top: .3em; }
 .m-gate-foot .m-accept-buttons { flex-wrap: nowrap; gap: .5em; }

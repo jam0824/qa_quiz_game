@@ -43,7 +43,7 @@ import { withTerms, hideTermTip } from './termTip';
 import { isRevenge } from './pool';
 import { formOf, questionPreview, type Form } from './forms';
 import { breakUnits, breaksMidWord, canSegment } from './wordBreak';
-import { stillHas, type BattleSave, type Once } from './journey';
+import { stillHas, askedFor, type BattleSave, type Once } from './journey';
 import { playSe, type MusicId } from './audio';
 import { ParticleLayer, impact, popText, reducedMotion, screenFlash, setText, shake, shockwave, slamText, slash, speedLines, typewriter, useTextArt, wait } from './effects';
 import { artPieces, digitColorFor } from './wordArt';
@@ -222,6 +222,12 @@ let timerFrame = 0;
 // 道具のカード：手札、リトライの準備ができているか、デバッガで時間を止めたか、切り分けを使ったか（いまの問題）
 let hand: ItemId[] = [];
 let retryArmed = false;
+/** いまの問題の問題文が出て時計が動き出した時刻（Date.now()）。途中の保存に残し、読み込み直しても時間を最初からにしない */
+let askingSince: number | null = null;
+/** 読み込み直したとき、問題文がもう出ていたなら、出てから何秒たっていたか（作戦を選ばせずに、残り時間から続ける） */
+let resumeAsked: number | null = null;
+/** いまの問題の作戦を選び終えたか（問題文を打ち出している途中で読み込み直しても、作戦を選び直せないように残す） */
+let tacticChosen = false;
 /** レビューの答え直しを、この戦いでまだ使っていないか */
 let reviewArmed = false;
 /** フィーチャートグルを、この戦いでまだ使っていないか */
@@ -427,9 +433,9 @@ function drawTimer(left: number, limit: number) {
   timerBox.classList.toggle('danger', left <= 5);
 }
 
-function startTimer(limit: number) {
+function startTimer(limit: number, already = 0) {
   timerBox.hidden = false;
-  timerStart = performance.now();
+  timerStart = performance.now() - already * 1000;
   let lastTick = 0;
   const loop = () => {
     const elapsed = (performance.now() - timerStart) / 1000;
@@ -468,6 +474,8 @@ async function showQuestion() {
   matchSelected = null;
   answersEl.innerHTML = '';
   answersEl.className = 'window answers';
+  askingSince = null;
+  tacticChosen = false;
   frozen = false;
   cutUsed = false;
   timerBox.classList.remove('frozen');
@@ -483,7 +491,11 @@ async function showQuestion() {
     const c = centerOf(field);
     popText(pops, `${state!.streak}問連続正解！ 難問！`, c.x, c.top + c.height * 0.42, 'rule-pop streak');
   }
-  if (usesTactics()) {
+  // 読み込み直す前に問題文がもう出ていたら、作戦は選び直させず（保存した作戦のまま）、残り時間から続ける
+  const already = resumeAsked;
+  resumeAsked = null;
+  if (already !== null) await askQuestion(p, already);
+  else if (usesTactics()) {
     // 作戦は問題文の前に選ぶ。問題文の窓には次の問題の札（難しさ・答え方）だけを出し、答えの欄に作戦を並べる。
     // 問題文を読んでから選べると、分かる問題なら「攻める」が常に正しくなり、作戦を選び分けなくなるため（19回目のプレイテスト）。
     // 時計は問題文が出てから動かす（作戦を選ぶあいだは問題が見えないので、考える時間にはならない）
@@ -494,6 +506,8 @@ async function showQuestion() {
       return;
     }
     state = chooseTactic(state, tactic);
+    tacticChosen = true;
+    checkpoint();
     renderHand();
     if (tactic !== 'normal') {
       const c = centerOf(field);
@@ -508,7 +522,7 @@ async function showQuestion() {
 }
 
 /** 問題文を打ち出し、打ち終えたら用語に点線を引いてから、答えのボタンを出して時計を動かす */
-async function askQuestion(p: PresentedQuestion) {
+async function askQuestion(p: PresentedQuestion, already = 0) {
   const q = p.question as QuizQuestion;
   // 前にまちがえた問題は、問題文の上にも「リベンジ」の札を付ける（作戦を選ばない戦いでも分かるように）
   await say(q.text, 18, revenge ? 'リベンジ' : '', abbrLine(q));
@@ -516,7 +530,10 @@ async function askQuestion(p: PresentedQuestion) {
   renderAnswers();
   allyCut();
   teachForm();
-  startTimer(p.timeLimit);
+  startTimer(p.timeLimit, already);
+  // 問題文が出た時刻を残す（読み込み直しで、問題を見てから作戦を選び直したり、時間を最初からにしたりできないように）
+  askingSince = Date.now() - already * 1000;
+  checkpoint();
   if (p.extended) fireRelic('log', `制限時間+${LOG_EXTRA_SECONDS}秒`);
 }
 
@@ -586,6 +603,8 @@ function askTactic(teach: boolean): Promise<Tactic | null> {
       if (t) playSe('tactic');
       answersEl.innerHTML = '';
       answersEl.className = 'window answers';
+      // 作戦を選ぶあいだに開いた遺物の一覧は、問題が出る前に閉じる（開いたまま問題文・HP・手札を隠していた。24回目のプレイテスト）
+      relicPanel.hidden = true;
       // 背水は作戦を選ぶあいだだけ使えるので、選んだら手札を押せない形に戻す
       renderHand();
       resolve(t);
@@ -969,19 +988,33 @@ function decideMulti() {
  */
 function shrinkToFit(root: HTMLElement) {
   // 出した直後はまだ答えの欄の大きさが決まりきっていないので、次の描画の前に測る
-  requestAnimationFrame(() => {
-    const btns = [...root.querySelectorAll<HTMLElement>('.choice:not(.ox)')].filter(b => b.lastElementChild);
-    // 組み合わせの項目は元から字が小さい（.86em・.74em）ので、em ではなく今の大きさから縮める
-    const bases = btns.map(b => parseFloat(getComputedStyle(b).fontSize));
-    // 入りきらないボタンがあれば、全部のボタンを同じ割合で縮める（1つずつ縮めると、同じ問題で選択肢ごとに字の大きさが変わるため）
-    for (let step = 1; step <= 5 && !btns.every(textFits); step++) {
-      btns.forEach((b, i) => {
-        b.style.fontSize = `${bases[i] * (1 - step * 0.06)}px`;
-        b.style.lineHeight = '1.12';
-      });
-    }
-  });
+  requestAnimationFrame(() => fitChoices(root));
 }
+function fitChoices(root: HTMLElement) {
+  const btns = [...root.querySelectorAll<HTMLElement>('.choice:not(.ox)')].filter(b => b.lastElementChild);
+  // 測り直すときは、前に縮めた大きさを外してから測る
+  btns.forEach(b => {
+    b.style.fontSize = '';
+    b.style.lineHeight = '';
+  });
+  // 組み合わせの項目は元から字が小さい（.86em・.74em）ので、em ではなく今の大きさから縮める
+  const bases = btns.map(b => parseFloat(getComputedStyle(b).fontSize));
+  // 入りきらないボタンがあれば、全部のボタンを同じ割合で縮める（1つずつ縮めると、同じ問題で選択肢ごとに字の大きさが変わるため）
+  for (let step = 1; step <= 5 && !btns.every(textFits); step++) {
+    btns.forEach((b, i) => {
+      b.style.fontSize = `${bases[i] * (1 - step * 0.06)}px`;
+      b.style.lineHeight = '1.12';
+    });
+  }
+}
+// 答えの欄の大きさが、出したあとで変わったら（戦場が縮む・隠れていた欄が出る など）、選択肢の字の大きさを測り直す。
+// 出した直後の1回だけ測っていたころは、地下迷宮の部屋の1問で「2つ選ぶ」の選択肢が縮まず、上下の行と重なった（24回目のプレイテスト）
+let refitFrame = 0;
+new ResizeObserver(() => {
+  if (!answersEl.querySelector('.choice:not(.ox)')) return;
+  cancelAnimationFrame(refitFrame);
+  refitFrame = requestAnimationFrame(() => fitChoices(answersEl));
+}).observe(answersEl);
 
 /** 組み合わせ問題で、最後に結んだ1組をほどく（選びかけの項目があれば、その選択だけ消す） */
 function undoMatch() {
@@ -1166,7 +1199,8 @@ function checkpoint() {
   if (!state || !opts?.onCheckpoint) return;
   // 1回だけのもので、使えるはずなのにもう無いものは、使った
   const used: Once[] = [...(opts.review && !reviewArmed ? ['review' as const] : []), ...(opts.toggle && !toggleLeft ? ['toggle' as const] : [])];
-  opts.onCheckpoint({ state: snapshotBattle(state), answers: [...answers], ramped: rampedCount, lastResponse, ...(used.length ? { used } : {}) });
+  const asking = state.phase !== 'question' ? {} : askingSince !== null ? { asking: askingSince } : tacticChosen ? { chose: true } : {};
+  opts.onCheckpoint({ state: snapshotBattle(state), answers: [...answers], ramped: rampedCount, lastResponse, ...(used.length ? { used } : {}), ...asking });
 }
 
 function record() {
@@ -1735,7 +1769,8 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   const ramp = (o.kind === 'quest' || o.kind === 'boss' || o.kind === 'final') && !o.hints;
   // 続きから：保存した戦いを戻す。出ていた問題が無くなっていたら（問題を直したあと）、そのときのHPと連続正解で戦いを始め直す
   const byId = new Map(o.questions.map(q => [q.id, q] as const));
-  const back = o.resume ? restoreBattle(o.resume.state, id => byId.get(id), { difficultyOf: ramp ? difficulty : undefined, solved: o.solved }) : null;
+  const back = o.resume ? restoreBattle(o.resume.state, id => byId.get(id), { difficultyOf: ramp ? difficulty : undefined, solved: o.solved, asking: !!(o.resume.asking || o.resume.chose) }) : null;
+  resumeAsked = back && back.phase === 'question' ? askedFor(o.resume) : null;
   if (back && o.resume) {
     state = back;
     answers = [...o.resume.answers];

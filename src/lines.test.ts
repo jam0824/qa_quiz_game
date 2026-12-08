@@ -61,6 +61,8 @@ describe('地下迷宮の女神の台詞', () => {
     ];
     // 店を出るときは、どちらでも言える台詞と合わせて選ぶので、合わせて15本以上
     rules.push(...at(7, DL.SHOP_LEAVE_TRADED, DL.SHOP_LEAVE_BROWSED));
+    // 持ち物や選び方で分ける、出る回数の少ない場面
+    rules.push(...at(6, DL.TRAP_LAMP_TEXT, DL.TRAP_LAMP_TAKEN, DL.FLAKY_LEFT));
     for (const [l, n] of rules) expect(l.length).toBeGreaterThanOrEqual(n);
     // 全部の場面を数えている（場面を足したら、ここにも足す）
     const all = Object.values(DL).flatMap(v => (Array.isArray(v) ? [v] : Object.values(v)));

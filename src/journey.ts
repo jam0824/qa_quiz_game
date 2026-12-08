@@ -18,7 +18,19 @@ export type BattleSave = {
   lastResponse: Response | null;
   /** この戦いでもう使った、1回だけのもの（読み込み直しで使い直せないように） */
   used?: Once[];
+  /** いまの問題の問題文が出て、時計が動き出した時刻（Date.now()）。作戦を選ぶあいだ・答えたあとは無い */
+  asking?: number;
+  /** いまの問題の作戦を選び終えた（問題文を打ち出している途中。時計はまだ動いていない） */
+  chose?: boolean;
 };
+
+/**
+ * 問題文が出ていた戦いを読み込み直したとき、問題文が出てから何秒たったか（出ていなければ null）。
+ * 読み込み直すと作戦を選び直せて時間も最初からになり、問題を見てから作戦を決め直せた（24回目のプレイテスト）。
+ * 閉じていたあいだも時計は進む（閉じて考える時間を作れないように）
+ */
+export const askedFor = (b: BattleSave | undefined, now = Date.now()): number | null =>
+  b?.asking ? Math.max(0, (now - b.asking) / 1000) : b?.chose ? 0 : null;
 
 /** 戦いで1回だけ使えるもの：レビューの答え直し（地下迷宮のイベント）・フィーチャートグル（遺物） */
 export type Once = 'review' | 'toggle';

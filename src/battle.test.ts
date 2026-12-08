@@ -999,6 +999,11 @@ describe('読み込み直しても続きから戦えるよう、戦いの状態�
     expect(back.current.question.id).toBe(s.current.question.id);
   });
 
+  it('問題文が出たあと（作戦を選び終えたあと）に戻すと、作戦はそのまま（読み込み直しで、問題を見てから作戦を選び直せない）', () => {
+    const s = chooseTactic(begin(), 'attack');
+    expect(reload(s, { asking: true })!.tactic).toBe('attack');
+  });
+
   it('解説を出している途中で戻すと、答えた結果（ダメージ・正誤）が残っている', () => {
     const s = answerWrongly(begin());
     const back = reload(s)!;
