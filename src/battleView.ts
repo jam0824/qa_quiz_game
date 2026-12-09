@@ -673,7 +673,9 @@ function askTactic(): Promise<Tactic | null> {
       resolve(t);
     };
     answersEl.querySelectorAll<HTMLButtonElement>('[data-tactic]').forEach(b => b.addEventListener('click', () => tacticPick?.(b.dataset.tactic as Tactic)));
-    answersEl.querySelector<HTMLButtonElement>('[data-tactic="normal"]')?.focus({ preventScroll: true });
+    // 「ふつう」に先にフォーカスを当てない。キーボードでは数字のキーで選ぶ（敵が「あらわれた！」の文を Enter で送るつもりの押下で、
+    // 予告が大振りでも作戦が「ふつう」に決まっていた。34回目のプレイテスト）
+    (document.activeElement as HTMLElement | null)?.blur();
     // 作戦を選ぶあいだは、背水だけが使える（HPが3割以下のとき）
     renderHand();
     // 予告してくる敵との初めての戦い・初めての難問なら、作戦のボタンを出したところで、その場の案内（案内のあいだはボタンを押せない）

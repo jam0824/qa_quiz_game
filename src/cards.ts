@@ -180,7 +180,9 @@ export function cardHint(c: Card): string {
   if (c.kind === 'hunt') {
     if (c.source === FINAL_BOSS.id) return '世界の中心にいる、最後のルートコーズを倒す';
     const r = REGIONS.find(x => c.source!.startsWith(`${x.genre}-`))!;
-    return c.source!.endsWith('-boss') ? `${r.place}のルートコーズを倒す` : `${r.place}にいるバグが落とす（倒すと半分の確率で落ちる）。拾ってギルドへ持ち帰る`;
+    // 地図の札は分野の名前で出るので、場所の名前に分野の名前を添える（34回目のプレイテスト）
+    const where = `${r.place}（${r.label}）`;
+    return c.source!.endsWith('-boss') ? `${where}のルートコーズを倒す` : `${where}にいるバグが落とす（倒すと半分の確率で落ちる）。拾ってギルドへ持ち帰る`;
   }
   if (c.kind === 'answer') return `「${GENRE_LABEL[c.genre!]}」の、ある知識の問題に全部正解する`;
   if (c.kind === 'cond') return c.condition!;

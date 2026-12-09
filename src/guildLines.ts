@@ -52,6 +52,18 @@ export const GUILD_HERO: readonly ClerkLine[] = [
   ['あの日のこと、ギルドではもう語り草ですよ。', 'joy'],
 ];
 
+/** 真のエンディングを見たあと、GUILD_HERO・GUILD_IDLE に混ぜる（コンプリートしてもギルドの様子が変わらなかった。34回目のプレイテスト） */
+export const GUILD_COMPLETE: readonly ClerkLine[] = [
+  ['女神さまの「次の世界の設計書」、わたしも少し読ませてもらいました。……あなたのカードの話ばかりでしたよ。', 'shy'],
+  ['カードを全部そろえた冒険者さんは、ギルドの記録帳でもあなたが初めてです。', 'joy'],
+  ['次の世界は、テストの計画から作るんですって。受付の仕事も、少しは楽になるでしょうか。', 'smile'],
+  ['闘技場の観客席で、あなたの名前を呼ぶ声が聞こえましたよ。', 'joy'],
+  ['地下迷宮の奥は、まだ地図が白いままだそうです。……行ってみます？', 'smile'],
+];
+
+/** 真のエンディングを見て初めてギルドに戻ったときに、一度だけ言う（まだ遊べるものを自分で探さないと分からなかった。34回目のプレイテスト） */
+export const COMPLETE_LINE: ClerkLine = ['カード、全部そろったんですね……！ これからは闘技場や地下迷宮で、腕をみがいてくださいね。', 'joy'];
+
 /** 一度言った知らせ（昇格の条件など）を、ギルドに戻ったときにもう一度言う割合 */
 export const STATE_AGAIN = 1 / 3;
 
@@ -60,6 +72,7 @@ export const STATE_AGAIN = 1 / 3;
  * - state：いまの知らせ（昇格の条件・最後のボスなど）。key が変われば新しい知らせ。初めては必ず言い、そのあとは STATE_AGAIN の割合だけ言う
  * - library：書庫で遊んでいない人。書庫の案内を先に出すのは1回だけ（ふだんのひと言にも入っている）
  * - hero：最後のルートコーズを倒したあと。英雄への台詞をふだんの台詞に混ぜる
+ * - complete：真のエンディングを見たあと。最初の1回は COMPLETE_LINE、そのあとはコンプリートした人への台詞も混ぜる
  * told は、もう言った知らせの key。tell は、言ったので記録してほしい key
  * （前は知らせを毎回言い、書庫の案内も半分の確率で先に出していたので、30本のひと言がほとんど出なかった。28回目のプレイテスト）
  */
@@ -67,6 +80,7 @@ export function chooseGuildLine(o: {
   state?: { key: string; line: ClerkLine };
   library?: boolean;
   hero?: boolean;
+  complete?: boolean;
   told: readonly string[];
   rng: () => number;
   pick: (list: readonly ClerkLine[]) => ClerkLine;
@@ -75,8 +89,9 @@ export function chooseGuildLine(o: {
     if (!o.told.includes(o.state.key)) return { line: o.state.line, tell: o.state.key };
     if (o.rng() < STATE_AGAIN) return { line: o.state.line };
   }
+  if (o.complete && !o.told.includes('complete')) return { line: COMPLETE_LINE, tell: 'complete' };
   if (o.library && !o.told.includes('library')) return { line: LIBRARY_LINE, tell: 'library' };
-  return { line: o.pick(o.hero ? [...GUILD_HERO, ...GUILD_IDLE] : GUILD_IDLE) };
+  return { line: o.pick(o.complete ? [...GUILD_COMPLETE, ...GUILD_HERO, ...GUILD_IDLE] : o.hero ? [...GUILD_HERO, ...GUILD_IDLE] : GUILD_IDLE) };
 }
 
 /** 特別依頼を受ける画面の、受付のひと言（place は行けるようになる地域）。決まり（HPは満タン・1体だけ）は窓の表で分かるので言わない */

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CLUE_PRICE, cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, CROW_CARD, crowCard, buyCrowCard, offerOf } from './clues';
+import { CLUE_PRICE, cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, clueHuntLine, CROW_CARD, crowCard, buyCrowCard, offerOf } from './clues';
 import { CARDS, cardOf, earnCards, ownedCards, cardHint, gotLine } from './cards';
 import { newSave, loadSave, type Save } from './progress';
 
@@ -21,11 +21,11 @@ describe('情報屋：カードの手がかりを買う', () => {
     const s = buyClue(rich(), hunt3)!;
     expect(s.money).toBe(1000 - CLUE_PRICE.hunt);
     expect(s.clues).toEqual([hunt3.no]);
-    expect(clueText(s, hunt3)).toMatch(/^はじまりの草原の3体目、増える「ついでに直しました」が落とす/);
+    expect(clueText(s, hunt3)).toMatch(/^はじまりの草原（テストの基礎）の3体目、増える「ついでに直しました」が落とす/);
   });
 
-  it('買う前の手がかりは、いままでの地域だけの手がかりのまま', () => {
-    expect(clueText(rich(), hunt3)).toContain('はじまりの草原にいるバグが落とす');
+  it('買う前の手がかりは、いままでの地域だけの手がかりのまま。地図の札と同じ分野の名前を添える（町の名前だけでは地図のどこか分からなかった）', () => {
+    expect(clueText(rich(), hunt3)).toContain('はじまりの草原（テストの基礎）にいるバグが落とす');
   });
 
   it('正解のカードの手がかりを買うと、まだ正解していない問題が手がかりの手配書として貼られる', () => {
@@ -82,6 +82,27 @@ describe('手がかりの手配書に答える', () => {
   it('手がかりの手配書に無い問題に答えても、何も変わらない', () => {
     const s = buyClue(rich(), answer)!;
     expect(settleClues(s, [{ id: 'nothing', correct: false }])).toBe(s);
+  });
+});
+
+describe('手がかりの手配書を討伐したあとの女神の台詞', () => {
+  const solved = (...ids: string[]) => Object.fromEntries(ids.map((id, i) => [id, { n: i + 1, ok: true }]));
+
+  it('まだ正解していない問題が残っていれば、あと何問かを言う', () => {
+    const s = rich({ seen: solved(q1) });
+    expect(clueHuntLine(s, q1, true)).toContain(`あと${answer.questions!.length - 1}問`);
+  });
+
+  it('全部正解してカードがそろったら、残りの数ではなく全部正解したと言う（2問目でも「1つ正解」と言っていた）', () => {
+    const line = clueHuntLine(rich({ seen: solved(...answer.questions!) }), q2, true);
+    expect(line).toContain('全部正解');
+    expect(line).not.toMatch(/あと|1つ正解/);
+  });
+
+  it('まちがえたときは、自分の手配書に移ったことを言い、情報屋で買い直すようには勧めない', () => {
+    const line = clueHuntLine(rich({ seen: { [q1]: { n: 1, ok: false } } }), q1, false);
+    expect(line).toContain('自分の手配書');
+    expect(line).not.toContain('情報屋');
   });
 });
 

@@ -69,7 +69,7 @@ import {
   ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, SLOTS, SELL_PRICE, buyPack, buySlot, sellItems, slotPrice, useItem, fallWithInsurance,
   startArrange, autoArrange, moveCard, leftInTray, toSell, finishArrange, fillEmpty, type Arrange, type Spot, type Zone, type ItemId, type ItemTiming,
 } from './items';
-import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, crowCard, buyCrowCard, offerOf } from './clues';
+import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, clueHuntLine, crowCard, buyCrowCard, offerOf } from './clues';
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { difficulty } from './difficulty';
 import { BASICS_LINE, ROUTE_LINES, examClerkLine, tutorialPending, firstQuestConfig, heardRouteTalk, routeStand, routeTalkDue, seeNotes, unseenNotes } from './lessons';
@@ -574,7 +574,8 @@ function guildLine(): ClerkLine {
     state, told, rng: Math.random,
     library: !save.stats.terms.answered && save.clearedQuests.length > 0,
     hero: save.finalDefeated,
-    pick: list => pickLine(save.finalDefeated ? 'guild.hero' : 'guild.idle', list),
+    complete: save.trueEnding,
+    pick: list => pickLine(save.trueEnding ? 'guild.complete' : save.finalDefeated ? 'guild.hero' : 'guild.idle', list),
   });
   if (tell) persist(seeNotes(save, [`guild:${tell}`]));
   return line;
@@ -1553,7 +1554,20 @@ async function finalBattle() {
   persist(applyFinal(save, out.won, out.points, out.answers));
   if (out.won) {
     for (const c of newCards(before, save).filter(c => c.kind === 'hunt')) cardPops.push({ card: c, mode: 'got' });
-    earn(defeatBounty('final'));
+    const bounty = defeatBounty('final');
+    earn(bounty);
+    // 2回目からは、エンディングを流さずに結果の画面にする（もう一度見たいときはギルドカードから見られる。
+    // 34回目のプレイテストで、再戦に勝つと約35枚の会話を飛ばせずにもう一度見ることになった）
+    if (before.finalDefeated) {
+      result(out, {
+        head: 'ルートコーズ撃破！',
+        notes: [],
+        bounty,
+        line: ['また倒しちゃった！ 何度確かめても通る……これがリグレッションテストだね。', 'joy'],
+        buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['map', '世界地図へ', '', () => worldMap('final')]],
+      });
+      return;
+    }
     // 手に入れたカード（最後のルートコーズのカードなど）は、話の途中で出さず、見終えてギルドに戻ったときに出す
     const pops = cardPops.splice(0);
     showEnding(false, () => {
@@ -1707,21 +1721,22 @@ const preloadCgs = (steps: EndingStep[]) => {
 
 /**
  * エンディング「再発防止策」（最後のルートコーズを倒したあと）。終わるとギルドへ。
- * watch：確かめるために見る（再発防止策は挑むのに要る6地域を倒したことにし、終わったらタイトルへ。記録は変えない）
+ * watch：記録を変えずに見る（?debug のボタンと、ギルドカードの「思い出」から。再発防止策は挑むのに要る6地域を倒したことにする）。
+ * 見終えたら done へ（watch の既定はタイトル）
  */
-function showEnding(watch = false, done = () => guild(AFTER_ENDING_LINE)) {
+function showEnding(watch = false, done = watch ? title : () => guild(AFTER_ENDING_LINE)) {
   const steps = normalEnding(playerName(), watch ? debugBosses(save.bosses) : save.bosses);
   preloadCgs(steps);
-  endingStep({ steps, done: watch ? title : done });
+  endingStep({ steps, done });
 }
 
-/** 真のエンディング「次の世界の設計書」（カードを全部そろえて、次にギルドへ戻ったとき）。見終えたら記録に残し、タイトルへ */
-function showTrueEnding(watch = false) {
+/** 真のエンディング「次の世界の設計書」（カードを全部そろえて、次にギルドへ戻ったとき）。見終えたら記録に残し、done（既定はタイトル）へ */
+function showTrueEnding(watch = false, done = title) {
   const steps = trueEnding(playerName());
   preloadCgs(steps);
   endingStep({ steps, done: () => {
     if (!watch) persist({ ...save, trueEnding: true });
-    title();
+    done();
   } });
 }
 
@@ -2818,11 +2833,11 @@ async function hunt(id: string) {
     noHuntNote: true,
     line: out.won
       ? fromClue
-        ? ['つかまえた！ カードの手がかりの問題、これで1つ正解だよ。', 'joy']
+        ? [clueHuntLine(save, id, true), 'joy']
         : fromGuild ? qline('wantedGuild', QL.WANTED_WON_GUILD) : qline('wantedOwn', QL.WANTED_WON_OWN)
       // 逃げられたときは、はじめの一言だけ変え、手配書がどうなったかの説明は決まった文で出す
       : [qline('wantedLost', QL.WANTED_LOST_LEAD) + (fromClue
-        ? '手がかりの手配書ははがされたよ。解説を読んだら、また情報屋に聞いてみよう。'
+        ? clueHuntLine(save, id, false)
         : fromGuild
         ? 'ギルドの手配書ははがされて、自分の手配書に移ったよ。解説を読んだら、取り返しに行こう！'
         : '解説を読んだら、また挑もう！ 手配書は貼られたままだよ。'), 'worry'],
@@ -2912,6 +2927,8 @@ function card(back: () => void = () => guild()) {
         <dl class="m-dl"><dt>貢献度</dt><dd>${save.points.toLocaleString()}</dd><dt>クエスト</dt><dd>${save.clearedQuests.filter(id => !id.endsWith('-boss')).length} 達成</dd><dt>習得率</dt><dd>${pct(all)}%（${all.mastered.toLocaleString()} / ${all.total.toLocaleString()}問）</dd></dl>
         <div class="m-license-label">倒したルートコーズ</div>
         <div class="m-bosses">${REGIONS.map(r => `<span class="${save.bosses.includes(r.genre) ? 'got' : ''}" title="${r.label}">${save.bosses.includes(r.genre) ? mark('crown', '撃破') : '？'}</span>`).join('')}<span class="final${save.finalDefeated ? ' got' : ''}">${save.finalDefeated ? mark('crown', '撃破') : '？'}</span></div>
+        ${/* 見たエンディングを見返す（34回目のプレイテストで、見返す場所が無かった） */ save.finalDefeated ? `<div class="m-license-label">思い出</div>
+        <div class="m-memories">${btn('ending', 'エンディング', 'm-memory')}${save.trueEnding ? btn('trueending', `${mark('trophy')}真のエンディング`, 'm-memory') : ''}</div>` : ''}
       </div>
       <div class="m-license-right">
         <div class="m-license-label">ジャンルごとの習得率</div>
@@ -2920,7 +2937,11 @@ function card(back: () => void = () => guild()) {
           return `<div class="m-acc"><span>${r.label}</span><div class="bar"><div class="bar-fill m-acc-fill" style="width:${(m.mastered / m.total) * 100}%"></div></div><b>${pct(m)}%<small>${m.mastered} / ${m.total}</small></b></div>`;
         }).join('')}
       </div>
-    </div>`, { back });
+    </div>`, {
+    back,
+    ending: () => showEnding(true, () => card(back)),
+    trueending: () => showTrueEnding(true, () => card(back)),
+  });
 }
 
 // ===== 21 コレクションブック =====
@@ -3474,6 +3495,29 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) {
 installAudioUnlock();
 // iPhone の Safari は、touchstart を受ける処理が無いと、押しているあいだの :active が効かない（押した手応えが出ない）
 document.addEventListener('touchstart', () => {}, { passive: true });
+// 画面や窓が出たときに先に選んでおいたボタン（data-focus など）は、出てすぐの Enter・スペースと、押しっぱなしの連打では押さない。
+// 会話を Enter で送る勢いのまま、次の画面のボタンまで押されていた（34回目のプレイテストで、結果の画面の「次へ進む」、
+// エンディングのあとの「クエストへ」→「挑む」→「戦う」）。Tab で自分で移ったフォーカスは、すぐ押せる。
+// 会話を送る「▼」（画面いっぱいの m-tap-next）は、続けて読み進められるよう、すぐ押せるまま
+{
+  const GUARD_MS = 600;
+  let tabAt = -Infinity;
+  let autoAt = -Infinity;
+  // 時刻はイベントの timeStamp で測る（プレイテストの道具は performance.now を止めて進めるので、それに左右されないように）
+  addEventListener('keydown', e => { if (e.key === 'Tab') tabAt = e.timeStamp; }, true);
+  // ほかのウィンドウから戻ったときは、同じボタンにまた focusin が来るので、要素が変わったときだけ数える
+  let last: EventTarget | null = null;
+  addEventListener('focusin', e => {
+    if (e.target !== last && e.timeStamp - tabAt > 100) autoAt = e.timeStamp;
+    last = e.target;
+  }, true);
+  const guard = (e: KeyboardEvent) => {
+    if ((e.key !== 'Enter' && e.key !== ' ') || !(e.target instanceof HTMLButtonElement) || e.target.classList.contains('m-tap-next')) return;
+    if (e.repeat || e.timeStamp - autoAt < GUARD_MS) e.preventDefault();
+  };
+  addEventListener('keydown', guard, true);
+  addEventListener('keyup', guard, true);
+}
 // Esc で左上の戻るボタンを押す。重ねた窓が開いているときは、窓のほうが Esc で閉じる
 addEventListener('keydown', e => {
   if (e.key !== 'Escape' || screen.inert || transition.busy || game.classList.contains('in-battle') || screen.querySelector('.m-cardpop')) return;

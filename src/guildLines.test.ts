@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { chooseGuildLine, GUILD_HERO, GUILD_IDLE, LIBRARY_LINE, RANK_UP, SPECIAL_ACCEPT } from './guildLines';
+import { chooseGuildLine, COMPLETE_LINE, GUILD_COMPLETE, GUILD_HERO, GUILD_IDLE, LIBRARY_LINE, RANK_UP, SPECIAL_ACCEPT } from './guildLines';
 import type { ClerkLine } from './uiArt';
 
 const first = (list: readonly ClerkLine[]) => list[0];
@@ -34,6 +34,17 @@ describe('ギルドに戻ったときの受付のひと言の選び方（28回�
     let offered: readonly ClerkLine[] = [];
     chooseGuildLine({ hero: true, told: [], rng: () => 0.9, pick: list => (offered = list)[0] });
     expect(offered).toEqual([...GUILD_HERO, ...GUILD_IDLE]);
+  });
+
+  it('真のエンディングを見たあとは、最初の1回だけ、これから遊べるものを案内する', () => {
+    expect(chooseGuildLine({ hero: true, complete: true, told: [], rng: () => 0.9, pick: first })).toEqual({ line: COMPLETE_LINE, tell: 'complete' });
+    expect(chooseGuildLine({ hero: true, complete: true, told: ['complete'], rng: () => 0.9, pick: first }).tell).toBeUndefined();
+  });
+
+  it('真のエンディングを見たあとは、コンプリートした人への台詞も混ぜて選ぶ（ふだんの台詞のままだった）', () => {
+    let offered: readonly ClerkLine[] = [];
+    chooseGuildLine({ hero: true, complete: true, told: ['complete'], rng: () => 0.9, pick: list => (offered = list)[0] });
+    expect(offered).toEqual([...GUILD_COMPLETE, ...GUILD_HERO, ...GUILD_IDLE]);
   });
 
   it('書庫の案内は、地図の書庫の場所と合う言い方にする（書庫は地図のまん中より右。まん中は最後のルートコーズ）', () => {

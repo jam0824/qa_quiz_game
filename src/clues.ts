@@ -37,18 +37,18 @@ export function buyClue(s: Save, c: Card): Save | null {
   return { ...s, money: s.money - price, clues, clueWanted: [...s.clueWanted, ...post] };
 }
 
-/** 討伐のカードを落とす敵：「はじまりの草原の3体目」と、敵の名前 */
+/** 討伐のカードを落とす敵：「はじまりの草原の3体目」（台詞で言う）・「はじまりの草原（テストの基礎）の3体目」（ブックの手がかり）と、敵の名前 */
 function dropper(c: Card) {
   const r = REGIONS.find(x => x.quests.some(q => q.id === c.source))!;
   const i = r.quests.findIndex(q => q.id === c.source);
-  return { where: `${r.place}の${i + 1}体目`, name: r.quests[i].name };
+  return { where: `${r.place}の${i + 1}体目`, region: `${r.place}（${r.label}）の${i + 1}体目`, name: r.quests[i].name };
 }
 
 /** 持っていない枠の手がかり。討伐のカードは、手がかりを買っていれば落とす敵まで出す */
 export function clueText(s: Save, c: Card): string {
   if (c.kind !== 'hunt' || !s.clues.includes(c.no) || isBoss(c)) return cardHint(c);
   const d = dropper(c);
-  return `${d.where}、${d.name}が落とす（倒すと半分の確率で落ちる）。拾ってギルドへ持ち帰る`;
+  return `${d.region}、${d.name}が落とす（倒すと半分の確率で落ちる）。拾ってギルドへ持ち帰る`;
 }
 
 /** 手がかりを買ったあとに、情報屋が言うこと（buyClue のあとの記録で呼ぶ） */
@@ -59,6 +59,17 @@ export function clueLine(s: Save, c: Card): string {
   }
   const n = c.questions!.filter(id => s.clueWanted.includes(id)).length;
   return `その知識に絡む問題を、掲示板に${n}枚貼っておいた。全部正解すりゃ、カードはあんたのもんだ。`;
+}
+
+/**
+ * 手がかりの手配書を討伐したあとに、女神が言うこと（答えたあとの記録で呼ぶ）。
+ * 勝ったら、そのカードの問題があと何問か（全部正解ならそう言う）。負けたら、問題は自分の手配書に移っていて、そこから取り返せる
+ */
+export function clueHuntLine(s: Save, id: string, won: boolean): string {
+  if (!won) return '手がかりの手配書ははがされて、自分の手配書に移ったよ。解説を読んだら、取り返しに行こう！';
+  const c = CARDS.find(x => x.kind === 'answer' && x.questions!.includes(id));
+  const left = c ? c.questions!.filter(q => !s.seen[q]?.ok).length : 0;
+  return left ? `つかまえた！ 手がかりの問題は、あと${left}問だよ。` : 'つかまえた！ 手がかりの問題は、これで全部正解だよ。';
 }
 
 /** 戦いで答えた問題のうち、手がかりの手配書の問題を外す（正解なら正解したことになり、まちがえたら、はがされる） */

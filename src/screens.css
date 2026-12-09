@@ -337,7 +337,8 @@
 }
 .m-row-mark { text-align: center; color: var(--good); }
 .m-row.done .m-row-name { color: #6b5a44; }
-.m-row-name small.m-nocard { margin-left: .8em; font-size: .72em; color: #a8532e; font-weight: 800; }
+/* 集めるときにいちばん見る目印なので、行のほかの小さい字より小さくしない（317×625 で 8.9px だった。34回目のプレイテスト） */
+.m-row-name small.m-nocard { margin-left: .8em; font-size: max(12px, .85em); color: #a8532e; font-weight: 800; white-space: nowrap; }
 .m-row.boss { background: rgba(60, 10, 50, .85); color: #f1b6ea; border-color: #e04fd0; }
 .m-row.boss small { margin-left: 1em; font-size: .75em; color: #f1b6ea; }
 .m-row.boss.open { box-shadow: 0 0 0 2px #ff6b5b, 0 0 12px rgba(255, 90, 80, .8); background: rgba(90, 10, 40, .9); }
@@ -491,6 +492,14 @@
 }
 .m-bosses .got { background: #fff3a8; box-shadow: 0 0 0 2px #dcb04e; }
 .m-bosses .final { background: rgba(60, 10, 50, .8); color: #f1b6ea; }
+/* 思い出：見たエンディングを見返すボタン */
+.m-memories { display: flex; flex-wrap: wrap; gap: .4em; }
+.m-memory {
+  display: inline-flex; align-items: center; gap: .25em; min-height: 44px; padding: .2em .9em; cursor: pointer;
+  font: inherit; font-weight: 900; color: #4a3218; background: rgba(255, 246, 220, .8); border: 2px solid #b07e25; border-radius: 999px;
+}
+.m-memory .m-mark { height: 1.2em; margin: 0; }
+.m-memory:hover { background: #fff6dc; }
 .m-license-right { display: grid; align-content: start; gap: .35em; }
 .m-acc { display: grid; grid-template-columns: 7.5em 1fr 4.2em; align-items: center; gap: .6em; font-weight: 800; font-size: .92em; }
 .m-acc .bar { height: .85em; }
@@ -613,6 +622,8 @@
   .m-talk-body p { font-size: 1em; }
 
   .m-guild { grid-template-columns: 1fr; top: calc(2% + env(safe-area-inset-top)); gap: 1em; }
+  /* 遊び方は会話の窓の上の縁に沈めて置く（メニューが下まで伸びる小さい画面で、ギルド闘技場のボタンに重なっていた。34回目のプレイテスト） */
+  .m-bottom > .m-howto-open { transform: translateY(-25%); }
 
   .m-topbar { top: calc(1.5% + env(safe-area-inset-top)); gap: .6em; }
   /* 指で押すボタンは、高さを 44px より小さくしない */
@@ -673,12 +684,19 @@
   .m-result-card h2.m-ribbon { font-size: 1.25em; padding: .33em 2.4em 1.13em; border-image-width: 0 2.71em; }
   .m-place { font-size: 1.9em; }
   .m-narration p { font-size: 1.05em; }
+  /* エンディングの会話は、絵の下に余白があるので、ふだんの会話より大きくする（317×625 で 13px だった。34回目のプレイテスト） */
+  #screen[data-screen^="ending"] :is(.m-narration p, .m-talk-body p) { font-size: 1.2em; }
   .m-boss-name { top: 52%; font-size: 1.9em; }
   /* スタッフロールは、縦持ちでは名前の列だけにする（カードを並べると名前が細くなる） */
   .m-roll { left: 4%; right: 4%; }
   .m-roll-side { display: none; }
+  /* 紙だけを見せるときは、会話の窓のぶん上に寄せない（12行の紙の見出しが画面の上で切れていた。34回目のプレイテスト） */
+  .m-center:not(.m-doc-behind):has(> .m-prevention) { padding: 2% 0; }
   .m-prevention { padding: .7em 1em .8em; }
-  .m-prevention ol { padding-left: 1.3em; }
+  /* 「10.」〜「12.」の番号が紙の左の枠にかからないよう、番号の幅を2桁ぶん取る。かっこ書きは小さくしすぎない */
+  .m-prevention ol { padding-left: 2em; }
+  .m-center:not(.m-doc-behind) > .m-prevention { font-size: 1.05em; }
+  .m-prevention small { font-size: max(11px, .85em); }
   .m-doc-behind .m-prevention { font-size: .92em; } /* 縦持ちは紙の下に余白があるので、縮めすぎない */
   /* 縦持ちでは、横に立たせる女神も受付と同じく下から立たせる（腰から下は会話の窓の裏）。ギルドで並ぶときは、受付の代わりに女神を出す */
   .m-goddess-side.left, .m-goddess-side.right { left: 50%; right: auto; top: 50%; height: 80%; transform: translateX(-50%); }
@@ -1371,6 +1389,7 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
   .mock > .m-sound { min-width: 44px; }
   /* 名札の音のボタンは、絵は小さいまま、押せる範囲だけ 44px 四方に広げる */
   .m-plate .m-sound::before { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; translate: -50% -50%; }
+  .m-howto-open::before { content: ""; position: absolute; inset: 50% 0 auto; height: 44px; translate: 0 -50%; }
   .m-shop-peek summary { display: inline-flex; align-items: center; min-height: 44px; }
   /* 2つ選ぶの「決める」と、称号の「名乗る」（縦持ちで約25px・約22pxしかなかった。32回目のプレイテスト） */
   .choice.decide, .a-wear { min-height: 44px; }

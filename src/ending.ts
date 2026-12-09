@@ -150,7 +150,7 @@ export function trueEnding(name: string): EndingStep[] {
       ['goddess', 'テストって、自分の作ったもののダメなところを探すでしょ。探したら、ほんとに見つかっちゃう気がして。', 'sincere'],
       ['goddess', 'だから「あとでいっか」って、見ないふりしてた。', 'sincere'],
       ['goddess', 'でも、キミが集めてくれたカードを見てたら、わかったんだ。', 'sincere'],
-      ['goddess', 'テストって、ダメなところ探しじゃない。みんながどこでつまずくかを、先に教えてくれる地図なんだね。', 'sincere'],
+      ['goddess', 'テストって、ダメなところ探しだけじゃない。みんながどこでつまずくかを、先に教えてくれる地図なんだね。', 'sincere'],
     ], { stand: true }),
     ...scene(cg('ev_true_design'), [
       ['goddess', '見て！ カードの教えが、ぜんぶ次の世界の設計書に写っていく！', 'joy'],
