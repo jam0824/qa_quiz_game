@@ -1,0 +1,91 @@
+// 連戦・地下迷宮の途中で閉じたあと、タイトルの「つづきから」で出す画面
+import { DUNGEON_BG, DUNGEON_PLACE_BG, regionOf } from './content';
+import { runStages, MAX_HP, type Run } from './progress';
+import { DUNGEON_FLOORS, DUNGEON_LORD, delveMaxHp } from './dungeon';
+import type { Journey, BattleSave } from './journey';
+import type { GoddessLine } from './goddess';
+import { gold } from './gold';
+import { keepRun, bossFrontNote, pendingCards, stopTools, nextStage, stopButtons } from './questView';
+import { pauseScreen, routePath, type Stat } from './resultView';
+import { delveBetween, relicPick, rewardScreen, floorBattle } from './dungeonView';
+import { goRoom } from './dungeonRoomsView';
+
+// ===== 連戦の途中から再開 =====
+/**
+ * 連戦の途中で読み込み直したり閉じたりしたあと、タイトルの「つづきから」で出す画面。
+ * 戦いの途中なら「続きから戦う」だけ（帰れると、まちがえそうなときに読み込み直して、拾ったものを持って逃げられるため）。
+ * 敵と敵のあいだ・ごほうび選び・階のあいだなら、止まっていたときと同じことを選べる
+ */
+export function resumeJourney(j: Journey) {
+  if (j.kind === 'dungeon') {
+    resumeDelve(j);
+    return;
+  }
+  const r = regionOf(j.run.genre);
+  const first = !!j.first;
+  const battle = j.battle;
+  const bossAt = j.run.stage >= r.quests.length;
+  const name = bossAt ? `【ボス】${r.boss.name}` : r.quests[j.run.stage].name;
+  const show = (run: Run) => {
+    if (!battle) keepRun(run, first);
+    const line: GoddessLine = battle
+      ? fightLine(battle)
+      : first
+        ? ['おかえり！ はじめての討伐のあとだったよ。ギルドへ帰って、報告しよう。', 'smile']
+        : [`おかえり！ 連戦の途中だったよ。拾ったものは預かったまま。帰る？ 進む？${bossAt ? `<br>${bossFrontNote()}` : ''}`, 'smile'];
+    pauseScreen('resume', {
+      bg: r.bg,
+      head: `${r.place} ― 連戦の途中`,
+      stats: [['HP', `${battle ? battle.state.playerHp : run.hp} / ${MAX_HP}`, 'heart'], ['拾ったカード', `${pendingCards(run).length}枚`, 'cards'], ['預かりの賞金', gold(run.money), 'coin']],
+      path: first ? undefined : routePath(run.stage, runStages(r.genre).length, name, battle ? 'いまの相手' : undefined),
+      note: battle
+        ? fightNote(battle, bossAt ? 'ルートコーズ' : `${run.stage + 1}体目`)
+        : '帰れば、拾ったカードと預かりの賞金を持ち帰れる。倒れると全部なくなる',
+      line,
+      tools: battle ? [] : stopTools(run, first, show),
+      buttons: battle ? [['go', fightButton(battle), '', () => nextStage(r, run, first, battle)]] : stopButtons(r, run, first),
+    });
+  };
+  show(j.run);
+}
+
+/** 地下迷宮の途中から：階のあいだ・部屋の中・遺物選び・ごほうび選び・戦いの途中 */
+function resumeDelve(j: Extract<Journey, { kind: 'dungeon' }>) {
+  const d = j.delve;
+  if (j.step === 'between') {
+    delveBetween(d, ['おかえり！ 地下迷宮の途中だったよ。預かりの賞金はそのまま。帰る？ 進む？', 'smile']);
+    return;
+  }
+  if (j.step === 'room') {
+    goRoom(d);
+    return;
+  }
+  if (j.step === 'relic') {
+    relicPick(d, j.offers, j.reward ? 'reward' : j.start ? 'start' : 'between');
+    return;
+  }
+  if (j.step !== 'battle') {
+    rewardScreen(d, ['おかえり！ ごほうびを選ぶところだったよ。1つだけ持っていけそう。どれにする？', 'smile']);
+    return;
+  }
+  const stats: Stat[] = [['HP', `${j.battle.state.playerHp} / ${delveMaxHp(d)}`, 'heart'], ['預かりの賞金', gold(d.money), 'coin']];
+  const lord = d.floor >= DUNGEON_FLOORS;
+  const resume = { enemy: j.enemy, battle: j.battle };
+  pauseScreen('delve', {
+    bg: lord ? DUNGEON_PLACE_BG.lord : DUNGEON_BG,
+    head: `地下迷宮 ― 地下${d.floor}階の途中`,
+    stats,
+    path: routePath(d.floor - 1, DUNGEON_FLOORS, lord ? `【ボス】${DUNGEON_LORD.name}` : `地下${d.floor}階のバグ`, 'いまの相手'),
+    note: fightNote(j.battle, `地下${d.floor}階のバグ`),
+    line: fightLine(j.battle),
+    buttons: [['go', fightButton(j.battle), '', () => void floorBattle(d, resume)]],
+  });
+}
+
+/** 戦いの途中で止まっていたとき：決着がもうついていたか（答えた直後に止まると、勝ち負けが決まったまま残る） */
+const settled = (b: BattleSave) => b.state.phase === 'won' || b.state.phase === 'lost';
+const fightNote = (b: BattleSave, who: string) =>
+  settled(b) ? `${who}との戦いは、決着がついたところ。続きから結果を見る` : `${who}との戦いの途中。出ていた問題から続ける`;
+const fightLine = (b: BattleSave): GoddessLine =>
+  settled(b) ? ['おかえり！ 戦いの決着がついたところで止まってたよ。続きを見よう。', 'smile'] : ['おかえり！ 戦いの途中で止まってたよ。さっきの問題から、続きをいこう！', 'explain'];
+const fightButton = (b: BattleSave) => (settled(b) ? '続きを見る' : '続きから戦う');

@@ -1,6 +1,7 @@
 // 女神などの台詞を、場面ごとに「全部を一度ずつ出すまで同じものを出さない」で選ぶ。
 // 何度も潜ると同じ台詞ばかりになり（22回目のプレイテスト）、問題とちがって台詞はたくさん用意できるので、くり返し遊んでもかぶらないようにする。
 // どこまで出したかは記録（セーブ）とは別に覚えておく（ページを開き直しても続きから。消えても困らない）
+import type { GoddessLine } from './goddess';
 
 const KEY = 'qa-isekai-quest/lines';
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -38,3 +39,11 @@ export function pickLine<T>(key: string, list: readonly T[], o: { rng?: () => nu
   }
   return list[index];
 }
+
+/** 地下迷宮の女神の台詞を、場面ごとに「全部を一度ずつ出すまで同じものを出さない」で選ぶ（dungeonLines.ts）。連戦・手配書・試験は qline（questLines.ts） */
+export const dline = <T>(key: string, list: readonly T[]): T => pickLine(`dungeon.${key}`, list);
+export const qline = <T>(key: string, list: readonly T[]): T => pickLine(`quest.${key}`, list);
+/** 台詞の後ろに、改行して決まった知らせ（ボスのルールなど）を足す */
+export const withNote = ([text, mood]: GoddessLine, note: string): GoddessLine => [note ? `${text}<br>${note}` : text, mood];
+/** でたらめに1つ選ぶ（同じものが続いてもよいとき） */
+export const pick = <T>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)];

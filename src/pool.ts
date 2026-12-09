@@ -25,6 +25,9 @@ export const ALL_QUESTIONS: QuizQuestion[] = [
   ...MULTI_QUESTIONS,
 ];
 
+/** ID から問題を探す（無ければ undefined。問題を消したあとの古い記録に残った ID など） */
+export const questionOf = (id: string) => ALL_QUESTIONS.find(q => q.id === id);
+
 export const questionsFor = (genre: GenreId) => ALL_QUESTIONS.filter(q => q.genre === genre);
 
 /** 敵に出す問題の山：sources（問題IDの頭＝どのシラバスか）があれば、それに合う問題だけ。無ければそのまま */
