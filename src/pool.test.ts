@@ -187,6 +187,10 @@ describe('戦闘の強さ', () => {
     for (const r of rules) expect(FINAL_PHASE2.from[r], r).toBeTruthy();
   });
 
+  it('最後のルートコーズの第2形態は、1問で減らせるのが30まで、攻めると正解しても反撃が1.5倍（36回目のプレイテストのあと。全問正解で攻め続ける人に駆け引きを出す）', () => {
+    expect(battleConfigFor('final').phase2).toMatchObject({ cap: 30, attackCounter: 1.5 });
+  });
+
   it('クエストは★が多いほど敵が硬く、ボーナスも多い', () => {
     expect(battleConfigFor('quest', 2).enemyMaxHp).toBeGreaterThan(battleConfigFor('quest', 1).enemyMaxHp);
     expect(battleConfigFor('quest', 2).clearBonus).toBeGreaterThan(battleConfigFor('quest', 1).clearBonus);

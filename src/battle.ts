@@ -99,7 +99,13 @@ export type BattleConfig = {
    * 最後のルートコーズの第2形態：HPが尽きると一度だけ、HP hp で起き上がり（プレイヤーは heal 回復）、
    * そのあとは1問ごとに rules のルールを順に使う（地域のルートコーズの技。34回目のプレイテストで「ラスボスが軽い」）。attack は第2形態の攻撃力
    */
-  phase2?: { hp: number; heal: number; rules: BossRule[]; attack?: number };
+  phase2?: {
+    hp: number; heal: number; rules: BossRule[]; attack?: number;
+    /** 第2形態で、1問の正解で減らせる敵のHPの上限 */
+    cap?: number;
+    /** 第2形態で「攻める」を選んだとき、正解しても受ける反撃をさらに何倍にするか */
+    attackCounter?: number;
+  };
   /** 誓約：出発前にプレイヤーが自分で足した危険 */
   vows?: VowId[];
   /** 地下迷宮の遺物（その潜りのあいだだけ効く）。assertion は前の階までに正解した数 */
@@ -269,6 +275,8 @@ export type AnswerResult = {
   damageToPlayer: number;
   /** 2問続けて正解しないと通らないボスに、ダメージが通らなかった */
   blocked?: boolean;
+  /** 最後のルートコーズの第2形態で、1問で減らせるHPの上限に当たって止めた */
+  capped?: boolean;
   /** ボスが一度だけ起き上がった */
   revived?: boolean;
   /** 最後のルートコーズが第2形態になった。数はそのときにプレイヤーが回復したHP（満タンなら0） */
@@ -549,6 +557,9 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   damageToEnemy += assertion;
   // 硬いボスは、クリティカルでないと半分しか通らない
   if (rule === 'armor' && !critical) damageToEnemy = Math.floor(damageToEnemy / 2);
+  // 最後のルートコーズの第2形態は、1問で減らせるHPに上限がある（全問正解で攻め続けると3問で終わっていた。36回目のプレイテスト）
+  const capped = c.phase2?.cap !== undefined && state.awakenAt !== undefined && damageToEnemy > c.phase2.cap;
+  if (capped) damageToEnemy = c.phase2!.cap!;
   // 2問続けて正解しないと通らないボス
   const blocked = rule === 'streak' && combo < 2;
   if (blocked) damageToEnemy = 0;
@@ -563,7 +574,8 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   // 敵は予告どおりに動く：倒しきれなければ反撃が来る（起き上がったときは来ない）。
   // 正解したターンの反撃でHPが尽きたら「力尽きた」。まちがい・時間切れで倒れたのとは区別する（連戦では持ち帰れる）
   // 遺物「テストハーネス」：その戦いの最初の1問は反撃を受けない
-  const wouldCounter = c.intents && enemyHp > 0 && !revived && !awakened ? Math.round(c.enemyAttack * intent.counter * tactic.counter * takeRate(c)) : 0;
+  const attackCounter = c.phase2?.attackCounter && state.awakenAt !== undefined && state.tactic === 'attack' ? c.phase2.attackCounter : 1;
+  const wouldCounter = c.intents && enemyHp > 0 && !revived && !awakened ? Math.round(c.enemyAttack * intent.counter * tactic.counter * attackCounter * takeRate(c)) : 0;
   const harnessed = !!c.relics?.harness && state.answeredCount === 0 && wouldCounter > 0;
   const counter = harnessed ? 0 : wouldCounter;
   // 難問に正解したら、反撃より先に回復する（満タンは超えない）
@@ -589,7 +601,7 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
     answeredCount: state.answeredCount + 1,
     lastResult: {
       correct: true, timedOut: false, critical, combo, streak: state.streak + 1, damageToEnemy, damageToPlayer,
-      ...(blocked ? { blocked } : {}), ...(revived ? { revived } : {}), ...(awakened ? { awakened, awakeHeal } : {}), ...(lied ? { lied } : {}), ...(exhausted ? { exhausted } : {}), ...(heldOn ? { heldOn } : {}),
+      ...(blocked ? { blocked } : {}), ...(capped ? { capped } : {}), ...(revived ? { revived } : {}), ...(awakened ? { awakened, awakeHeal } : {}), ...(lied ? { lied } : {}), ...(exhausted ? { exhausted } : {}), ...(heldOn ? { heldOn } : {}),
       ...(healed > 0 ? { healed } : {}), ...(harnessed ? { harnessed } : {}), ...(assertion > 0 && !blocked ? { assertion } : {}),
     },
   };

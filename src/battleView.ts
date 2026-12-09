@@ -764,6 +764,9 @@ async function coachAt(scenes: CoachScene[]) {
 
 /** 作戦のボタンの説明。背水を使ったら、守る・攻めるはその1問だけの効き目に書き換える */
 function tacticNote(id: Tactic): string {
+  // 最後のルートコーズの第2形態では、攻めると正解しても反撃が重い
+  const heavier = state?.config.phase2?.attackCounter;
+  if (id === 'attack' && heavier && state?.awakenAt !== undefined && !state.lastStand) return `与えるダメージ${TACTICS.attack.deal}倍・反撃${TACTICS.attack.counter * heavier}倍・ミス${TACTICS.attack.take}倍`;
   if (!state?.lastStand || id === 'normal') return TACTICS[id].note;
   return id === 'guard' ? '背水：倒れずにHP1で踏みとどまる' : `背水：与えるダメージ${LAST_STAND_DEAL}倍・ミスは2倍`;
 }
@@ -1583,6 +1586,7 @@ async function playOutcome() {
       playSe('guard');
       popText(pops, '効いてない！ 2問続けて正解しよう', e.x, e.y + e.height * 0.12, 'rule-pop');
     }
+    if (r.capped) popText(pops, `1問で削れるのは${state.config.phase2?.cap}まで！`, e.x, e.y + e.height * 0.12, 'rule-pop');
     // 一度だけ起き上がるボス・第2形態になるボスは、いったんHPを0まで減らして見せてから起き上がらせる
     if (r.revived || r.awakened) setBar('enemyFill', 'enemyLag', 0);
     else updateBars();
@@ -1754,6 +1758,8 @@ async function awakenBoss(heal: number) {
     await sayAndWait(`女神の 祈りで、HPが ${heal} 回復した！`);
   }
   await sayAndWait('ここからは、地域のルートコーズたちの技を1問ごとに使ってくる！ 左上の札を見て、作戦を選ぼう！');
+  const p2 = state?.config.phase2;
+  if (p2?.cap && p2.attackCounter) await sayAndWait(`本当の姿は硬くて、1問で削れるのは${p2.cap}まで。攻めると、正解しても反撃が重いよ！`);
   speech.hidden = true;
   setSprite('idle');
   if (figure) {
