@@ -28,6 +28,7 @@ import {
   type Figure,
   type BattleConfig,
   type BattleState,
+  type BossRule,
   type PresentedQuestion,
   type Response,
 } from './battle';
@@ -100,6 +101,8 @@ export type BattleOptions = {
   taunts: string[];
   /** 敵の絵（enemyArt の敵のID）。省略すると「仕様です」 */
   art?: string;
+  /** 第2形態の絵（最後のルートコーズ。config.phase2 で起き上がったあとに替える）と、第2形態で使うルールの元のボスの名前 */
+  phase2?: { art: string; from: Partial<Record<BossRule, string>> };
   /** 敵の色を変える CSS の filter */
   tint?: string;
   /** 背景の色を変える CSS の filter（地域ごと・ボス戦で雰囲気を変える） */
@@ -311,7 +314,19 @@ function updateBars(instant = false) {
 }
 
 function setSprite(pose: Pose) {
-  enemyImg.src = asset(enemyArt(opts?.art ?? 'basic-1', pose));
+  const awake = state?.awakenAt !== undefined && opts?.phase2;
+  enemyImg.src = asset(enemyArt(awake ? opts!.phase2!.art : opts?.art ?? 'basic-1', pose));
+}
+
+/** ボスのルールの札：第2形態では、その問題で使う技（元のボスの名前とルール） */
+function showRuleTag() {
+  if (!state || !opts) return;
+  const rule = state.current.rule;
+  if (!rule) return;
+  ruleTag.hidden = false;
+  ruleTag.classList.remove('spent');
+  const from = opts.phase2?.from[rule];
+  ruleTag.textContent = `${from ? `${quoted(from)}の技：` : ''}${BOSS_RULES[rule].tag}`;
 }
 
 /** その敵の3枚の絵を読みこんでおく（攻撃・やられに切り替えたときに、絵が消えないように） */
@@ -536,6 +551,7 @@ async function showQuestion() {
   // 時計は動き出すときに出す（作戦を選ぶあいだに、残り秒数から問題の長さが透けないように）
   timerBox.hidden = true;
   if (isTest()) updateSheet();
+  showRuleTag();
   showIntent();
   if (p.ramped) {
     // 連続正解が続いたので、難しい問題が来た
@@ -618,7 +634,7 @@ function allyCut() {
 
 /** 作戦を選ぶあいだ、問題文の窓に出す次の問題の札。ボスのルール・誓約「札が見えない」では伏せる */
 function previewCard(p: PresentedQuestion): string {
-  if (!state || hidesPreview(state.config)) {
+  if (!state || hidesPreview(state.config, state.current.rule)) {
     const why = state?.config.rule === 'blind' ? '何を元にテストするのか分からない……！' : '誓約により、札が見えない！';
     return `<span class="q-tag">次の問題</span><div class="q-preview blind"><b>？？？</b></div><p class="q-preview-note">${why}</p>`;
   }
@@ -1516,12 +1532,12 @@ async function playOutcome() {
       playSe('guard');
       popText(pops, '効いてない！ 2問続けて正解しよう', e.x, e.y + e.height * 0.12, 'rule-pop');
     }
-    // 一度だけ起き上がるボスは、いったんHPを0まで減らして見せてから起き上がらせる
-    if (r.revived) setBar('enemyFill', 'enemyLag', 0);
+    // 一度だけ起き上がるボス・第2形態になるボスは、いったんHPを0まで減らして見せてから起き上がらせる
+    if (r.revived || r.awakened) setBar('enemyFill', 'enemyLag', 0);
     else updateBars();
     // 難問に正解して回復した：反撃を受ける前のHPまで棒を戻して見せ、緑の数字を出す（反撃は enemyStrike で減らす）
     if (r.healed) {
-      const before = state!.playerHp + r.damageToPlayer;
+      const before = state!.playerHp + r.damageToPlayer - (r.awakeHeal ?? 0);
       setBar('hpFill', 'hpLag', before / state!.config.playerMaxHp);
       $('hpText').textContent = `${before} / ${state!.config.playerMaxHp}`;
       const hp = centerOf($('hpFill').parentElement!);
@@ -1532,6 +1548,11 @@ async function playOutcome() {
     if (r.revived) {
       await Promise.all([attackLine, verdictDone, wait(big ? 500 : 250)]);
       await reviveBoss();
+      return;
+    }
+    if (r.awakened) {
+      await Promise.all([attackLine, verdictDone, wait(big ? 500 : 250)]);
+      await awakenBoss(r.awakeHeal ?? 0);
       return;
     }
     // とどめの一撃なら、解説を待たずにその場で倒れる
@@ -1622,6 +1643,36 @@ function revealLie() {
   intentEl.classList.add('pop');
   const plate = centerOf(enemyPlate);
   popText(pops, '予告はウソ！', plate.x, plate.y + plate.height, 'rule-pop');
+}
+
+/** 最後のルートコーズが、本当の姿（第2形態）で起き上がる。絵を替え、HPの棒を第2形態の最大HPで満たす。heal はプレイヤーが回復したHP */
+async function awakenBoss(heal: number) {
+  if (!opts) return;
+  playSe('revive');
+  enemyImg.classList.add('glitch');
+  screenFlash(game, 'rgba(224, 79, 208, .7)', 480);
+  shake(game, 18, 700);
+  await wait(350);
+  setSprite('attack');
+  speech.textContent = 'あとで、あとで、ずーっとあとで！';
+  speech.hidden = false;
+  updateBars();
+  ruleTag.hidden = false;
+  ruleTag.classList.remove('spent');
+  ruleTag.textContent = '本当の姿：1問ごとに技が替わる';
+  const plate = centerOf(enemyPlate);
+  popText(pops, '本当の姿！', plate.x, plate.y + plate.height * 1.6, 'rule-pop');
+  await say(`${quoted(opts.enemy)}が 本当の姿を あらわした！`, 22);
+  enemyImg.classList.remove('glitch');
+  if (heal > 0) {
+    const hp = centerOf($('hpFill').parentElement!);
+    playSe('heal');
+    popText(pops, `+${heal}`, hp.left + hp.width * 0.3, hp.y - hp.height * 1.5, 'heal-pop');
+    await say(`女神の 祈りで、HPが ${heal} 回復した！`, 22);
+  }
+  await say('地域のルートコーズの技を、1問ごとに使ってくる！ 上の札を見て、作戦を選ぼう！', 22);
+  speech.hidden = true;
+  setSprite('idle');
 }
 
 /** 倒したはずのボスが「直りました！」と起き上がる */
@@ -1899,7 +1950,7 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
 
   game.classList.remove('defeated');
   game.dataset.battle = o.kind;
-  if (!isTest()) await loadArt(o.art ?? 'basic-1');
+  if (!isTest()) await Promise.all([loadArt(o.art ?? 'basic-1'), ...(o.phase2 ? [loadArt(o.phase2.art)] : [])]);
   bgImg.src = asset(isTest() && !o.arena ? 'bg_guild.png' : o.bg ?? 'bg_field.png');
   bgImg.style.filter = !isTest() && o.bgFilter && o.bgFilter !== 'none' ? o.bgFilter : '';
   comboEl.hidden = true;
@@ -1956,6 +2007,11 @@ async function resumeBattle() {
   if (state.revived) {
     ruleTag.textContent = '起き上がった！ 次はもう起きない';
     ruleTag.classList.add('spent');
+  }
+  // 第2形態の途中から：絵を第2形態にし、いまの問題の技を札に出す
+  if (state.awakenAt !== undefined) {
+    setSprite('idle');
+    showRuleTag();
   }
   if (state.phase === 'won') await victory();
   else if (state.phase === 'lost') await defeat();

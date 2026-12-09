@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst, mastery, shelfMastery, askedLast, stageOrder, questPool, isRevenge, recentAnswered, spreadGenres, finalOrder } from './pool';
-import { REGIONS, FINAL_BOSS, battleConfigFor } from './content';
+import { REGIONS, FINAL_BOSS, FINAL_PHASE2, battleConfigFor } from './content';
 import { difficulty } from './difficulty';
 
 describe('ジャンルごとの問題の山', () => {
@@ -171,6 +171,17 @@ describe('連戦の中で、敵が進むほど難しい問題を出す', () => {
 const MAX_HP_FOR_TEST = 100;
 
 describe('戦闘の強さ', () => {
+  it('最後のルートコーズは第2形態を持ち、地域のルートコーズの技（起き上がりを除く8つ）を地域の順に使う', () => {
+    const p2 = battleConfigFor('final').phase2!;
+    const rules = REGIONS.map(r => r.boss.rule).filter(r => r !== 'revive');
+    expect(p2.rules).toEqual(rules);
+    expect(rules).toHaveLength(8);
+    expect(p2.hp).toBeGreaterThan(battleConfigFor('final').enemyMaxHp);
+    // 札に出す元のボスの名前は「ルートコーズの」を外した名前
+    expect(FINAL_PHASE2.from.hidden).toBe('計画は頭の中');
+    for (const r of rules) expect(FINAL_PHASE2.from[r], r).toBeTruthy();
+  });
+
   it('クエストは★が多いほど敵が硬く、ボーナスも多い', () => {
     expect(battleConfigFor('quest', 2).enemyMaxHp).toBeGreaterThan(battleConfigFor('quest', 1).enemyMaxHp);
     expect(battleConfigFor('quest', 2).clearBonus).toBeGreaterThan(battleConfigFor('quest', 1).clearBonus);
@@ -224,7 +235,9 @@ describe('戦闘の強さ', () => {
 
   it('地域のボスはどのクエストより硬く、最後のボスはさらに硬い', () => {
     expect(battleConfigFor('boss').enemyMaxHp).toBeGreaterThan(battleConfigFor('quest', 4).enemyMaxHp);
-    expect(battleConfigFor('final').enemyMaxHp).toBeGreaterThan(battleConfigFor('boss').enemyMaxHp);
+    // 最後のボスは第1形態と第2形態を合わせたHPで比べる（第1形態だけは地域のボスより短い）
+    const final = battleConfigFor('final');
+    expect(final.enemyMaxHp + final.phase2!.hp).toBeGreaterThan(battleConfigFor('boss').enemyMaxHp);
   });
 });
 

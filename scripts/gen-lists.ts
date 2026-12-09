@@ -3,7 +3,7 @@
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CARDS } from '../src/cards';
-import { REGIONS, FINAL_BOSS, battleConfigFor } from '../src/content';
+import { REGIONS, FINAL_BOSS, FINAL_PHASE2, battleConfigFor } from '../src/content';
 import { defeatBounty } from '../src/wanted';
 import { SPECIALS, regionHint } from '../src/unlock';
 import { DUNGEON_FLOORS, DUNGEON_LORD, floorConfig } from '../src/dungeon';
@@ -186,7 +186,7 @@ const lordCfg = floorConfig(DUNGEON_FLOORS);
 const sections: [string, string, string][] = [
   ...REGIONS.map(r => [r.genre, r.genre === 'terms' ? `${r.place}（${r.level}）` : `${r.place}（${r.label}・${r.level}）`, `${foeTable(regionFoes(r))}`.replace(/^/, `<p>${regionHint(r.genre)}。出題のもと：${esc(r.src)}</p>`)] as [string, string, string]),
   ['special', '特別依頼', `<p>掲示板に貼られる1戦だけの依頼。勝つと、行き先の地域を開くアイテムがもらえる</p>${foeTable(SPECIALS.map(x => ({ id: `special-${x.key}`, name: x.enemy, kind: 'special' as const, note: x.note, taunts: x.taunts, extra: `${esc(x.giver)}の依頼／${esc(x.trigger)}と貼られる`, ...cfg('quest', 1), bounty: undefined })))}`],
-  ['final', '世界の中心', `<p>ランクで開く6地域のボスを全部倒すと挑める。8つの分野の全部から出題（書庫の用語は出ない）</p>${foeTable([{ id: FINAL_BOSS.id, name: FINAL_BOSS.name, kind: 'final', note: FINAL_BOSS.note, taunts: FINAL_BOSS.taunts, line: FINAL_BOSS.line, rule: FINAL_BOSS.rule, ...cfg('final') }])}`],
+  ['final', '世界の中心', `<p>ランクで開く6地域のボスを全部倒すと挑める。8つの分野の全部から出題（書庫の用語は出ない）。倒すと第2形態（HP${FINAL_PHASE2.hp}・攻撃${FINAL_PHASE2.attack}）で一度だけ起き上がり、プレイヤーはHPが${FINAL_PHASE2.heal}回復する。第2形態は、地域のルートコーズの技を1問ごとに順に使う（${FINAL_PHASE2.rules.map(r => `${esc(FINAL_PHASE2.from[r]!)}の「${BOSS_RULES[r].tag}」`).join('→')}）</p>${foeTable([{ id: FINAL_BOSS.id, name: FINAL_BOSS.name, kind: 'final', note: FINAL_BOSS.note, taunts: FINAL_BOSS.taunts, line: FINAL_BOSS.line, rule: FINAL_BOSS.rule, ...cfg('final') }, { id: FINAL_PHASE2.art, name: `${FINAL_BOSS.name}（第2形態）`, kind: 'final', note: '本当の姿。割れた王冠と、8つの地域のバグの結晶を持つ', taunts: ['あとで、あとで、ずーっとあとで！'], extra: '第1形態を倒すと起き上がる', hp: FINAL_PHASE2.hp, atk: FINAL_PHASE2.attack, bonus: 0, bounty: undefined }])}`],
   ['dungeon', '忘れられた地下迷宮', `<p>${DUNGEON_FLOORS}階の連戦。1〜${DUNGEON_FLOORS - 1}階は、どこかの地域のクエストの敵がランダムに出る（下の表は階ごとの強さ）。${DUNGEON_FLOORS}階は迷宮の主</p>
     <table><thead><tr><th>階</th>${Array.from({ length: DUNGEON_FLOORS }, (_, i) => `<th>${i + 1}</th>`).join('')}</tr></thead><tbody>
     <tr><td>HP</td>${Array.from({ length: DUNGEON_FLOORS }, (_, i) => `<td>${floorConfig(i + 1).enemyMaxHp}</td>`).join('')}</tr>

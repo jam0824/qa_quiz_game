@@ -5,7 +5,7 @@ import { BOSS_RULES, DEFAULT_CONFIG, VOWS, VOW_IDS, isExhausted, type VowId } fr
 import { runBattle, asset, esc, figureHtml, BATTLE_IMAGES, type BattleOptions, type BattleOutcome } from './battleView';
 import { enemyArt, wantedArtId } from './enemyArt';
 import { audioOn, audioPrefs, audioPrefsForQuery, battleMusic, cardSound, installAudioUnlock, playMusic, playSe, screenMusic, setAudioPrefs, stopMusic, toggleAudio } from './audio';
-import { REGIONS, FINAL_BOSS, DUNGEON_BG, DUNGEON_PLACE_BG, FINAL_BG, battleConfigFor, regionOf, type Quest, type Region } from './content';
+import { REGIONS, FINAL_BOSS, FINAL_PHASE2, DUNGEON_BG, DUNGEON_PLACE_BG, FINAL_BG, battleConfigFor, regionOf, type Quest, type Region } from './content';
 import { ALL_QUESTIONS, askedLast, finalOrder, freshOrder, mastery, pickQuestions, questPool, questionsFor, recentAnswered, shelfMastery } from './pool';
 import { GLOSSARY } from './glossary';
 import { withTerms } from './termTip';
@@ -814,7 +814,7 @@ function worldMap(selected: MapPin = mapSelected) {
   };
   render('map', `
     <div class="m-mapscroll"><div class="m-map">
-    <img class="m-bg" src="${asset('map_world.png')}" alt="">
+    <img class="m-bg" src="${asset(mapArt())}" alt="">
     <img class="m-landmark" src="${asset('landmark_library.webp')}" style="left:${LIBRARY.x}%;top:${LIBRARY.y}%" alt="">
     ${REGIONS.map(pin).join('')}
     ${dOpen ? '' : `<i class="m-fog" style="left:${DUNGEON_PIN.x}%;top:${DUNGEON_PIN.y}%"></i>`}<button class="m-pin dungeon${dOpen ? '' : ' fog'}${selected === 'dungeon' ? ' selected' : ''}" style="left:${DUNGEON_PIN.x}%;top:${DUNGEON_PIN.y}%" data-act="pin" data-genre="dungeon"><span class="m-pin-genre">${dOpen ? '<i class="m-lv lv-hard">全</i>地下迷宮' : `${mark('lock')}地下への入口？`}</span><span class="m-pin-state">${dOpen ? (save.tally.dungeonBest ? `最深 地下${save.tally.dungeonBest}階` : 'まだもぐっていない') : '霧に包まれている'}</span></button>
@@ -1548,7 +1548,7 @@ async function finalBattle() {
   const out = await fight({
     // 言の葉の書庫の用語は、最後のルートコーズには出さない（シラバスの章の問題で戦う）
     kind: 'final', questions: finalOrder(save.seen), inOrder: true, config: { ...battleConfigFor('final'), rule: FINAL_BOSS.rule },
-    enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, taunts: FINAL_BOSS.taunts, bg: FINAL_BG, bgFilter: 'brightness(.6)', tint: 'drop-shadow(0 0 26px rgba(255, 60, 200, 1))',
+    enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, phase2: { art: FINAL_PHASE2.art, from: FINAL_PHASE2.from }, taunts: FINAL_BOSS.taunts, bg: FINAL_BG, bgFilter: 'brightness(.6)', tint: 'drop-shadow(0 0 26px rgba(255, 60, 200, 1))',
   });
   const before = save;
   persist(applyFinal(save, out.won, out.points, out.answers));
@@ -1556,6 +1556,8 @@ async function finalBattle() {
     for (const c of newCards(before, save).filter(c => c.kind === 'hunt')) cardPops.push({ card: c, mode: 'got' });
     const bounty = defeatBounty('final');
     earn(bounty);
+    // エンディングのあとに開く地図（まん中のバグが消えた絵）を読んでおく
+    new Image().src = asset(mapArt());
     // 2回目からは、エンディングを流さずに結果の画面にする（もう一度見たいときはギルドカードから見られる。
     // 34回目のプレイテストで、再戦に勝つと約35枚の会話を飛ばせずにもう一度見ることになった）
     if (before.finalDefeated) {
@@ -3349,11 +3351,15 @@ function openCard(first: Card) {
 }
 
 // ===== 開始 =====
+/** 世界地図の絵。最後のルートコーズを倒したら、まん中のバグが消えた地図にする（34回目のプレイテストで、倒したあとも紫のままだった） */
+function mapArt() {
+  return save.finalDefeated ? 'map_world_healed.webp' : 'map_world.png';
+}
 // 画像を読み込んでから始める
 function preload() {
   const names = [
     ...BATTLE_IMAGES, ...Object.values(UI_IMAGES), ...Object.values(UI_ART), ...Object.values(MENU_ICONS), ...Object.values(MARKS), ...Object.values(STAT_ICONS), ...Object.values(FACE_ICONS), GODDESS_STANDS[VOID_TALK[0][1]], 'receptionist_stand.webp', 'informant_stand.webp', 'merchant_stand.webp',
-    'bg_office_night.png', 'bg_void.png', 'bg_town.png', 'map_world.png',
+    'bg_office_night.png', 'bg_void.png', 'bg_town.png', mapArt(),
     'ui_route_done.png', 'ui_route_next.png', 'ui_route_todo.png', 'ui_route_boss.png', 'pop_world_center.webp', 'pop_domain.webp', 'pop_ai.webp',
   ];
   // タイトルの字は書体を読んでから出す（あとから書体が差し替わって字が動かないように）

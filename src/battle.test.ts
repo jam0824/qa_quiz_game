@@ -27,6 +27,7 @@ import {
   DEFAULT_CONFIG,
   type IntentId,
   type BattleConfig,
+  type BossRule,
   type BattleState,
   type Question,
   type ChoiceQuestion,
@@ -576,6 +577,67 @@ describe('敵の予告', () => {
     const shown = Array.from({ length: 40 }, (_, i) => createBattle([q], { ...config, intents: true }, fixedRng(i / 40)).current);
     expect(shown.find(p => p.intent === 'rush')!.paceLimit).toBe(shrunk(q, 0.6));
     expect(shown.find(p => p.intent === 'strike')!.paceLimit).toBe(plainLimit(q));
+  });
+});
+
+describe('最後のルートコーズの第2形態', () => {
+  const RULES: BossRule[] = ['hidden', 'armor', 'hurry'];
+  const qs = [choiceQ('1'), choiceQ('2'), choiceQ('3'), choiceQ('4')];
+  const final = (overrides: Partial<BattleConfig> = {}) =>
+    start(qs, { rule: 'enrage', intents: true, enemyMaxHp: 10, playerMaxHp: 1000, phase2: { hp: 50, heal: 20, rules: RULES }, ...overrides });
+
+  it('第1形態のHPが尽きると、第2形態として満タンで起き上がり、プレイヤーは少し回復する（そのターンの反撃は無い）', () => {
+    const before = { ...final(), playerHp: 40 };
+    const s = answerCorrectly(before);
+    expect(s.lastResult!.awakened).toBe(true);
+    expect(s.enemyHp).toBe(50);
+    expect(s.config.enemyMaxHp).toBe(50);
+    expect(s.playerHp).toBe(60);
+    // 難問の回復とは分けて返す（「難問クリアでHP+」に混ざって出ていた）
+    expect(s.lastResult!.awakeHeal).toBe(20);
+    expect(s.lastResult!.healed).toBeUndefined();
+    expect(proceed(s).phase).toBe('question');
+  });
+
+  it('第2形態では、1問ごとに地域のボスのルールを順に使う', () => {
+    let s = proceed(answerCorrectly(final()));
+    const used: (BossRule | undefined)[] = [];
+    for (let i = 0; i < 4; i++) {
+      used.push(s.current.rule);
+      s = proceed(answerWrongly(s));
+    }
+    expect(used).toEqual(['hidden', 'armor', 'hurry', 'hidden']);
+  });
+
+  it('第2形態のルールは、その問題で効く（予告が見えない・クリティカルでないと半減・制限時間が6割）', () => {
+    let s = proceed(answerCorrectly(final()));
+    expect(s.current.shownIntent).toBe('unknown');
+    s = proceed(answerWrongly(s));
+    expect(answerCorrectly(withIntent(s, 'strike'), s.current.timeLimit).lastResult!.damageToEnemy).toBe(5);
+    s = proceed(answerWrongly(s));
+    expect(s.current.paceLimit).toBe(shrunk(s.current.question, 0.6));
+  });
+
+  it('第2形態のHPが尽きたら勝ち（もう起き上がらない）', () => {
+    let s = proceed(answerCorrectly(final()));
+    s = { ...s, enemyHp: 1 };
+    s = answerCorrectly(s);
+    expect(s.lastResult!.awakened).toBeFalsy();
+    expect(proceed(s).phase).toBe('won');
+  });
+
+  it('第1形態では、ふだんのルール（HP半分で毎回大振り）のまま', () => {
+    const s = final({ enemyMaxHp: 100 });
+    expect(s.current.rule).toBeUndefined();
+    expect(proceed(answerCorrectly({ ...s, enemyHp: 40 })).current.intent).toBe('heavy');
+  });
+
+  it('保存した戦いを戻しても、第2形態とルールの順は続きから', () => {
+    const s = proceed(answerWrongly(proceed(answerCorrectly(final()))));
+    const back = restoreBattle(JSON.parse(JSON.stringify(snapshotBattle(s))), id => qs.find(q => q.id === id))!;
+    expect(back.config.enemyMaxHp).toBe(50);
+    expect(back.current.rule).toBe('armor');
+    expect(proceed(answerWrongly(back)).current.rule).toBe('hurry');
   });
 });
 

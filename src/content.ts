@@ -170,6 +170,20 @@ export const FINAL_BOSS = {
   taunts: ['テストはあとでいっか！', 'リリースしちゃえ！'],
 };
 
+/**
+ * 最後のルートコーズの第2形態（2026-12-09）：第1形態を倒すと本当の姿で起き上がり、1問ごとに地域のルートコーズの技（ルール）を順に使う。
+ * はじまりの草原の「一度だけ起き上がる」は、起き上がること自体がそれなので使わない。起き上がるときに、プレイヤーは少し回復する。
+ * 34回目のプレイテストで「ラスボスが軽い」（全問正解に近い人は5問で倒し、HPは半分残った）。試算（正答率75%の遊び手）では、
+ * 1戦だけ HP140 で勝率29%、第1形態80・第2形態120・回復50・攻撃40で23%。正答率が高い人は5.6問から7.5問になる
+ */
+export const FINAL_PHASE2 = {
+  art: 'final-boss2',
+  hp: 120, heal: 50, attack: 40,
+  rules: REGIONS.map(r => r.boss.rule).filter(rule => rule !== 'revive'),
+  /** ルール → その技を持つ地域のルートコーズの名前（「計画は頭の中」）。戦闘の札に出す */
+  from: Object.fromEntries(REGIONS.filter(r => r.boss.rule !== 'revive').map(r => [r.boss.rule, r.boss.name.replace(/^ルートコーズの「(.+)」$/, '$1')])) as Partial<Record<BossRule, string>>,
+};
+
 export const regionOf = (genre: GenreId) => REGIONS.find(r => r.genre === genre)!;
 
 // ===== 戦闘の強さ（仮の値） =====
@@ -185,7 +199,10 @@ const ATTACK: Record<Region['level'], { quest: number; boss: number }> = {
 /** クエストは★が多いほど敵のHPが多い。ボスはさらに硬く、攻撃も痛い。勝ったときのボーナスも上がる */
 export function battleConfigFor(kind: 'quest' | 'boss' | 'final', stars: number = 1, level: Region['level'] = '入門'): BattleConfig {
   // どの敵も次の行動を予告する。ボスのルールは、戦うときにボスのデータから足す
-  if (kind === 'final') return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 140, enemyAttack: 30, clearBonus: 300 };
+  if (kind === 'final') {
+    const { hp, heal, attack, rules } = FINAL_PHASE2;
+    return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 80, enemyAttack: 30, clearBonus: 300, phase2: { hp, heal, attack, rules } };
+  }
   // 地域のクエストとボスは連戦でHPが回復しない（最後のルートコーズは満タンから1戦だけ）
   if (kind === 'boss') return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 90, enemyAttack: ATTACK[level].boss, clearBonus: 100 };
   return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 30 + stars * 10, enemyAttack: ATTACK[level].quest, clearBonus: 20 + stars * 10 };

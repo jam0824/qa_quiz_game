@@ -4,11 +4,11 @@ import { ROOMS } from './dungeon';
 import { ENEMY_IDS, enemyArt, wantedArtId } from './enemyArt';
 
 describe('敵の絵', () => {
-  it('敵は50種類：地域（言の葉の書庫を含む）ごとにクエストの敵4体とボス、最後のルートコーズ、特別依頼2体、迷宮の主、迷宮の宝箱', () => {
-    expect(ENEMY_IDS).toHaveLength(50);
-    expect(new Set(ENEMY_IDS).size).toBe(50);
+  it('敵の絵は51種類：地域（言の葉の書庫を含む）ごとにクエストの敵4体とボス、最後のルートコーズ（第2形態も）、特別依頼2体、迷宮の主、迷宮の宝箱', () => {
+    expect(ENEMY_IDS).toHaveLength(51);
+    expect(new Set(ENEMY_IDS).size).toBe(51);
     for (const r of REGIONS) for (const q of [...r.quests, r.boss]) expect(ENEMY_IDS).toContain(q.id);
-    expect(ENEMY_IDS).toEqual(expect.arrayContaining([FINAL_BOSS.id, 'special-ticket', 'special-crystal', 'dungeon-lord', 'dungeon-chest']));
+    expect(ENEMY_IDS).toEqual(expect.arrayContaining([FINAL_BOSS.id, 'final-boss2', 'special-ticket', 'special-crystal', 'dungeon-lord', 'dungeon-chest']));
   });
 
   it('ふだん・攻撃・やられの3枚の絵の場所', () => {
