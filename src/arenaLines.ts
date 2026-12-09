@@ -57,6 +57,8 @@ export type ReactionCtx = {
   passedGhost?: boolean;
   /** ひとつ上の順位の人との点差（自分が1位なら undefined） */
   aboveGap?: number;
+  /** その人との、この問題の前の点差（差が縮んだときだけ「迫る」と言う） */
+  aboveGapBefore?: number;
   /** 自分はまちがえたが、2つ選ぶで1つは合っていた */
   meNear?: boolean;
 };
@@ -65,7 +67,8 @@ export type Reaction =
   | 'miss-me' | 'miss-me-late' | 'miss-hard' | 'miss-me-top' | 'miss-me-in'
   | 'prelim-end' | 'final-end-me' | 'final-end-other' | 'final-end-me-reversal' | 'final-end-other-reversal' | 'duel'
   | 'streak-me' | 'perfect-me' | 'rise-in' | 'pass-ghost' | 'duel-take'
-  | 'correct-me' | 'correct-me-top' | 'correct-me-chase' | 'miss-lost-lead' | 'miss-near' | 'miss-close';
+  | 'correct-me' | 'correct-me-top' | 'correct-me-chase' | 'miss-lost-lead' | 'miss-near' | 'miss-close'
+  | 'correct-me-overtaken' | 'correct-me-top-close' | 'final-end-lost-lead';
 
 /** 残りの問題を全部いちばんに取れば、target の点に届くか */
 const canCatch = (gap: number, left: number, kind: 'prelim' | 'final') => gap <= left * MAX_POINTS[kind];
@@ -78,6 +81,8 @@ export function chooseReaction(c: ReactionCtx): Reaction {
     if (c.kind === 'prelim') return 'prelim-end';
     // 最後の問題で単独のトップが入れ替わったら逆転の決着（逆転した人に「逃げ切りました」と言っていた。27回目）
     const reversal = c.leaderChanged && top > second;
+    // 首位から最後の問題で落ちたら「惜しい」の決着（「土壇場の逆転！ 王座はウサコに！」と相手の話だけだった。33回目）
+    if (c.meRank > 1 && c.prevMeRank === 1) return 'final-end-lost-lead';
     if (c.meRank === 1) return reversal ? 'final-end-me-reversal' : 'final-end-me';
     return reversal ? 'final-end-other-reversal' : 'final-end-other';
   }
@@ -86,6 +91,8 @@ export function chooseReaction(c: ReactionCtx): Reaction {
   const leadChanged = c.leaderChanged && c.index >= 1 && top > second;
   // 決勝で、自分のいるトップ争いが DUEL_GAP 点差までで首位が入れ替わったら、点差つきで言う（474対473 で「先頭に立ちました！」だけだった。31回目）
   const duelRace = c.kind === 'final' && c.index >= 1 && c.meRank <= 2 && top - second <= DUEL_GAP;
+  // 自分も正解したのに速さで抜かれたら、ほかの人の首位交代ではなく、自分の正解から言う（33回目）
+  if (duelRace && leadChanged && c.meCorrect && c.meRank > 1) return 'correct-me-overtaken';
   if (duelRace && leadChanged) return 'duel-take';
   // トップの入れ替わりは、2問目から、単独のトップになったときだけ（1問目はその前にトップがいない。同点は入れ替わりではない）
   if (leadChanged && c.meRank === 1) return 'lead-me';
@@ -98,17 +105,21 @@ export function chooseReaction(c: ReactionCtx): Reaction {
   if (c.meCorrect && c.meStreak && STREAK_MILESTONES.includes(c.meStreak)) return c.perfect && c.meStreak >= 4 ? 'perfect-me' : 'streak-me';
   if (c.fastest?.me) return c.fastest.ratio <= QUICK_RATIO ? 'fast-me' : 'quick-me';
   // 予選の終わりごろ、自分が決勝の境目（4位・5位）で、境目の点差が1問ぶんより小さければ、その争いを実況する
-  if (c.kind === 'prelim' && left <= 2 && (c.meRank === 4 || c.meRank === 5)) {
+  // 自分が正解したときは、境目の争い・トップ争いより自分を褒める（33回目）
+  if (!c.meCorrect && c.kind === 'prelim' && left <= 2 && (c.meRank === 4 || c.meRank === 5)) {
     const edge = Math.abs((c.standings[3] ?? 0) - (c.standings[4] ?? 0));
     if (edge <= MAX_POINTS.prelim) return 'border';
   }
   // 決勝で、自分が1位か2位のトップ争いが競っていれば、その点差を言う（僅差の山場を拾っていなかった。30回目）
-  if (duelRace) return 'duel';
+  if (duelRace && !c.meCorrect) return 'duel';
   // 自分が正解したら、いちばんでなくても自分を褒める。ほかの人の最速・首位交代より先に（プレイヤーびいき。
   // 本人が首位で11問連続正解中でも、ほかの人の最速を褒めていた。32回目のプレイテスト）
   if (c.meCorrect) {
-    if (c.meRank === 1) return 'correct-me-top';
-    return c.aboveGap !== undefined && c.aboveGap > 0 && c.aboveGap <= CLOSE_GAP ? 'correct-me-chase' : 'correct-me';
+    // 2位と同点のときは「0点差」と言わない
+    if (c.meRank === 1) return duelRace && top > second ? 'correct-me-top-close' : 'correct-me-top';
+    // 「迫る」は、ひとつ上の人との差が縮んだときだけ（差が開いたのに「詰めました！」と言っていた。33回目）
+    const closer = c.aboveGapBefore !== undefined && c.aboveGap !== undefined && c.aboveGap < c.aboveGapBefore;
+    return closer && c.aboveGap! > 0 && c.aboveGap! <= CLOSE_GAP ? 'correct-me-chase' : 'correct-me';
   }
   // 自分のミスで首位を明け渡したら、惜しいと寄り添う（ほかの人の首位交代だけを言っていた。32回目）
   if (c.prevMeRank === 1 && c.meRank > 1 && c.index >= 1) return 'miss-lost-lead';
@@ -131,10 +142,11 @@ export function chooseReaction(c: ReactionCtx): Reaction {
 }
 
 /** 最後の問題の前の台詞：予選の最後は「決勝に進む4人が決まる」、決勝は点差で逆転がありえるかを見る */
-export function lastQuestionLine(kind: 'prelim' | 'final', standings: number[], meRank: number): 'prelim-last' | 'final-open' | 'final-locked-me' | 'final-locked-other' | 'final-locked-last' {
+export function lastQuestionLine(kind: 'prelim' | 'final', standings: number[], meRank: number): 'prelim-last' | 'final-open' | 'final-open-me' | 'final-locked-me' | 'final-locked-other' | 'final-locked-last' {
   if (kind === 'prelim') return 'prelim-last';
   const [top, second = 0] = standings;
-  if (meRank === 1) return top - second > MAX_POINTS.final ? 'final-locked-me' : 'final-open';
+  // 首位で迎えるなら、守りきれるかを言う（109点差の首位に「逆転は、まだありえます！」と言っていた。33回目）
+  if (meRank === 1) return top - second > MAX_POINTS.final ? 'final-locked-me' : 'final-open-me';
   const me = standings[meRank - 1] ?? 0;
   if (top - me <= MAX_POINTS.final) return 'final-open';
   // 1位に届かず、ひとつ上の順位にも届かないなら「順位を上げにいこう」とも言わない（26回目）
@@ -177,7 +189,7 @@ export const tieBreakBy = (a: { correct: number; time: number }, b: { correct: n
  * 境目が離れていても上位4人がひしめいていれば「大混戦」を言う（597・596・588・584 の団子を流していた。30回目）。
  * gap は、通った人は5位との差（大混戦なら1位と4位の差）、落ちた人は4位との差
  */
-export function prelimEndScene(standings: number[], meRank: number): { scene: 'in' | 'in-tie' | 'in-close' | 'in-pack' | 'out' | 'out-tie' | 'out-close'; gap: number } {
+export function prelimEndScene(standings: number[], meRank: number, prevMeRank?: number): { scene: 'in' | 'in-tie' | 'in-close' | 'in-pack' | 'out' | 'out-tie' | 'out-close' | 'out-fell'; gap: number } {
   const me = standings[meRank - 1] ?? 0;
   if (meRank <= 4) {
     const gap = me - (standings[4] ?? 0);
@@ -187,7 +199,10 @@ export function prelimEndScene(standings: number[], meRank: number): { scene: 'i
     return spread <= CLOSE_GAP ? { scene: 'in-pack', gap: spread } : { scene: 'in', gap };
   }
   const gap = (standings[3] ?? 0) - me;
-  return gap <= 0 ? { scene: 'out-tie', gap: 0 } : gap <= CLOSE_GAP ? { scene: 'out-close', gap } : { scene: 'out', gap };
+  if (gap <= 0) return { scene: 'out-tie', gap: 0 };
+  if (gap <= CLOSE_GAP) return { scene: 'out-close', gap };
+  // 最後の問題で決勝圏から落ちたら、点差が大きくても「惜しい」（33回目）
+  return prevMeRank !== undefined && prevMeRank <= 4 ? { scene: 'out-fell', gap } : { scene: 'out', gap };
 }
 
 /** 台詞の中の呼び名。ルートコーズの名前は文になっているので「」で囲む（「性能はリリース後に」が正解！） */
@@ -589,7 +604,75 @@ export const REACT_MISS_LOST_LEAD: Line[] = [
   ['ここは惜しい！ {lead}が首位に！ {who}、取り返しにいきましょう！', 'serious'],
   ['惜しいっ！ {who}、首位を譲りました！ 差は{gap}点、まだまだ！', 'sorry'],
   ['{who}、惜しかった！ {lead}に先を越されましたが、勝負はこれから！', 'smile'],
+  ['惜しい！ 首位は{lead}へ！ でも{who}、まだまだ巻き返せます！', 'point'],
+  ['あっ、惜しい！ {who}、トップを{lead}に譲りました！ 次で取り返しましょう！', 'sorry'],
+  ['惜しい1問！ {lead}が前に出ました！ {who}、ここからが見せどころです！', 'serious'],
   ['うーん惜しい！ {who}、{lead}を{gap}点差で追う形に！', 'serious'],
+];
+/** 決勝で自分も正解したが、速さで首位を取られた（DUEL_GAP 点差まで）。{lead} は首位、{gap} は首位との点差 */
+export const REACT_CORRECT_OVERTAKEN: Line[] = [
+  ['{who}も正解！ でも速さで{lead}が前へ！ その差{gap}点！', 'serious'],
+  ['正解したのに、首位は{lead}に！ {who}、わずか{gap}点差です！', 'surprise'],
+  ['{who}、正解！ ただ{lead}がひと足早かった！ 差は{gap}点！', 'point'],
+  ['ふたりとも正解！ 速さで{lead}がトップへ、{who}は{gap}点差！', 'shout'],
+  ['{who}、しっかり正解！ {lead}とは{gap}点、まだまだ分かりません！', 'point'],
+  ['{who}も譲りません、正解！ でも首位は{lead}、その差{gap}点！', 'serious'],
+  ['正解の{who}、{lead}と{gap}点差の大接戦！', 'shout'],
+];
+/** 決勝で首位のまま正解し、2位と DUEL_GAP 点差まで。{chase} は2位 */
+export const REACT_CORRECT_TOP_CLOSE: Line[] = [
+  ['{who}、正解で首位を守りました！ 2位{chase}とは{gap}点差！', 'point'],
+  ['首位の{who}、譲りません！ {chase}とは{gap}点の一騎打ち！', 'shout'],
+  ['{who}、正解！ トップのまま、{chase}との差は{gap}点！', 'cheer'],
+  ['守った！ 首位{who}、{chase}を{gap}点差で抑えています！', 'shout'],
+  ['{who}、正解で首位キープ！ {chase}との{gap}点差、目が離せません！', 'serious'],
+  ['さすが{who}、首位で正解！ {chase}も{gap}点差で食らいつく！', 'point'],
+  ['{who}、トップを渡しません！ {chase}とは{gap}点！', 'cheer'],
+];
+/** 決勝の最後の問題で、首位から落ちた。{winner} は優勝した人、{rank} は自分の順位（点差は言わない） */
+export const FINAL_END_LOST_LEAD: Line[] = [
+  ['ああっ、惜しい！ 最後の1問で{winner}が王座へ！ {who}は{rank}位！', 'sorry'],
+  ['惜しい……！ ここまで首位だった{who}、最後の最後で{winner}に！', 'sorry'],
+  ['本当に惜しい！ {who}、あと1問で優勝でした……！ 王座は{winner}に！', 'sorry'],
+  ['惜しかった！ {who}、最後まで首位を走ってきました！ 優勝は{winner}！', 'serious'],
+  ['あと少しだったのに……惜しい！ {winner}の逆転優勝、{who}は{rank}位！', 'sorry'],
+  ['くやしい、惜しい！ {who}、決勝を引っぱったのはあなたです！ 優勝は{winner}！', 'smile'],
+];
+/** 最後の問題でほかの人が逆転した決着で、自分との差が CLOSE_GAP より大きい（点差の数字を言わない。33回目） */
+export const FINAL_END_OTHER_REVERSAL_FAR: Line[] = [
+  ['逆転ーっ！！ 最後の1問で{winner}がトップを奪いました！ {who}は{rank}位！', 'surprise'],
+  ['ラスト1問でひっくり返った！ 優勝は{winner}！ {who}は{rank}位、よく戦いました！', 'surprise'],
+  ['土壇場の逆転！ 王座は{winner}に！ {who}、決勝{rank}位です！', 'serious'],
+  ['最後の最後で{winner}が逆転優勝！ {who}は{rank}位、次こそ王座を！', 'sorry'],
+  ['まさかの逆転劇！ {winner}が首位に立って決着！ {who}は{rank}位！', 'surprise'],
+  ['ひっくり返したのは{winner}！ {who}、決勝の舞台を戦い抜きました！', 'smile'],
+];
+/** 予選の最後の問題で、決勝圏（4位まで）から落ちた */
+export const PRELIM_END_OUT_FELL: Line[] = [
+  ['ああっ、惜しい！ 最後の1問で、{who}が決勝の4枠からこぼれました……！', 'sorry'],
+  ['惜しい……！ ずっと決勝圏にいた{who}、最後で{rank}位に……！', 'sorry'],
+  ['本当に惜しい！ {who}、あと1問で決勝でした……！', 'sorry'],
+  ['惜しかった！ {who}は{rank}位、最後の1問でひっくり返されました……！', 'serious'],
+  ['くやしい、惜しい！ {who}、決勝の切符まであと少しでした！', 'sorry'],
+  ['惜しい！ 最後まで決勝圏で戦った{who}、次は逃げ切りましょう！', 'smile'],
+];
+/** 決勝の最後の問題の前、自分が首位で、まだ逆転がありえる */
+export const LAST_FINAL_OPEN_ME: Line[] = [
+  ['最後の問題です！ 首位の{who}、このまま王座へ！', 'serious'],
+  ['ラスト1問！ {who}、首位で迎えます！ 決めて締めくくれるか！', 'point'],
+  ['いよいよ最後の問題！ トップの{who}、ここを取れば優勝はぐっと近づきます！', 'serious'],
+  ['決勝、最後の問題！ 首位の{who}、王座まであと1問！', 'shout'],
+  ['ラスト1問！ {who}、首位を守りきれるか！', 'serious'],
+  ['最後の問題です！ {who}、トップのまま走り抜けましょう！', 'cheer'],
+];
+/** 予選で落ちたが、正解の数は決勝に残った人と同じ（予選の結果の画面）。{n} は正解の数 */
+export const PRELIM_OUT_SAME: Line[] = [
+  ['正解は{n}問！ 決勝に残った人と同じ数です！ 届かなかったのは速さだけ！', 'serious'],
+  ['{n}問正解は、決勝に進んだ選手と互角！ 惜しかった！', 'sorry'],
+  ['正しさでは決勝の選手と同じ{n}問！ 次は速さで追いつきましょう！', 'point'],
+  ['{n}問正解！ 決勝の人と並んでいました！ 胸を張って！', 'cheer'],
+  ['同じ{n}問正解で、差がついたのは速さだけ……！ くやしい！', 'sorry'],
+  ['{n}問正解、決勝に残った人と同じ数です！ 知識は十分！', 'smile'],
 ];
 /** 自分はまちがえたが、2つ選ぶで1つは合っていた */
 export const REACT_MISS_NEAR: Line[] = [
@@ -776,18 +859,18 @@ export const PRELIM_END_IN_PACK: Line[] = [
 ];
 /** 予選の最後の問題のあと：落ちたが、4位との差が CLOSE_GAP まで（{gap} は4位との差） */
 export const PRELIM_END_OUT_CLOSE: Line[] = [
-  ['予選終了……！ {who}は{rank}位、4位まであと{gap}点でした……！', 'sorry'],
-  ['決勝まで、わずか{gap}点……！ {who}、{rank}位です……。', 'sorry'],
-  ['予選終了。{who}、{gap}点差で決勝の4枠に届かず……！', 'sorry'],
-  ['あと{gap}点……！ {who}は{rank}位、本当に紙一重でした！', 'surprise'],
-  ['予選、終了です。4位とは{gap}点差、{who}は{rank}位……くやしい！', 'sorry'],
-  ['全8問、終了。{who}、{rank}位。決勝の背中は{gap}点先でした……！', 'sorry'],
+  ['予選終了……！ 惜しい！ {who}は{rank}位、4位まであと{gap}点でした……！', 'sorry'],
+  ['惜しい！ 決勝まで、わずか{gap}点……！ {who}、{rank}位です……。', 'sorry'],
+  ['予選終了。{who}、{gap}点差で決勝の4枠に届かず……！ 本当に惜しい！', 'sorry'],
+  ['あと{gap}点……！ {who}は{rank}位、惜しい！ 本当に紙一重でした！', 'surprise'],
+  ['予選、終了です。4位とは{gap}点差、{who}は{rank}位……惜しかった！', 'sorry'],
+  ['全8問、終了。{who}、{rank}位。決勝の背中は{gap}点先でした……惜しい！', 'sorry'],
 ];
 /** 予選の最後の問題のあと：4位と同点で、決め手で落ちた */
 export const PRELIM_END_OUT_TIE: Line[] = [
-  ['予選終了……！ 4位と同点！ でも決め手で一歩及ばず、{who}は{rank}位……！', 'sorry'],
-  ['なんと4位と同点！ {who}、紙一重で決勝に届きませんでした……！', 'surprise'],
-  ['同点の境目で涙……！ {who}は{rank}位です……。', 'sorry'],
+  ['予選終了……！ 4位と同点！ でも決め手で一歩及ばず、{who}は{rank}位……惜しい！', 'sorry'],
+  ['なんと4位と同点！ {who}、惜しい！ 紙一重で決勝に届きませんでした……！', 'surprise'],
+  ['同点の境目で涙……！ 惜しかった、{who}は{rank}位です……。', 'sorry'],
 ];
 /** 決勝の最後の問題のあと：自分の優勝が決まった（{gap} は2位との差） */
 export const FINAL_END_ME_CLOSE: Line[] = [
@@ -974,7 +1057,7 @@ export const LAST_FINAL_LOCKED_LAST: Line[] = [
   ['ラスト1問！ 決勝の舞台の最後、悔いの残らない1問を！', 'serious'],
   ['最後の問題！ 気持ちよく正解して、決勝を締めくくりましょう！', 'point'],
   ['決勝ラスト！ 最後の1問、味わって解いてください！', 'smile'],
-  ['最後の1問です！ 決勝の経験を、次の大会につなげましょう！', 'smile'],
+  ['最後の1問です！ ここまでの戦いぶり、見事でした！ 最後まで！', 'smile'],
   ['ラスト1問！ 最後まで全力で！', 'serious'],
 ];
 /** 最後の問題の前、自分はもう1位に届かない */
@@ -1055,11 +1138,13 @@ export const PRELIM_OUT_EDGE: Line[] = [
  * （正解の数で勝って速さで落ちたときも、全問正解で4位通過のときも、何も触れなかった。31回目のプレイテスト）
  */
 export function prelimResultScene(o: { pass: boolean; place: number; correct: number; total: number; finalistMinCorrect: number }):
-  'pass-perfect' | 'pass-edge' | 'pass' | 'out-perfect' | 'out-more' | 'out-edge' | 'out' {
+  'pass-perfect' | 'pass-edge' | 'pass' | 'out-perfect' | 'out-more' | 'out-same' | 'out-edge' | 'out' {
   const perfect = o.correct === o.total;
   if (o.pass) return perfect ? 'pass-perfect' : o.place === 4 ? 'pass-edge' : 'pass';
   if (perfect) return 'out-perfect';
   if (o.correct > o.finalistMinCorrect) return 'out-more';
+  // 正解の数が決勝に残った人と同じ（多いときだけ慰めていた。33回目）
+  if (o.correct === o.finalistMinCorrect) return 'out-same';
   return o.place === 5 ? 'out-edge' : 'out';
 }
 /** 予選を全問正解で通った */
@@ -1309,6 +1394,8 @@ export const LINES_PER_SCENE: Record<string, number> = {
   duel: REACT_DUEL.length, duelTake: REACT_DUEL_TAKE.length, finalEndOtherClose: FINAL_END_OTHER_CLOSE.length,
   streakMe: REACT_STREAK_ME.length, perfectMe: REACT_PERFECT_ME.length, riseIn: REACT_RISE_IN.length, passGhost: REACT_PASS_GHOST.length,
   perfectWin: PERFECT_WIN.length, sameCorrectLost: SAME_CORRECT_LOST.length, lostChampion: LOST_CHAMPION.length, entranceChampion: ENTRANCE_PLAYER_CHAMPION.length,
+  correctOvertaken: REACT_CORRECT_OVERTAKEN.length, correctTopClose: REACT_CORRECT_TOP_CLOSE.length, finalEndLostLead: FINAL_END_LOST_LEAD.length,
+  finalEndOtherReversalFar: FINAL_END_OTHER_REVERSAL_FAR.length, prelimEndOutFell: PRELIM_END_OUT_FELL.length, lastOpenMe: LAST_FINAL_OPEN_ME.length, prelimOutSame: PRELIM_OUT_SAME.length,
   missNear: REACT_MISS_NEAR.length, missClose: REACT_MISS_CLOSE.length,
   correctMe: REACT_CORRECT_ME.length, correctTop: REACT_CORRECT_TOP.length, correctChase: REACT_CORRECT_CHASE.length, missLostLead: REACT_MISS_LOST_LEAD.length,
   prelimEndInClose: PRELIM_END_IN_CLOSE.length, prelimEndInPack: PRELIM_END_IN_PACK.length, prelimEndOutClose: PRELIM_END_OUT_CLOSE.length,

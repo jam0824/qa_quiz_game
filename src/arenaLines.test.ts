@@ -103,8 +103,10 @@ describe('実況の台詞の選び方（画面の事実と食い違わない）'
   });
 
   it('予選の終わりごろ、自分が決勝の境目（4位・5位）で競っていたら、境目の争いを実況する', () => {
-    expect(chooseReaction(base({ index: 6, meRank: 5, standings: [400, 380, 360, 330, 320, 200, 150, 100] }))).toBe('border');
-    expect(chooseReaction(base({ index: 2, meRank: 5, standings: [400, 380, 360, 330, 320, 200, 150, 100] }))).not.toBe('border');
+    expect(chooseReaction(base({ index: 6, meRank: 5, meCorrect: false, standings: [400, 380, 360, 330, 320, 200, 150, 100] }))).toBe('border');
+    expect(chooseReaction(base({ index: 2, meRank: 5, meCorrect: false, standings: [400, 380, 360, 330, 320, 200, 150, 100] }))).not.toBe('border');
+    // 自分が正解したら、境目の争いより自分を褒める（33回目）
+    expect(chooseReaction(base({ index: 6, meRank: 5, standings: [400, 380, 360, 330, 320, 200, 150, 100] }))).toMatch(/^correct-me/);
   });
 });
 
@@ -280,8 +282,10 @@ describe('僅差の山場を点差で言う', () => {
 
   it('決勝の途中、自分が1位か2位で、トップ争いが10点差までなら、その競り合いを実況する（最後の問題の決着は別）', () => {
     const duel = { kind: 'final' as const, count: 6, seats: 4, index: 2, correctCount: 3, meCorrect: true, leaderChanged: false, fastest: { me: false, ratio: 0.3 } };
-    expect(chooseReaction({ ...duel, standings: [400, 395, 200, 100], meRank: 2 })).toBe('duel');
-    expect(chooseReaction({ ...duel, standings: [400, 400, 200, 100], meRank: 1 })).toBe('duel');
+    expect(chooseReaction({ ...duel, standings: [400, 395, 200, 100], meRank: 2, meCorrect: false })).toBe('duel');
+    expect(chooseReaction({ ...duel, standings: [400, 400, 200, 100], meRank: 1, meCorrect: false })).toBe('duel');
+    // 自分が正解したら、自分を褒めながら点差を言う（33回目）
+    expect(chooseReaction({ ...duel, standings: [400, 395, 200, 100], meRank: 1 })).toBe('correct-me-top-close');
     // 11点差なら、ふつうの実況
     expect(chooseReaction({ ...duel, standings: [400, 389, 200, 100], meRank: 1 })).toBe('correct-me-top');
     // 自分が3位なら言わない
@@ -411,7 +415,9 @@ describe('自分のことを先に言う', () => {
   const final = { kind: 'final' as const, count: 6, seats: 4, index: 2, correctCount: 3, meCorrect: true, fastest: { me: false, ratio: 0.3 } };
   it('決勝で自分のいるトップ争いの首位が10点差までで入れ替わったら、点差つきで言う（自分が奪っても、奪われても）', () => {
     expect(chooseReaction({ ...final, standings: [474, 473, 300, 200], meRank: 1, leaderChanged: true })).toBe('duel-take');
-    expect(chooseReaction({ ...final, standings: [372, 363, 300, 200], meRank: 2, leaderChanged: true })).toBe('duel-take');
+    expect(chooseReaction({ ...final, standings: [372, 363, 300, 200], meRank: 2, leaderChanged: true, meCorrect: false })).toBe('duel-take');
+    // 自分も正解したのに速さで抜かれたら、ほかの人の首位交代ではなく、自分の正解から言う（33回目）
+    expect(chooseReaction({ ...final, standings: [372, 363, 300, 200], meRank: 2, leaderChanged: true })).toBe('correct-me-overtaken');
     // 差が大きければ、これまでどおり
     expect(chooseReaction({ ...final, standings: [474, 400, 300, 200], meRank: 1, leaderChanged: true })).toBe('lead-me');
   });
@@ -453,7 +459,7 @@ describe('正しく答えたことを褒める', () => {
     expect(AL.prelimResultScene({ pass: true, place: 2, correct: 7, total: 8, finalistMinCorrect: 6 })).toBe('pass');
     expect(AL.prelimResultScene({ pass: false, place: 5, correct: 8, total: 8, finalistMinCorrect: 8 })).toBe('out-perfect');
     expect(AL.prelimResultScene({ pass: false, place: 5, correct: 7, total: 8, finalistMinCorrect: 6 })).toBe('out-more');
-    expect(AL.prelimResultScene({ pass: false, place: 5, correct: 6, total: 8, finalistMinCorrect: 6 })).toBe('out-edge');
+    expect(AL.prelimResultScene({ pass: false, place: 5, correct: 5, total: 8, finalistMinCorrect: 6 })).toBe('out-edge');
     expect(AL.prelimResultScene({ pass: false, place: 7, correct: 5, total: 8, finalistMinCorrect: 6 })).toBe('out');
   });
   it('その台詞はくり返し遊べる本数があり、正解の数を言う', () => {
@@ -468,7 +474,10 @@ describe('プレイヤーびいき（32回目）', () => {
   it('自分が正解したら、いちばんでなくても自分を褒める（ほかの人の最速は言わない）', () => {
     expect(chooseReaction(base({ meRank: 1, standings: [300, 280, 260, 250, 240, 200, 150, 100] }))).toBe('correct-me-top');
     // ひとつ上の人と30点差まで：あと何点かを言う
-    expect(chooseReaction(base({ meRank: 3, standings: [300, 280, 260, 250, 240, 200, 150, 100], aboveGap: 20 }))).toBe('correct-me-chase');
+    expect(chooseReaction(base({ meRank: 3, standings: [300, 280, 260, 250, 240, 200, 150, 100], aboveGap: 20, aboveGapBefore: 40 }))).toBe('correct-me-chase');
+    // 差が広がった・変わらないときは「迫る」と言わない（8→14点で「詰めました！」と言っていた。33回目）
+    expect(chooseReaction(base({ meRank: 3, standings: [300, 280, 260, 250, 240, 200, 150, 100], aboveGap: 20, aboveGapBefore: 8 }))).toBe('correct-me');
+    expect(chooseReaction(base({ meRank: 3, standings: [300, 280, 260, 250, 240, 200, 150, 100], aboveGap: 20, aboveGapBefore: 20 }))).toBe('correct-me');
     expect(chooseReaction(base({ meRank: 6, standings: [400, 380, 360, 330, 320, 200, 150, 100], aboveGap: 120 }))).toBe('correct-me');
     // 1問目でも
     expect(chooseReaction(base({ index: 0, meRank: 2, aboveGap: 50 }))).toBe('correct-me');
@@ -539,5 +548,48 @@ describe('勝ったとき・防衛戦・猶予（32回目）', () => {
   });
   it('最初の説明で、上がったばかりの組の猶予を言う', () => {
     expect(AL.TUTORIAL.some(([t]) => /上がったばかり/.test(t))).toBe(true);
+  });
+});
+
+describe('33回目：自分を先に・惜しい・事実と合わない言い方', () => {
+  const final = { kind: 'final' as const, count: 6, seats: 4, index: 3, correctCount: 3, meCorrect: true, fastest: { me: false, ratio: 0.3 } };
+  it('決勝で首位のまま正解し、2位と10点差までなら、首位を守ったことを点差つきで言う', () => {
+    expect(chooseReaction({ ...final, standings: [400, 395, 300, 200], meRank: 1, leaderChanged: false })).toBe('correct-me-top-close');
+    expect(chooseReaction({ ...final, standings: [400, 300, 250, 200], meRank: 1, leaderChanged: false })).toBe('correct-me-top');
+    expect(chooseReaction({ ...final, standings: [400, 400, 250, 200], meRank: 1, leaderChanged: false })).toBe('correct-me-top');
+  });
+  it('決勝の最後の問題で首位から落ちたら「惜しい」の決着', () => {
+    expect(chooseReaction({ ...final, index: 5, standings: [420, 392, 300, 200], meRank: 2, leaderChanged: true, meCorrect: false, prevMeRank: 1 })).toBe('final-end-lost-lead');
+  });
+  it('予選の最後の問題で決勝圏から落ちたら、点差が大きくても「惜しい」', () => {
+    expect(AL.prelimEndScene([400, 380, 360, 330, 290, 200, 150, 100], 6, 4).scene).toBe('out-fell');
+    expect(AL.prelimEndScene([400, 380, 360, 330, 290, 200, 150, 100], 6, 6).scene).toBe('out');
+  });
+  it('負けの決着・予選の終わりで競った台詞は、どれも「惜しい」と寄り添う', () => {
+    for (const [t] of [...AL.FINAL_END_LOST_LEAD, ...AL.PRELIM_END_OUT_CLOSE, ...AL.PRELIM_END_OUT_TIE, ...AL.PRELIM_END_OUT_FELL]) expect(t).toMatch(/惜し/);
+  });
+  it('点差が30点を超える決着では、点差の数字を言わない台詞を使う', () => {
+    for (const [t] of AL.FINAL_END_OTHER_REVERSAL_FAR) expect(t).not.toMatch(/\{gap\}/);
+    expect(AL.REACT_MISS_LOST_LEAD.filter(([t]) => !t.includes('{gap}')).length).toBeGreaterThanOrEqual(5);
+  });
+  it('首位で迎える最後の問題では「逆転はまだありえます」と言わない', () => {
+    expect(lastQuestionLine('final', [500, 400, 300, 200], 1)).toBe('final-open-me');
+    for (const [t] of AL.LAST_FINAL_OPEN_ME) expect(t).not.toMatch(/逆転/);
+    for (const [t] of AL.LAST_FINAL_LOCKED_LAST) expect(t).not.toMatch(/次の大会/);
+  });
+  it('予選で、正解の数が決勝に残った人と同じで落ちたら、同じ数だと言って慰める', () => {
+    expect(AL.prelimResultScene({ pass: false, place: 5, correct: 7, total: 8, finalistMinCorrect: 7 })).toBe('out-same');
+    for (const [t] of AL.PRELIM_OUT_SAME) expect(t).toMatch(/\{n\}/);
+  });
+  it('新しい台詞は、渡すものだけ使う', () => {
+    const lists: [AL.Line[], string[]][] = [
+      [AL.REACT_CORRECT_OVERTAKEN, ['who', 'lead', 'gap']], [AL.REACT_CORRECT_TOP_CLOSE, ['who', 'chase', 'gap']],
+      [AL.FINAL_END_LOST_LEAD, ['who', 'winner', 'rank', 'gap']], [AL.FINAL_END_OTHER_REVERSAL_FAR, ['who', 'winner', 'rank']],
+      [AL.PRELIM_END_OUT_FELL, ['who', 'rank']], [AL.LAST_FINAL_OPEN_ME, ['who']], [AL.PRELIM_OUT_SAME, ['n']],
+    ];
+    for (const [list, keys] of lists) {
+      expect(list.length).toBeGreaterThanOrEqual(6);
+      for (const [t] of list) for (const m of t.matchAll(/\{(\w+)\}/g)) expect(keys, t).toContain(m[1]);
+    }
   });
 });

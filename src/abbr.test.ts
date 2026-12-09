@@ -41,6 +41,20 @@ describe('略語の一覧（問題文の下に出す）', () => {
 
   // 30回目のプレイテスト：「価値主導型の組織での、組織的なテスト戦略の作り方は？」の選択肢の CoP（正解）・DoD に注が無く、不慣れには読めなかった。
   // 正式名が問題文の言い回しと重ならなければ、注は答えのヒントにならないので、選択肢の略語もそろって説明する
+  // 33回目のプレイテスト：「TASの欠陥か、目に見えない不一致」「少ない種類のMRで…」のように、正解が文のときも注を伏せていて、答える前に読めなかった
+  it('正解の選択肢が用語でなく文なら、略語の注は答えのヒントにならないので説明する', () => {
+    const notes: [string, string][] = [['SUT', 'テスト対象システム'], ['TAS', 'テスト自動化ソリューション']];
+    const q = { text: '故障したテストを調べると、SUTの実際の結果は期待結果と一致していた。故障の原因として考えられるのは？', choices: ['TASの欠陥か、目に見えない不一致', 'SUTに残っている未知の欠陥'], answer: 0 };
+    expect(withoutAnswerOnly(notes, q)).toEqual(notes);
+  });
+  it('斜線で並べた略語（LLM/SLM）も説明し、MSE・XP にも注がある', () => {
+    expect(abbrNotes('LLM/SLM を評価するベンチマーク', 'ai').map(n => n[0])).toEqual(['LLM', 'SLM']);
+    expect(abbrNotes('CI/CD のパイプライン', 'auto').map(n => n[0])).toEqual(['CI/CD']);
+    expect(ABBREVIATIONS.MSE).toBeTruthy();
+    expect(ABBREVIATIONS.XP).toBeTruthy();
+    expect(abbrNotes('XPath で要素を探す', 'auto')).toEqual([]);
+  });
+
   it('正解の略語の正式名が問題文の言い回しと重ならなければ、選択肢の略語もそろって説明する', () => {
     const notes: [string, string][] = [['CoP', 'プラクティスコミュニティ'], ['DoD', '完了の定義']];
     const q = { text: '価値主導型の組織での、組織的なテスト戦略の作り方として正しいものはどれ？', choices: ['CoPの関係者が起案し、更新し続ける', 'テスト部門が詳細に定め、各チームに配る', 'DoDとは別の文書として固定しておく'], answer: 0 };

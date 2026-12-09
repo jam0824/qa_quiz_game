@@ -3,7 +3,7 @@ import {
   LEAGUES, LEAGUE_IDS, CONTESTANTS, PLAYER, PRELIM_QUESTIONS, FINAL_QUESTIONS, SEATS, FINALISTS, ROOT_IDS,
   scoreOf, limitOf, hasTie, npcAnswer, startTournament, markOf, roundRows, finalists, placing, settle, newArena, arenaOf,
   canEnter, entryFee, contestant, questionOf, seededRng, recordPace, SHORT_NAMES, afterReload, seatGhosts, ghostAnswer, shortName, GHOST_SEATS,
-  GHOST_FACES, ghostFaces, ghostsBeaten, ghostFeat, correctSummary, entranceAfterWait, related, demoteNote, seatShortNames,
+  GHOST_FACES, ghostFaces, ghostsBeaten, ghostFeat, correctSummary, entranceAfterWait, related, demoteNote, seatShortNames, rowOrder,
   type Tournament, type Mark, type ArenaRecord,
 } from './arena';
 import { TITLES, TITLE_IDS, titleOf, wearable, ROOT_COUNT, notable, showcase } from './arenaTitles';
@@ -74,13 +74,17 @@ describe('大会の組み立て', () => {
     expect(related(emulator, model)).toBe(true);
     // 同じシラバスの同じ節
     expect(related(q('c', { source: 'CTAL-ATT 3.1.1 テスト自動化（p.30）' }), q('d', { source: 'CTAL-ATT 3.1.1 テスト自動化（p.31）' }))).toBe(true);
-    expect(related(q('c', { source: 'CTAL-ATT 3.1.1 テスト自動化（p.30）' }), q('d', { source: 'CTAL-ATT 3.1.2 別の節（p.31）' }))).toBe(false);
+    expect(related(q('c', { source: 'CTAL-ATT 3.1.1 テスト自動化（p.30）' }), q('d', { source: 'CTAL-ATT 3.2.1 別の節（p.31）' }))).toBe(false);
     // 31回目のプレイテスト：答えが同じ「振る舞い駆動開発」の2問（前の解説は略語の BDD）、親と子の節（CTEL-TM 8.3 と 8.3.2）が同じ大会に入った
     expect(related(q('g', { choices: ['振る舞い駆動開発', 'TDD'] }), q('h', { choices: ['振る舞い駆動開発', 'ATDD'] }))).toBe(true);
     expect(related(q('i', { explain: 'BDDは振る舞いを Given/When/Then で書く' }), q('j', { choices: ['振る舞い駆動開発', 'ATDD'] }))).toBe(true);
     expect(related(q('k', { source: 'CTEL-TM 8.3 保守（p.80）' }), q('l', { source: 'CTEL-TM 8.3.2 メンテナンス（p.81）' }))).toBe(true);
     expect(related(q('m', { source: 'CTEL-TM 8.3 保守（p.80）' }), q('n', { source: 'CTEL-TM 8.31 別の節（p.90）' }))).toBe(false);
     expect(related(q('o', { source: 'CTEL-TM 8.3 保守（p.80）' }), q('p', { source: 'CTAL-TM 8.3.2 別のシラバス（p.81）' }))).toBe(false);
+    // 33回目のプレイテスト：兄弟の節（CT-MBT 3.1.3 と 3.1.1）で、予選の解説が決勝の選択肢を説明していた
+    expect(related(q('s', { source: 'CT-MBT 3.1.3 テスト選択基準の例（p.40）' }), q('t', { source: 'CT-MBT 3.1.1 テスト選択基準（p.38）' }))).toBe(true);
+    // 2段の節（3.1 と 3.2）は兄弟でも別の話題なので、近すぎるとしない
+    expect(related(q('u', { source: 'CT-MBT 3.1 テスト選択基準（p.38）' }), q('v', { source: 'CT-MBT 3.2 別の話題（p.45）' }))).toBe(false);
     // 正解が短い（○×・2字まで）ときは比べない
     expect(related(q('e', { choices: ['○', '×'], text: '○か×か' }), q('f', { text: '○をつける' }))).toBe(false);
   });
@@ -324,6 +328,17 @@ function finish(rec: ArenaRecord, league: ArenaRecord['league'], how: 'win' | 's
   else marks = [...Array.from({ length: PRELIM_QUESTIONS }, () => ok(0.1)), ...Array.from({ length: FINAL_QUESTIONS }, () => ng())];
   return settle(rec, played(t0, marks));
 }
+
+// 33回目のプレイテスト：点・正解の数・時間が全部同じで、最速の札と実況は自分なのに、順位は2位と出た
+describe('同点の並べ方', () => {
+  it('点・正解の数・時間が全部同じなら、自分を先に並べる（最速の決め方とそろえる）', () => {
+    const row = (id: string) => ({ id, points: 122, correct: 1, time: 3.2, marks: [] });
+    expect([row('npc_rin'), row(PLAYER)].sort(rowOrder).map(r => r.id)).toEqual([PLAYER, 'npc_rin']);
+    expect([row(PLAYER), row('npc_rin')].sort(rowOrder).map(r => r.id)).toEqual([PLAYER, 'npc_rin']);
+    // 時間が短いほうが上なのは変わらない
+    expect([{ ...row(PLAYER), time: 3.3 }, row('npc_rin')].sort(rowOrder).map(r => r.id)).toEqual(['npc_rin', PLAYER]);
+  });
+});
 
 describe('組の上がり下がり', () => {
   it('優勝したら1つ上の組へ', () => {

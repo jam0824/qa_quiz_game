@@ -44,7 +44,8 @@
 .a-money.short { color: #b22a1a; }
 .a-free { color: #1f7f6c; }
 .a-none { color: #9a8a70; }
-.a-champ-tag { font-size: .55em; padding: .15em .7em; color: #fff; background: linear-gradient(90deg, #ff5f6d, #ffc371, #7cf09a, #5ab0ff, #c77dff); border-radius: 999px; text-shadow: 0 1px 0 rgba(0, 0, 0, .4); }
+/* 字は濃い色にする（白い字では虹色の地とのコントラストが約1.5〜2.7:1しかなかった。33回目） */
+.a-champ-tag { font-size: .55em; padding: .15em .7em; color: #1d0b33; font-weight: 900; background: linear-gradient(90deg, #ff5f6d, #ffc371, #7cf09a, #5ab0ff, #c77dff); border-radius: 999px; text-shadow: 0 1px 0 rgba(255, 255, 255, .45); }
 
 .a-emblem { display: block; width: auto; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .45)); }
 .a-emblem.big { height: 8.5em; }
@@ -118,6 +119,8 @@
 .a-seat.root .a-seat-face { background: radial-gradient(circle at 50% 40%, #6a3d7a, #1d1226); }
 .a-seat-name { max-width: 100%; font-size: .66em; line-height: 1.15; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .a-seat-name .short { display: none; }
+/* 決勝は4席なので、名前を縮めずに2行まで出す。言葉の切れ目（<wbr>）で折り、行の長さをそろえる（PC でも1行で「…」に切れていた。33回目） */
+.a-seat-row.n4 .a-seat-name { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .a-seat-pts { font-family: var(--font-display); font-size: .95em; font-weight: 900; color: #fff3a8; font-variant-numeric: tabular-nums; }
 .a-seat-rank { position: absolute; left: .15em; top: .05em; font-size: .75em; font-weight: 900; color: #fff; text-shadow: 0 1px 0 #000; }
 /* 答えたら光る（正誤はまだ見せない） */
@@ -306,7 +309,8 @@
   .a-entrance-head b { font-size: 1.5em; }
   .a-seats { padding: calc(2.5% + env(safe-area-inset-top)) 1.5% 0 17%; }
   .a-seat-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25em; }
-  .a-seat-row.n4 { width: 100%; }
+  /* 決勝の4席は2列×2段にする（予選の8席と同じ高さ）。1列に4席だと席の中が約59pxで、名前が10pxでも6字が入らず、言葉の途中で折れた（33回目） */
+  .a-seat-row.n4 { width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* 席が狭いので、上の段に小さい顔と点、下の段に席の幅いっぱいの名前を置く
      （顔の横に名前と点を積んでいたころは、名前が 8.3px・点が 10.4px で読みにくかった。UI/UX の見直し、2026-12-08） */
   .a-seat { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'face pts' 'name name'; justify-items: start; align-items: center; column-gap: .2em; row-gap: .05em; padding: .2em .3em; }
@@ -315,7 +319,7 @@
   .a-seat-name .full { display: none; }
   .a-seat-name .short { display: inline; }
   /* 決勝は4席で名前の段に余裕があるので、縮めずに2行まで出す（縮めると入場の名前と見比べにくかった。32回目） */
-  .a-seat-row.n4 .a-seat:not(.me) .a-seat-name { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: .78em; line-height: 1.15; }
+  .a-seat-row.n4 .a-seat:not(.me) .a-seat-name { line-height: 1.15; }
   .a-seat-row.n4 .a-seat:not(.me) .a-seat-name .full { display: inline; }
   .a-seat-row.n4 .a-seat:not(.me) .a-seat-name .short { display: none; }
   .a-seat-pts { grid-area: pts; justify-self: end; font-size: 1.05em; }

@@ -10,7 +10,8 @@ import {
 import { TITLES, TITLE_GROUPS, TITLE_IDS, notable, showcase, type Tier, type TitleId } from './arenaTitles';
 import type { GhostData } from './shared/record';
 import * as AL from './arenaLines';
-import { ANNOUNCER, ANNOUNCER_FACES, ANNOUNCER_STANDS, fill, chooseReaction, lastQuestionLine, speaker, finalEndScene, prelimEndScene, marginTier, tieBreakBy, type Cheer, type Line } from './arenaLines';
+import { wrapChunks } from './wordWrap';
+import { ANNOUNCER, ANNOUNCER_FACES, ANNOUNCER_STANDS, fill, chooseReaction, lastQuestionLine, speaker, finalEndScene, prelimEndScene, marginTier, tieBreakBy, CLOSE_GAP, type Cheer, type Line } from './arenaLines';
 import { asset, esc, type BattleOptions, type BattleOutcome } from './battleView';
 import { DEFAULT_CONFIG } from './battle';
 import type { QuizQuestion } from './questions';
@@ -219,22 +220,19 @@ function confirmPay(fee: number, onOk: () => void) {
   box.innerHTML = `<div class="window m-card a-share-card a-confirm-card">
     <div class="m-accept-head">${rec().champion ? '最終防衛線の防衛戦に挑む？' : `${LEAGUES[rec().league].name}に挑戦する？`}</div>
     <p class="a-confirm-money">賞金 ${coin()}${gold(money)} → ${coin()}${gold(money - fee)}</p>
+    ${/* 結果の画面の「もう一度」からも、降格がかかっているかが分かるように（入口にしか出ていなかった。33回目） */ ''}
+    ${demoteNote(rec()) ? `<p class="a-lobby-note">${demoteNote(rec())}</p>` : ''}
     <div class="m-accept-buttons">
       <button class="big-button sub" data-pay="no">やめる</button>
       <button class="big-button" data-pay="ok">挑戦する（${gold(fee)}）</button>
     </div>
   </div>`;
-  const screen = document.getElementById('screen')!;
-  // 開いているあいだは、後ろの画面を押せず、Tab の焦点も入らないようにする（32回目のプレイテスト）
-  const behind = [...screen.children].filter((el): el is HTMLElement => el instanceof HTMLElement && !el.inert);
-  for (const el of behind) el.inert = true;
-  screen.appendChild(box);
+  const close = openModal(box);
   box.addEventListener('click', e => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-pay]');
     if (!el && e.target !== box) return;
     playSe('select');
-    box.remove();
-    for (const b of behind) b.inert = false;
+    close();
     if (el?.dataset.pay === 'ok') onOk();
   });
   box.querySelector<HTMLElement>('[data-pay="no"]')?.focus();
@@ -350,7 +348,7 @@ function seatsOverlay(t: Tournament, kind: 'prelim' | 'final'): Seats {
       <img class="a-seat-face" src="${asset(me ? PLAYER_SEAT : c!.face)}" alt="">
       <span class="a-seat-light" aria-hidden="true"></span>
       <span class="a-seat-mark" aria-hidden="true"></span>
-      <b class="a-seat-name"><span class="full">${esc(me ? playerName() : c!.name)}</span><span class="short">${esc(shorts[id])}</span></b>
+      <b class="a-seat-name"><span class="full">${wordBreaks(me ? playerName() : c!.name)}</span><span class="short">${esc(shorts[id])}</span></b>
       <span class="a-seat-pts">0</span>
     </div>`;
   }).join('')}</div>
@@ -393,6 +391,9 @@ function callout(s: Seats, [text, mood]: Line) {
   void box.offsetWidth;
   box.classList.add('pop');
 }
+
+/** 名前を、折り返してよい所（src/wordWrap.ts）にだけ <wbr> を入れて出す（CSS の word-break: keep-all と組み合わせる） */
+const wordBreaks = (name: string) => wrapChunks(name).map(esc).join('<wbr>');
 
 /** 大きな書き文字の絵を戦場の真ん中に出す */
 async function slamWord(w: keyof typeof WORDS, ms = 1100) {
@@ -440,19 +441,23 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
         seats.timers = [];
         seats.el.querySelectorAll('.a-seat').forEach(el => el.classList.remove('answered', 'ok', 'ng', 'fastest'));
         seats.el.querySelectorAll<HTMLElement>('.a-seat-mark').forEach(m => (m.textContent = ''));
-        // 図のある問題では、前の問題の実況の吹き出しを下げる（席の段の下に出す図の上の行を隠すので）
-        if (questionOf(t.questions[gi]).figure) seats.el.querySelector<HTMLElement>('.a-callout')!.hidden = true;
+        // 図のある問題では、前の問題の実況の吹き出しを下げる（席の段の下に出す図の上の行を隠すので）。
+        // 最後の問題でも「最後の問題です！」を出さない（出し直していて、ASIL の表の見出しやコードの IF の行を、答えるあいだずっと隠した。33回目）
+        const figure = !!questionOf(t.questions[gi]).figure;
+        if (figure) seats.el.querySelector<HTMLElement>('.a-callout')!.hidden = true;
         seats.place();
-        if (done + i === count - 1) {
+        if (done + i === count - 1 && figure) {
+          if (fx) void slamWord('last', 1000);
+        } else if (done + i === count - 1) {
           // 最後の問題の前：予選は「決勝の4人が決まる」、決勝は点差で逆転がありえるかを見て言う
           const rows = roundRows(t, kind, done + i);
           const meRank = rows.findIndex(x => x.id === PLAYER) + 1;
           const which = lastQuestionLine(kind, rows.map(x => x.points), meRank);
           const list = {
-            'prelim-last': AL.LAST_PRELIM, 'final-open': AL.LAST_FINAL_OPEN, 'final-locked-me': AL.LAST_FINAL_LOCKED_ME,
+            'prelim-last': AL.LAST_PRELIM, 'final-open': AL.LAST_FINAL_OPEN, 'final-open-me': AL.LAST_FINAL_OPEN_ME, 'final-locked-me': AL.LAST_FINAL_LOCKED_ME,
             'final-locked-other': AL.LAST_FINAL_LOCKED_OTHER, 'final-locked-last': AL.LAST_FINAL_LOCKED_LAST,
           }[which];
-          callout(seats, pick(which, list, { who: which === 'final-locked-me' ? playerName() : seatName(rows[0].id) }));
+          callout(seats, pick(which, list, { who: which === 'final-locked-me' || which === 'final-open-me' ? playerName() : seatName(rows[0].id) }));
           if (fx) void slamWord('last', 1000);
         } else seats.el.querySelector<HTMLElement>('.a-callout')!.hidden = true;
         // 相手は、答えた時刻にアイコンが光る（正誤は見せない）
@@ -487,7 +492,8 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
           if (fx) await wait(70);
         }
         if (fastest) seats.el.querySelector(`[data-seat="${fastest[0]}"]`)?.classList.add('fastest');
-        const before = roundRows(t, kind, done + r.i).map(x => x.id);
+        const beforeRows = roundRows(t, kind, done + r.i);
+        const before = beforeRows.map(x => x.id);
         const rows = updateSeats(seats, t, kind, done + r.i + 1);
         // 実況：画面の事実（点差・残りの問題・秒数）から場面を決めて言う（src/arenaLines.ts の chooseReaction）
         const leader = rows[0].id;
@@ -499,12 +505,15 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
         const prevMeRank = before.indexOf(PLAYER) + 1;
         const after = rows.map(x => x.id);
         const passed = before.slice(0, prevMeRank - 1).find(id => id in (t.ghosts ?? {}) && after.indexOf(id) > meRank - 1);
+        const pointsBefore = (id: string) => beforeRows.find(x => x.id === id)?.points ?? 0;
         const reaction = chooseReaction({
           kind, index: done + r.i, count, seats: ids.length, correctCount: marks.filter(([, m]) => m.correct).length, meCorrect: r.correct,
           fastest: fastest && { me: fastest[0] === PLAYER, ratio: fastest[1].elapsed / qLimit },
           standings: rows.map(x => x.points), meRank, leaderChanged: leader !== lastLeader,
           meStreak, perfect: t.player.every(m => m.correct), prevMeRank, passedGhost: !!passed,
           aboveGap: meRank > 1 ? rows[meRank - 2].points - rows[meRank - 1].points : undefined, meNear: r.near,
+          // ひとつ上の人との、この問題の前の点差（差が縮んだときだけ「迫る」と言う。33回目）
+          aboveGapBefore: meRank > 1 ? pointsBefore(rows[meRank - 2].id) - pointsBefore(PLAYER) : undefined,
         });
         const sec = fastest ? fastest[1].elapsed.toFixed(1) : '';
         const me = playerName();
@@ -535,8 +544,8 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
           'miss-me-in': () => pick('miss-me-in', AL.REACT_MISS_ME_IN, { who: me, rank: meRank }),
           // 予選の終わり：境目との点差・上位の団子を言う（30回目）
           'prelim-end': () => {
-            const { scene, gap } = prelimEndScene(rows.map(x => x.points), meRank);
-            const list = { in: AL.PRELIM_END_IN, 'in-tie': AL.PRELIM_END_IN_TIE, 'in-close': AL.PRELIM_END_IN_CLOSE, 'in-pack': AL.PRELIM_END_IN_PACK, out: AL.PRELIM_END_OUT, 'out-tie': AL.PRELIM_END_OUT_TIE, 'out-close': AL.PRELIM_END_OUT_CLOSE }[scene];
+            const { scene, gap } = prelimEndScene(rows.map(x => x.points), meRank, prevMeRank);
+            const list = { in: AL.PRELIM_END_IN, 'in-tie': AL.PRELIM_END_IN_TIE, 'in-close': AL.PRELIM_END_IN_CLOSE, 'in-pack': AL.PRELIM_END_IN_PACK, out: AL.PRELIM_END_OUT, 'out-tie': AL.PRELIM_END_OUT_TIE, 'out-close': AL.PRELIM_END_OUT_CLOSE, 'out-fell': AL.PRELIM_END_OUT_FELL }[scene];
             return pick(`prelim-end-${scene}`, list, { who: me, rank: meRank, gap });
           },
           // 決勝の決着：優勝を決めた点差を言う（2点差・4点差の決着を拾っていなかった。26回目）。自分が2位なら、1位との点差の段階で言う（30回目）
@@ -555,8 +564,8 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
           'miss-close': () => pick('miss-close', AL.REACT_MISS_CLOSE, { who: me, rival: seatName(rows[meRank - 2].id), gap: rows[meRank - 2].points - rows[meRank - 1].points }),
           'miss-lost-lead': () => {
             const gap = rows[0].points - rows[meRank - 1].points;
-            // 同点で決め手の差のときは、点差を言わない台詞だけから選ぶ
-            return gap
+            // 同点で決め手の差のとき・30点を超えるときは、点差を言わない台詞だけから選ぶ（「でも差は68点！」は慰めにならなかった。33回目）
+            return gap > 0 && gap <= CLOSE_GAP
               ? pick('miss-lost-lead', AL.REACT_MISS_LOST_LEAD, { who: me, lead: seatName(leader), gap })
               : pick('miss-lost-lead-tie', AL.REACT_MISS_LOST_LEAD.filter(([x]) => !x.includes('{gap}')), { who: me, lead: seatName(leader) });
           },
@@ -569,7 +578,18 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
           },
           // 最後の問題でトップが入れ替わった決着は「逆転」と言う（「逃げ切りました」「最後まで崩れず」と言っていた。27回目）
           'final-end-me-reversal': () => pick('final-end-me-rev', AL.FINAL_END_ME_REVERSAL, { who: me, gap: rows[0].points - (rows[1]?.points ?? 0) }),
-          'final-end-other-reversal': () => pick('final-end-other-rev', AL.FINAL_END_OTHER_REVERSAL, { who: me, winner: seatName(leader), rank: meRank, gap: rows[0].points - rows[meRank - 1].points }),
+          'final-end-other-reversal': () => {
+            // 30点を超える差では点差の数字を言わない（「124点及ばず3位」と言っていた。33回目）
+            const gap = rows[0].points - rows[meRank - 1].points;
+            return gap <= CLOSE_GAP
+              ? pick('final-end-other-rev', AL.FINAL_END_OTHER_REVERSAL, { who: me, winner: seatName(leader), rank: meRank, gap })
+              : pick('final-end-other-rev-far', AL.FINAL_END_OTHER_REVERSAL_FAR, { who: me, winner: seatName(leader), rank: meRank });
+          },
+          // 首位から最後の問題で落ちた（33回目）
+          'final-end-lost-lead': () => pick('final-end-lost-lead', AL.FINAL_END_LOST_LEAD, { who: me, winner: seatName(leader), rank: meRank }),
+          // 自分も正解したのに速さで首位を取られた・首位のまま正解して2位と競っている（33回目）
+          'correct-me-overtaken': () => pick('correct-me-overtaken', AL.REACT_CORRECT_OVERTAKEN, { who: me, lead: seatName(leader), gap: rows[0].points - rows[meRank - 1].points }),
+          'correct-me-top-close': () => pick('correct-me-top-close', AL.REACT_CORRECT_TOP_CLOSE, { who: me, chase: seatName(rows[1].id), gap: rows[0].points - rows[1].points }),
         }[reaction]();
         // 決勝の後半で、自分が単独のトップを奪ったら「大逆転！」
         const reversal = final && done + r.i + 1 >= count - 2 && leader === PLAYER && lastLeader !== PLAYER && rows[0].points > (rows[1]?.points ?? 0);
@@ -626,6 +646,7 @@ function prelimResult(t: Tournament) {
   const line = {
     'pass-perfect': () => pick('pass-perfect', AL.PRELIM_PASS_PERFECT), 'pass-edge': () => pick('pass-edge', AL.PRELIM_PASS_EDGE), pass: () => pick('pass', AL.PRELIM_PASS),
     'out-perfect': () => pick('out-perfect', AL.PRELIM_OUT_PERFECT), 'out-more': () => pick('out-more', AL.PRELIM_OUT_MORE, { n: correct }),
+    'out-same': () => pick('out-same', AL.PRELIM_OUT_SAME, { n: correct }),
     'out-edge': () => pick('out-edge', AL.PRELIM_OUT_EDGE), out: () => pick('out', AL.PRELIM_OUT),
   }[scene]();
   playSe(pass ? 'examReady' : 'lose');
@@ -727,6 +748,8 @@ function result(t: Tournament, r: Settled) {
         <div class="a-result-scroll">
           ${word ? wordImg(word, 'head') : `<h2 class="a-place-head">${r.place}位</h2>`}
           <p class="a-score">${emblem(t.league, 'tiny')}${L.name} ・ ${pts.final !== undefined ? `決勝 <b>${pts.final}</b>点` : `予選 <b>${pts.prelim}</b>点`}</p>
+          ${/* 連覇・防衛成功は、共有の絵と同じ言葉で結果の画面にも出す（キララの台詞だけで、画面に出ていなかった。33回目） */ ''}
+          ${featsOf(r).length ? `<p class="a-score-sub a-up a-feats">${featsOf(r).join(' ')}</p>` : ''}
           ${r.promoted ? `<p class="a-score-sub a-up">${emblem(r.promoted, 'tiny')}${LEAGUES[r.promoted].name}へ昇格！${wordImg('promote', 'inline')}</p>` : ''}
           ${r.demoted ? `<p class="a-score-sub a-down">${LEAGUES[r.demoted].name}へ降格</p>` : ''}
           ${/* 新しい称号は珍しい札から3枚まで（5枚並べると、スマホで点と表とボタンが流さないと見えなかった。残りは称号・記録で名乗れる） */ ''}
@@ -1017,11 +1040,9 @@ async function openShare(t: Tournament, r: Settled) {
     </div>
     ${canFiles ? '' : '<p class="m-note">Xに投稿するときは、保存した絵を添えると結果が伝わりやすいよ</p>'}
   </div>`;
-  document.getElementById('screen')!.appendChild(box);
-  const close = () => {
-    box.remove();
+  const close = openModal(box, () => {
     if (src) setTimeout(() => URL.revokeObjectURL(src), 1000);
-  };
+  });
   box.addEventListener('click', e => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-share]');
     if (!el && e.target === box) close();
@@ -1044,8 +1065,38 @@ function zoomShare(src: string) {
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-label', '結果の絵');
   box.innerHTML = `<img src="${src}" alt="結果の絵"><p class="a-zoom-hint">押すと戻る</p>`;
-  document.getElementById('screen')!.appendChild(box);
-  box.addEventListener('click', () => box.remove());
+  const close = openModal(box);
+  box.addEventListener('click', close);
+}
+
+/** 開いている重ねた窓の閉じ方（あとに開いたものほど後ろ）。Esc は、いちばん上の窓だけを閉じる */
+const modals: (() => void)[] = [];
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !modals.length) return;
+  // ギルドへ戻る Esc（main.ts）まで届かないようにする（闘技場の確かめの窓で Esc を押すと、ギルドまで戻った。33回目）
+  e.stopImmediatePropagation();
+  e.preventDefault();
+  modals.at(-1)!();
+}, true);
+/**
+ * 窓を画面に重ねる。開いているあいだは後ろの画面を inert にして、押せず、Tab の焦点も入らないようにする（32・33回目のプレイテスト）。
+ * 閉じる関数を返す（Esc でも閉じる）
+ */
+function openModal(box: HTMLElement, onClose?: () => void): () => void {
+  const screen = document.getElementById('screen')!;
+  const behind = [...screen.children].filter((el): el is HTMLElement => el instanceof HTMLElement && !el.inert);
+  for (const el of behind) el.inert = true;
+  screen.appendChild(box);
+  const close = () => {
+    const i = modals.indexOf(close);
+    if (i < 0) return;
+    modals.splice(i, 1);
+    box.remove();
+    for (const el of behind) el.inert = false;
+    onClose?.();
+  };
+  modals.push(close);
+  return close;
 }
 
 // ===== 確認用（開発中だけ、main.ts の #arena-… から呼ぶ） =====

@@ -41,6 +41,7 @@ export const ABBREVIATIONS: Record<string, string> = {
   DRE: '欠陥除去効率',
   PCE: 'フェーズ内封じ込め有効性',
   // マネジメント（CTAL-TM・CTEL-TM）・アジャイル
+  XP: 'エクストリームプログラミング',
   CTFL: 'Foundation Level（テストの基礎の資格）',
   FL: 'Foundation Level（テストの基礎の資格）',
   ETM: 'テストマネジメント（エキスパートレベル）のシラバス',
@@ -95,6 +96,7 @@ export const ABBREVIATIONS: Record<string, string> = {
   ML: '機械学習',
   LLM: '大規模言語モデル',
   SLM: '小規模言語モデル',
+  MSE: '平均二乗誤差',
   RAG: '検索拡張生成',
   LLMOps: '大規模言語モデル運用',
   ROC: '受信者動作特性',
@@ -145,6 +147,9 @@ export function withoutAnswerOnly(notes: [string, string][], q: { text: string; 
   // 伏せるのは、正式名が問題文の言い回しと重なって答えのヒントになるときだけ（MC/DC＝改良条件判定カバレッジ と「判定の中の各条件…カバレッジ」）。
   // 重ならなければ（CoP＝プラクティスコミュニティ）、注は選択肢を読むための説明なので、そろって出す
   // （どの答えでも伏せていたころは、DoD・CoP に注が無く、不慣れの人が読めなかった。30回目のプレイテスト）
+  // 正解が文（ひらがなを含む）なら、略語の注は用語を言い当てるヒントにならないので伏せない
+  // （「TASの欠陥か、目に見えない不一致」「少ない種類のMRで…」に注が無く、答える前に読めなかった。33回目のプレイテスト）
+  if (/\p{Script=Hiragana}/u.test(q.choices[q.answer] ?? '')) return notes;
   if (!notes.some(n => answerOnly(n) && echoes(n[1], q.text))) return notes;
   // 正解の略語だけを伏せると、注の無い選択肢が答えだと分かる（HiL・SiL に注があり、正解の MiL にだけ無かった。26回目）。
   // そのときは、選択肢にしか出てこない略語をそろって伏せ、問題文に出てくる略語だけ説明する
@@ -173,7 +178,8 @@ export function abbrNotes(shown: string, genre: GenreId, answered = false, asked
   if (hideAsked && !asked) return [];
   const hits: { at: number; end: number; abbr: string; full: string }[] = [];
   for (const [abbr, full] of Object.entries(ABBREVIATIONS)) {
-    const m = new RegExp(`(?<![A-Za-z\\-/])${escape(abbr)}(?![A-Za-z\\-/])`).exec(shown);
+    // 「LLM/SLM」のように斜線で並べた略語も、それぞれ数える（CI/CD のように斜線ごと一覧にあるものは、下で長いほうを残す。33回目）
+    const m = new RegExp(`(?<![A-Za-z\\-])${escape(abbr)}(?![A-Za-z\\-])`).exec(shown);
     if (!m) continue;
     // 長い正式名（汎用テスト自動化アーキテクチャ）の中にある短い正式名（テスト自動化アーキテクチャ）は、説明済みと数えない
     const longer = Object.values(ABBREVIATIONS).filter(f => f !== full && f.includes(full));

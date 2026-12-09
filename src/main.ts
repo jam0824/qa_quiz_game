@@ -112,6 +112,14 @@ for (const [name, file] of Object.entries(UI_IMAGES)) document.documentElement.s
 
 const game = document.getElementById('game')!;
 const screen = document.getElementById('screen')!;
+/**
+ * 戦闘の画面を出す・下げる。下げているあいだは戦場と下の窓を inert にする（ギルドや闘技場の下に見えないまま残り、
+ * Tab と Enter で前の問題の「まちがいを報告」や出典の PDF が開いた。33回目のプレイテスト）
+ */
+function setInBattle(on: boolean) {
+  game.classList.toggle('in-battle', on);
+  for (const id of ['field', 'hud']) document.getElementById(id)!.inert = !on;
+}
 
 // ===== 状態 =====
 let save: Save = loadSave() ?? newSave('');
@@ -159,7 +167,7 @@ function render(id: string, html: string, handlers: Handlers = {}, onShown?: () 
   currentScreen = id;
   playMusic(screenMusic(id));
   void transition.run(fade, () => {
-    game.classList.remove('in-battle');
+    setInBattle(false);
     screen.dataset.screen = id;
     screen.innerHTML = html;
     measureTalk();
@@ -229,7 +237,7 @@ async function fight(o: BattleOptions): Promise<Fought> {
   const hand = o.kind === 'exam' || o.kind === 'check' ? undefined : save.items;
   await transition.run(fade, () => {
     screen.innerHTML = '';
-    game.classList.add('in-battle');
+    setInBattle(true);
     // まだ出せない答え方の問題（ほかの地域の「2つ選べ」、草原の1周目の計算）は、どの戦いにも出さない
     const open = o.kind === 'check' ? o.questions : o.questions.filter(q => openToPlayer(save, q));
     battle = runBattle({
@@ -673,7 +681,7 @@ installArena({
     playMusic(o.music ?? battleMusic(o.kind));
     await transition.run(fade, () => {
       screen.innerHTML = '';
-      game.classList.add('in-battle');
+      setInBattle(true);
       battle = runBattle({ ...o, fx: FX, formHints: unseenForms(save.seen, ALL_QUESTIONS) });
     });
     const out = await battle;

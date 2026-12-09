@@ -306,7 +306,15 @@ const sectionOf = (source: string): { book: string; num: string } | null => {
 };
 /** 同じシラバスで、同じ節か、片方がもう片方の中の節（8.3 と 8.3.2）か */
 const sameSection = (a: { book: string; num: string } | null, b: { book: string; num: string } | null) =>
-  !!a && !!b && a.book === b.book && (a.num === b.num || a.num.startsWith(`${b.num}.`) || b.num.startsWith(`${a.num}.`));
+  !!a && !!b && a.book === b.book && (a.num === b.num || a.num.startsWith(`${b.num}.`) || b.num.startsWith(`${a.num}.`) || siblings(a.num, b.num));
+/**
+ * 3段以上の節で、親が同じ（CT-MBT 3.1.1 と 3.1.3）。同じ話題を別の向きから問うことが多い
+ * （予選の 3.1.3 の解説が、決勝の 3.1.1 の選択肢を説明していた。33回目のプレイテスト）
+ */
+const siblings = (a: string, b: string) => {
+  const x = a.split('.'), y = b.split('.');
+  return x.length >= 3 && y.length >= 3 && x.slice(0, -1).join('.') === y.slice(0, -1).join('.');
+};
 /** 略語 ↔ 正式名（「BDD」と「振る舞い駆動開発」を同じ言葉として比べる） */
 const ABBR_OF = new Map(Object.entries(ABBREVIATIONS).map(([abbr, full]) => [full, abbr] as const));
 /**
@@ -541,6 +549,11 @@ export function seatGhosts(t: Tournament, ghosts: GhostData[], playerName = ''):
 export type Row = { id: string; points: number; correct: number; time: number; marks: (Mark | undefined)[] };
 
 const byStanding = (a: Row, b: Row) => b.points - a.points || b.correct - a.correct || a.time - b.time;
+/**
+ * 順位の並べ方。点・正解の数・時間が全部同じなら、自分を先にする（いちばんに正解した人を決めるときと同じ。
+ * 自分を後ろにしていたころは、同点で「最速」の札と実況は自分なのに「いま 2位」と出た。33回目のプレイテスト）
+ */
+export const rowOrder = (a: Row, b: Row) => byStanding(a, b) || Number(b.id === PLAYER) - Number(a.id === PLAYER);
 
 /**
  * 予選・決勝の順位の表。upTo まで（省略すると、その回の全問）の答えで数える。
@@ -563,7 +576,7 @@ export function roundRows(t: Tournament, round: 'prelim' | 'final', upTo?: numbe
     });
     return { id, points, correct, time: Math.round(time * 10) / 10, marks };
   });
-  return rows.sort((a, b) => byStanding(a, b) || Number(a.id === PLAYER) - Number(b.id === PLAYER));
+  return rows.sort(rowOrder);
 }
 
 /** 予選の上位4人（決勝に進む席） */
