@@ -469,19 +469,22 @@ const textFits = (btn: HTMLElement) => {
 
 /**
  * 答えのボタンの文が入りきらない高さ。ボタンは同じ高さの行に並ぶので、いちばん足りないボタンの不足 × ボタンの数。
- * 長い選択肢がボタンからはみ出して隣と重なり、読めなかったため（21回目のプレイテスト）。組み合わせは2列で並び方が違うので数えない
+ * 長い選択肢がボタンからはみ出して隣と重なり、読めなかったため（21回目のプレイテスト）。
+ * 組み合わせは2列に同じ高さの行で並ぶので、いちばん足りない項目の不足 × 行の数
  */
 function answersLack(): number {
   if (answersEl.classList.contains('tactics')) return tacticsLack();
-  if (answersEl.classList.contains('feedback') || answersEl.classList.contains('match')) return 0;
-  const btns = choiceButtons();
+  if (answersEl.classList.contains('feedback')) return 0;
+  const match = answersEl.classList.contains('match');
+  const btns = match ? [...answersEl.querySelectorAll<HTMLElement>('.match-item')] : choiceButtons();
+  const rows = match ? Math.max(0, ...[...answersEl.querySelectorAll('.match-col')].map(c => c.querySelectorAll('.match-item').length)) : btns.length;
   let worst = 0;
   for (const btn of btns) {
     const cs = getComputedStyle(btn);
     const need = (btn.lastElementChild as HTMLElement).offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
     worst = Math.max(worst, need - btn.clientHeight);
   }
-  return worst > 1 ? Math.ceil(worst * btns.length) : 0;
+  return worst > 1 ? Math.ceil(worst * rows) : 0;
 }
 /**
  * 作戦の欄が入りきらない高さ（見出し・敵の予告の説明・3つのボタンの、縮める前の高さの合計と比べる）。
@@ -1176,7 +1179,21 @@ function decideMulti() {
  */
 function shrinkToFit(root: HTMLElement) {
   // 出した直後はまだ答えの欄の大きさが決まりきっていないので、次の描画の前に測る
-  requestAnimationFrame(() => fitChoices(root));
+  requestAnimationFrame(() => refit(root));
+}
+/**
+ * 字を元の大きさに戻して、入りきらない高さだけ戦場を縮め直し、それでも入らなければ字を縮める。
+ * 答えの欄が出たあとで大きさが変わったとき、字を縮めるだけで戦場を縮め直さず、317幅で「2つ選べ」が 11px になっていた（39回目のプレイテストのあと）
+ */
+function refit(root: HTMLElement) {
+  root.querySelectorAll<HTMLElement>('.choice').forEach(b => {
+    b.style.fontSize = '';
+    b.style.lineHeight = '';
+  });
+  // 組み合わせの列の幅も測り直す（答えの欄が隠れているあいだに出すと、幅が測れず決まらないままだった）
+  if (root.querySelector('.match')) fitMatchText();
+  if (opts) makeRoomForText();
+  fitChoices(root);
 }
 /** 選択肢の字のいちばん小さい大きさ（docs/game_uiux.md の、スマホの補助の字の下限） */
 const MIN_CHOICE_PX = 11;
@@ -1191,12 +1208,17 @@ function fitChoices(root: HTMLElement) {
   const bases = btns.map(b => parseFloat(getComputedStyle(b).fontSize));
   // 入りきらないボタンがあれば、全部のボタンを同じ割合で縮める（1つずつ縮めると、同じ問題で選択肢ごとに字の大きさが変わるため）。
   // 11px より小さくはしない（スマホの組み合わせの字が約10px になり読みにくかった。30回目のプレイテスト）
+  let shrunk = false;
   for (let step = 1; step <= 5 && !btns.every(textFits); step++) {
+    shrunk = true;
     btns.forEach((b, i) => {
       b.style.fontSize = `${Math.max(MIN_CHOICE_PX, bases[i] * (1 - step * 0.06))}px`;
-      b.style.lineHeight = '1.12';
+      // 組み合わせの項目は CSS で行を詰めてあるので、そのままにする（広げると、かえって入らなくなる）
+      if (!b.classList.contains('match-item')) b.style.lineHeight = '1.12';
     });
   }
+  // 字を縮めると折れる位置が変わり、「活用できていな／い人材」のように語の途中で折れることがあるので、折り直す（39回目のプレイテストのあと）
+  if (shrunk) rebreakMatchText();
 }
 // 答えの欄の大きさが、出したあとで変わったら（戦場が縮む・隠れていた欄が出る など）、選択肢の字の大きさを測り直す。
 // 出した直後の1回だけ測っていたころは、地下迷宮の部屋の1問で「2つ選ぶ」の選択肢が縮まず、上下の行と重なった（24回目のプレイテスト）
@@ -1204,8 +1226,14 @@ let refitFrame = 0;
 new ResizeObserver(() => {
   if (!answersEl.querySelector('.choice:not(.ox)')) return;
   cancelAnimationFrame(refitFrame);
-  refitFrame = requestAnimationFrame(() => fitChoices(answersEl));
+  refitFrame = requestAnimationFrame(() => refit(answersEl));
 }).observe(answersEl);
+// 字のフォントを読み込み終えると文の長さが変わるので、測り直す（答えの欄の大きさは変わらないので、上の見張りでは気づけない）
+document.fonts?.addEventListener('loadingdone', () => {
+  if (!answersEl.querySelector('.choice:not(.ox)')) return;
+  cancelAnimationFrame(refitFrame);
+  refitFrame = requestAnimationFrame(() => refit(answersEl));
+});
 
 /** 組み合わせ問題で、最後に結んだ1組をほどく（選びかけの項目があれば、その選択だけ消す） */
 function undoMatch() {
@@ -1299,6 +1327,12 @@ function fitMatchText() {
     // 残りの幅は、文の長さの比で分ける（左が短い語ばかりの問題で、右の長い文に幅を回す。決まった比だと6組の問題が縦にはみ出す）
     box.style.setProperty(`--col-fr-${i}`, `${line.toFixed(1)}fr`);
   });
+  rebreakMatchText();
+}
+
+/** 組み合わせの項目のうち、字の途中で折れたものだけ、単位の切れ目（<wbr>）でだけ折るようにする */
+function rebreakMatchText() {
+  if (!canSegment) return;
   answersEl.querySelectorAll<HTMLElement>('.match-item').forEach(btn => {
     const label = btn.lastElementChild as HTMLElement;
     const text = btn.dataset.value!;
@@ -2102,6 +2136,8 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   enemyPlate.hidden = true;
   timerBox.hidden = true;
   $('hpBox').style.visibility = isTest() || o.kind === 'wanted' ? 'hidden' : '';
+  // 縦持ちでは、HP を出さない戦いは HP の段ごと詰める（見えない棒の場所が、手札の上の隙間になっていた）
+  $('hpBox').parentElement!.classList.toggle('no-hp', isTest() || o.kind === 'wanted');
   // 宝箱などの部屋の1問勝負では、敵のHPの棒を出さない（倒す相手ではないので）
   ($('enemyFill').parentElement as HTMLElement).style.visibility = o.roomQuiz ? 'hidden' : '';
   updateBars(true);

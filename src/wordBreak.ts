@@ -64,11 +64,15 @@ export function breakUnits(text: string): string[] {
 
 /**
  * 実際に折れた位置（2行目以降の頭が、文の何字目か）に、語の途中で折れた所があるか。
- * 漢字・カタカナ・英字どうしの間で、breakUnits の単位の切れ目でない所を、語の途中とみなす
+ * 漢字・カタカナ・英字どうしの間で、breakUnits の単位の切れ目でない所と、
+ * 1語（Intl.Segmenter の語）の途中（「活用できていな／い人材」の「な／い」）を、語の途中とみなす
  */
 export function breaksMidWord(text: string, lineStarts: readonly number[]): boolean {
   const bounds = new Set<number>();
   let at = 0;
   for (const unit of breakUnits(text)) bounds.add((at += unit.length));
-  return lineStarts.some(i => !bounds.has(i) && WORD_CHAR.test(text[i - 1] ?? '') && WORD_CHAR.test(text[i] ?? ''));
+  const words = new Set<number>([0]);
+  at = 0;
+  for (const { segment } of segmenter?.segment(text) ?? []) words.add((at += segment.length));
+  return lineStarts.some(i => !bounds.has(i) && ((WORD_CHAR.test(text[i - 1] ?? '') && WORD_CHAR.test(text[i] ?? '')) || (!!segmenter && !words.has(i))));
 }

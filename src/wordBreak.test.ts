@@ -73,6 +73,13 @@ describe('語の途中で折れたか', () => {
     expect(breaksMidWord('部品をひとつずつ単独で確かめる', [11])).toBe(false);
   });
 
+  it('ひらがなの語の途中で折れたのも、語の途中とみなす', () => {
+    // 「活用できていな／い人材」（39回目のプレイテストのあと、317幅の組み合わせで字を縮めたときに折れた）
+    expect(breaksMidWord('活用できていない人材', [7])).toBe(true);
+    // 「活用できていない／人材」は単位の切れ目
+    expect(breaksMidWord('活用できていない人材', [8])).toBe(false);
+  });
+
   it('1行に収まっていれば折れていない', () => {
     expect(breaksMidWord('テスト計画', [])).toBe(false);
   });
