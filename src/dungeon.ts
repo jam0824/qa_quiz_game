@@ -131,7 +131,8 @@ const vowsOf = (d: Delve): VowId[] => (d.vows ?? []).filter(v => v in VOWS);
 export const VOW_STAKE = 50;
 /** 最大HP（リファクタリングの槌でふえる） */
 export const delveMaxHp = (d: Delve) => d.maxHp ?? MAX_HP;
-const has = (d: Delve, r: RelicId) => !!d.relics?.includes(r);
+/** その遺物を持っているか */
+export const hasRelic = (d: Delve, r: RelicId) => !!d.relics?.includes(r);
 
 /** リファクタリングの槌：階を突破するたびに、最大HPとHPがこれだけふえる */
 export const HAMMER_HP = 5;
@@ -153,7 +154,7 @@ export function restBeforeLord(d: Delve): Delve {
  */
 export function winFloor(d: Delve, hpLeft: number, asked: string[] = [], streak?: number): Delve {
   const battled = d.room === undefined || BATTLE_ROOMS.includes(d.room);
-  const grow = has(d, 'hammer') ? HAMMER_HP : 0;
+  const grow = hasRelic(d, 'hammer') ? HAMMER_HP : 0;
   const maxHp = delveMaxHp(d) + grow;
   const { doors: _doors, room: _room, rule: _rule, event: _event, shop: _shop, genres: _genres, genre: _genre, doubled: _doubled, halved: _halved, ...rest } = d;
   return {
@@ -234,10 +235,10 @@ export function roomConfig(d: Delve): BattleConfig {
   const elite = d.room === 'elite';
   const hp = base.enemyMaxHp * (elite ? ELITE_HP : 1) * (1 + DEBT_HP * (d.debt ?? 0));
   const relics = {
-    ...(has(d, 'harness') ? { harness: true } : {}),
-    ...(has(d, 'assertion') ? { assertion: (d.hits ?? 0) - (d.assertionFrom ?? 0) } : {}),
-    ...(has(d, 'log') ? { log: true } : {}),
-    ...(has(d, 'lamp') ? { lamp: true } : {}),
+    ...(hasRelic(d, 'harness') ? { harness: true } : {}),
+    ...(hasRelic(d, 'assertion') ? { assertion: (d.hits ?? 0) - (d.assertionFrom ?? 0) } : {}),
+    ...(hasRelic(d, 'log') ? { log: true } : {}),
+    ...(hasRelic(d, 'lamp') ? { lamp: true } : {}),
   };
   return {
     ...base,
@@ -253,7 +254,7 @@ export function roomConfig(d: Delve): BattleConfig {
 
 /** 選べる遺物：まだ持っていないものから n つまで */
 export function relicChoices(d: Delve, rng: () => number = Math.random, n = 2): RelicId[] {
-  const left = RELIC_IDS.filter(r => !has(d, r));
+  const left = RELIC_IDS.filter(r => !hasRelic(d, r));
   const out: RelicId[] = [];
   while (out.length < n && left.length) out.push(left.splice(Math.floor(rng() * left.length), 1)[0]);
   return out;
@@ -275,7 +276,7 @@ export const keyQuestion = (order: readonly QuizQuestion[], asked: readonly stri
  * （それまでの正解をさかのぼって数えていたころは、遅く買うほど得で、9階で買うとその場で+25になっていた。23回目のプレイテスト）
  */
 export const gainRelic = (d: Delve, r: RelicId): Delve =>
-  has(d, r) ? d : { ...d, relics: [...(d.relics ?? []), r], ...(r === 'assertion' ? { assertionFrom: d.hits ?? 0 } : {}) };
+  hasRelic(d, r) ? d : { ...d, relics: [...(d.relics ?? []), r], ...(r === 'assertion' ? { assertionFrom: d.hits ?? 0 } : {}) };
 
 /** 戦いの答えを覚える：まちがえた問題（回帰の部屋・休憩所の解き直し）と、正解した数（アサーション）。答えた数ともらった貢献度（points）も数える（踏破の画面） */
 export function noteAnswers(d: Delve, answers: readonly { id: string; correct: boolean }[], points = 0): Delve {
@@ -379,7 +380,7 @@ export function sellShopItem(s: Save, d: Delve, index: number): { save: Save; de
 /** 商人から遺物を買う。足りない・売り切れなら null */
 export function buyShopRelic(d: Delve): Delve | null {
   const relic = d.shop?.relic;
-  if (!relic || has(d, relic) || d.money < SHOP_RELIC_PRICE) return null;
+  if (!relic || hasRelic(d, relic) || d.money < SHOP_RELIC_PRICE) return null;
   return { ...gainRelic(d, relic), money: d.money - SHOP_RELIC_PRICE, shop: { ...d.shop!, traded: true } };
 }
 

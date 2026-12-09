@@ -481,7 +481,3 @@ export function loadSave(store: Store = localStorage): Save | null {
     return null;
   }
 }
-
-export function clearSave(store: Pick<Storage, 'removeItem'> = localStorage) {
-  store.removeItem(KEY);
-}

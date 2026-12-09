@@ -1,5 +1,6 @@
 // 戦闘の進行（画面に依存しない純粋なロジック）
 import type { Difficulty } from './difficulty';
+import { shuffle } from './shared/rng';
 
 /**
  * 問題に付ける図：字下げしたコード、または表。戦場（敵の絵のところ）と見直しの窓に出す。
@@ -331,15 +332,6 @@ export type BattleState = {
   awakenAt?: number;
   rng: () => number;
 };
-
-function shuffle<T>(items: readonly T[], rng: () => number): T[] {
-  const a = items.slice();
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
 
 const isOxChoices = (choices: string[]) => choices.length === 2 && choices[0] === '○' && choices[1] === '×';
 

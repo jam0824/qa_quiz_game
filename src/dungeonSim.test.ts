@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PLAYERS, seeded, simulateDelve, summarize, type Player } from './dungeonSim';
+import { PLAYERS, simulateDelve, summarize, type Player } from './dungeonSim';
+import { seededRng as seeded } from './shared/rng';
 
 const never: Player = { name: '全部まちがえる', accuracy: { easy: 0, normal: 0, hard: 0 }, critical: 0, bold: false, tactic: () => 'normal' };
 const perfect = PLAYERS.find(p => p.name === '完璧')!;

@@ -11,7 +11,6 @@
     "docs:lists": "node scripts/run-ts.mjs scripts/gen-lists.ts"
   },
   "devDependencies": {
-    "jsdom": "^29.1.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

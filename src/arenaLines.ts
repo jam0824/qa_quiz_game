@@ -159,12 +159,6 @@ export function lastQuestionLine(kind: 'prelim' | 'final', standings: number[], 
  */
 export const CLOSE_GAP = 30;
 
-/** 決勝の決着：1位と2位の差が CLOSE_GAP までなら「わずか N点差」 */
-export const finalMargin = (standings: number[]): 'close' | 'clear' => ((standings[0] ?? 0) - (standings[1] ?? 0) <= CLOSE_GAP ? 'close' : 'clear');
-
-/** 準優勝の台詞：1位との差が CLOSE_GAP までなら「あとほんの少し」 */
-export const runnerUpLine = (gap: number): 'close' | 'far' => (gap <= CLOSE_GAP ? 'close' : 'far');
-
 /** 「たった N点」と言ってよい点差（1問の速さの差くらい） */
 export const NECK_GAP = 5;
 /**

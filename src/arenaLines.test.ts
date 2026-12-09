@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as AL from './arenaLines';
 import {
-  chooseReaction, lastQuestionLine, STREAK_MILESTONES, runnerUpLine, speaker, finalMargin, CLOSE_GAP, NEW_TITLE, PROMOTE, LINES_PER_SCENE, REACT_FASTEST_OTHER, REACT_QUICKEST_ME,
+  chooseReaction, lastQuestionLine, STREAK_MILESTONES, speaker, CLOSE_GAP, NEW_TITLE, PROMOTE, LINES_PER_SCENE, REACT_FASTEST_OTHER, REACT_QUICKEST_ME,
   FINAL_END_ME_CLOSE, FINAL_END_OTHER, FINAL_START, FINAL_END_ME_REVERSAL, FINAL_END_OTHER_REVERSAL, LAST_FINAL_OPEN, FINAL_REST, type ReactionCtx,
 } from './arenaLines';
 
@@ -130,13 +130,6 @@ describe('最後の問題の前の台詞', () => {
   });
 });
 
-describe('決勝の決着の言い方', () => {
-  it('1位と2位の差が小さければ「わずか N点差」で決着を言う', () => {
-    expect(finalMargin([741, 737, 500])).toBe('close');
-    expect(finalMargin([900, 600, 500])).toBe('clear');
-  });
-});
-
 describe('最後の問題の前（届かない差）', () => {
   it('決勝で自分が1位に届かず、ひとつ上の順位にも届かないなら「順位を上げにいこう」と言わない', () => {
     // 4位：1位まで300、3位まで164（1問の最高150）
@@ -144,20 +137,11 @@ describe('最後の問題の前（届かない差）', () => {
   });
 });
 
-describe('準優勝の台詞', () => {
-  it('1位との差が小さければ「あとほんの少し」、大きければ言わない', () => {
-    expect(runnerUpLine(30)).toBe('close');
-    expect(runnerUpLine(123)).toBe('far');
-  });
-});
-
 describe('「わずか」の基準（27回目：30点・75点・150点とばらばらだった）', () => {
   it('「わずか」「あとほんの少し」は、決着の台詞と同じ30点差まで', () => {
     expect(CLOSE_GAP).toBe(30);
-    expect(finalMargin([700, 670])).toBe('close');
-    expect(finalMargin([700, 669])).toBe('clear');
-    expect(runnerUpLine(30)).toBe('close');
-    expect(runnerUpLine(40)).toBe('far');
+    expect(AL.marginTier(30)).toBe('close');
+    expect(AL.marginTier(31)).toBe('clear');
   });
 
   it('最後の問題の前の台詞は、点差を見ないで出すので「わずか」と言わない（80〜131点差で言っていた）', () => {

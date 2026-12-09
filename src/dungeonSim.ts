@@ -6,12 +6,13 @@ import {
   DUNGEON_FLOORS, delveMaxHp, enterRoom, gainRelic, noteAnswers, pickDoors, relicChoices, restHeal, retryResult, roomConfig, winFloor, restBeforeLord,
   chestRelic, keyQuestion, ELITE_RELICS, SHOP_RELIC_PRICE, retryQuestion,
   borrowDebt, enterTrap, hirePair, acceptReview, outageResult, chestTrap, regressionResult, buyShopRelic, takeReward,
-  type Delve, type Room,
+  BATTLE_ROOMS, type Delve, type Room,
 } from './dungeon';
-import { ALL_QUESTIONS, askedLast } from './pool';
+import { ALL_QUESTIONS, askedLast, questionOf } from './pool';
 import { difficulty, type Difficulty } from './difficulty';
 import { newSave } from './progress';
 import type { QuizQuestion } from './questions';
+import { seededRng, shuffle } from './shared/rng';
 
 /** 遊び手：問題の難しさごとの正答率、正解のうちクリティカルの割合、作戦の選び方、賭けに乗るか */
 export type Player = {
@@ -58,18 +59,6 @@ export type DelveRun = {
   shopOffered: boolean;
 };
 
-/** 決まった種から乱数を作る（同じ種なら同じ結果） */
-export function seeded(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 function correctResponse(q: QuizQuestion): Response {
   if (q.type === 'order') return { type: 'order', sequence: q.items };
   if (q.type === 'match') return { type: 'match', pairs: q.pairs };
@@ -89,21 +78,12 @@ export function chance(p: Player, q: QuizQuestion, ally = false): number {
   return ally && q.type === 'choice' && q.choices.length >= 3 ? base + (1 - base) / q.choices.length : base;
 }
 
-function shuffled<T>(a: readonly T[], rng: () => number): T[] {
-  const out = a.slice();
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
-}
-
 /** 1回の戦いを最後まで戦う */
 function fight(d: Delve, p: Player, rng: () => number, v: Variant = {}) {
   const base = roomConfig(d);
   const attacked = v.attack && d.floor < DUNGEON_FLOORS ? { ...base, enemyAttack: v.attack(d.floor) } : base;
   const config = v.vows?.length ? { ...attacked, vows: v.vows } : attacked;
-  let s = createBattle(askedLast(shuffled(ALL_QUESTIONS, rng), d.asked ?? []), config, rng, {
+  let s = createBattle(askedLast(shuffle(ALL_QUESTIONS, rng), d.asked ?? []), config, rng, {
     keepOrder: true, playerHp: d.hp, streak: d.streak ?? 0, difficultyOf: difficulty, asked: d.asked,
   });
   const answers: { id: string; correct: boolean }[] = [];
@@ -128,7 +108,7 @@ function fight(d: Delve, p: Player, rng: () => number, v: Variant = {}) {
 
 /** 1問勝負（宝箱・回帰の部屋・休憩所の解き直し）の問題を1つ選んで答える */
 function quiz(d: Delve, p: Player, rng: () => number, id?: string): { id: string; correct: boolean } {
-  const q = (id && ALL_QUESTIONS.find(x => x.id === id)) || askedLast(shuffled(ALL_QUESTIONS, rng), d.asked ?? [])[0];
+  const q = (id && questionOf(id)) || askedLast(shuffle(ALL_QUESTIONS, rng), d.asked ?? [])[0];
   return { id: q.id, correct: rng() < chance(p, q) };
 }
 
@@ -182,7 +162,7 @@ export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): De
     const room = chooseDoor(d, doors);
     run.rooms[room] = (run.rooms[room] ?? 0) + 1;
     const r = enterRoom(d, room, rng);
-    if (room === 'enemy' || room === 'elite' || room === 'genre') {
+    if (BATTLE_ROOMS.includes(room)) {
       const next = battle(r);
       if (!next) return { ...run, fellAt: d.floor, relics: d.relics?.length ?? 0 };
       // 強敵は遺物（3つから1つ）と、ふつうのごほうびの両方
@@ -192,8 +172,8 @@ export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): De
       // 確かめるのは、その問題が6割以上解けそうなら選ぶ（正解+40・まちがい+15。休むのは+30）
       // 確かめる問題は、まちがえた問題と同じ節の別の問題（本番と同じ選び方）
       const id = (r.missed ?? []).at(-1);
-      const missedQ = id ? ALL_QUESTIONS.find(x => x.id === id) : undefined;
-      const q = missedQ ? retryQuestion(missedQ, shuffled(ALL_QUESTIONS, rng), r.asked ?? []) : undefined;
+      const missedQ = id ? questionOf(id) : undefined;
+      const q = missedQ ? retryQuestion(missedQ, shuffle(ALL_QUESTIONS, rng), r.asked ?? []) : undefined;
       if (missedQ && q && chance(p, q) >= 0.6) {
         const a = quiz(r, p, rng, q.id);
         const after = retryResult(r, missedQ.id, a.correct);
@@ -202,7 +182,7 @@ export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): De
         d = winFloor(r, restHeal(r).hp);
       }
     } else if (room === 'chest') {
-      const key = keyQuestion(shuffled(ALL_QUESTIONS, rng), r.asked ?? [])!;
+      const key = keyQuestion(shuffle(ALL_QUESTIONS, rng), r.asked ?? [])!;
       const a = quiz(r, p, rng, key.id);
       const relic = chestRelic(r, rng);
       const after = a.correct ? (relic ? gainRelic(r, relic) : r) : chestTrap(r);
@@ -242,7 +222,7 @@ export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): De
 
 /** 何度も潜らせて数をまとめる */
 export function summarize(p: Player, runs: number, seed = 1, v: Variant = {}) {
-  const rng = seeded(seed);
+  const rng = seededRng(seed);
   const all = Array.from({ length: runs }, () => simulateDelve(p, rng, v));
   const cleared = all.filter(r => r.fellAt === null);
   const reachedLord = all.filter(r => r.lordHp);

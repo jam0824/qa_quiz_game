@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "test", "../src/shared/record.ts", "../src/shared/names.ts"]
+  "include": ["src", "test", "../src/shared/record.ts", "../src/shared/names.ts", "../src/shared/rng.ts"]
 }

@@ -2,10 +2,11 @@ import { describe, it, expect } from 'vitest';
 import {
   LEAGUES, LEAGUE_IDS, CONTESTANTS, PLAYER, PRELIM_QUESTIONS, FINAL_QUESTIONS, SEATS, FINALISTS, ROOT_IDS,
   scoreOf, limitOf, hasTie, npcAnswer, startTournament, markOf, roundRows, finalists, placing, settle, newArena, arenaOf,
-  canEnter, entryFee, contestant, questionOf, seededRng, recordPace, SHORT_NAMES, afterReload, seatGhosts, ghostAnswer, shortName, GHOST_SEATS,
+  canEnter, entryFee, contestant, questionOf, recordPace, SHORT_NAMES, afterReload, seatGhosts, ghostAnswer, shortName, GHOST_SEATS,
   GHOST_FACES, ghostFaces, ghostsBeaten, ghostFeat, correctSummary, entranceAfterWait, related, demoteNote, seatShortNames, rowOrder,
   type Tournament, type Mark, type ArenaRecord,
 } from './arena';
+import { seededRng } from './shared/rng';
 import { TITLES, TITLE_IDS, titleOf, wearable, ROOT_COUNT, notable, showcase } from './arenaTitles';
 import { ALL_QUESTIONS } from './pool';
 import type { QuizQuestion } from './questions';

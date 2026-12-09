@@ -2,7 +2,7 @@
 // 賞金は、敵を倒すと少し入る（毎回の基本の収入）。手配書の問題に正解して討伐しても入る
 // 手配書は2種類：自分がまちがえた問題（賞金は控えめ）と、ギルドが貼る「まだ答えていない難しい問題」（賞金は高い）
 import type { Save } from './progress';
-import { ALL_QUESTIONS } from './pool';
+import { ALL_QUESTIONS, questionOf } from './pool';
 import { difficulty } from './difficulty';
 import { openToPlayer } from './forms';
 
@@ -27,8 +27,6 @@ export function defeatBounty(kind: 'quest' | 'boss' | 'final', stars = 1, vows =
 /** 手配書にする問題：「ふつう」「難しい」の問題（常識だけでは解けない問題）。言の葉の書庫の用語は除く */
 export const HARD_QUESTIONS: string[] = ALL_QUESTIONS.filter(q => q.genre !== 'terms' && difficulty(q.id) !== 'easy').map(q => q.id);
 
-const BY_ID = new Map(ALL_QUESTIONS.map(q => [q.id, q]));
-
 /** 自分の手配書：最後に答えたときまちがえた問題。新しくまちがえた順 */
 export function ownWanted(s: Save): string[] {
   return Object.entries(s.seen)
@@ -43,7 +41,7 @@ export function ownWanted(s: Save): string[] {
  */
 export function refillGuildWanted(s: Save, rng: () => number = Math.random, exclude: string[] = []): Save {
   const board = s.guildWanted.slice();
-  const pool = HARD_QUESTIONS.filter(id => !s.seen[id] && !board.includes(id) && !exclude.includes(id) && openToPlayer(s, BY_ID.get(id)!));
+  const pool = HARD_QUESTIONS.filter(id => !s.seen[id] && !board.includes(id) && !exclude.includes(id) && openToPlayer(s, questionOf(id)!));
   while (board.length < GUILD_WANTED_COUNT && pool.length) board.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
   return board.length === s.guildWanted.length && board.every((id, i) => id === s.guildWanted[i]) ? s : { ...s, guildWanted: board };
 }

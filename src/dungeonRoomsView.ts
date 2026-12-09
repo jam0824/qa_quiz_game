@@ -8,7 +8,7 @@ import { ALL_QUESTIONS, questionOf } from './pool';
 import type { QuizQuestion } from './questions';
 import { countAnswers } from './progress';
 import { regionOpen } from './unlock';
-import { floorMoney, winFloor, noteDepth, RELICS, DEBT_HP, REST_HEAL, RETRY_HEAL, REGRESSION_HEAL, REGRESSION_DAMAGE, SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, enterRoom, restBeforeLord, gainRelic, noteAnswers, delveMaxHp, restHeal, retryResult, borrowDebt, debtMoney, chestRelic, keyQuestion, retryQuestion, sellShopItem, SHOP_SELL_PRICE, RETRY_MISS_HEAL, enterTrap, hirePair, acceptReview, REVIEW_HP, outageResult, outageMoney, OUTAGE_HP, quarantine, FLAKY_SECONDS, chestTrap, regressionResult, buyShopItem, buyShopRelic, genreChoices, type Delve, type Room, type DungeonEvent } from './dungeon';
+import { floorMoney, winFloor, noteDepth, RELICS, DEBT_HP, REST_HEAL, RETRY_HEAL, REGRESSION_HEAL, REGRESSION_DAMAGE, SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, enterRoom, restBeforeLord, gainRelic, noteAnswers, delveMaxHp, restHeal, retryResult, borrowDebt, debtMoney, chestRelic, keyQuestion, retryQuestion, sellShopItem, SHOP_SELL_PRICE, RETRY_MISS_HEAL, enterTrap, hirePair, acceptReview, REVIEW_HP, outageResult, outageMoney, OUTAGE_HP, quarantine, FLAKY_SECONDS, chestTrap, regressionResult, buyShopItem, buyShopRelic, genreChoices, type Delve, type Room, type DungeonEvent, hasRelic } from './dungeon';
 import { storeJourney, type BattleSave } from './journey';
 import { ITEMS } from './items';
 import type { GoddessLine, Mood } from './goddess';
@@ -19,7 +19,7 @@ import { save, persist, fresh, cardPops } from './app';
 import { type Handlers, render, fight } from './screen';
 import { dimBg, center, btn, talk, coin, merchant, goddessStand } from './parts';
 import { type Choice, actHandlers, choiceRow, statList } from './resultView';
-import { floorBattle, delveBetween, hasRelic } from './dungeonView';
+import { floorBattle, delveBetween } from './dungeonView';
 
 /** 扉を開けて部屋に入る。分野の扉なら、選べる分野をここで決めて残す（書庫の用語は除く） */
 export function openRoom(d: Delve, room: Room): Delve {

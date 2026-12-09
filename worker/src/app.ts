@@ -2,6 +2,7 @@
 // 無料枠に収めるため、名簿と石碑は10分ごとに作る1行のスナップショットで返し、ゴーストは索引で1人ずつ引く
 import { checkUpload, joinIds, knownOf, HIDDEN_NAME, LEAGUE_KEYS, REPORT_TEXT_MAX, type GhostData, type LeagueKey, type Upload } from '../../src/shared/record';
 import { nameAllowed } from '../../src/shared/names';
+import { seededRng } from '../../src/shared/rng';
 
 export interface Env {
   DB: D1Database;
@@ -237,17 +238,6 @@ async function markReport(req: Request, env: Env, id: number, now: number, reply
   return exists ? reply(409, { ok: false, reason: 'handled' }) : reply(404, { ok: false, reason: 'not-found' });
 }
 
-/** 大会の種から決まる乱数（mulberry32） */
-function rngOf(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 type GhostRow = { id: string; name: string; name_ok: number; rank: GhostData['rank']; wearing: string | null; seen_ok: string; seen_ng: string; stats: string; pace: string };
 
@@ -260,7 +250,7 @@ async function getGhosts(url: URL, env: Env, reply: Reply): Promise<Response> {
     return reply(400, { ok: false, reason: 'shape' });
   }
   if (env.OFF === '1') return reply(200, { ghosts: [] });
-  const rng = rngOf(seed);
+  const rng = seededRng(seed);
   const points = Array.from({ length: PICK_POINTS }, () => Math.floor(rng() * PICK_RANGE));
   const results = await env.DB.batch<GhostRow>(points.map(p => env.DB.prepare(GHOST_SQL).bind(league, p)));
   const seen = new Set<string>([me]);

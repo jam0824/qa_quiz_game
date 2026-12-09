@@ -191,7 +191,7 @@ const sections: [string, string, string][] = [
     <table><thead><tr><th>階</th>${Array.from({ length: DUNGEON_FLOORS }, (_, i) => `<th>${i + 1}</th>`).join('')}</tr></thead><tbody>
     <tr><td>HP</td>${Array.from({ length: DUNGEON_FLOORS }, (_, i) => `<td>${floorConfig(i + 1).enemyMaxHp}</td>`).join('')}</tr>
     <tr><td>攻撃</td>${Array.from({ length: DUNGEON_FLOORS }, (_, i) => `<td>${floorConfig(i + 1).enemyAttack}</td>`).join('')}</tr></tbody></table><br>
-    ${foeTable([{ id: 'dungeon-lord', name: DUNGEON_LORD.name, kind: 'lord', note: '消し忘れた試作品の山から生まれた、地下迷宮の主。', taunts: DUNGEON_LORD.taunts, line: DUNGEON_LORD.line, hp: lordCfg.enemyMaxHp, atk: lordCfg.enemyAttack, bonus: lordCfg.clearBonus }])}`],
+    ${foeTable([{ id: 'dungeon-lord', name: DUNGEON_LORD.name, kind: 'lord', note: '消し忘れた試作品の山から生まれた、地下迷宮の主。', taunts: DUNGEON_LORD.taunts, hp: lordCfg.enemyMaxHp, atk: lordCfg.enemyAttack, bonus: lordCfg.clearBonus }])}`],
 ];
 const foeCount = REGIONS.length * 5 + SPECIALS.length + 2;
 const enemies = page('敵一覧', 'enemies', '', `

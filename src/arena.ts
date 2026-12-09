@@ -2,13 +2,14 @@
 // 予選8問で上位4人が残り、決勝6問で優勝が決まる。全員が全問に答え、点は正解で50〜100（速いほど高い）。
 // 相手はNPC（ギルド名簿の転生者と、更生して出場してきたルートコーズ）。答えは大会の乱数の種で決まり、読み込み直しても変わらない
 import type { GenreId, QuizQuestion } from './questions';
-import { ALL_QUESTIONS, freshOrder, type Seen } from './pool';
+import { ALL_QUESTIONS, freshOrder, questionOf as findQuestion, type Seen } from './pool';
 import { difficulty, type Difficulty } from './difficulty';
 import { formOf, type Form } from './forms';
 import { DEFAULT_CONFIG, GRACE_RATIO, readSeconds, thinkSeconds } from './battle';
 import type { Rank } from './progress';
 import { newTitles, TITLES, type TitleId } from './arenaTitles';
 import type { GhostData, Known } from './shared/record';
+import { seededRng, shuffle } from './shared/rng';
 import { ABBREVIATIONS } from './abbr';
 
 // ===== 組 =====
@@ -212,29 +213,10 @@ function hash(s: string): number {
   }
   return h >>> 0;
 }
-/** 種から決まる乱数（mulberry32） */
-export function seededRng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-function shuffle<T>(items: readonly T[], rng: () => number): T[] {
-  const a = [...items];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
 
 // ===== 問題と点 =====
-const QUESTION_BY_ID = new Map(ALL_QUESTIONS.map(q => [q.id, q] as const));
-export const questionOf = (id: string): QuizQuestion => QUESTION_BY_ID.get(id)!;
+/** 大会に出した問題を ID から引く（大会の問題は ALL_QUESTIONS から選ぶので、必ずある） */
+export const questionOf = (id: string): QuizQuestion => findQuestion(id)!;
 
 /** 制限時間（秒）。戦闘と同じ決め方（読む時間＋考える時間の1.5倍） */
 export const limitOf = (q: QuizQuestion): number => Math.ceil(Math.ceil(readSeconds(q) + thinkSeconds(q, DEFAULT_CONFIG)) * GRACE_RATIO);

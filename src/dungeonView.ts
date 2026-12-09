@@ -5,7 +5,7 @@ import { battleMusic, playSe } from './audio';
 import { REGIONS, DUNGEON_BG, DUNGEON_PLACE_BG } from './content';
 import { ALL_QUESTIONS, askedLast } from './pool';
 import { MAX_HP, countAnswers } from './progress';
-import { DUNGEON_FLOORS, DUNGEON_LORD, HEAL_REWARD, winFloor, rewardOptions, takeReward, noteDepth, bankDelve, ROOMS, RELICS, DEBT_HP, HAMMER_HP, LORD_REST, roomConfig, restBeforeLord, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, delvePayout, ELITE_RELICS, PREPS, PREP_IDS, VOW_STAKE, gateCost, prepareDelve, doorsFor, noteClear, FLAKY_SECONDS, rewardMoney, type Delve, type Reward, type Room, type RelicId, type PrepId } from './dungeon';
+import { DUNGEON_FLOORS, DUNGEON_LORD, HEAL_REWARD, winFloor, rewardOptions, takeReward, noteDepth, bankDelve, ROOMS, RELICS, DEBT_HP, HAMMER_HP, LORD_REST, roomConfig, restBeforeLord, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, delvePayout, ELITE_RELICS, PREPS, PREP_IDS, VOW_STAKE, gateCost, prepareDelve, doorsFor, noteClear, FLAKY_SECONDS, rewardMoney, type Delve, type Reward, type Room, type RelicId, type PrepId, hasRelic } from './dungeon';
 import { storeJourney, clearJourney, type BattleSave } from './journey';
 import { ITEMS, FIRST_AID_HP, useItem } from './items';
 import { seeNotes, unseenNotes } from './lessons';
@@ -27,7 +27,6 @@ import { stoneRows, dungeonRecord } from './rosterView';
 
 // ===== 地下迷宮 =====
 const ALL_ENEMIES = REGIONS.flatMap(r => r.quests.map(q => ({ q, r })));
-export const hasRelic = (d: Delve, r: RelicId) => !!d.relics?.includes(r);
 
 /** n階の敵と戦う（ふつうの敵・強敵・分野の扉の敵）。10階は迷宮の主 */
 export async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSave }) {

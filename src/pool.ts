@@ -11,6 +11,7 @@ import { DOMAIN_QUESTIONS } from './questions-domain';
 import { TERM_QUESTIONS } from './terms';
 import { MULTI_QUESTIONS } from './multi';
 import { difficulty, type Difficulty } from './difficulty';
+import { shuffle } from './shared/rng';
 
 export const ALL_QUESTIONS: QuizQuestion[] = [
   ...FL_QUESTIONS,
@@ -25,8 +26,9 @@ export const ALL_QUESTIONS: QuizQuestion[] = [
   ...MULTI_QUESTIONS,
 ];
 
+const BY_ID = new Map(ALL_QUESTIONS.map(q => [q.id, q]));
 /** ID から問題を探す（無ければ undefined。問題を消したあとの古い記録に残った ID など） */
-export const questionOf = (id: string) => ALL_QUESTIONS.find(q => q.id === id);
+export const questionOf = (id: string) => BY_ID.get(id);
 
 export const questionsFor = (genre: GenreId) => ALL_QUESTIONS.filter(q => q.genre === genre);
 
@@ -45,8 +47,6 @@ export function isRevenge(id: string, missedBefore: boolean, earlier: readonly {
   const here = earlier.filter(a => a.id === id).at(-1);
   return here ? !here.correct : missedBefore;
 }
-
-const BY_ID = new Map(ALL_QUESTIONS.map(q => [q.id, q]));
 
 /**
  * 見直し：最近答えた問題を、新しいものから limit 問まで。正誤は最後に答えたときのもの。
@@ -84,11 +84,7 @@ const SEEN_JITTER = 40;
  * 答えた問題どうしは、だいたい答えたのが古い順。毎回同じ順にならないよう、近い時期に答えた問題どうしはまぜる
  */
 export function freshOrder<T extends { id: string }>(questions: readonly T[], seen: Seen, rng: () => number = Math.random): T[] {
-  const a = questions.slice();
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
+  const a = shuffle(questions, rng);
   const rank = (q: T) => {
     const s = seen[q.id];
     return s ? [s.ok ? 2 : 1, s.n + rng() * SEEN_JITTER] : [0, 0];
@@ -231,12 +227,5 @@ export function pickQuestions(genres: GenreId[], count: number, rng: () => numbe
   const taken = new Set([...hard, ...normal]);
   const rest = takeBalanced(order.filter(q => !taken.has(q)), count - taken.size, counts, used, sectionOf);
   // 枠の中の順番は混ぜる（まちがえた問題がいつも後ろに固まらないように）
-  const shuffle = (qs: QuizQuestion[]) => {
-    for (let i = qs.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      [qs[i], qs[j]] = [qs[j], qs[i]];
-    }
-    return qs;
-  };
-  return [...shuffle([...hard, ...normal]), ...shuffle(rest)];
+  return [...shuffle([...hard, ...normal], rng), ...shuffle(rest, rng)];
 }
