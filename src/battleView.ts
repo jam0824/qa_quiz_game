@@ -230,7 +230,57 @@ function showFigure(f?: Figure) {
   figureEl.hidden = !f;
   figureEl.innerHTML = f ? figureHtml(f) : '';
   field.classList.toggle('has-figure', !!f);
+  placeFigure();
 }
+
+/** 図のまわりにあけておく間 */
+const FIGURE_GAP = 6;
+/**
+ * 図を、時計・敵のHPの棒・COMBO・左上の札（技・予告など）にかからない所に置く。ふだんはまん中。
+ * かかるなら札の右に寄せ、そこに入らなければ札の下に置く。札の下でも図が切れるとき（縦持ちの狭い戦場）は、
+ * 札をいったん引っこめて、時計の下に図を全部出す（図は答えるのに要る。札は作戦を選ぶときに読んであり、そのあいだ図は出ていない）。
+ * それでも入らないぶんは図の中を流す。縦持ちでは、まん中の図が第2形態の技の札や予告を隠していた（35回目のプレイテスト）
+ */
+function placeFigure() {
+  Object.assign(figureEl.style, { left: '', top: '', maxWidth: '' });
+  field.classList.remove('figure-first');
+  const inner = figureEl.firstElementChild;
+  // 闘技場の大会は、席の段の下（縦持ちは問題の札の右）に図の場所を arena.css で決めてある
+  if (figureEl.hidden || !inner || field.querySelector(':scope > .a-seats')) return;
+  const f = field.getBoundingClientRect();
+  const rects = (els: Element[]) => els.filter(el => !(el as HTMLElement).hidden && el.getClientRects().length > 0).map(el => el.getBoundingClientRect());
+  const tags = rects([...document.querySelectorAll('.battle-tags > *')]);
+  const others = rects([enemyPlate, timerBox, comboEl]);
+  const hits = (blocks: DOMRect[]) => {
+    const r = inner.getBoundingClientRect();
+    return blocks.some(b => r.left < b.right + FIGURE_GAP && b.left < r.right + FIGURE_GAP && r.top < b.bottom + FIGURE_GAP && b.top < r.bottom + FIGURE_GAP);
+  };
+  const cut = () => inner.scrollHeight > inner.clientHeight;
+  // 図と横に重なるものの下に置く（PC の右の COMBO のように、図の横にあるものは見ない）
+  const below = (blocks: DOMRect[]) => {
+    const r = inner.getBoundingClientRect();
+    const over = blocks.filter(b => r.left < b.right + FIGURE_GAP && b.left < r.right + FIGURE_GAP);
+    if (over.length) figureEl.style.top = `${Math.max(...over.map(b => b.bottom)) - f.top + FIGURE_GAP}px`;
+  };
+  if (!hits([...tags, ...others])) return;
+  if (tags.length) {
+    // 札の右に入るか
+    const tagsRight = Math.max(...tags.map(b => b.right)) - f.left + FIGURE_GAP * 2;
+    const room = f.width - tagsRight - FIGURE_GAP * 2;
+    if (inner.scrollWidth <= room) {
+      Object.assign(figureEl.style, { left: `${tagsRight + room / 2}px`, maxWidth: `${room}px` });
+      if (!hits([...tags, ...others]) && !cut()) return;
+      Object.assign(figureEl.style, { left: '', maxWidth: '' });
+    }
+    // 札の下に、切れずに入るか
+    below([...tags, ...others]);
+    if (!cut()) return;
+    field.classList.add('figure-first');
+  }
+  if (others.length) below(others);
+}
+// 解説が出て戦場が縮んだときや、画面の大きさが変わったときも置き直す
+new ResizeObserver(() => placeFigure()).observe(field);
 
 // ===== 状態 =====
 let opts: BattleOptions | null = null;
@@ -1673,8 +1723,13 @@ async function sayAndWait(text: string) {
 /** 最後のルートコーズが、本当の姿（第2形態）で起き上がる。絵を替え、HPの棒を第2形態の最大HPで満たす。heal はプレイヤーが回復したHP */
 async function awakenBoss(heal: number) {
   if (!opts) return;
-  // ボスの台詞が COMBO の絵に隠れないよう、説明のあいだは消しておく
+  // ボスの台詞が COMBO の絵に隠れないよう、説明のあいだは消しておく。図も、本当の姿の絵を隠さないよう引っこめ、説明のあとで戻す（解説で使う）
   comboEl.hidden = true;
+  const figure = !figureEl.hidden;
+  if (figure) {
+    figureEl.hidden = true;
+    field.classList.remove('has-figure');
+  }
   playSe('revive');
   enemyImg.classList.add('glitch');
   screenFlash(game, 'rgba(224, 79, 208, .7)', 480);
@@ -1700,6 +1755,11 @@ async function awakenBoss(heal: number) {
   await sayAndWait('ここからは、地域のルートコーズたちの技を1問ごとに使ってくる！ 左上の札を見て、作戦を選ぼう！');
   speech.hidden = true;
   setSprite('idle');
+  if (figure) {
+    figureEl.hidden = false;
+    field.classList.add('has-figure');
+    placeFigure();
+  }
   if (state) showCombo(state.streak);
 }
 

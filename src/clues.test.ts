@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CLUE_PRICE, cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, clueHuntLine, CROW_CARD, crowCard, buyCrowCard, offerOf } from './clues';
+import { CLUE_PRICE, cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, clueHuntLine, onOwnBoard, postOwnClue, CROW_CARD, crowCard, buyCrowCard, offerOf } from './clues';
 import { CARDS, cardOf, earnCards, ownedCards, cardHint, gotLine } from './cards';
 import { newSave, loadSave, type Save } from './progress';
 
@@ -49,6 +49,45 @@ describe('情報屋：カードの手がかりを買う', () => {
   it('持っているカードの手がかりは買えない', () => {
     expect(buyClue(rich({ huntCards: ['basic-3'] }), hunt3)).toBeNull();
     expect(buyClue(earnCards(rich({ seen: Object.fromEntries(answer.questions!.map((id, i) => [id, { n: i + 1, ok: true }])) })), answer)).toBeNull();
+  });
+});
+
+describe('まだ正解していない問題が、どれも自分の手配書にあるとき', () => {
+  // 正解したのは q1 だけで、ほかの問題はどれも一度まちがえている（自分の手配書に貼ってある）
+  const missedRest = (over: Partial<Save> = {}) => rich({
+    seen: Object.fromEntries(answer.questions!.map((id, i) => [id, { n: i + 1, ok: id === q1 }])), ...over,
+  });
+
+  it('情報屋は売らない（35回目のプレイテストで、自分の手配書にある2問の手がかりを 210G で売っていた）', () => {
+    expect(onOwnBoard(missedRest(), answer)).toBe(true);
+    expect(buyClue(missedRest(), answer)).toBeNull();
+  });
+
+  it('ただで、その問題を手がかりの手配書に移せる', () => {
+    const s = postOwnClue(missedRest(), answer)!;
+    expect(s.money).toBe(1000);
+    expect(s.clues).toEqual([answer.no]);
+    expect(s.clueWanted).toEqual(answer.questions!.filter(id => id !== q1));
+    expect(cluePosted(s, answer)).toBe(true);
+  });
+
+  it('手がかりの手配書でまちがえてはがされたあとも、ただで移し直せる', () => {
+    const lost = settleClues(postOwnClue(missedRest(), answer)!, [{ id: q2, correct: false }]);
+    expect(onOwnBoard(lost, answer)).toBe(true);
+    expect(postOwnClue(lost, answer)!.money).toBe(1000);
+  });
+
+  it('まだ見たことのない問題が1つでもあれば、これまでどおり情報屋が売る', () => {
+    const s = rich({ seen: { [q2]: { n: 1, ok: false } } });
+    expect(onOwnBoard(s, answer)).toBe(false);
+    expect(postOwnClue(s, answer)).toBeNull();
+    expect(buyClue(s, answer)).not.toBeNull();
+  });
+
+  it('もう貼ってあるとき・持っているとき・討伐のカードは移さない', () => {
+    expect(postOwnClue(postOwnClue(missedRest(), answer)!, answer)).toBeNull();
+    expect(postOwnClue(earnCards(rich({ seen: Object.fromEntries(answer.questions!.map((id, i) => [id, { n: i + 1, ok: true }])) })), answer)).toBeNull();
+    expect(onOwnBoard(missedRest(), hunt3)).toBe(false);
   });
 });
 
@@ -145,6 +184,11 @@ describe('情報屋との取引の画面', () => {
     const o = offerOf(rich({ seen: { [q1]: { n: 1, ok: true } } }), answer)!;
     expect(o.price).toBe(CLUE_PRICE.answer * answer.rarity);
     expect(o.what).toBe(`まだ正解していない${answer.questions!.length - 1}問が、掲示板に貼られる`);
+  });
+
+  it('正解のカード：自分の手配書にもある問題は、その数を添える', () => {
+    const s = rich({ seen: { [q2]: { n: 1, ok: false } } });
+    expect(offerOf(s, answer)!.what).toBe(`まだ正解していない${answer.questions!.length}問が、掲示板に貼られる（うち1問は、自分の手配書から移す）`);
   });
 
   it('クロウが売っているカード：カードそのものを売る', () => {

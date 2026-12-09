@@ -69,7 +69,7 @@ import {
   ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, SLOTS, SELL_PRICE, buyPack, buySlot, sellItems, slotPrice, useItem, fallWithInsurance,
   startArrange, autoArrange, moveCard, leftInTray, toSell, finishArrange, fillEmpty, type Arrange, type Spot, type Zone, type ItemId, type ItemTiming,
 } from './items';
-import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, clueLine, clueHuntLine, crowCard, buyCrowCard, offerOf } from './clues';
+import { cluePrice, buyClue, clueText, clueProgress, cluePosted, onOwnBoard, postOwnClue, settleClues, clueLine, clueHuntLine, crowCard, buyCrowCard, offerOf } from './clues';
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { difficulty } from './difficulty';
 import { BASICS_LINE, ROUTE_LINES, examClerkLine, tutorialPending, firstQuestConfig, heardRouteTalk, routeStand, routeTalkDue, seeNotes, unseenNotes } from './lessons';
@@ -1616,7 +1616,16 @@ const preventionDoc = (lines: Prevention[], behind = false) => center(`<div clas
 /** 横に立たせる女神の立ち絵（紙を出しているときは左、ギルドで受付と並ぶときは右） */
 const goddessSide = (mood: Mood, side: 'left' | 'right') => `<img class="m-goddess-side ${side}" src="${asset(GODDESS_STANDS[mood])}" alt="女神">`;
 
-type EndingRun = { steps: EndingStep[]; done: () => void };
+/** quit：見返しているときの「見るのをやめる」（左上。Esc でも押せる）。初めて見るときは出さない */
+type EndingRun = { steps: EndingStep[]; done: () => void; quit?: () => void };
+/** いま出しているエンディングの「見るのをやめる」（endingStep が台本の1つごとに入れる） */
+let endingQuit: (() => void) | undefined;
+/** エンディングの画面を描く。見返しているときは、左上に「見るのをやめる」を足す */
+function endingRender(id: string, html: string, handlers: Handlers, onShown?: () => void) {
+  const quit = endingQuit;
+  if (!quit) return render(id, html, handlers, onShown);
+  render(id, `${html}<div class="m-topbar m-ending-quit">${backBtn('quit', '見るのをやめる')}</div>`, { ...handlers, quit }, onShown);
+}
 /** エンディングを見終えて、ギルドに戻ったときの受付のひと言 */
 const AFTER_ENDING_LINE = 'これからも依頼は届きます。デグレ退治も、よろしくお願いしますね。';
 
@@ -1624,17 +1633,18 @@ const AFTER_ENDING_LINE = 'これからも依頼は届きます。デグレ退�
 function endingStep(run: EndingRun, i = 0, standMood?: Mood) {
   const step = run.steps[i];
   const next = (mood?: Mood) => endingStep(run, i + 1, mood);
+  endingQuit = run.quit;
   if (!step) return run.done();
   if (step.kind === 'credits') return staffRollView(() => next());
   if (step.kind === 'fin') return endingFin(lastPic(run.steps, i), run.done);
   if (step.kind === 'doc') {
-    render(`ending:${step.pic.image}`, `${endingPic(step.pic)}${preventionDoc(step.lines)}${tapNext()}`, { next: () => next() });
+    endingRender(`ending:${step.pic.image}`, `${endingPic(step.pic)}${preventionDoc(step.lines)}${tapNext()}`, { next: () => next() });
     return;
   }
   if (step.kind === 'choice') {
     // 選ぶあいだは、直前の女神のお願いを会話の窓に出しておく
     const asked = run.steps.slice(0, i).reverse().find(s => s.kind === 'say');
-    render(`ending:${step.pic.image}`, `${endingPic(step.pic)}
+    endingRender(`ending:${step.pic.image}`, `${endingPic(step.pic)}
       ${/* 選択肢には先にフォーカスを当てない（会話を送る Enter で「もちろん」に決まっていた。35回目のプレイテスト） */ ''}
       ${center(`<div class="m-ending-choices">${step.options.map((o, k) => btn(`c${k}`, esc(o.label), 'big-button')).join('')}</div>`, 'm-choice-wrap')}
       ${asked?.kind === 'say' ? endingWindow(asked) : ''}`,
@@ -1658,7 +1668,7 @@ function endingLine(s: Extract<EndingStep, { kind: 'say' }>, standMood: Mood | u
     : doc ? goddessSide(s.mood, 'left')
     : s.pic.image === 'bg_guild.png' ? goddessSide(s.mood, 'right')
     : goddessStand(s.mood, standMood, standMood ? '' : 'fade-in');
-  render(`ending:${s.pic.image}`, `${endingPic(s.pic)}
+  endingRender(`ending:${s.pic.image}`, `${endingPic(s.pic)}
     ${stand}
     ${doc ? preventionDoc(doc, true) : ''}
     ${endingWindow(s)}
@@ -1673,7 +1683,7 @@ function lastPic(steps: EndingStep[], i: number): Picture {
 
 /** 「おわり」：最後の絵の上に出す。押すと終わる */
 function endingFin(pic: Picture, done: () => void) {
-  render('ending:fin', `${endingPic(pic)}<div class="m-shade"></div><div class="m-fin">おわり</div>${tapNext()}`, { next: done });
+  endingRender('ending:fin', `${endingPic(pic)}<div class="m-shade"></div><div class="m-fin">おわり</div>${tapNext()}`, { next: done });
 }
 
 /** スタッフロールが流れる速さ（1秒に何文字ぶんの高さか） */
@@ -1698,7 +1708,7 @@ function staffRollView(done: () => void) {
     next.hidden = false;
     next.focus({ preventScroll: true });
   };
-  render('ending:credits', `
+  endingRender('ending:credits', `
     <img class="m-bg" src="${asset('bg_void.png')}" alt="">
     <div class="m-roll-side left">${column(images.filter((_, k) => k % 2 === 0))}</div>
     <div class="m-roll-side right">${column(images.filter((_, k) => k % 2 === 1))}</div>
@@ -1735,14 +1745,14 @@ const preloadCgs = (steps: EndingStep[]) => {
 function showEnding(watch = false, done = watch ? title : () => guild(AFTER_ENDING_LINE)) {
   const steps = normalEnding(playerName(), watch ? debugBosses(save.bosses) : save.bosses);
   preloadCgs(steps);
-  endingStep({ steps, done });
+  endingStep({ steps, done, quit: watch ? done : undefined });
 }
 
 /** 真のエンディング「次の世界の設計書」（カードを全部そろえて、次にギルドへ戻ったとき）。見終えたら記録に残し、done（既定はタイトル）へ */
 function showTrueEnding(watch = false, done = title) {
   const steps = trueEnding(playerName());
   preloadCgs(steps);
-  endingStep({ steps, done: () => {
+  endingStep({ steps, quit: watch ? done : undefined, done: () => {
     if (!watch) persist({ ...save, trueEnding: true });
     done();
   } });
@@ -3041,21 +3051,27 @@ function showHint(c: Card, said?: string) {
   if (c.no === crowCard.no) return offerView(c);
   const bought = save.clues.includes(c.no);
   const posted = cluePosted(save, c);
-  const progress = c.kind === 'answer' && bought ? clueProgress(save, c) : null;
-  const canAsk = cluePrice(c) !== null && !posted && !(c.kind === 'hunt' && bought);
+  // まだ正解していない問題がどれも自分の手配書にあれば、情報屋には聞かず、ただで手がかりの手配書に移して掲示板へ行く
+  const own = onOwnBoard(save, c);
+  const progress = c.kind === 'answer' && (bought || own) ? clueProgress(save, c) : null;
+  const canAsk = cluePrice(c) !== null && !posted && !own && !(c.kind === 'hunt' && bought);
   const action = canAsk
     ? `<button class="big-button" data-pop="ask" data-focus>${bought ? 'もう一度聞く' : '情報屋に聞く'}</button>`
-    : posted ? '<button class="big-button" data-pop="board" data-focus>掲示板へ</button>' : '';
+    : posted || own ? `<button class="big-button" data-pop="${own ? 'own' : 'board'}" data-focus>掲示板へ</button>` : '';
   overlay(`
     <div class="window m-hintview${said ? ' told' : ''}">
       ${unknownHead(c)}
       <p class="m-lesson">手がかり：${esc(clueText(save, c))}</p>
-      ${progress ? `<p class="m-clue-progress">正解ずみ <b>${progress.ok} / ${progress.total}</b> 問${posted ? '。残りは掲示板の「手がかりの手配書」にある' : ''}</p>` : ''}
+      ${progress ? `<p class="m-clue-progress">正解ずみ <b>${progress.ok} / ${progress.total}</b> 問${posted ? '。残りは掲示板の「手がかりの手配書」にある' : own ? '。残りは、まちがえたことのある問題' : ''}</p>` : ''}
       <div class="m-accept-buttons"><button class="big-button${action ? ' sub' : ''}" data-pop="close">閉じる</button>${action}</div>
     </div>
     ${said ? informantTalk(said) : ''}`, said ? 'with-talk' : '', {
     ask: () => offerView(c),
     board: () => wantedBoard(true),
+    own: () => {
+      persist(postOwnClue(save, c)!);
+      wantedBoard(true);
+    },
   });
 }
 
@@ -3398,6 +3414,12 @@ const DEV_JUMP: Record<string, () => void> = {
   library: () => route(LIBRARY), libquest: () => nextStage(LIBRARY, startRun('terms', 0, [], [])),
   libboss: () => bossIntro(LIBRARY, { ...startRun('terms', 0, [], []), stage: 4, hp: 60 }),
   boss: () => bossIntro(REGIONS[0], { ...startRun('basic'), stage: 4, hp: 60 }),
+  // 最後のルートコーズ：図のある問題ばかり出て、1問正解すると第2形態になる（図の窓と、技の札・予告・HPの棒の重なりの確認用）
+  final2: () => void fight({
+    kind: 'final', questions: ALL_QUESTIONS.filter(q => q.figure), inOrder: true,
+    config: { ...battleConfigFor('final'), rule: FINAL_BOSS.rule, enemyMaxHp: 1 },
+    enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, phase2: { art: FINAL_PHASE2.art, from: FINAL_PHASE2.from }, taunts: FINAL_BOSS.taunts, bg: FINAL_BG, bgFilter: 'brightness(.6)',
+  }).then(() => guild()),
   // HP1で2体目に挑む（正解して反撃を受けると、力尽きて帰還する）
   exhaust: () => nextStage(REGIONS[0], { ...startRun('basic'), stage: 1, hp: 1, loot: ['basic-1'], money: 20 }),
   shop: () => shop(), items: () => itemsView(), wanted: wantedBoard,

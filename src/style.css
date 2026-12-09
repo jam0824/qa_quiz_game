@@ -80,6 +80,8 @@ button { font: inherit; color: inherit; }
   width: max-content; max-width: min(78%, 34em); display: grid; place-items: center;
 }
 .field.has-figure .enemy-wrap { opacity: .25; transition: opacity .3s; }
+/* 狭い戦場で、札の下に図が入りきらないときは、図を出しているあいだ札を引っこめる（battleView.ts の placeFigure） */
+.field.has-figure.figure-first .battle-tags { visibility: hidden; }
 .q-figure {
   max-height: 100%; overflow: auto; box-sizing: border-box; margin: 0;
   padding: .5em .8em; border-radius: 8px; border: 2px solid #b8924e;

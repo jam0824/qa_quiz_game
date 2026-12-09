@@ -289,6 +289,8 @@
   background: rgba(27, 22, 40, .8); border: 2px solid #dcb04e; border-radius: 6px;
 }
 .m-back-label { margin-left: .35em; }
+/* エンディングを見返しているときの「見るのをやめる」：画面のどこでも押せる透明なボタン（▼）より手前に置き、ボタンの幅だけにする */
+.m-topbar.m-ending-quit { right: auto; z-index: 31; top: calc(3% + env(safe-area-inset-top)); }
 .m-progress { font-weight: 900; color: #3a1c08; background: rgba(255, 243, 168, .9); padding: .15em .7em; border-radius: 999px; }
 .m-heading {
   font-size: 1.5em; font-weight: 900; color: #fff3a8;

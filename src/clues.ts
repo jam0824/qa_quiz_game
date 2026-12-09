@@ -1,6 +1,7 @@
 // 情報屋：まだ持っていないカードの手がかりを、賞金で買う。強くはならないので、賞金が余ったあとの使い道にする
 // 討伐のカード：どの地域の何体目の、どの敵が落とすかが分かる
-// 正解のカード：まだ正解していない問題を、掲示板に「手がかりの手配書」として貼る。まちがえると、はがされる（また買える）
+// 正解のカード：まだ正解していない問題を、掲示板に「手がかりの手配書」として貼る。まちがえると、はがされる（また買える）。
+//   まだ正解していない問題がどれも自分の手配書にある（まちがえたことがある）ときは売らず、ただで移す
 // 条件つきのカードは、手がかりにゲームの中でやることがそのまま書いてあるので売らない
 // ほかに、コレクションのカードを1枚だけ（No.090 渡り鴉の羽根ペン）、クロウが売っている。クリアのころの賞金でぎりぎり買える値段にする
 import type { Save } from './progress';
@@ -26,15 +27,38 @@ export const clueProgress = (s: Save, c: Card) => ({ ok: c.questions!.filter(id 
 /** 正解のカードの、手がかりの手配書が掲示板に貼ってあるか */
 export const cluePosted = (s: Save, c: Card) => c.kind === 'answer' && c.questions!.some(id => s.clueWanted.includes(id));
 
-/** 手がかりを買う。売っていない・持っている・もう分かっている（貼ってある）・賞金が足りないときは null */
+/** 正解のカードの問題のうち、まだ正解していないもの */
+const unsolved = (s: Save, c: Card) => c.questions!.filter(id => !s.seen[id]?.ok);
+/** まだ正解していない問題のうち、まちがえたことがある（自分の手配書に貼ってある）もの */
+const missed = (s: Save, c: Card) => unsolved(s, c).filter(id => s.seen[id]);
+
+/**
+ * 正解のカードの、まだ正解していない問題が、どれも自分の手配書に貼ってあるか。
+ * そのときは情報屋は売らず、ただで手がかりの手配書に移せる（postOwnClue）。自分で一度出会った問題の手がかりに賞金を払わせないため
+ */
+export function onOwnBoard(s: Save, c: Card): boolean {
+  if (c.kind !== 'answer' || ownedCards(s).includes(c.no) || cluePosted(s, c)) return false;
+  const left = unsolved(s, c);
+  return left.length > 0 && left.every(id => s.seen[id]);
+}
+
+/** 正解のカードの問題を、掲示板に手がかりの手配書として貼る */
+const post = (s: Save, c: Card, money: number): Save => ({
+  ...s, money, clues: s.clues.includes(c.no) ? s.clues : [...s.clues, c.no], clueWanted: [...s.clueWanted, ...unsolved(s, c)],
+});
+
+/** 手がかりを買う。売っていない・持っている・もう分かっている（貼ってある）・どれも自分の手配書にある・賞金が足りないときは null */
 export function buyClue(s: Save, c: Card): Save | null {
   const price = cluePrice(c);
   if (price === null || s.money < price || ownedCards(s).includes(c.no)) return null;
-  const clues = s.clues.includes(c.no) ? s.clues : [...s.clues, c.no];
-  if (c.kind === 'hunt') return s.clues.includes(c.no) ? null : { ...s, money: s.money - price, clues };
-  if (cluePosted(s, c)) return null;
-  const post = c.questions!.filter(id => !s.seen[id]?.ok);
-  return { ...s, money: s.money - price, clues, clueWanted: [...s.clueWanted, ...post] };
+  if (c.kind === 'hunt') return s.clues.includes(c.no) ? null : { ...s, money: s.money - price, clues: [...s.clues, c.no] };
+  if (cluePosted(s, c) || onOwnBoard(s, c)) return null;
+  return post(s, c, s.money - price);
+}
+
+/** まだ正解していない問題がどれも自分の手配書にあるとき、ただで手がかりの手配書に移す。そうでなければ null */
+export function postOwnClue(s: Save, c: Card): Save | null {
+  return onOwnBoard(s, c) ? post(s, c, s.money) : null;
 }
 
 /** 討伐のカードを落とす敵：「はじまりの草原の3体目」（台詞で言う）・「はじまりの草原（テストの基礎）の3体目」（ブックの手がかり）と、敵の名前 */
@@ -103,7 +127,7 @@ export function offerOf(s: Save, c: Card): Offer | null {
     ? 'このカードが手に入る'
     : c.kind === 'hunt'
       ? 'どの敵が落とすかが分かる'
-      : `まだ正解していない${c.questions!.filter(id => !s.seen[id]?.ok).length}問が、掲示板に貼られる`;
+      : `まだ正解していない${unsolved(s, c).length}問が、掲示板に貼られる${missed(s, c).length ? `（うち${missed(s, c).length}問は、自分の手配書から移す）` : ''}`;
   const line = short
     ? '……賞金が足りないな。稼いでから出直してきな。'
     : crow
