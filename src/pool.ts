@@ -97,6 +97,17 @@ export function freshOrder<T extends { id: string }>(questions: readonly T[], se
 }
 
 /**
+ * 分野をかわるがわる並べる（分野ごとの並びは変えない。分野の順は、その分野の問題が最初に出てくる順）。
+ * いくつもの分野から出す昇格試験・最後のルートコーズで使う。freshOrder だけだと、全部答えたあとは
+ * 答えたのが古い問題（最初に遊んだ草原の問題）ばかりが先に来る（34回目のプレイテストで、S の試験と最後の戦いが FL だけだった）
+ */
+export const spreadGenres = <T extends { genre: string }>(order: readonly T[]): T[] => takeBalanced(order, order.length, new Map());
+
+/** 最後のルートコーズで出す順：用語を除く全部の問題を、まだ答えていない・まちがえた問題を先に、分野をかわるがわる */
+export const finalOrder = (seen: Seen, rng: () => number = Math.random) =>
+  spreadGenres(freshOrder(ALL_QUESTIONS.filter(q => q.genre !== 'terms'), seen, rng));
+
+/**
  * クエストで出す順：名前に合った問題（focus）のうち、まだ正解していない問題を先に、残りは freshOrder の順。
  * 正解したことのある問題まで先に出すと、周回のたびに1問目が同じになるため
  */
@@ -138,6 +149,30 @@ export function stageOrder<T extends { id: string }>(order: readonly T[], stage:
 /** 最後から何体目か（0がルートコーズ）ごとの、「ふつう」「難しい」の問題の割合の下限。何もしなければ8割近くが「易しい」になる（仮の値） */
 const TOUGH_SHARE: readonly number[] = [1 / 2, 1 / 3];
 
+/**
+ * order から n 問を取る。分野ごとの並びは変えず、毎回、これまでに選んだ数（counts。取った分を足す）がいちばん少ない分野から取る。
+ * 同じ数なら、order で先に出てくる分野から
+ */
+function takeBalanced<T extends { genre: string }>(order: readonly T[], n: number, counts: Map<string, number>): T[] {
+  const byGenre = new Map<string, T[]>();
+  for (const q of order) {
+    const lane = byGenre.get(q.genre);
+    if (lane) lane.push(q);
+    else byGenre.set(q.genre, [q]);
+  }
+  const lanes = [...byGenre.values()];
+  const out: T[] = [];
+  while (out.length < n) {
+    let best: T[] | undefined;
+    for (const lane of lanes) if (lane.length && (!best || (counts.get(lane[0].genre) ?? 0) < (counts.get(best[0].genre) ?? 0))) best = lane;
+    if (!best) break;
+    const q = best.shift()!;
+    counts.set(q.genre, (counts.get(q.genre) ?? 0) + 1);
+    out.push(q);
+  }
+  return out;
+}
+
 /** 試験の難しさの内訳：少なくとも入れる「難しい」「ふつう」の問題の数（残りは難しさを問わない） */
 export type DifficultyMix = { hard: number; normal: number };
 
@@ -148,11 +183,13 @@ export type DifficultyMix = { hard: number; normal: number };
  */
 export function pickQuestions(genres: GenreId[], count: number, rng: () => number = Math.random, seen: Seen = {}, mix: DifficultyMix = { hard: 0, normal: 0 }, allow: (q: QuizQuestion) => boolean = () => true): QuizQuestion[] {
   const order = freshOrder(ALL_QUESTIONS.filter(q => genres.includes(q.genre) && allow(q)), seen, rng);
+  // 分野ごとに選んだ数。難しさの枠ごとに、選んだ数がいちばん少ない分野から取る（全部答えたあとも、古い草原の問題ばかりにならないように）
+  const counts = new Map<string, number>();
   const of = (d: Difficulty) => order.filter(q => difficulty(q.id) === d);
-  const hard = of('hard').slice(0, Math.min(mix.hard, count));
-  const normal = of('normal').slice(0, Math.min(mix.normal + mix.hard - hard.length, count - hard.length));
+  const hard = takeBalanced(of('hard'), Math.min(mix.hard, count), counts);
+  const normal = takeBalanced(of('normal'), Math.min(mix.normal + mix.hard - hard.length, count - hard.length), counts);
   const taken = new Set([...hard, ...normal]);
-  const chosen = [...hard, ...normal, ...order.filter(q => !taken.has(q))].slice(0, count);
+  const chosen = [...hard, ...normal, ...takeBalanced(order.filter(q => !taken.has(q)), count - taken.size, counts)];
   // 選んだ問題の中の順番は混ぜる（まちがえた問題がいつも後ろに固まらないように）
   for (let i = chosen.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));

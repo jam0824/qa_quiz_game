@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst, mastery, shelfMastery, askedLast, stageOrder, questPool, isRevenge, recentAnswered } from './pool';
+import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst, mastery, shelfMastery, askedLast, stageOrder, questPool, isRevenge, recentAnswered, spreadGenres, finalOrder } from './pool';
 import { REGIONS, FINAL_BOSS, battleConfigFor } from './content';
 import { difficulty } from './difficulty';
 
@@ -268,6 +268,39 @@ describe('習得率', () => {
 
   it('今はもう無い問題の記録は数えない', () => {
     expect(mastery({ 'no-such-question': { n: 1, ok: true } }).mastered).toBe(0);
+  });
+});
+
+describe('いくつもの分野から出すときは、分野をかわるがわる出す', () => {
+  // 遊んだ順（草原から）に全部の問題を答えて正解した記録。答えたのが古い問題ほど、最初の地域の問題になる
+  const allAnswered = () => {
+    const seen: Record<string, { n: number; ok: boolean }> = {};
+    ALL_QUESTIONS.forEach((q, i) => { seen[q.id] = { n: i + 1, ok: true }; });
+    return seen;
+  };
+  const GENRES = REGIONS.map(r => r.genre);
+
+  it('分野ごとの並びは変えずに、分野をかわるがわる並べる', () => {
+    const qs = [
+      { id: 'a1', genre: 'basic' }, { id: 'a2', genre: 'basic' }, { id: 'a3', genre: 'basic' },
+      { id: 'b1', genre: 'ai' }, { id: 'c1', genre: 'mgmt' }, { id: 'b2', genre: 'ai' },
+    ] as const;
+    expect(spreadGenres(qs).map(q => q.id)).toEqual(['a1', 'b1', 'c1', 'a2', 'b2', 'a3']);
+  });
+
+  it('全部答えたあとの昇格試験でも、最初の地域の問題ばかりにならない（1つの分野から2問まで）', () => {
+    for (let t = 0; t < 20; t++) {
+      const picked = pickQuestions(GENRES, 8, Math.random, allAnswered(), { hard: 5, normal: 5 });
+      const per = new Map<string, number>();
+      for (const q of picked) per.set(q.genre, (per.get(q.genre) ?? 0) + 1);
+      expect(Math.max(...per.values()), [...per].join(',')).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('全部答えたあとの最後のルートコーズも、はじめの8問は8つの分野から1問ずつ', () => {
+    const first = finalOrder(allAnswered()).slice(0, 8);
+    expect(new Set(first.map(q => q.genre)).size).toBe(8);
+    expect(first.every(q => q.genre !== 'terms')).toBe(true);
   });
 });
 

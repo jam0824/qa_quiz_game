@@ -6,7 +6,7 @@ import { runBattle, asset, esc, figureHtml, BATTLE_IMAGES, type BattleOptions, t
 import { enemyArt, wantedArtId } from './enemyArt';
 import { audioOn, audioPrefs, audioPrefsForQuery, battleMusic, cardSound, installAudioUnlock, playMusic, playSe, screenMusic, setAudioPrefs, stopMusic, toggleAudio } from './audio';
 import { REGIONS, FINAL_BOSS, DUNGEON_BG, DUNGEON_PLACE_BG, FINAL_BG, battleConfigFor, regionOf, type Quest, type Region } from './content';
-import { ALL_QUESTIONS, askedLast, freshOrder, mastery, pickQuestions, questPool, questionsFor, recentAnswered, shelfMastery } from './pool';
+import { ALL_QUESTIONS, askedLast, finalOrder, freshOrder, mastery, pickQuestions, questPool, questionsFor, recentAnswered, shelfMastery } from './pool';
 import { GLOSSARY } from './glossary';
 import { withTerms } from './termTip';
 import { syllabusPdf } from './syllabusPdf';
@@ -73,7 +73,7 @@ import { cluePrice, buyClue, clueText, clueProgress, cluePosted, settleClues, cl
 import { BOUNTY, VOW_BOUNTY, defeatBounty, ownWanted, payBounties, refillGuildWanted, type Hunt } from './wanted';
 import { difficulty } from './difficulty';
 import { BASICS_LINE, ROUTE_LINES, examClerkLine, tutorialPending, firstQuestConfig, heardRouteTalk, routeStand, routeTalkDue, seeNotes, unseenNotes } from './lessons';
-import { HOWTO, coachDue, coachLearn, howtoOpen } from './coach';
+import { COACH, HOWTO, coachDue, coachLearn, howtoOpen, type CoachId } from './coach';
 import { CLERK_FACES, CLERK_STANDS, FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, RANK_EMBLEMS, STAT_ICONS, UI_ART, type ClerkLine, type ClerkMood, type StatIcon } from './uiArt';
 import { VOID_TALK, type GoddessLine, type Mood } from './goddess';
 import { pickLine } from './lines';
@@ -1546,7 +1546,7 @@ async function bossBattle(r: Region, run: Run, resume?: BattleSave) {
 async function finalBattle() {
   const out = await fight({
     // 言の葉の書庫の用語は、最後のルートコーズには出さない（シラバスの章の問題で戦う）
-    kind: 'final', questions: fresh(ALL_QUESTIONS.filter(q => q.genre !== 'terms')), inOrder: true, config: { ...battleConfigFor('final'), rule: FINAL_BOSS.rule },
+    kind: 'final', questions: finalOrder(save.seen), inOrder: true, config: { ...battleConfigFor('final'), rule: FINAL_BOSS.rule },
     enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, taunts: FINAL_BOSS.taunts, bg: FINAL_BG, bgFilter: 'brightness(.6)', tint: 'drop-shadow(0 0 26px rgba(255, 60, 200, 1))',
   });
   const before = save;
@@ -3437,6 +3437,32 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) {
   // （3回目のプレイテストで、地図と持ち枠を買ったあと 765〜1000 残った。そこからクロウのカード 800 を買うと減る）
   if (new URLSearchParams(location.search).get('seed') === 'clear') {
     persist({ ...save, rank: 'S', points: 5000, bosses: [...MAIN_REGIONS, 'domain', 'design'] as GenreId[], finalDefeated: true, money: 600, keys: [...save.keys, 'arena'] });
+  }
+  // ?seed=end：コンプリートの手前（真のエンディングまでの確認用）。8地域を倒し、問題はほぼ全部正解した A ランクの記録。
+  // 残すカードは4枚：最後のルートコーズ（No.047）・Sランクの虹の冠章（A→S の試験は最後のルートコーズのあと）・
+  // 賢者の塔の正解のカード「対の組み札」（2問とも前回まちがえた）・自動化の工房の2番目の敵のカード（倒したが落ちていない）
+  if (new URLSearchParams(location.search).get('seed') === 'end') {
+    const missQs = CARDS.find(c => c.name === '対の組み札')!.questions!;
+    const missHunt = 'auto-2';
+    const all = ALL_QUESTIONS.filter(q => q.genre !== 'terms');
+    let e = recordAnswers(save, all.map(q => ({ id: q.id, correct: !missQs.includes(q.id) })));
+    const stats = { ...e.stats };
+    for (const q of all) {
+      const st = stats[q.genre] ?? { answered: 0, correct: 0 };
+      stats[q.genre] = { answered: st.answered + 1, correct: st.correct + (missQs.includes(q.id) ? 0 : 1) };
+    }
+    const enemies = REGIONS.flatMap(r => [...r.quests.map(q => q.id), `${r.genre}-boss`]);
+    const keep = (c: Card) => c.kind !== 'hunt' && c.no !== 1 && c.name !== '対の組み札' && c.name !== '虹の冠章';
+    e = {
+      ...e, rank: 'A', points: 5200, money: 1500, slots: 8, stats,
+      bosses: REGIONS.map(r => r.genre), clearedQuests: enemies, huntCards: enemies.filter(id => id !== missHunt), huntMiss: { [missHunt]: 1 },
+      keys: ['ticket', 'crystal', 'map', 'arena'],
+      shelfBosses: ['basic', 'mgmt', 'design', 'tech', 'auto', 'agile', 'ai', 'domain'],
+      cards: CARDS.filter(keep).map(c => c.no), unseenCards: [], guildWanted: [],
+      tally: { ...e.tally, hunts: 14, guildHunts: 6, itemsUsed: 31, maxCombo: 14, perfectBoss: 2, closeWin: 3, fullRuns: 2, dungeonBest: 10, vowBest: 4, dungeonVows: 2, dungeonLordQ: 4 },
+    };
+    // 開いた場所の知らせと、戦闘のその場の案内は、もう見たことにする（ここまで遊んだ人には出ない）
+    persist(coachLearn(takeNews(e).save, Object.keys(COACH) as CoachId[]));
   }
 }
 // プレイテスト（?fx=off で開く）では音を鳴らさない

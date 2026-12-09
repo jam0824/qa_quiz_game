@@ -133,7 +133,8 @@
 }
 
 /* 8 ギルド */
-.m-guild { left: 3%; right: 3%; top: 4%; display: grid; grid-template-columns: 1fr 1fr; gap: 1.5em; align-items: start; }
+/* 名札とメニューは受付の立ち絵より前に出す（横長の低い画面で、頭のゴーグルが名札の「次にやること」の行を隠していた。34回目のプレイテスト） */
+.m-guild { left: 3%; right: 3%; top: 4%; z-index: 2; display: grid; grid-template-columns: 1fr 1fr; gap: 1.5em; align-items: start; }
 .m-plate { padding: .7em 1.2em; container-type: inline-size; }
 /* 長い名前は、右上の音のボタンにかからないよう、1行に収まる大きさまで字を縮める（--n は名前の字数、2em はボタンと隙間のぶん） */
 .m-plate > .m-plate-name { font-size: min(1.6em, (100cqi - 2em) / var(--n, 1)); }
