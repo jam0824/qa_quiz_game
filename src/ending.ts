@@ -22,7 +22,7 @@ export type EndingStep =
   | { kind: 'doc'; pic: Picture; lines: Prevention[] }
   /** 選択肢。どれを選んでも先へ進み、女神の返し（reply）だけが変わる */
   | { kind: 'choice'; pic: Picture; options: { label: string; reply: GoddessLine }[] }
-  /** スタッフロール（押すと飛ばせる） */
+  /** スタッフロール（右上の「スキップ」で飛ばせる） */
   | { kind: 'credits' }
   /** 「おわり」 */
   | { kind: 'fin' };

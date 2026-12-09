@@ -1680,7 +1680,8 @@ function endingFin(pic: Picture, done: () => void) {
 const ROLL_EM_PER_SEC = 2.6;
 /**
  * スタッフロール：白い空間で、名前を下から上へ流す。左右には集めたカードがゆっくり昇っていく（縦持ちでは出さない）。
- * 流れ終わるか、画面のどこかを押すと、最後の「テスト」の欄（プレイヤーの名前）を大きく出して止める。もう一度押すと先へ
+ * 流れ終わるか、右上の「スキップ」を押すと、最後の「テスト」の欄（プレイヤーの名前）を大きく出して止める。そこで画面のどこかを押すと先へ。
+ * 流れているあいだは、画面を押しても Enter でも飛ばない（前の会話を送る勢いで押して、流れ始めてすぐ飛んでいたため）
  */
 function staffRollView(done: () => void) {
   const roll = staffRoll(playerName());
@@ -1688,12 +1689,14 @@ function staffRollView(done: () => void) {
   const images = CARDS.flatMap(c => (c.image ? [c.image] : []));
   const column = (list: string[]) => `<div class="m-roll-cards"><div>${[...list, ...list].map(src => `<img src="${asset(src)}" alt="">`).join('')}</div></div>`;
   let anim: Animation | undefined;
-  let last = false;
   const showLast = () => {
     anim?.cancel();
-    last = true;
     screen.querySelector<HTMLElement>('.m-roll')!.hidden = true;
     screen.querySelector<HTMLElement>('.m-roll-last')!.hidden = false;
+    screen.querySelector<HTMLElement>('.m-skip')!.hidden = true;
+    const next = screen.querySelector<HTMLElement>('.m-tap-next')!;
+    next.hidden = false;
+    next.focus({ preventScroll: true });
   };
   render('ending:credits', `
     <img class="m-bg" src="${asset('bg_void.png')}" alt="">
@@ -1704,8 +1707,9 @@ function staffRollView(done: () => void) {
       ${roll.slice(0, -2).map(sec => `<section>${sec.head ? `<h3>― ${esc(sec.head)} ―</h3>` : ''}${sec.lines.map(l => `<p>${esc(l)}</p>`).join('')}</section>`).join('')}
     </div></div>
     <div class="m-roll-last" hidden><h3>― ${esc(test.head ?? '')} ―</h3><p class="m-roll-name">${esc(test.lines[0])}</p><p class="m-roll-thanks">${esc(thanks.lines[0])}</p><span class="m-next-mark" aria-hidden="true">▼</span></div>
-    <button class="m-tap-next" data-act="skip" data-focus aria-label="スタッフロールを飛ばす"></button>`, {
-    skip: () => (last ? done() : showLast()),
+    <button class="m-tap-next" data-act="next" aria-label="次へ" hidden></button>${skipBtn()}`, {
+    skip: showLast,
+    next: done,
   }, () => {
     const box = screen.querySelector<HTMLElement>('.m-roll')!;
     const body = box.querySelector<HTMLElement>('.m-roll-body')!;
