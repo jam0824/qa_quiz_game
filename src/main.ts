@@ -1085,7 +1085,7 @@ async function questBattle(r: Region, run: Run, first = false, resume?: BattleSa
   const notes = pity;
   // 帰るか進むかを選ぶ画面。応急手当を使うと、HPを回復して同じ画面を出し直す。
   // 最初の依頼は1体だけでギルドへ戻る（地域を選ぶ画面とボスまでの道のりは、そのあと「クエストへ」から見せる）
-  const choose = (next: Run, healed = false) => {
+  const choose = (next: Run) => {
     keepRun(next, first);
     const pending = pendingCards(next);
     const bossNext = next.stage >= r.quests.length;
@@ -1097,12 +1097,10 @@ async function questBattle(r: Region, run: Run, first = false, resume?: BattleSa
         ['拾ったカード', `${pending.length}枚`, 'cards'], ['預かりの賞金', `${gold(next.money)}（+${gold(bounty)}）`, 'coin'],
       ],
       ...(first ? {} : { path: routePath(next.stage, runStages(r.genre).length, bossNext ? `【ボス】${r.boss.name}` : r.quests[next.stage].name) }),
-      line: healed
-        ? [`応急手当でHPが ${next.hp} になったよ。さあ、どうする？`, 'smile']
-        : bossNext
+      line: bossNext
           ? withNote(next.hp <= MAX_HP / 2 ? qline('bossNextHurt', QL.BOSS_NEXT_HURT)(next.hp) : qline('bossNext', QL.BOSS_NEXT), bossFrontNote())
           : line,
-      tools: stopTools(next, first, healed => choose(healed, true)),
+      tools: stopTools(next, first, choose),
       buttons: stopButtons(r, next, first),
     });
   };
@@ -1117,8 +1115,9 @@ function stopTools(run: Run, first: boolean, reshow: (healed: Run) => void): Too
   return [
     ...(save.items.includes('firstaid') && run.hp < MAX_HP ? [['aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, () => {
       persist(useItem(save, 'firstaid'));
-      playSe('heal');
-      reshow(healRun(run, FIRST_AID_HP));
+      const healed = healRun(run, FIRST_AID_HP);
+      reshow(healed);
+      void healPop(run.hp, healed.hp);
     }] as const] : []),
     ...(save.items.includes('snapshot') ? [['snap', `${ITEMS.snapshot.name}を残して帰る`, () => snapHome(run)] as const] : []),
   ];
@@ -1146,15 +1145,13 @@ function resumeJourney(j: Journey) {
   const battle = j.battle;
   const bossAt = j.run.stage >= r.quests.length;
   const name = bossAt ? `【ボス】${r.boss.name}` : r.quests[j.run.stage].name;
-  const show = (run: Run, healed = false) => {
+  const show = (run: Run) => {
     if (!battle) keepRun(run, first);
     const line: GoddessLine = battle
       ? fightLine(battle)
-      : healed
-        ? [`応急手当でHPが ${run.hp} になったよ。さあ、どうする？`, 'smile']
-        : first
-          ? ['おかえり！ はじめての討伐のあとだったよ。ギルドへ帰って、報告しよう。', 'smile']
-          : [`おかえり！ 連戦の途中だったよ。拾ったものは預かったまま。帰る？ 進む？${bossAt ? `<br>${bossFrontNote()}` : ''}`, 'smile'];
+      : first
+        ? ['おかえり！ はじめての討伐のあとだったよ。ギルドへ帰って、報告しよう。', 'smile']
+        : [`おかえり！ 連戦の途中だったよ。拾ったものは預かったまま。帰る？ 進む？${bossAt ? `<br>${bossFrontNote()}` : ''}`, 'smile'];
     pauseScreen('resume', {
       bg: r.bg,
       head: `${r.place} ― 連戦の途中`,
@@ -1164,7 +1161,7 @@ function resumeJourney(j: Journey) {
         ? fightNote(battle, bossAt ? 'ルートコーズ' : `${run.stage + 1}体目`)
         : '帰れば、拾ったカードと預かりの賞金を持ち帰れる。倒れると全部なくなる',
       line,
-      tools: battle ? [] : stopTools(run, first, healed => show(healed, true)),
+      tools: battle ? [] : stopTools(run, first, show),
       buttons: battle ? [['go', fightButton(battle), '', () => nextStage(r, run, first, battle)]] : stopButtons(r, run, first),
     });
   };
@@ -2492,9 +2489,9 @@ function delveBetween(d: Delve, line: GoddessLine) {
     ${talk(...line)}`, {
     aid: () => {
       persist(useItem(save, 'firstaid'));
-      playSe('heal');
       const hp = Math.min(max, here.hp + FIRST_AID_HP);
-      delveBetween({ ...here, hp }, [`応急手当でHPが ${hp} になったよ。`, 'smile']);
+      delveBetween({ ...here, hp }, line);
+      void healPop(here.hp, hp);
     },
     home: () => {
       persist(bankDelve(save, here));
@@ -3202,6 +3199,26 @@ function newsPop({ news, image }: NewsPop, more: boolean): Promise<void> {
   return openPop(pop);
 }
 
+/** 倒したあとに応急手当を使ったとき：回復したことを知らせる */
+function healPop(before: number, after: number): Promise<void> {
+  const pop = document.createElement('div');
+  pop.className = `m-gotpop thing item heal${FX ? '' : ' still'}`;
+  playSe('heal');
+  pop.innerHTML = `
+    <div class="m-gotpop-shade"></div>
+    <div class="m-gotpop-body" role="dialog" aria-label="HPが回復した">
+      <div class="m-gotpop-card">
+        <div class="m-gotpop-rays"></div>
+        <div class="m-gotpop-pic"><img src="${asset(ITEMS.firstaid.image)}" alt=""></div>
+        ${popSparkles()}
+      </div>
+      <h2>HPが ${after - before} 回復した！</h2>
+      <p class="m-gotpop-effect">HP ${before} → ${after}</p>
+      <button class="big-button" data-pop="ok">OK</button>
+    </div>`;
+  return openPop(pop);
+}
+
 /** 地下迷宮で拾った道具のカード・手に入れた遺物：絵を光の中から出し、名前と効き目を書く */
 function thingPop(p: ThingPop, more: boolean): Promise<void> {
   const pop = document.createElement('div');
@@ -3609,7 +3626,8 @@ document.addEventListener('touchstart', () => {}, { passive: true });
   }, true);
   const guard = (e: KeyboardEvent) => {
     if ((e.key !== 'Enter' && e.key !== ' ') || !(e.target instanceof HTMLButtonElement) || e.target.classList.contains('m-tap-next')) return;
-    const wait = e.target.closest('.m-gotpop') ? POP_GUARD_MS : GUARD_MS;
+    // 自分で使った応急手当の知らせは、読み飛ばして困るごほうびではないので待たせない
+    const wait = e.target.closest('.m-gotpop:not(.heal)') ? POP_GUARD_MS : GUARD_MS;
     if (e.repeat || e.timeStamp - autoAt < wait) e.preventDefault();
   };
   addEventListener('keydown', guard, true);
