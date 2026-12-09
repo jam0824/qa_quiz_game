@@ -2,6 +2,7 @@
 import {
   createBattle,
   forecast,
+  healPlayer,
   answerQuestion,
   timeoutQuestion,
   proceed,
@@ -34,7 +35,7 @@ import {
   type Response,
 } from './battle';
 import type { GenreId, QuizQuestion } from './questions';
-import { ITEMS, type ItemId } from './items';
+import { ITEMS, FIRST_AID_HP, usableInBattle, type ItemId } from './items';
 import { RELICS, type RelicId } from './dungeon';
 import { enemyArt, type Pose } from './enemyArt';
 import { UI_ART } from './uiArt';
@@ -815,11 +816,12 @@ function showIntent() {
 }
 
 // ===== 道具のカード（手札） =====
-const BATTLE_ITEMS = new Set<ItemId>(['cut', 'debugger', 'retry', 'laststand']);
 
 /** いまその道具を使えるか */
 function canUse(id: ItemId): boolean {
   if (!state) return false;
+  // 応急手当（最後のルートコーズだけ）は、作戦を選ぶあいだも問題が出ているあいだも使える。HPが満タンなら使わない
+  if (id === 'firstaid') return state.phase === 'question' && state.playerHp < state.config.playerMaxHp;
   // 背水だけは、作戦を選ぶあいだ（問題文の前）に使う。HPが3割以下のとき
   if (id === 'laststand') return !!tacticPick && canLastStand(state);
   // ほかは問題が出ているあいだだけ使える（次の問題を出している途中は busy だが、選択肢が並んだら使ってよい）
@@ -831,7 +833,7 @@ function canUse(id: ItemId): boolean {
 
 /** 戦闘で使える道具のカードを、HPの横に並べる。押すと使う */
 function renderHand() {
-  const cards = hand.map((id, i) => ({ id, i })).filter(c => BATTLE_ITEMS.has(c.id));
+  const cards = hand.map((id, i) => ({ id, i })).filter(c => usableInBattle(c.id, opts?.kind ?? ''));
   const lastStand = !!state?.lastStand;
   const tactic = tacticChip();
   const relics = relicButton();
@@ -968,6 +970,7 @@ document.addEventListener('keydown', e => {
 /** いまそのカードを使えない理由（説明に出す） */
 function cardWhy(id: ItemId): string {
   if (id === 'laststand') return 'HPが3割以下のとき、作戦を選ぶあいだに使える';
+  if (id === 'firstaid') return state && state.playerHp >= state.config.playerMaxHp ? 'HPが満タン' : '問題が出ているあいだに使える';
   if (!state || state.phase !== 'question' || tacticPick) return '問題が出ているあいだに使える';
   if (id === 'cut') return cutUsed ? 'この問題ではもう使った' : 'この問題の答え方には使えない';
   if (id === 'debugger') return 'この問題ではもう時間を止めている';
@@ -1060,7 +1063,16 @@ function playItem(index: number) {
     timerBox.classList.add('frozen');
     $('timeText').textContent = '∞';
   } else if (id === 'retry') retryArmed = true;
-  else if (id === 'laststand') {
+  else if (id === 'firstaid') {
+    const before = state.playerHp;
+    state = healPlayer(state, FIRST_AID_HP);
+    checkpoint();
+    const hp = centerOf($('hpFill').parentElement!);
+    playSe('heal');
+    // 満タンを超えた分は出さない（実際に増えた分）
+    popText(pops, `+${state.playerHp - before}`, hp.left + hp.width * 0.3, hp.y - hp.height * 1.5, 'heal-pop');
+    updateBars();
+  } else if (id === 'laststand') {
     state = useLastStand(state);
     checkpoint();
     // 作戦のボタンの説明を、背水の効き目に書き換える

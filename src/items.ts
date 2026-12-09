@@ -39,7 +39,7 @@ export const ITEMS: Record<ItemId, Item> = {
   },
   firstaid: {
     name: '応急手当', timing: 'between', weight: 16, image: 'items/firstaid.webp',
-    effect: 'HPが30回復する',
+    effect: 'HPが30回復する。最後のルートコーズとの戦いでは、戦いの中で使える',
   },
   insurance: {
     name: '保険', timing: 'passive', weight: 12, image: 'items/insurance.webp',
@@ -52,6 +52,12 @@ export const ITEMS: Record<ItemId, Item> = {
 };
 
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
+
+/**
+ * 戦いの中で手札として使えるか。戦闘中のカードに加えて、最後のルートコーズ（満タンから1戦だけで「倒したあと」が無い）では応急手当も使える。
+ * 地域の連戦では使えない（HPが戦いをまたいで回復しないので「帰るか進むか」を迷う。どの戦いでも回復できると、その迷いが薄くなる）。38回目のプレイテスト
+ */
+export const usableInBattle = (id: ItemId, kind: string) => ITEMS[id].timing === 'battle' || (id === 'firstaid' && kind === 'final');
 
 /** 応急手当で回復するHP */
 export const FIRST_AID_HP = 30;

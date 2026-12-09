@@ -647,6 +647,11 @@ export function forecast(state: BattleState, tactic: Tactic): { counter: number;
   return state.config.relics?.harness && state.answeredCount === 0 ? { ...d, counter: 0 } : d;
 }
 
+/** 戦いの中で HP を回復する（最大 HP は超えない）。最後のルートコーズで応急手当を使ったとき */
+export function healPlayer(state: BattleState, amount: number): BattleState {
+  return { ...state, playerHp: Math.min(state.config.playerMaxHp, state.playerHp + amount) };
+}
+
 function holdOn(state: BattleState, damage: number, hp = state.playerHp): { damage: number; heldOn: boolean } {
   const held = !!state.lastStand && state.tactic === 'guard' && hp > 0 && damage >= hp;
   return held ? { damage: hp - 1, heldOn: true } : { damage, heldOn: false };

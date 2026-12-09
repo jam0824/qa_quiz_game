@@ -1497,7 +1497,7 @@ function bossIntro(r: Region | null, run?: Run) {
     <div class="m-boss-name${short.length > 9 ? ' long' : ''}"><small>ルートコーズ</small>${short}</div>
     <div class="m-boss-dock">
       <div class="m-boss-go">${run ? `<div class="window m-boss-hp">${hpGauge(run.hp)}</div>` : ''}${btn('back', run ? 'ギルドへ帰る' : 'にげる', 'big-button sub')} ${/* 「戦う」には先にフォーカスを当てない（エンディングのあと会話を送る Enter のまま、ギルド→地図→「挑む」→「戦う」と進み、最後のルートコーズとの戦いが始まっていた。35回目のプレイテスト） */ btn('go', '戦う', 'big-button')}${run && save.items.includes('snapshot') ? `<div class="m-tools">${btn('snap', `${ITEMS.snapshot.name}を残して帰る`, 'm-tool-btn')}</div>` : ''}</div>
-      ${talk(`${boss.line}<br><b class="m-rule">${BOSS_RULES[boss.rule].line}</b>`, boss.mood)}
+      ${talk(`${boss.line}<br><b class="m-rule">${BOSS_RULES[boss.rule].line}</b>${final && save.items.includes('firstaid') ? `持っている${ITEMS.firstaid.name}は、この戦いの中で使えるよ！` : ''}`, boss.mood)}
     </div>
     </div>`, {
     snap: () => run && snapHome(run),

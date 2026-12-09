@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ITEMS, ITEM_IDS, PACK, SELL_PRICE, SLOTS, buyPack, buySlot, drawItem, sellItems, slotPrice, useItem, fallWithInsurance, startArrange, moveCard, leftInTray, toSell, finishArrange, fillEmpty, autoArrange } from './items';
+import { ITEMS, ITEM_IDS, PACK, SELL_PRICE, SLOTS, buyPack, buySlot, drawItem, sellItems, slotPrice, useItem, fallWithInsurance, startArrange, moveCard, leftInTray, toSell, finishArrange, fillEmpty, autoArrange, usableInBattle } from './items';
 import { newSave, startRun, winStage, MAX_HP, type Save } from './progress';
 import { cardOf } from './cards';
 
@@ -225,5 +225,20 @@ describe('束を開けたあと：持ち枠・置き場・捨てる枠へ入れ�
     const s = finishArrange(opened(), a);
     expect(s.items).toEqual(['debugger', 'retry', 'cut', 'retry', 'cut']);
     expect(s.money).toBe(SELL_PRICE * 3);
+  });
+});
+
+describe('最後のルートコーズでは、応急手当を戦いの中で使える（38回目のプレイテスト）', () => {
+  it('戦いの中で使えるのは、戦闘中のカードと、最後のルートコーズのときの応急手当', () => {
+    expect(usableInBattle('cut', 'quest')).toBe(true);
+    expect(usableInBattle('firstaid', 'final')).toBe(true);
+    expect(usableInBattle('firstaid', 'quest')).toBe(false);
+    expect(usableInBattle('firstaid', 'boss')).toBe(false);
+    expect(usableInBattle('insurance', 'final')).toBe(false);
+  });
+
+  it('応急手当の説明に、最後のルートコーズでは戦いの中で使えることを書く', () => {
+    expect(ITEMS.firstaid.effect).toContain('最後のルートコーズ');
+    expect(ITEMS.firstaid.effect).toContain('戦いの中');
   });
 });

@@ -26,6 +26,7 @@ import {
   restoreBattle,
   DEFAULT_CONFIG,
   forecast,
+  healPlayer,
   type IntentId,
   type BattleConfig,
   type BossRule,
@@ -578,6 +579,14 @@ describe('敵の予告', () => {
     const shown = Array.from({ length: 40 }, (_, i) => createBattle([q], { ...config, intents: true }, fixedRng(i / 40)).current);
     expect(shown.find(p => p.intent === 'rush')!.paceLimit).toBe(shrunk(q, 0.6));
     expect(shown.find(p => p.intent === 'strike')!.paceLimit).toBe(plainLimit(q));
+  });
+});
+
+describe('戦いの中で HP を回復する（最後のルートコーズの応急手当）', () => {
+  it('HP を回復する。最大 HP は超えない', () => {
+    const s = { ...start([choiceQ('1')], { playerMaxHp: 100 }), playerHp: 40 };
+    expect(healPlayer(s, 30).playerHp).toBe(70);
+    expect(healPlayer({ ...s, playerHp: 90 }, 30).playerHp).toBe(100);
   });
 });
 
