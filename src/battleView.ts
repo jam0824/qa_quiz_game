@@ -51,7 +51,7 @@ import { isRevenge } from './pool';
 import { formOf, questionPreview, type Form } from './forms';
 import { breakUnits, breaksMidWord, canSegment } from './wordBreak';
 import { stillHas, askedFor, type BattleSave, type Once } from './journey';
-import { playSe, type MusicId } from './audio';
+import { playMusic, playSe, type MusicId } from './audio';
 import { ParticleLayer, impact, popText, reducedMotion, screenFlash, setText, shake, shockwave, slamText, slash, speedLines, typewriter, useTextArt, wait } from './effects';
 import { artPieces, digitColorFor } from './wordArt';
 
@@ -104,7 +104,7 @@ export type BattleOptions = {
   /** 敵の絵（enemyArt の敵のID）。省略すると「仕様です」 */
   art?: string;
   /** 第2形態の絵（最後のルートコーズ。config.phase2 で起き上がったあとに替える）と、第2形態で使うルールの元のボスの名前 */
-  phase2?: { art: string; from: Partial<Record<BossRule, string>> };
+  phase2?: { art: string; from: Partial<Record<BossRule, string>>; /** 本当の姿になってから流す曲 */ music?: MusicId };
   /** 敵の色を変える CSS の filter */
   tint?: string;
   /** 背景の色を変える CSS の filter（地域ごと・ボス戦で雰囲気を変える） */
@@ -1776,6 +1776,7 @@ async function awakenBoss(heal: number) {
   shake(game, 18, 700);
   await wait(350);
   awakenPending = false;
+  if (opts.phase2?.music) playMusic(opts.phase2.music);
   setSprite('attack');
   speech.textContent = 'あとで、あとで、ずーっとあとで！';
   speech.hidden = false;
@@ -2068,6 +2069,8 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   resumeAsked = back && back.phase === 'question' ? askedFor(o.resume) : null;
   if (back && o.resume) {
     state = back;
+    // 本当の姿になったあとの戦いを続きから始めたときは、第2形態の曲にする
+    if (back.awakenAt !== undefined && o.phase2?.music) playMusic(o.phase2.music);
     answers = [...o.resume.answers];
     rampedCount = o.resume.ramped;
     lastResponse = o.resume.lastResponse;

@@ -59,7 +59,7 @@ td.src a { font-size: .85em; }
   <p>正解の音だけは<b>効果音ラボ</b>の素材（<a href="https://soundeffect-lab.info/agreement/" target="_blank" rel="noopener">利用規約</a>：クレジットは任意、加工した音の配布と効果音集にすることは禁止）。なので加工せずダウンロードしたままの mp3 を入れている。このページは手元で聴き比べるためのもので、外には出さない</p>
   <p>ランクアップ・昇格試験を受けられる・ルートコーズ撃破・レアカードの音は、このゲームのために書いた曲。楽譜は scripts/jingles.py で、オーケストラの音色 <b>FluidR3_GM</b>（MIT）で鳴らして書き出した。ファンファーレのあいだは曲を小さくする</p>
   <p>ゲームでは、最初に画面を押したときから鳴り始める（ブラウザの決まりで、押す前は鳴らせない）。タイトルとギルドの名札の「🔊 音」で、まとめてオン・オフできる</p>
-  <h2>曲（13曲）</h2>
+  <h2>曲（15曲）</h2>
   <p id="offline" class="warn" hidden>この開き方だと音のファイルを読めなくて、▶ が押せない。ゲームの開発サーバー（npm run dev）を動かして、<a href="http://localhost:5173/docs/audio.html">http://localhost:5173/docs/audio.html</a> で開いてね</p>
   <table><thead><tr><th>使う場面</th><th>試聴</th><th>元の素材</th></tr></thead><tbody><tr>
   <td class="name"><b>タイトル・名前の登録</b><small><code>title</code>・くり返す</small></td>
@@ -81,6 +81,14 @@ td.src a { font-size: .85em; }
   <td class="name"><b>昇格試験・適性検査</b><small><code>exam</code>・くり返す</small></td>
   <td class="play"><audio controls preload="none" src="../public/assets/audio/bgm/exam.mp3"></audio><small>ゲームの中の音量 40%</small></td>
   <td class="src"><b>Battle Theme B for RPG</b><small>cynicmusic・CC0</small><a href="https://opengameart.org/content/battle-theme-b-for-rpg" target="_blank" rel="noopener">元のページ</a></td>
+</tr><tr>
+  <td class="name"><b>最後のルートコーズ（戦う前の画面から・第1形態）</b><small><code>finalBoss</code>・くり返す</small></td>
+  <td class="play"><audio controls preload="none" src="../public/assets/audio/bgm/final_boss.mp3"></audio><small>ゲームの中の音量 17%</small></td>
+  <td class="src"><b>Boss Battle Theme</b><small>CleytonKauffman・CC0</small><a href="https://opengameart.org/content/boss-battle-theme" target="_blank" rel="noopener">元のページ</a></td>
+</tr><tr>
+  <td class="name"><b>最後のルートコーズの第2形態（本当の姿になってから）</b><small><code>finalBoss2</code>・くり返す</small></td>
+  <td class="play"><audio controls preload="none" src="../public/assets/audio/bgm/final_boss2.mp3"></audio><small>ゲームの中の音量 17%</small></td>
+  <td class="src"><b>Epic Endgame Cinematic</b><small>cynicmusic・CC0</small><a href="https://opengameart.org/content/epic-endgame-cinematic" target="_blank" rel="noopener">元のページ</a></td>
 </tr><tr>
   <td class="name"><b>ボス（戦う前の画面から）</b><small><code>boss</code>・くり返す</small></td>
   <td class="play"><audio controls preload="none" src="../public/assets/audio/bgm/boss.mp3"></audio><small>ゲームの中の音量 40%</small></td>

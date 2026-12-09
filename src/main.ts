@@ -1489,7 +1489,8 @@ function bossIntro(r: Region | null, run?: Run) {
   const final = r === null;
   const boss = r ? r.boss : FINAL_BOSS;
   const short = boss.name.replace(/^ルートコーズの/, '');
-  render('boss', `
+  // 最後のルートコーズの前は、画面の名前を分けて専用の曲を流す
+  render(final ? 'boss-final' : 'boss', `
     <img class="m-bg boss${final ? ' final' : ''}" src="${asset(r?.bg ?? FINAL_BG)}" alt="">
     <div class="m-boss-glitch${final ? ' final' : ''}"></div>
     <div class="m-boss-stage">
@@ -1559,7 +1560,7 @@ async function finalBattle() {
   const out = await fight({
     // 言の葉の書庫の用語は、最後のルートコーズには出さない（シラバスの章の問題で戦う）
     kind: 'final', questions: finalOrder(save.seen), inOrder: true, config: { ...battleConfigFor('final'), rule: FINAL_BOSS.rule },
-    enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, phase2: { art: FINAL_PHASE2.art, from: FINAL_PHASE2.from }, taunts: FINAL_BOSS.taunts, bg: FINAL_BG, bgFilter: 'brightness(.6)', tint: 'drop-shadow(0 0 26px rgba(255, 60, 200, 1))',
+    enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, phase2: { art: FINAL_PHASE2.art, from: FINAL_PHASE2.from, music: 'finalBoss2' }, taunts: FINAL_BOSS.taunts, bg: FINAL_BG, bgFilter: 'brightness(.6)', tint: 'drop-shadow(0 0 26px rgba(255, 60, 200, 1))',
   });
   const before = save;
   persist(applyFinal(save, out.won, out.points, out.answers));
@@ -3437,7 +3438,7 @@ const DEV_JUMP: Record<string, () => void> = {
   final2: () => void fight({
     kind: 'final', questions: ALL_QUESTIONS.filter(q => q.figure), inOrder: true,
     config: { ...battleConfigFor('final'), rule: FINAL_BOSS.rule, enemyMaxHp: 1 },
-    enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, phase2: { art: FINAL_PHASE2.art, from: FINAL_PHASE2.from }, taunts: FINAL_BOSS.taunts, bg: FINAL_BG, bgFilter: 'brightness(.6)',
+    enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, phase2: { art: FINAL_PHASE2.art, from: FINAL_PHASE2.from, music: 'finalBoss2' }, taunts: FINAL_BOSS.taunts, bg: FINAL_BG, bgFilter: 'brightness(.6)',
   }).then(() => guild()),
   // 図のある問題ばかりの昇格試験（図の窓と「第N問」の紙の重なりの確認用。記録は変えない）
   'exam-fig': () => void fight({

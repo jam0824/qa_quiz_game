@@ -144,15 +144,23 @@ describe('場面ごとの曲', () => {
     expect(screenMusic('result')).toBeUndefined();
   });
 
-  it('戦闘の曲：ボスと最後のボスはボスの曲、試験と適性検査は試験の曲、地下迷宮のふつうの階は迷宮の戦闘の曲（探索の曲とも地域の戦闘とも違う）、ほかは戦闘の曲', () => {
+  it('戦闘の曲：ボスはボスの曲、最後のルートコーズは専用の曲、試験と適性検査は試験の曲、地下迷宮のふつうの階は迷宮の戦闘の曲（探索の曲とも地域の戦闘とも違う）、ほかは戦闘の曲', () => {
     const cases: [Parameters<typeof battleMusic>[0], MusicId][] = [
-      ['quest', 'battle'], ['wanted', 'battle'], ['boss', 'boss'], ['final', 'boss'], ['exam', 'exam'], ['check', 'exam'],
+      ['quest', 'battle'], ['wanted', 'battle'], ['boss', 'boss'], ['final', 'finalBoss'], ['exam', 'exam'], ['check', 'exam'],
     ];
     for (const [kind, music] of cases) expect(battleMusic(kind), kind).toBe(music);
     expect(battleMusic('quest', true)).toBe('dungeonBattle');
     expect(MUSIC.dungeonBattle.file).not.toBe(MUSIC.dungeon.file);
     expect(MUSIC.dungeonBattle.file).not.toBe(MUSIC.battle.file);
     expect(battleMusic('boss', true)).toBe('boss');
+  });
+});
+
+describe('最後のルートコーズの曲', () => {
+  it('第1形態と第2形態は、地域のボスとも互いとも違う曲（どれもループする）', () => {
+    const files = [MUSIC.boss.file, MUSIC.finalBoss.file, MUSIC.finalBoss2.file];
+    expect(new Set(files).size).toBe(3);
+    expect(MUSIC.finalBoss.loop && MUSIC.finalBoss2.loop).toBe(true);
   });
 });
 

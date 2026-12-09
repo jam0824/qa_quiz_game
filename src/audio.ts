@@ -32,6 +32,10 @@ export const MUSIC = {
   map: { file: 'audio/bgm/map.mp3', use: '世界地図・地域の道のり', name: 'Medieval: Exploration', author: RANDOM_MIND, license: 'CC0', page: `${OGA}medieval-exploration`, volume: 0.45, loop: true },
   battle: { file: 'audio/bgm/battle.mp3', use: 'ふつうの戦闘・手配書の討伐', name: 'Battle Theme A', author: 'cynicmusic', license: 'CC0', page: `${OGA}battle-theme-a`, volume: 0.4, loop: true },
   exam: { file: 'audio/bgm/exam.mp3', use: '昇格試験・適性検査', name: 'Battle Theme B for RPG', author: 'cynicmusic', license: 'CC0', page: `${OGA}battle-theme-b-for-rpg`, volume: 0.4, loop: true },
+  // 最後のルートコーズは、地域のボスと分けた曲にする（2026-12-09。それまでは地域のボス・迷宮の主と同じ曲だった）。元の音が大きいので、音量を下げてそろえる
+  finalBoss: { file: 'audio/bgm/final_boss.mp3', use: '最後のルートコーズ（戦う前の画面から・第1形態）', name: 'Boss Battle Theme', author: 'CleytonKauffman', license: 'CC0', page: `${OGA}boss-battle-theme`, volume: 0.17, loop: true },
+  // 第2形態（本当の姿になってから）。元は終わりで音が消えていく91秒の曲なので、84秒までを使い、終わりの2秒を頭の2秒に重ねてループにした
+  finalBoss2: { file: 'audio/bgm/final_boss2.mp3', use: '最後のルートコーズの第2形態（本当の姿になってから）', name: 'Epic Endgame Cinematic', author: 'cynicmusic', license: 'CC0', page: `${OGA}epic-endgame-cinematic`, volume: 0.17, loop: true },
   boss: { file: 'audio/bgm/boss.mp3', use: 'ボス（戦う前の画面から）', name: 'Epic Boss Battle [Seamlessly Looping]', author: JUNKALA, license: 'CC0', page: `${OGA}boss-battle-music`, volume: 0.4, loop: true },
   // 地下迷宮のふつうの階の戦闘。探索の曲（Dark Shrine Loop）のまま戦っていたので、地域の戦闘とも違う曲にする。終わりの無音を切り、96kbps にした
   dungeonBattle: { file: 'audio/bgm/dungeon_battle.mp3', use: '地下迷宮の戦闘（ふつうの階）', name: 'Battle Theme', author: 'Wolfgang_', license: 'CC0', page: `${OGA}battle-theme-0`, volume: 0.4, loop: true },
@@ -93,7 +97,7 @@ const SCREEN_MUSIC: Record<string, MusicId> = {
   guild: 'guild', shop: 'guild', items: 'guild', book: 'guild', card: 'guild', roster: 'guild', wanted: 'guild',
   exam: 'guild', license: 'guild', rankup: 'guild', special: 'guild', pack: 'guild', basics: 'guild',
   map: 'map', quests: 'map', accept: 'map', resume: 'map',
-  boss: 'boss',
+  boss: 'boss', 'boss-final': 'finalBoss',
   delve: 'dungeon', void: 'dungeon',
   // 闘技場：入口・説明・記録はロビーの曲、入場と予選の結果は予選の曲を続ける（結果は勝てば勝利の曲）
   arena: 'arenaLobby', 'arena-talk': 'arenaLobby', 'arena-records': 'arenaLobby', 'arena-entrance': 'arenaPrelim', 'arena-prelim': 'arenaPrelim',
@@ -109,7 +113,8 @@ export const arenaMusic = (kind: 'prelim' | 'final'): MusicId => (kind === 'fina
 
 /** 戦闘で流す曲。dungeon は地下迷宮の階（主の階はボスの曲） */
 export function battleMusic(kind: BattleKind, dungeon = false): MusicId {
-  if (kind === 'boss' || kind === 'final') return 'boss';
+  if (kind === 'final') return 'finalBoss';
+  if (kind === 'boss') return 'boss';
   if (kind === 'arena') return arenaMusic('prelim');
   if (kind === 'exam' || kind === 'check') return 'exam';
   return dungeon ? 'dungeonBattle' : 'battle';
