@@ -1,6 +1,6 @@
 // タイトル・オープニング・チュートリアル（登録 → 適性検査 → ギルドカード → 最初の依頼書）の画面
 import { DEFAULT_CONFIG } from './battle';
-import { asset, esc } from './battleView';
+import { asset, esc } from './html';
 import { enemyArt } from './enemyArt';
 import { playSe } from './audio';
 import { REGIONS, battleConfigFor, type Quest, type Region } from './content';
@@ -67,6 +67,8 @@ function confirmNew() {
     },
   });
 }
+
+// ===== 2〜4 オープニング（不幸な死 → 白い空間で女神が謝り、世界とお願いを話す → 到着） =====
 function prologue() {
   render('prologue', `
     <img class="m-bg" src="${asset('bg_office_night.png')}" alt="">

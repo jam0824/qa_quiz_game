@@ -54,9 +54,10 @@ import { stillHas, askedFor, type BattleSave, type Once } from './journey';
 import { playMusic, playSe, type MusicId } from './audio';
 import { ParticleLayer, impact, popText, reducedMotion, screenFlash, setText, shake, shockwave, slamText, slash, speedLines, typewriter, useTextArt, wait } from './effects';
 import { artPieces, digitColorFor } from './wordArt';
+import { asset, esc } from './html';
+import { pick } from './lines';
 
 // ===== 素材 =====
-export const asset = (name: string) => `${import.meta.env.BASE_URL}assets/${name}`;
 
 const ATTACK_NAMES = ['鋭い指摘', 'バグ報告', '再現手順の提示', 'エビデンス提出', '境界値の一撃', '根本原因の分析'];
 /** ○×問題のボタンに出す画像（choices の添字順） */
@@ -216,8 +217,6 @@ useTextArt((text, className) => {
   return pieces.map(p => ('src' in p ? `<img class="${p.digit ? 'num' : 'word'}" src="${asset(p.src)}" alt="" draggable="false">` : `<span>${esc(p.text)}</span>`)).join('');
 });
 
-const pick = <T>(items: T[]) => items[Math.floor(Math.random() * items.length)];
-export const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** 問題の図（字下げしたコード・表）の HTML。戦場と見直しの窓で使う */
 export function figureHtml(f: Figure): string {

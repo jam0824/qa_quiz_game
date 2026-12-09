@@ -1,5 +1,5 @@
 // コレクションブック・ギルドカード・カードを1枚ひらく窓・持っていないカードの手がかり（情報屋クロウ）
-import { asset, esc } from './battleView';
+import { asset, esc } from './html';
 import { playSe } from './audio';
 import { REGIONS } from './content';
 import { mastery } from './pool';

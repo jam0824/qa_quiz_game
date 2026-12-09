@@ -1,5 +1,5 @@
 // 世界地図の画面
-import { asset } from './battleView';
+import { asset } from './html';
 import { REGIONS, regionOf, type Region } from './content';
 import type { GenreId, ShelfId } from './questions';
 import { finalUnlocked, MAIN_REGIONS, regionCards } from './progress';
@@ -140,7 +140,6 @@ function mapMore(scroller: HTMLElement) {
   update();
 }
 
-// ===== 開始 =====
 /** 世界地図の絵。最後のルートコーズを倒したら、まん中のバグが消えた地図にする（34回目のプレイテストで、倒したあとも紫のままだった） */
 export function mapArt() {
   return save.finalDefeated ? 'map_world_healed.webp' : 'map_world.png';

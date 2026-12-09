@@ -1,6 +1,6 @@
 // 地下迷宮の部屋：分野の扉・休憩所・宝箱・行商人・イベント と、部屋の1問勝負
 import { DEFAULT_CONFIG } from './battle';
-import { asset } from './battleView';
+import { asset } from './html';
 import { wantedArtId } from './enemyArt';
 import { playSe } from './audio';
 import { REGIONS, DUNGEON_BG, DUNGEON_PLACE_BG, regionOf } from './content';
@@ -18,7 +18,7 @@ import { gold } from './gold';
 import { save, persist, fresh, cardPops } from './app';
 import { type Handlers, render, fight } from './screen';
 import { dimBg, center, btn, talk, coin, merchant, goddessStand } from './parts';
-import { type Choice, statList } from './resultView';
+import { type Choice, actHandlers, choiceRow, statList } from './resultView';
 import { floorBattle, delveBetween, hasRelic } from './dungeonView';
 
 /** 扉を開けて部屋に入る。分野の扉なら、選べる分野をここで決めて残す（書庫の用語は除く） */
@@ -56,15 +56,14 @@ const placeBg = (d: Delve): string => (d.room && d.room in DUNGEON_PLACE_BG ? DU
 
 /** 部屋の画面：迷宮の背景に窓を1つ。下に女神のひとこと */
 function roomScreen(d: Delve, o: { head: string; body: string; line: GoddessLine; buttons: Choice[]; auto?: string }) {
-  const handlers: Handlers = {};
-  for (const [act, , , fn] of o.buttons) handlers[act] = fn;
+  const handlers = actHandlers(o.buttons);
   render('room', `
     ${dimBg(placeBg(d))}
     ${center(`<div class="window m-card m-result-card m-room">
       <h2>${o.head}</h2>
       <div class="m-result">${statList([['HP', `${d.hp} / ${delveMaxHp(d)}`, 'heart'], ['預かりの賞金', gold(d.money), 'coin']])}</div>
       ${o.body}
-      <div class="m-accept-buttons m-room-buttons">${o.buttons.map(([act, label, cls], i) => btn(act, label, `big-button ${cls}`, i === o.buttons.length - 1 ? 'data-focus' : '')).join('')}</div>
+      ${choiceRow(o.buttons, 'm-room-buttons')}
     </div>`, 'm-tall')}
     ${talk(...o.line)}`, handlers);
   // 1問勝負の途中で読み込み直したなら、選ぶ画面で止めずに、その続きへ（auto はそのボタン）

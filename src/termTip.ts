@@ -1,8 +1,7 @@
 // 用語の1行の意味の吹き出し：点線の用語（withTerms で作る）を押すと、#termTip に意味を出す。
 // 戦闘の問題文・解説と、見直しの窓で使う。どの画面でも、用語の外を押す・Esc・流す（スクロール）と閉じる
 import { findTerms } from './glossary';
-
-const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+import { esc } from './html';
 
 /** 文を、用語に点線を引いた HTML にする（押せる用語は dict にあるものだけ） */
 export function withTerms(text: string, dict: Record<string, string>): string {

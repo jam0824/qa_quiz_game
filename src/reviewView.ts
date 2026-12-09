@@ -1,5 +1,6 @@
 // 見直し：答えた問題と解説を、いまの画面の上に重ねて読み返す窓（ギルドと結果の画面から開く）
-import { esc, figureHtml } from './battleView';
+import { esc } from './html';
+import { figureHtml } from './battleView';
 import { playSe } from './audio';
 import { GLOSSARY } from './glossary';
 import { withTerms } from './termTip';

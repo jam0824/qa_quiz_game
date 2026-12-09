@@ -1,6 +1,6 @@
 // 地域の連戦：出発の画面（誓約・書庫の棚）→ クエストの敵 → ルートコーズ。最後のルートコーズとの戦いもここ
-import { BOSS_RULES, VOWS, VOW_IDS, isExhausted, type VowId } from './battle';
-import { asset, esc } from './battleView';
+import { BOSS_RULES, VOW_IDS, isExhausted, type VowId } from './battle';
+import { asset, esc } from './html';
 import { enemyArt } from './enemyArt';
 import { FINAL_BOSS, FINAL_PHASE2, FINAL_BG, battleConfigFor, regionOf, type Region } from './content';
 import { finalOrder, questPool, questionsFor, shelfMastery } from './pool';
@@ -19,7 +19,7 @@ import * as QL from './questLines';
 import { gold } from './gold';
 import { save, FX, persist, cardPops, earn } from './app';
 import { render, fight, type Fought } from './screen';
-import { mark, dimBg, backBtn, LEVEL_CLASS, stars, handStrip, btn, goddessStand, talk, tapNext, hpGauge } from './parts';
+import { mark, dimBg, backBtn, LEVEL_CLASS, stars, handStrip, btn, goddessStand, talk, tapNext, hpGauge, toggled, vowList } from './parts';
 import { healPop } from './pops';
 import { guild, BACK_HURT } from './guildView';
 import { SHELF_IDS, worldMap, mapArt } from './mapView';
@@ -27,7 +27,7 @@ import { battleResult, popExamReady, result, routePath, type Tool, type Choice }
 import { showEnding, AFTER_ENDING_LINE } from './endingView';
 
 // ===== 10 地域（連戦の道のり） =====
-/** 地域の連戦：クエスト1→2→3→4→ルートコーズの順に戦う。倒すたびに、持ち帰るか進むかを選ぶ */
+// 地域の連戦：クエスト1→2→3→4→ルートコーズの順に戦う。倒すたびに、持ち帰るか進むかを選ぶ
 /** 選んでいる誓約（地域の連戦の出発前に選ぶ。選んだものは、次に出発するときも残る） */
 let vowPick: VowId[] = [];
 
@@ -69,7 +69,7 @@ export function route(r: Region, talkAt = 0) {
   const vowPanel = beaten
     ? `<div class="m-vows">
         <div class="m-vows-head">誓約<small>${vowSummary(vows.length)}</small></div>
-        <div class="m-vow-list">${VOW_IDS.map(v => `<button class="m-vow${vows.includes(v) ? ' on' : ''}" data-act="vow" data-vow="${v}" aria-pressed="${vows.includes(v)}"><b>${VOWS[v].name}</b>${VOWS[v].note ? `<small>${VOWS[v].note}</small>` : ''}</button>`).join('')}</div>
+        ${vowList(vows)}
       </div>`
     : '';
   const resumeAt = save.resume[r.genre];
@@ -108,12 +108,12 @@ export function route(r: Region, talkAt = 0) {
     back: () => worldMap(r.genre),
     vow: el => {
       const v = el.dataset.vow as VowId;
-      vowPick = vowPick.includes(v) ? vowPick.filter(x => x !== v) : [...vowPick, v];
+      vowPick = toggled(vowPick, v);
       route(r);
     },
     shelf: el => {
       const g = el.dataset.shelf as ShelfId;
-      shelfPick = shelves.includes(g) ? shelves.filter(x => x !== g) : [...shelves, g];
+      shelfPick = toggled(shelves, g);
       route(r);
     },
     go: () => {
@@ -198,7 +198,6 @@ async function questBattle(r: Region, run: Run, first = false, resume?: BattleSa
   // カードが落ちなかったことは書かない（ポップアップが出ないので分かる）。次に倒せば必ず落ちることだけ知らせる
   const pity = !d.drop && !save.huntCards.includes(q.id) && (save.huntMiss[q.id] ?? 0) >= DROP_PITY ? [`次に${esc(q.name)}を倒せば、カードを必ず落とす！`] : [];
   popExamReady(before);
-  const notes = pity;
   // 帰るか進むかを選ぶ画面。応急手当を使うと、HPを回復して同じ画面を出し直す。
   // 最初の依頼は1体だけでギルドへ戻る（地域を選ぶ画面とボスまでの道のりは、そのあと「クエストへ」から見せる）
   const choose = (next: Run) => {
@@ -207,7 +206,7 @@ async function questBattle(r: Region, run: Run, first = false, resume?: BattleSa
     const bossNext = next.stage >= r.quests.length;
     result(out, {
       head: '討伐成功！',
-      notes,
+      notes: pity,
       hp: next.hp,
       more: [
         ['拾ったカード', `${pending.length}枚`, 'cards'], ['預かりの賞金', `${gold(next.money)}（+${gold(bounty)}）`, 'coin'],
@@ -363,7 +362,6 @@ async function bossBattle(r: Region, run: Run, resume?: BattleSave) {
   clearJourney();
   // 道中で拾ったカードは、拾ったときにポップアップで見せているので、ここではボスのカードだけ出す
   const bossCard = newCards(before, save).find(c => c.kind === 'hunt' && c.source === r.boss.id);
-  const notes: string[] = [];
   if (bossCard) cardPops.push({ card: bossCard, mode: 'got', say: qline('bossCard', QL.BOSS_CARD)(r.boss.name, bossCard.name) });
   // 最後の道が開いたことは、結果画面の札ではなくポップアップで大きく出す。
   // 地域のバグが止まったことは、見出し（ルートコーズ撃破！）と女神の台詞で言うので、ポップアップにしない（ボスのあとにポップアップが4枚続いていた。28回目）
@@ -371,7 +369,7 @@ async function bossBattle(r: Region, run: Run, resume?: BattleSave) {
   popExamReady(before);
   result(out, {
     head: 'ルートコーズ撃破！',
-    notes,
+    notes: [],
     // 賞金は、道中の預かりとボスの分を合わせた1つの数で出す
     bounty: done.money,
     line: finalUnlocked(save) && !save.finalDefeated

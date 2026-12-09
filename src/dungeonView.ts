@@ -1,6 +1,6 @@
 // 地下迷宮：入口（準備・誓約・石碑）・階の戦い・階のあいだ・ごほうびと遺物選び。部屋の中は dungeonRoomsView.ts
 import { VOWS, VOW_IDS, isExhausted, type VowId } from './battle';
-import { asset, esc } from './battleView';
+import { asset, esc } from './html';
 import { battleMusic, playSe } from './audio';
 import { REGIONS, DUNGEON_BG, DUNGEON_PLACE_BG } from './content';
 import { ALL_QUESTIONS, askedLast } from './pool';
@@ -16,12 +16,12 @@ import { gold } from './gold';
 import { rosterTop, type Member } from './roster';
 import { save, fresh, persist, cardPops, FX, screen, game } from './app';
 import { fight, render, type Handlers } from './screen';
-import { dimBg, center, btn, talk, nameOf } from './parts';
+import { dimBg, center, btn, talk, nameOf, toggled, vowList } from './parts';
 import { healPop } from './pops';
 import { guild, BACK_HURT } from './guildView';
 import { worldMap } from './mapView';
 import { BOSS_GLOW } from './questView';
-import { popExamReady, result, type Choice, routePath, statList, pauseScreen } from './resultView';
+import { popExamReady, result, type Choice, type Stat, routePath, statList, pauseScreen } from './resultView';
 import { goRoom, openRoom } from './dungeonRoomsView';
 import { stoneRows, dungeonRecord } from './rosterView';
 
@@ -50,6 +50,8 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
   });
   persist({ ...countAnswers(save, out.answers), points: save.points + out.points });
   const noted = noteAnswers(d, out.answers, out.points);
+  // 倒れた・力尽きたときの結果の表（どこまで降りたかを出す）
+  const lostStats = (): Stat[] => [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['獲得した貢献度', `+ ${out.points}`, 'merit'], ['いちばん深く', `地下${save.tally.dungeonBest}階まで突破`]];
   if (!out.won && isExhausted(out.state)) {
     // 正解したターンの反撃で力尽きたときは、預かりの賞金を持ち帰る
     persist(bankDelve(save, d));
@@ -58,7 +60,7 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
     result(out, {
       head: `地下${d.floor}階で力尽きて帰還`,
       notes: [...(delvePayout(d) ? [`預かりの賞金 ${gold(delvePayout(d))} を<br>持ち帰った`] : []), ...repaidNote(d)],
-      stats: [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['獲得した貢献度', `+ ${out.points}`, 'merit'], ['いちばん深く', `地下${save.tally.dungeonBest}階まで突破`]],
+      stats: lostStats(),
       line: dline('exhausted', DL.DELVE_EXHAUSTED),
       buttons: [['guild', 'ギルドへ戻る', '', () => guild(BACK_HURT)]],
     });
@@ -70,7 +72,7 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
     result(out, {
       head: `地下${d.floor}階で力尽きた……`,
       notes: d.money ? [`預かりの賞金 ${gold(d.money)} を<br>落としてしまった……`] : [],
-      stats: [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['獲得した貢献度', `+ ${out.points}`, 'merit'], ['いちばん深く', `地下${save.tally.dungeonBest}階まで突破`]],
+      stats: lostStats(),
       line: dline('fallen', DL.DELVE_FALLEN),
       buttons: [['guild', 'ギルドへ戻る', '', () => guild(BACK_HURT)]],
     });
@@ -181,14 +183,14 @@ export function dungeonGate(said?: GoddessLine) {
   const mine = stoneRows().find(x => x.member.me);
   const stone = `<button class="m-stone-open" data-act="stone"><img src="${asset('dungeon/stone_tablet.webp')}" alt=""><span><b>踏破者の石碑</b>${
     mine?.member.dungeon ? `<small>キミは ${mine.no}位（${dungeonRecord(mine.member)}）</small>` : ''}</span><i>見る ▶</i></button>`;
-  const prepList = `<div class="m-vows m-preps">
+  const prepPanel = `<div class="m-vows m-preps">
       <div class="m-vows-head">準備</div>
       <div class="m-vow-list">${PREP_IDS.map(p => `<button class="m-vow${preps.includes(p) ? ' on' : ''}" data-act="prep" data-prep="${p}" aria-pressed="${preps.includes(p)}"><b>${PREPS[p].name}</b><small>${PREPS[p].note}（${gold(PREPS[p].price)}）</small></button>`).join('')}</div>
     </div>`;
-  const vowList = open
+  const vowPanel = open
     ? `<div class="m-vows">
         <div class="m-vows-head">誓約<small>${vows.length ? `${vows.length}つ：賭け金 ${gold(VOW_STAKE * vows.length)}。踏破すれば倍で返り、記録に残る` : `1つにつき ${gold(VOW_STAKE)} を賭け、踏破すれば倍で返る`}</small></div>
-        <div class="m-vow-list">${VOW_IDS.map(v => `<button class="m-vow${vows.includes(v) ? ' on' : ''}" data-act="vow" data-vow="${v}" aria-pressed="${vows.includes(v)}"><b>${VOWS[v].name}</b>${VOWS[v].note ? `<small>${VOWS[v].note}</small>` : ''}</button>`).join('')}</div>
+        ${vowList(vows)}
       </div>`
     : '<p class="m-note">一度踏破すると、誓約を立てて潜れるようになる</p>';
   // 「もどる」と「もぐる」は字面が似ていて押しまちがえやすいので、行き先の分かる言葉にする
@@ -201,8 +203,8 @@ export function dungeonGate(said?: GoddessLine) {
     ${center(`<div class="window m-card m-result-card m-delve m-gate">
       <h2>忘れられた地下迷宮</h2>
       ${stone}
-      ${prepList}
-      ${vowList}
+      ${prepPanel}
+      ${vowPanel}
       <div class="m-gate-foot">
         <p class="m-gate-cost${short ? ' short' : ''}">支払い ${gold(cost)}<span>所持金 ${gold(save.money)}</span></p>
         <div class="m-accept-buttons">${btn('back', '地図へ戻る', 'big-button sub')}${btn('go', goLabel, 'big-button', short ? 'disabled' : 'data-focus')}</div>
@@ -211,12 +213,12 @@ export function dungeonGate(said?: GoddessLine) {
     ${talk(...line)}`, {
     prep: el => {
       const p = el.dataset.prep as PrepId;
-      prepPick = prepPick.includes(p) ? prepPick.filter(x => x !== p) : [...prepPick, p];
+      prepPick = toggled(prepPick, p);
       dungeonGate(base);
     },
     vow: el => {
       const v = el.dataset.vow as VowId;
-      delveVowPick = delveVowPick.includes(v) ? delveVowPick.filter(x => x !== v) : [...delveVowPick, v];
+      delveVowPick = toggled(delveVowPick, v);
       dungeonGate(base);
     },
     stone: () => openStone(),

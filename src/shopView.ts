@@ -1,5 +1,5 @@
 // 交換所（道具のカードの束・持ち枠・招待状・古い地図）と、束を開けたあとの並べ替え、持ち物の画面
-import { asset, esc } from './battleView';
+import { asset, esc } from './html';
 import { playSe } from './audio';
 import { MAP_PRICE, buyMap, dungeonOpen, INVITE_PRICE, buyInvite, arenaOpen } from './unlock';
 import { ITEMS, ITEM_IDS, PACK, SLOTS, SELL_PRICE, buyPack, buySlot, sellItems, slotPrice, startArrange, autoArrange, moveCard, leftInTray, toSell, finishArrange, fillEmpty, type Arrange, type Spot, type Zone, type ItemId } from './items';

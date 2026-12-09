@@ -5,6 +5,7 @@
 // 効果音は Web Audio で鳴らし（遅れが少ない）、曲は <audio> でくり返す。
 // ブラウザは、人が画面を押すまで音を出させないので、最初の操作で鳴らし始める（unlockAudio）
 import type { BattleKind } from './battleView';
+import { asset } from './html';
 
 type Credit = { name: string; author: string; license: 'CC0' | '効果音ラボの利用規約' | 'オリジナル（音色は FluidR3_GM・MIT）'; page: string };
 type MusicDef = Credit & { file: string; use: string; volume: number; loop: boolean };
@@ -139,7 +140,6 @@ export function parseAudioPrefs(raw: string | null): AudioPrefs {
 export const toggleAudio = (p: AudioPrefs): AudioPrefs => (p.bgm && p.se ? { bgm: false, se: false } : { ...ALL_ON });
 
 // ===== 鳴らす（ブラウザの中だけ。テストでは何もしない） =====
-const url = (file: string) => `${import.meta.env.BASE_URL}assets/${file}`;
 /** 保存した設定（はじめて使うときに読む。localStorage が無い・使えない所ではすべてオン） */
 let saved: AudioPrefs | null = null;
 function readPrefs(): AudioPrefs {
@@ -191,7 +191,7 @@ function load(id: SoundId): Promise<AudioBuffer | null> {
   if (!b) {
     const c = context();
     b = c
-      ? fetch(url(SOUNDS[id].file)).then(r => r.arrayBuffer()).then(a => c.decodeAudioData(a)).catch(() => null)
+      ? fetch(asset(SOUNDS[id].file)).then(r => r.arrayBuffer()).then(a => c.decodeAudioData(a)).catch(() => null)
       : Promise.resolve(null);
     buffers.set(id, b);
   }
@@ -284,7 +284,7 @@ function startWanted() {
   if (playing?.id === wanted && !playing.el.paused) return;
   fadeOut();
   const m = MUSIC[wanted];
-  const el = new Audio(url(m.file));
+  const el = new Audio(asset(m.file));
   el.loop = m.loop;
   el.volume = 0;
   playing = { id: wanted, el };

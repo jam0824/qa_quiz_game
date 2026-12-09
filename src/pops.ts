@@ -1,5 +1,5 @@
 // 画面の上に1枚ずつ出すポップアップ：手に入れたカード・大きな知らせ・昇格試験・拾った道具と遺物・石碑の記録・回復
-import { asset, esc } from './battleView';
+import { asset, esc } from './html';
 import { cardSound, playSe } from './audio';
 import { regionOf } from './content';
 import { gotLine, gotMood, keptLine, lostLine } from './cards';
@@ -62,133 +62,110 @@ function openPop(pop: HTMLElement): Promise<void> {
   });
 }
 
-/** 大きな出来事のポップアップ：横長の絵と見出しだけ（女神の台詞は結果画面のほうで言う） */
-function newsPop({ news, image }: NewsPop, more: boolean): Promise<void> {
+/** ポップアップの中身。絵（光の中から出す）・見出しは必ず出し、ほかは、あるものだけ出す */
+type PopParts = {
+  /** m-gotpop に足すクラス（種類ごとの見た目） */
+  cls: string;
+  /** 読み上げる名前（aria-label） */
+  label: string;
+  /** 光の中に出す絵（HTML） */
+  pic: string;
+  /** まわりのきらめきを出すか（失ったカードでは出さない） */
+  sparkles?: boolean;
+  /** 見出しの上の小さな字（カードの番号・種類・順位 など。HTML） */
+  no?: string;
+  /** 見出し（HTML） */
+  title: string;
+  /** 見出しの下（効き目の文・女神の台詞の窓。HTML） */
+  below?: string;
+  /** あとにまだポップアップが続くか（ボタンの字を「つぎへ」にする） */
+  more: boolean;
+};
+/** ポップアップを1枚組み立てて開く。閉じたら終わる */
+function gotPop(o: PopParts): Promise<void> {
   const pop = document.createElement('div');
-  pop.className = `m-gotpop news${FX ? '' : ' still'}`;
-  playSe('card');
+  pop.className = `m-gotpop ${o.cls}${FX ? '' : ' still'}`;
+  const rows = [
+    `<div class="m-gotpop-card">
+        <div class="m-gotpop-rays"></div>
+        <div class="m-gotpop-pic">${o.pic}</div>
+        ${o.sparkles === false ? '' : popSparkles()}
+      </div>`,
+    ...(o.no === undefined ? [] : [`<div class="m-gotpop-no">${o.no}</div>`]),
+    `<h2>${o.title}</h2>`,
+    ...(o.below === undefined ? [] : [o.below]),
+    `<button class="big-button" data-pop="ok">${o.more ? 'つぎへ' : 'OK'}</button>`,
+  ];
   pop.innerHTML = `
     <div class="m-gotpop-shade"></div>
-    <div class="m-gotpop-body" role="dialog" aria-label="${esc(news)}">
-      <div class="m-gotpop-card">
-        <div class="m-gotpop-rays"></div>
-        <div class="m-gotpop-pic"><img src="${asset(image)}" alt=""></div>
-        ${popSparkles()}
-      </div>
-      <h2>${esc(news)}</h2>
-      <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>
+    <div class="m-gotpop-body" role="dialog" aria-label="${o.label}">
+      ${rows.join('\n      ')}
     </div>`;
   return openPop(pop);
+}
+const popImg = (file: string) => `<img src="${asset(file)}" alt="">`;
+/** ポップアップの中の、女神のひとこと */
+const popTalk = (mood: Parameters<typeof face>[0], html: string) =>
+  `<div class="window m-talk">${face(mood)}<div class="m-talk-body"><b>女神</b><p>${html}</p></div></div>`;
+
+/** 大きな出来事のポップアップ：横長の絵と見出しだけ（女神の台詞は結果画面のほうで言う） */
+function newsPop({ news, image }: NewsPop, more: boolean): Promise<void> {
+  playSe('card');
+  return gotPop({ cls: 'news', label: esc(news), pic: popImg(image), title: esc(news), more });
 }
 
 /** 倒したあとに応急手当を使ったとき：回復したことを知らせる */
 export function healPop(before: number, after: number): Promise<void> {
-  const pop = document.createElement('div');
-  pop.className = `m-gotpop thing item heal${FX ? '' : ' still'}`;
   playSe('heal');
-  pop.innerHTML = `
-    <div class="m-gotpop-shade"></div>
-    <div class="m-gotpop-body" role="dialog" aria-label="HPが回復した">
-      <div class="m-gotpop-card">
-        <div class="m-gotpop-rays"></div>
-        <div class="m-gotpop-pic"><img src="${asset(ITEMS.firstaid.image)}" alt=""></div>
-        ${popSparkles()}
-      </div>
-      <h2>HPが ${after - before} 回復した！</h2>
-      <p class="m-gotpop-effect">HP ${before} → ${after}</p>
-      <button class="big-button" data-pop="ok">OK</button>
-    </div>`;
-  return openPop(pop);
+  return gotPop({
+    cls: 'thing item heal', label: 'HPが回復した', pic: popImg(ITEMS.firstaid.image),
+    title: `HPが ${after - before} 回復した！`, below: `<p class="m-gotpop-effect">HP ${before} → ${after}</p>`, more: false,
+  });
 }
 
 /** 地下迷宮で拾った道具のカード・手に入れた遺物：絵を光の中から出し、名前と効き目を書く */
 function thingPop(p: ThingPop, more: boolean): Promise<void> {
-  const pop = document.createElement('div');
-  pop.className = `m-gotpop thing ${p.got}${FX ? '' : ' still'}`;
   playSe('card');
   const item = p.got === 'item' ? ITEMS[p.id] : null;
   const it = p.got === 'item' ? ITEMS[p.id] : RELICS[p.id];
-  const kind = item ? `道具のカード・${TIMING_LABEL[item.timing]}` : '遺物・この潜りのあいだだけ効く';
-  pop.innerHTML = `
-    <div class="m-gotpop-shade"></div>
-    <div class="m-gotpop-body" role="dialog" aria-label="${esc(p.title)}">
-      <div class="m-gotpop-card">
-        <div class="m-gotpop-rays"></div>
-        <div class="m-gotpop-pic"><img src="${asset(it.image)}" alt=""></div>
-        ${popSparkles()}
-      </div>
-      <div class="m-gotpop-no">${kind}</div>
-      <h2>${esc(p.title)}</h2>
-      <p class="m-gotpop-effect">${esc(it.effect)}</p>
-      <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>
-    </div>`;
-  return openPop(pop);
+  return gotPop({
+    cls: `thing ${p.got}`, label: esc(p.title), pic: popImg(it.image),
+    no: item ? `道具のカード・${TIMING_LABEL[item.timing]}` : '遺物・この潜りのあいだだけ効く',
+    title: esc(p.title), below: `<p class="m-gotpop-effect">${esc(it.effect)}</p>`, more,
+  });
 }
 
 /** 踏破者の石碑の記録が塗りかわった：石碑の絵と、新しい順位・記録（踏破の画面に記録の更新が出ず、石碑を見に行くまで分からなかった） */
 function stonePop({ stone, was, record }: StonePop, more: boolean): Promise<void> {
-  const pop = document.createElement('div');
-  pop.className = `m-gotpop stone${FX ? '' : ' still'}`;
   playSe('card');
   const title = was === undefined ? '踏破者の石碑に、名前が刻まれた！' : '石碑の記録が塗りかわった！';
-  pop.innerHTML = `
-    <div class="m-gotpop-shade"></div>
-    <div class="m-gotpop-body" role="dialog" aria-label="${title}">
-      <div class="m-gotpop-card">
-        <div class="m-gotpop-rays"></div>
-        <div class="m-gotpop-pic"><img src="${asset('dungeon/stone_tablet.webp')}" alt=""></div>
-        ${popSparkles()}
-      </div>
-      <div class="m-gotpop-no">${stone}位${was !== undefined && was !== stone ? `（${was}位から）` : ''}・${esc(record)}</div>
-      <h2>${title}</h2>
-      <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>
-    </div>`;
-  return openPop(pop);
+  return gotPop({
+    cls: 'stone', label: title, pic: popImg('dungeon/stone_tablet.webp'),
+    no: `${stone}位${was !== undefined && was !== stone ? `（${was}位から）` : ''}・${esc(record)}`, title, more,
+  });
 }
 
 /** 昇格試験を受けられるようになったポップアップ。次のランクの紋章を光の中から大きく打ち出し、ファンファーレで祝う */
 function examPop({ exam, points, bosses, final }: ExamPop, more: boolean): Promise<void> {
-  const pop = document.createElement('div');
-  pop.className = `m-gotpop exam${FX ? '' : ' still'}`;
   playSe('examReady');
-  pop.innerHTML = `
-    <div class="m-gotpop-shade"></div>
-    <div class="m-gotpop-body" role="dialog" aria-label="${exam}ランクの昇格試験を受けられるようになった！">
-      <div class="m-gotpop-card">
-        <div class="m-gotpop-rays"></div>
-        <div class="m-gotpop-pic">${rankEmblem(exam)}</div>
-        ${popSparkles()}
-      </div>
-      <div class="m-gotpop-no">${final ? `貢献度 ${points.toLocaleString()}・最後のルートコーズの条件がそろった！` : bosses ? `貢献度 ${points.toLocaleString()}・ボス ${bosses}体の条件がそろった！` : `貢献度が ${points.toLocaleString()} に届いた！`}</div>
-      <h2>${exam}ランクの昇格試験を<br>受けられるようになった！</h2>
-      <div class="window m-talk">${face('joy')}<div class="m-talk-body"><b>女神</b><p>${pickLine('quest.examReady', QL.EXAM_READY)(exam)}</p></div></div>
-      <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>
-    </div>`;
-  return openPop(pop);
+  return gotPop({
+    cls: 'exam', label: `${exam}ランクの昇格試験を受けられるようになった！`, pic: rankEmblem(exam),
+    no: final ? `貢献度 ${points.toLocaleString()}・最後のルートコーズの条件がそろった！` : bosses ? `貢献度 ${points.toLocaleString()}・ボス ${bosses}体の条件がそろった！` : `貢献度が ${points.toLocaleString()} に届いた！`,
+    title: `${exam}ランクの昇格試験を<br>受けられるようになった！`,
+    below: popTalk('joy', pickLine('quest.examReady', QL.EXAM_READY)(exam)), more,
+  });
 }
 
-/** カード1枚のポップアップ。閉じたら終わる */
+/** カード1枚のポップアップ。女神がひとこと、なぜ手に入ったか（なくしたか）を話す */
 function cardPop({ card: c, mode, picked, say: said }: CardPop, more: boolean): Promise<void> {
   // つながった問題のカードは、どの分野でも同じ文だったので、何本かから選ぶ（28回目）
   const say = said ?? (mode === 'got' && c.kind === 'answer' ? qline('answerCard', QL.ANSWER_CARD)(regionOf(c.genre!).label, c.name) : undefined);
-  const pop = document.createElement('div');
-  pop.className = `m-gotpop ${mode} r${c.rarity}${FX ? '' : ' still'}`;
   if (mode !== 'lost') playSe(cardSound(c.rarity, mode));
   const line = say?.[0] ?? (mode === 'got' ? gotLine(c) : mode === 'kept' ? keptLine(c) : lostLine(c));
   const title = picked ? `「${c.name}」を拾った！` : POP_TITLE[mode](c.name);
-  const sparkles = mode === 'lost' ? '' : popSparkles();
-  pop.innerHTML = `
-    <div class="m-gotpop-shade"></div>
-    <div class="m-gotpop-body" role="dialog" aria-label="${esc(title)}">
-      <div class="m-gotpop-card">
-        <div class="m-gotpop-rays"></div>
-        <div class="m-gotpop-pic"><img src="${asset(c.image!)}" alt=""></div>
-        ${sparkles}
-      </div>
-      <div class="m-gotpop-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span></div>
-      <h2>${esc(title)}</h2>
-      <div class="window m-talk">${face(say?.[1] ?? (mode === 'got' ? gotMood(c) : mode === 'kept' ? 'smile' : 'worry'))}<div class="m-talk-body"><b>女神</b><p>${esc(line)}</p></div></div>
-      <button class="big-button" data-pop="ok">${more ? 'つぎへ' : 'OK'}</button>
-    </div>`;
-  return openPop(pop);
+  return gotPop({
+    cls: `${mode} r${c.rarity}`, label: esc(title), pic: popImg(c.image!), sparkles: mode !== 'lost',
+    no: `${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span>`, title: esc(title),
+    below: popTalk(say?.[1] ?? (mode === 'got' ? gotMood(c) : mode === 'kept' ? 'smile' : 'worry'), esc(line)), more,
+  });
 }

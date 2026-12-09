@@ -4,8 +4,7 @@ import type { QuizQuestion } from './questions';
 import { defaultNet, sendReport, type ReportResult } from './online';
 import { REPORT_TEXT_MAX } from './shared/record';
 import { playSe } from './audio';
-
-const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+import { esc } from './html';
 
 /** 正解を短く：選択肢・2つ選べはその選択肢、並べ替えは順に、組み合わせは組ごと */
 export function correctAnswer(q: QuizQuestion): string {

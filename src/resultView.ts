@@ -1,5 +1,6 @@
 // 戦いの結果の画面と、同じ形の窓（途中で止まっていたところ）。結果の表・連戦の道のり・ボタンの並び
-import { asset, type BattleOutcome } from './battleView';
+import { asset } from './html';
+import type { BattleOutcome } from './battleView';
 import { playMusic, playSe, stopMusic } from './audio';
 import { questionOf } from './pool';
 import type { GenreId } from './questions';
@@ -27,14 +28,26 @@ export const battleResult = (out: BattleOutcome, genre: GenreId) => ({
   genre, won: out.won, points: out.points, answered: out.state.answeredCount, correct: out.state.correctCount,
 });
 
+/** 道具のカードを使う小さいボタン：data-act の名前・ボタンの字・押したときの処理 */
 export type Tool = readonly [string, string, () => void];
+/** 窓のいちばん下に並べるボタン：data-act の名前・ボタンの字・足すクラス（sub など）・押したときの処理 */
 export type Choice = readonly [string, string, string, () => void];
+/** ボタンと道具から、render に渡す handlers を作る */
+export function actHandlers(buttons: readonly Choice[], tools: readonly Tool[] = []): Handlers {
+  const handlers: Handlers = {};
+  for (const [act, , , fn] of buttons) handlers[act] = fn;
+  for (const [act, , fn] of tools) handlers[act] = fn;
+  return handlers;
+}
+/** ボタンの並び。最後の1つ（いちばん押してほしいボタン）に、先にフォーカスを当てる */
+export const choiceRow = (buttons: readonly Choice[], cls = '') =>
+  `<div class="m-accept-buttons${cls ? ` ${cls}` : ''}">${buttons.map(([act, label, c], i) => btn(act, label, `big-button ${c}`, i === buttons.length - 1 ? 'data-focus' : '')).join('')}</div>`;
+/** 道具のカードを使うボタンの並び（無ければ何も出さない） */
+export const toolRow = (tools: readonly Tool[] = []) =>
+  (tools.length ? `<div class="m-tools">${tools.map(([act, label]) => btn(act, label, 'm-tool-btn')).join('')}</div>` : '');
 
 /** 連戦の途中で止まっていたところを見せる画面：見出し・HPと預かり・道のり・決まり・ボタン */
 export function pauseScreen(id: string, o: { bg: string; head: string; stats: Stat[]; path?: string; note: string; line: GoddessLine; tools?: Tool[]; buttons: Choice[] }) {
-  const handlers: Handlers = {};
-  for (const [act, , , fn] of o.buttons) handlers[act] = fn;
-  for (const [act, , fn] of o.tools ?? []) handlers[act] = fn;
   render(id, `
     ${dimBg(o.bg)}
     ${center(`<div class="window m-card m-result-card">
@@ -42,10 +55,10 @@ export function pauseScreen(id: string, o: { bg: string; head: string; stats: St
       <div class="m-result">${statList(o.stats, true)}</div>
       ${o.path ?? ''}
       <p class="m-note">${o.note}</p>
-      ${o.tools?.length ? `<div class="m-tools">${o.tools.map(([act, label]) => btn(act, label, 'm-tool-btn')).join('')}</div>` : ''}
-      <div class="m-accept-buttons">${o.buttons.map(([act, label, cls], i) => btn(act, label, `big-button ${cls}`, i === o.buttons.length - 1 ? 'data-focus' : '')).join('')}</div>
+      ${toolRow(o.tools)}
+      ${choiceRow(o.buttons)}
     </div>`)}
-    ${talk(...o.line)}`, handlers);
+    ${talk(...o.line)}`, actHandlers(o.buttons, o.tools));
 }
 
 /**
@@ -104,16 +117,16 @@ type ResultOpts = {
   /** 表の下に出す、連戦の道のり（routePath で作る） */
   path?: string;
   /** 残りHP（応急手当で回復したときに差し替える）。省略すると戦い終わったときのHP */
+  hp?: number;
   /** 最大HP（地下迷宮のリファクタリングの槌でふえる）。省略すると、その戦いの最大HP */
   maxHp?: number;
-  hp?: number;
   /** 敵を倒して入った賞金（手配書の賞金は out.hunted から足す） */
   bounty?: number;
   /** 手配書の討伐のお知らせを出さない（手配書の1問勝負では、表の賞金の行と同じことになるので） */
   noHuntNote?: boolean;
   /** 道具のカードを使うボタン（いつものボタンの上に小さく並べる） */
-  tools?: (readonly [string, string, () => void])[];
-  buttons: (readonly [string, string, string, () => void])[];
+  tools?: Tool[];
+  buttons: Choice[];
 };
 export function result(out: Fought, o: ResultOpts) {
   const hunt = out.hunted.reduce((n, h) => n + h.bounty, 0);
@@ -138,15 +151,12 @@ export function result(out: Fought, o: ResultOpts) {
     playSe('lose');
   }
   if (money) setTimeout(() => playSe('coin'), 600);
-  const handlers: Handlers = {};
   // この戦いで出た問題を、出た順に（聞き返すボスで同じ問題が2回出たときは、あとの正誤で1つにまとめる）
   const reviewable = [...new Map(out.answers.map(a => [a.id, a])).values()].flatMap(a => {
     const q = questionOf(a.id);
     return q ? [{ question: q, ok: a.correct }] : [];
   });
-  handlers.review = () => openReview(reviewable, 'この戦いで出た問題');
-  for (const [act, , , fn] of o.buttons) handlers[act] = fn;
-  for (const [act, , fn] of o.tools ?? []) handlers[act] = fn;
+  const handlers: Handlers = { review: () => openReview(reviewable, 'この戦いで出た問題'), ...actHandlers(o.buttons, o.tools) };
   render('result', `
     ${dimBg(lastBg)}
     ${center(`<div class="window m-card m-result-card">
@@ -156,9 +166,9 @@ export function result(out: Fought, o: ResultOpts) {
         ${notes.length ? `<div class="m-extra">${notes.map(n => `<div class="m-rankup">${n}</div>`).join('')}</div>` : ''}
       </div>
       ${o.path ?? ''}
-      ${o.tools?.length ? `<div class="m-tools">${o.tools.map(([act, label]) => btn(act, label, 'm-tool-btn')).join('')}</div>` : ''}
+      ${toolRow(o.tools)}
       ${reviewable.length ? btn('review', '出た問題を見直す', 'm-review-open') : ''}
-      <div class="m-accept-buttons">${o.buttons.map(([act, label, cls], i) => btn(act, label, `big-button ${cls}`, i === o.buttons.length - 1 ? 'data-focus' : '')).join('')}</div>
+      ${choiceRow(o.buttons)}
     </div>`, 'm-result-wrap')}
     ${talk(...o.line)}`, handlers, countUpStats);
 }

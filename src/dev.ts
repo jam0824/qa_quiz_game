@@ -14,7 +14,7 @@ import { heardRouteTalk, seeNotes } from './lessons';
 import { COACH, coachLearn, type CoachId } from './coach';
 import { VOID_TALK } from './goddess';
 import { arenaEntry, arenaDebug } from './arenaView';
-import { save, cardPops, persist } from './app';
+import { save, cardPops, persist, QUERY } from './app';
 import { fight, type Fought } from './screen';
 import { voidTalk, basics, license } from './openingView';
 import { guild, howtoBook } from './guildView';
@@ -67,7 +67,7 @@ export const DEV_JUMP: Record<string, () => void> = {
   ...Object.fromEntries(ROOM_IDS.map(r => [`room-${r}`, () => goRoom(openRoom(debugDelve(), r))])),
   // 部屋の1問勝負に、決まった問題を出す（?q=問題のID。画面に収まるかの確認用）
   roomq: () => {
-    const q = questionOf(new URLSearchParams(location.search).get('q') ?? '') ?? ALL_QUESTIONS[0];
+    const q = questionOf(QUERY.get('q') ?? '') ?? ALL_QUESTIONS[0];
     void roomQuiz(debugDelve(), q, { enemy: 'テスト環境の故障', art: wantedArtId(q.id, q.genre), found: '確認用', won: '確認用', miss: '確認用' });
   },
   ...Object.fromEntries((['debt', 'trap', 'pair', 'regression', 'review', 'outage', 'flaky'] as DungeonEvent[]).map(e => [`event-${e}`, () => goRoom({ ...debugDelve(), room: 'event', event: e })])),
@@ -129,13 +129,13 @@ export function devSeed() {
   persist(applyExam(s, true));
   // ?seed=clear：最後のルートコーズまで倒した記録（闘技場の確認用）。賞金はクリアのころの残りに近い 600G
   // （3回目のプレイテストで、地図と持ち枠を買ったあと 765〜1000 残った。そこからクロウのカード 800 を買うと減る）
-  if (new URLSearchParams(location.search).get('seed') === 'clear') {
+  if (QUERY.get('seed') === 'clear') {
     persist({ ...save, rank: 'S', points: 5000, bosses: [...MAIN_REGIONS, 'domain', 'design'] as GenreId[], finalDefeated: true, money: 600, keys: [...save.keys, 'arena'] });
   }
   // ?seed=end：コンプリートの手前（真のエンディングまでの確認用）。8地域を倒し、問題はほぼ全部正解した A ランクの記録。
   // 残すカードは4枚：最後のルートコーズ（No.047）・Sランクの虹の冠章（A→S の試験は最後のルートコーズのあと）・
   // 賢者の塔の正解のカード「対の組み札」（2問とも前回まちがえた）・自動化の工房の2番目の敵のカード（倒したが落ちていない）
-  if (new URLSearchParams(location.search).get('seed') === 'end') {
+  if (QUERY.get('seed') === 'end') {
     const missQs = CARDS.find(c => c.name === '対の組み札')!.questions!;
     const missHunt = 'auto-2';
     const all = ALL_QUESTIONS.filter(q => q.genre !== 'terms');
@@ -162,7 +162,7 @@ export function devSeed() {
   // c：草原・風車・城塞・塔・港町のボスを倒し、水晶の森は鍵だけある。残りは火の山・歯車の町（C で開く）・水晶の森と、古い地図（未購入）。
   // b：さらに火の山・水晶の森を倒し、古い地図で迷宮の6階まで。残りは歯車の町（6地域めで、A の試験と最後のルートコーズの条件）。
   // 倒した地域は、連戦を1回通したくらい（約24問）に答えて8割強が正解。敵のカードは半分ほど落ち、残りは1回外れたことにする
-  const midSeed = ({ c: { rank: 'C', points: 2560, money: 420, extra: [] as GenreId[], keys: [] as KeyId[], dungeon: 0 }, b: { rank: 'B', points: 3260, money: 360, extra: ['tech', 'ai'] as GenreId[], keys: ['map'] as KeyId[], dungeon: 6 } } as const)[new URLSearchParams(location.search).get('seed') as 'c' | 'b'];
+  const midSeed = ({ c: { rank: 'C', points: 2560, money: 420, extra: [] as GenreId[], keys: [] as KeyId[], dungeon: 0 }, b: { rank: 'B', points: 3260, money: 360, extra: ['tech', 'ai'] as GenreId[], keys: ['map'] as KeyId[], dungeon: 6 } } as const)[QUERY.get('seed') as 'c' | 'b'];
   if (midSeed) {
     const beaten: GenreId[] = ['basic', 'agile', 'mgmt', 'design', 'domain', ...midSeed.extra];
     const asked = (g: GenreId) => {

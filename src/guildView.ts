@@ -1,5 +1,5 @@
 // ギルドの画面：名札・メニュー・受付のひと言・遊び方の本
-import { asset } from './battleView';
+import { asset } from './html';
 import { playSe } from './audio';
 import { REGIONS } from './content';
 import { recentAnswered } from './pool';
@@ -187,7 +187,6 @@ export function howtoBook() {
   });
 }
 
-// ===== 見直し（答えた問題と解説を読み返す窓） =====
 /** ギルドの見直しで並べる数。全部の問題を並べると答えの一覧を読むだけになり、クイズで思い出す手間が無くなるので、最近の分だけにする */
 const REVIEW_COUNT = 30;
 

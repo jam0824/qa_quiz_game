@@ -20,7 +20,9 @@ function setInBattle(on: boolean) {
   game.classList.toggle('in-battle', on);
   for (const id of ['field', 'hud']) document.getElementById(id)!.inert = !on;
 }
+/** 画面が変わるときは黒（白い空間・昇格・エンディングは白）の幕でフェードする */
 export const transition = createTransition(document.getElementById('curtain')!, { enabled: () => FX });
+/** いま出している画面の ID（戦闘の中は 'battle'） */
 export let currentScreen: string | undefined;
 
 export type Handlers = Record<string, (el: HTMLElement) => void>;
@@ -138,9 +140,9 @@ export async function fight(o: BattleOptions): Promise<Fought> {
   return { ...out, hunted: paid.hunted };
 }
 
-/** ブックの上に重ねる窓を出す。外側を押すか Esc で閉じる。data-pop の付いたボタンを押すと、窓を閉じてから handlers の同じ名前の関数を呼ぶ */
 /** 開いている重ねる窓を閉じる（後ろの画面の inert を戻す）。窓を開いたまま次の窓を開くときにも使う */
 export let closeOverlay: (() => void) | null = null;
+/** いまの画面の上に重ねる窓を出す。外側を押すか Esc で閉じる。data-pop の付いたボタンを押すと、窓を閉じてから handlers の同じ名前の関数を呼ぶ */
 export function overlay(html: string, cls: string, handlers: Record<string, () => void> = {}) {
   closeOverlay?.();
   screen.querySelector('.m-cardpop')?.remove();

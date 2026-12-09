@@ -1,5 +1,6 @@
 // 画面の部品（HTML の文字列を返す小さな関数）：ボタン・会話の窓・立ち絵・ランクの札・道具のカード など
-import { asset, esc } from './battleView';
+import { asset, esc } from './html';
+import { VOWS, VOW_IDS, type VowId } from './battle';
 import { audioOn } from './audio';
 import type { Region } from './content';
 import { MAX_HP, type Rank } from './progress';
@@ -7,6 +8,9 @@ import { ITEMS, type ItemId, type ItemTiming } from './items';
 import { CLERK_FACES, CLERK_STANDS, FACE_ICONS, GODDESS_STANDS, MARKS, RANK_EMBLEMS, UI_ART, type ClerkLine, type ClerkMood } from './uiArt';
 import type { Mood } from './goddess';
 import { FX, save } from './app';
+
+/** 縦持ちのスマホ（CSS の縦持ちの決まりと同じ境目）。横長と縦長の2枚ある絵を選ぶのに使う */
+export const PORTRAIT = '(max-aspect-ratio: 4/5)';
 
 // ===== 部品 =====
 export const btn = (act: string, label: string, cls = 'big-button', extra = '') => `<button class="${cls}" data-act="${act}" ${extra}>${label}</button>`;
@@ -64,9 +68,9 @@ export const coin = () => `<img class="m-coin" src="${asset(UI_ART.coin)}" alt="
 /** 文の横に置く小さな記号（鍵・王冠など）。字だけで意味が通らない所には alt で読み上げる言葉を付ける */
 export const mark = (name: keyof typeof MARKS, alt = '') => `<img class="m-mark" src="${asset(MARKS[name])}" alt="${alt}">`;
 
-// ===== 2〜4 オープニング（不幸な死 → 白い空間で女神が謝り、世界とお願いを話す → 到着） =====
 /** オープニングの話を飛ばして、町に着いたところへ進むボタン（右上） */
 export const skipBtn = () => `<button class="m-skip" data-act="skip">スキップ</button>`;
+/** 地域の難しさの札（入門・中級・上級・用語）の色を決めるクラス（lv-easy など） */
 export const LEVEL_CLASS: Record<Region['level'], string> = { 入門: 'easy', 中級: 'mid', 上級: 'hard', 用語: 'word' };
 
 // ===== 道具のカード（交換所・持ち物） =====
@@ -77,13 +81,19 @@ const TIMING_TAG: Record<ItemTiming, string> = { battle: '戦闘中', between: '
 export const itemCard = (id: ItemId, attrs = '', tag: 'div' | 'button' = 'div', cls = '') =>
   `<${tag} class="m-item t-${ITEMS[id].timing} ${cls}" title="${esc(ITEMS[id].effect)}" ${attrs}><img src="${asset(ITEMS[id].image)}" alt=""><b${ITEMS[id].name.length > 5 ? ' class="long"' : ''}>${ITEMS[id].name}</b><small>${TIMING_TAG[ITEMS[id].timing]}</small></${tag}>`;
 
+/** 誓約を選ぶボタンの並び（地域の連戦の出発の画面と、地下迷宮の入口）。chosen は選んでいる誓約 */
+export const vowList = (chosen: readonly VowId[]) =>
+  `<div class="m-vow-list">${VOW_IDS.map(v => `<button class="m-vow${chosen.includes(v) ? ' on' : ''}" data-act="vow" data-vow="${v}" aria-pressed="${chosen.includes(v)}"><b>${VOWS[v].name}</b>${VOWS[v].note ? `<small>${VOWS[v].note}</small>` : ''}</button>`).join('')}</div>`;
+/** 押して選ぶ・もう一度押して外す：list に x があれば外し、無ければ足したものを返す */
+export const toggled = <T>(list: readonly T[], x: T): T[] => (list.includes(x) ? list.filter(y => y !== x) : [...list, x]);
+
 /** 連戦の前に見せる持ち物（持ち枠のカード）。呼び方はギルドのメニューの「持ち物」にそろえる */
 export const handStrip = () => `
   <div class="m-hand"><span class="m-hand-label">持ち物 ${save.items.length} / ${save.slots}</span>${save.items.map(id => `<img src="${asset(ITEMS[id].image)}" alt="${ITEMS[id].name}" title="${ITEMS[id].name}">`).join('')}</div>`;
 
-// ===== 21 コレクションブック =====
+/** カードの番号の書き方（No.001） */
 export const NO = (no: number) => `No.${String(no).padStart(3, '0')}`;
 // 音のオン・オフのボタン（タイトルの隅とギルドの名札にある）。スピーカーの絵だけの丸いボタンで、いまの状態は絵と aria-pressed で示す。
-// どの画面でも同じ動きなので、まとめて受ける
+// どの画面でも同じ動きなので、押したときの処理は main.ts でまとめて受ける
 export const soundIcon = () => mark(audioOn() ? 'soundOn' : 'soundOff');
 export const soundBtn = () => `<button class="m-sound" type="button" aria-label="音" title="音のオン・オフ" aria-pressed="${audioOn()}">${soundIcon()}</button>`;

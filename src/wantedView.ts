@@ -1,6 +1,6 @@
 // 掲示板：手配書（指名手配バグ）の討伐と、特別依頼
 import { DEFAULT_CONFIG } from './battle';
-import { asset, esc } from './battleView';
+import { asset, esc } from './html';
 import { enemyArt, wantedArtId } from './enemyArt';
 import { regionOf } from './content';
 import { questionOf } from './pool';

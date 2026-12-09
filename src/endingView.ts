@@ -1,17 +1,15 @@
 // エンディングの画面（src/ending.ts の台本を、押すたびに1つずつ進める）とスタッフロール
-import { asset, esc } from './battleView';
+import { asset, esc } from './html';
 import { CARDS } from './cards';
 import { GODDESS_STANDS, UI_ART } from './uiArt';
 import type { Mood } from './goddess';
 import { debugBosses, normalEnding, staffRoll, trueEnding, type EndingStep, type Picture, type Prevention } from './ending';
 import { screen, save, persist } from './app';
 import { type Handlers, render } from './screen';
-import { dimBg, clerkStand, clerk, talk, center, backBtn, tapNext, btn, goddessStand, playerName, skipBtn } from './parts';
+import { dimBg, clerkStand, clerk, talk, center, backBtn, tapNext, btn, goddessStand, playerName, skipBtn, PORTRAIT } from './parts';
 import { title } from './openingView';
 import { guild } from './guildView';
 
-/** 縦持ちのスマホ。イベント絵を縦長の絵に替える（CSS の縦持ちの決まりと同じ境目） */
-const PORTRAIT = '(max-aspect-ratio: 4/5)';
 const cgFile = (image: string, tall = matchMedia(PORTRAIT).matches) => `${image}_${tall ? 'tall' : 'wide'}.webp`;
 /** エンディングの後ろの絵。イベント絵は横長と縦長の2枚あり、画面の形で選ぶ */
 const endingPic = (p: Picture) => p.kind === 'cg'

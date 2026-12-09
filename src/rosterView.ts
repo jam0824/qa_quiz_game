@@ -1,5 +1,5 @@
 // ギルド名簿の画面と、名簿・石碑に並べる行（自分とほかの転生者）
-import { esc } from './battleView';
+import { esc } from './html';
 import { collectionRate } from './cards';
 import { OTHERS, rosterRows, rosterTop, type Member, type RosterTab } from './roster';
 import { boardOthers, defaultNet, meState, refreshBoard, setShare } from './online';
@@ -17,12 +17,12 @@ const meWithDungeon = (): Member => {
 };
 export const dungeonRecord = (m: Member) => (m.dungeon ? `${m.dungeon.vows ? `誓約${m.dungeon.vows}つ` : '誓約なし'}・主を${m.dungeon.lordQ}問` : '');
 
-/** 石碑の並び：踏破した転生者と自分（誓約が多いほど上、同じなら迷宮の主を早く倒したほど上） */
 /**
  * 名簿と石碑に並べるほかの転生者：決まった顔ぶれ（NPC）に、置き場から取った本物の転生者を混ぜる。
  * NPC は消さない（遊ぶ人が少ないうちに名簿がほぼ空になり、自分がすぐ1位になるため。docs/backend.md）
  */
 const others = (): Member[] => [...OTHERS, ...boardOthers()];
+/** 石碑の並び：踏破した転生者と自分（誓約が多いほど上、同じなら迷宮の主を早く倒したほど上） */
 export const stoneRows = () => rosterRows('dungeon', others(), meWithDungeon(), collectionRate(save).total).map((member, i) => ({ no: i + 1, member }));
 
 // ===== 16 ギルド名簿 =====

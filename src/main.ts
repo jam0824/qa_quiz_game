@@ -1,22 +1,19 @@
-// 入口：枠の素材を CSS へ渡し、闘技場をつなぎ、キーの決まりを入れて、絵を読んでからタイトル（または確認用の画面）を出す。
+// 入口：枠の素材を CSS へ渡し、キーの決まりを入れて、絵を読んでからタイトル（または確認用の画面）を出す。
 // 画面の流れ：タイトル → オープニング → チュートリアル → ギルドを中心にクエスト・昇格試験・ボス → エンディング（画面ごとのファイルは *View.ts）
 // 見出し・ボタン・数字の書体（M PLUS Rounded 1c の ExtraBold）。日本語は文字の範囲ごとに分かれていて、画面で使う字のぶんだけ読み込まれる
 import '@fontsource/m-plus-rounded-1c/800.css';
-import { asset, BATTLE_IMAGES } from './battleView';
+import { asset } from './html';
+import { BATTLE_IMAGES } from './battleView';
 import { audioOn, audioPrefs, audioPrefsForQuery, installAudioUnlock, playSe, setAudioPrefs, toggleAudio } from './audio';
 import { REGIONS, DUNGEON_BG, DUNGEON_PLACE_BG, FINAL_BG } from './content';
-import { openToPlayer } from './forms';
-import { recordAnswers, countAnswers, loadSave } from './progress';
+import { loadSave } from './progress';
 import { FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, STAT_ICONS, UI_ART } from './uiArt';
 import { VOID_TALK } from './goddess';
 import { DIGITS, DIGIT_COLORS, WORD_ART, digitArt } from './wordArt';
-import { defaultNet, fetchGhosts, syncRecord } from './online';
-import { installArena } from './arenaView';
-import { save, persist, FX, screen, game } from './app';
-import { render, currentScreen, showBattle, transition } from './screen';
+import { QUERY, screen, game } from './app';
+import { transition } from './screen';
 import { soundIcon } from './parts';
 import { title } from './openingView';
-import { guild } from './guildView';
 import { mapArt } from './mapView';
 import { devSeed, DEV_JUMP } from './dev';
 
@@ -38,24 +35,6 @@ const UI_IMAGES = {
 // 変数の url() は、使う側の CSS ファイル（ビルド後は static/ の中）からの相対で読まれるので、ページを基準にした絶対の URL にして渡す
 for (const [name, file] of Object.entries(UI_IMAGES)) document.documentElement.style.setProperty(name, `url("${new URL(asset(file), document.baseURI).href}")`);
 
-// ===== 闘技場（src/arenaView.ts）。大会の問題は戦闘の画面で出し、答えは記録に残す（習得率・まだ答えていない問題を先に出す順に使う） =====
-installArena({
-  render: (id, html, handlers = {}, onShown) => render(id, html, handlers, onShown),
-  save: () => save,
-  persist: s => persist(s),
-  toGuild: () => guild(),
-  fx: () => FX,
-  allow: q => openToPlayer(save, q),
-  ghosts: (league, questions, seed) => fetchGhosts(league, questions, seed),
-  sync: () => void syncRecord(save),
-  online: () => !!defaultNet().api,
-  screen: () => currentScreen,
-  fight: async o => {
-    const out = await showBattle(o);
-    persist(countAnswers(recordAnswers(save, out.answers), out.answers));
-    return out;
-  },
-});
 // 画像を読み込んでから始める
 function preload() {
   const names = [
@@ -74,7 +53,7 @@ function preload() {
     font,
   ]);
 }
-if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) devSeed();
+if (import.meta.env.DEV && QUERY.has('seed')) devSeed();
 // プレイテスト（?fx=off で開く）では音を鳴らさない
 {
   const prefs = audioPrefs();

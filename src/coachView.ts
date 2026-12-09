@@ -1,8 +1,9 @@
 // その場の案内の画面：指す物だけを明るく残してほかを暗くし、横に女神の顔と1行の吹き出しを出す。
 // 画面のどこを押しても次へ（Enter・スペース・→ でも）。右上の「とばす」（Esc）で残りを飛ばす。押す所は縛らない（docs/teach_in_place.md）
 import { COACH, type CoachId } from './coach';
+import { asset } from './html';
 
-const face = (mood: string) => `${import.meta.env.BASE_URL}assets/face_goddess_${mood}.webp`;
+const face = (mood: string) => asset(`face_goddess_${mood}.webp`);
 
 /** 指す物が画面に出ているか（隠れている物を指すと、暗い所に光の枠だけが浮く） */
 function visibleTarget(sel: string | null): HTMLElement | null | undefined {
