@@ -1,6 +1,7 @@
 // 戦闘の画面。runBattle で始め、決着がつくと結果を返す
 import {
   createBattle,
+  forecast,
   answerQuestion,
   timeoutQuestion,
   proceed,
@@ -781,6 +782,12 @@ async function coachAt(scenes: CoachScene[]) {
 
 /** 作戦のボタンの説明。背水を使ったら、守る・攻めるはその1問だけの効き目に書き換える */
 function tacticNote(id: Tactic): string {
+  // 予告が見えていれば、受けるダメージを数字で出す（38回目のプレイテストで、「反撃4倍」の言葉だけでは、攻めて正解して80受けることが読めなかった）
+  const f = state && !state.lastStand ? forecast(state, id) : null;
+  if (f) {
+    const deal = id === 'guard' ? '攻撃3/4・' : id === 'attack' ? `攻撃${TACTICS.attack.deal}倍・` : '';
+    return `${deal}反撃${f.counter ? ` −${f.counter}` : 'なし'}・ミス −${f.miss}`;
+  }
   // 最後のルートコーズの第2形態では、攻めると正解しても反撃が重い
   const heavier = state?.config.phase2?.attackCounter;
   if (id === 'attack' && heavier && state?.awakenAt !== undefined && !state.lastStand) return `与えるダメージ${TACTICS.attack.deal}倍・反撃${TACTICS.attack.counter * heavier}倍・ミス${TACTICS.attack.take}倍`;

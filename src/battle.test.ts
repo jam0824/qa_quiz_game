@@ -25,6 +25,7 @@ import {
   snapshotBattle,
   restoreBattle,
   DEFAULT_CONFIG,
+  forecast,
   type IntentId,
   type BattleConfig,
   type BossRule,
@@ -577,6 +578,39 @@ describe('敵の予告', () => {
     const shown = Array.from({ length: 40 }, (_, i) => createBattle([q], { ...config, intents: true }, fixedRng(i / 40)).current);
     expect(shown.find(p => p.intent === 'rush')!.paceLimit).toBe(shrunk(q, 0.6));
     expect(shown.find(p => p.intent === 'strike')!.paceLimit).toBe(plainLimit(q));
+  });
+});
+
+describe('作戦のボタンに出す、受けるダメージの見込み（38回目のプレイテスト）', () => {
+  const qs = [choiceQ('1'), choiceQ('2')];
+  it('予告が見えていれば、作戦ごとに「正解しても受ける反撃」と「まちがえたときのダメージ」を出す', () => {
+    const s = withIntent(start(qs, { intents: true, enemyAttack: 20 }), 'strike');
+    expect(forecast(s, 'guard')).toEqual({ counter: 2, miss: 10 });
+    expect(forecast(s, 'normal')).toEqual({ counter: 4, miss: 20 });
+    expect(forecast(s, 'attack')).toEqual({ counter: 8, miss: 40 });
+    // 身構える：正解なら反撃は来ない
+    expect(forecast(withIntent(s, 'guard'), 'attack')).toEqual({ counter: 0, miss: 40 });
+  });
+
+  it('出した見込みは、答えたときに実際に受けるダメージと同じ', () => {
+    const s = withIntent(start(qs, { intents: true, enemyAttack: 30, enemyMaxHp: 1000 }), 'heavy');
+    for (const t of ['guard', 'normal', 'attack'] as const) {
+      const f = forecast(s, t)!;
+      expect(answerCorrectly(chooseTactic(s, t)).lastResult!.damageToPlayer, t).toBe(f.counter);
+      expect(answerWrongly(chooseTactic(s, t)).lastResult!.damageToPlayer, t).toBe(f.miss);
+    }
+  });
+
+  it('予告が見えないとき・予告の無い戦いでは出さない', () => {
+    expect(forecast(withIntent(start(qs, { intents: true }), 'strike', 'unknown'), 'attack')).toBeNull();
+    expect(forecast(start(qs, { intents: false }), 'attack')).toBeNull();
+  });
+
+  it('最後のルートコーズの第2形態で攻めると、反撃の見込みも重くなる', () => {
+    const s = proceed(answerCorrectly(start(qs, { intents: true, enemyMaxHp: 10, playerMaxHp: 1000, phase2: { hp: 500, heal: 0, rules: ['hidden'], attack: 40, attackCounter: 2 } })));
+    const p2 = withIntent({ ...s, current: { ...s.current, rule: 'armor' } }, 'strike');
+    expect(forecast(p2, 'normal')).toEqual({ counter: 8, miss: 40 });
+    expect(forecast(p2, 'attack')).toEqual({ counter: 32, miss: 80 });
   });
 });
 

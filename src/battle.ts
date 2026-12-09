@@ -524,7 +524,8 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   const lied = shown !== 'unknown' && shown !== state.current.intent;
   if (!correct) {
     // 時間切れは答えていないので、作戦では増えも減りもしない
-    const { damage: damageToPlayer, heldOn } = holdOn(state, c.exam ? 0 : Math.round(c.enemyAttack * (timedOut ? 1 : tactic.take) * intent.take * takeRate(c)));
+    // 時間切れは作戦の倍率を使わない（ふつうと同じ）
+    const { damage: damageToPlayer, heldOn } = holdOn(state, c.exam ? 0 : damageOf(state, timedOut ? 'normal' : state.tactic, state.current.intent).miss);
     // まちがえると自動で直って回復するボス
     const regen = rule === 'regen' && state.enemyHp > 0 ? Math.min(REGEN_HP, c.enemyMaxHp - state.enemyHp) : 0;
     // 聞き返すボス：まちがえた問題を、1問はさんでもう一度出す（山が空なら、作り直した山に入れる）
@@ -567,8 +568,7 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   // 敵は予告どおりに動く：倒しきれなければ反撃が来る（起き上がったときは来ない）。
   // 正解したターンの反撃でHPが尽きたら「力尽きた」。まちがい・時間切れで倒れたのとは区別する（連戦では持ち帰れる）
   // 遺物「テストハーネス」：その戦いの最初の1問は反撃を受けない
-  const attackCounter = c.phase2?.attackCounter && state.awakenAt !== undefined && state.tactic === 'attack' ? c.phase2.attackCounter : 1;
-  const wouldCounter = c.intents && enemyHp > 0 && !revived && !awakened ? Math.round(c.enemyAttack * intent.counter * tactic.counter * attackCounter * takeRate(c)) : 0;
+  const wouldCounter = c.intents && enemyHp > 0 && !revived && !awakened ? damageOf(state, state.tactic, state.current.intent).counter : 0;
   const harnessed = !!c.relics?.harness && state.answeredCount === 0 && wouldCounter > 0;
   const counter = harnessed ? 0 : wouldCounter;
   // 難問に正解したら、反撃より先に回復する（満タンは超えない）
@@ -619,6 +619,34 @@ export function useLastStand(state: BattleState): BattleState {
 }
 
 /** 背水で守っていて、HPが尽きるダメージなら、HP1が残るように減らす。hp はダメージを受ける前のHP */
+/**
+ * 作戦と敵の行動から、正解しても受ける反撃（counter）と、まちがえたときに受けるダメージ（miss）。
+ * 答えたとき（resolve）と、作戦のボタンに出す見込み（forecast）で同じ式を使う
+ */
+function damageOf(state: BattleState, tactic: Tactic, intentId: IntentId): { counter: number; miss: number } {
+  const c = state.config;
+  const t = TACTICS[tactic];
+  const i = INTENTS[intentId];
+  // 最後のルートコーズの第2形態は、攻めると正解しても反撃が重い
+  const heavier = c.phase2?.attackCounter && state.awakenAt !== undefined && tactic === 'attack' ? c.phase2.attackCounter : 1;
+  return {
+    counter: c.intents ? Math.round(c.enemyAttack * i.counter * t.counter * heavier * takeRate(c)) : 0,
+    miss: Math.round(c.enemyAttack * t.take * i.take * takeRate(c)),
+  };
+}
+
+/**
+ * 作戦のボタンに出す、受けるダメージの見込み（予告どおりなら）。予告が見えないとき・予告の無い戦いでは null。
+ * 38回目のプレイテストで、「反撃4倍」「正解しても敵が少し反撃」の言葉だけでは、攻めて正解して80受けることが読めなかった
+ */
+export function forecast(state: BattleState, tactic: Tactic): { counter: number; miss: number } | null {
+  const shown = state.current.shownIntent;
+  if (!state.config.intents || shown === 'unknown') return null;
+  const d = damageOf(state, tactic, shown);
+  // 遺物「テストハーネス」：その戦いの最初の1問は反撃を受けない
+  return state.config.relics?.harness && state.answeredCount === 0 ? { ...d, counter: 0 } : d;
+}
+
 function holdOn(state: BattleState, damage: number, hp = state.playerHp): { damage: number; heldOn: boolean } {
   const held = !!state.lastStand && state.tactic === 'guard' && hp > 0 && damage >= hp;
   return held ? { damage: hp - 1, heldOn: true } : { damage, heldOn: false };
