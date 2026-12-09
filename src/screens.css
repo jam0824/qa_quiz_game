@@ -704,6 +704,9 @@
   /* 紙だけを見せるときは、会話の窓のぶん上に寄せない（12行の紙の見出しが画面の上で切れていた。34回目のプレイテスト） */
   .m-center:not(.m-doc-behind):has(> .m-prevention) { padding: 2% 0; }
   .m-prevention { padding: .7em 1em .8em; }
+  /* 束を開けた画面も会話の窓が無いので、下に寄せる余白を取らない（新しいカードの効き目を並べると 317×625 で上が切れた）。
+     それでも入りきらないとき（効き目の長いカードが3枚出て、持ち枠が6枠以上）は、上をそろえて画面を上下に流す */
+  .m-center:has(> .m-arrange) { padding: 1.5% 0; overflow-y: auto; align-items: safe center; }
   /* 「10.」〜「12.」の番号が紙の左の枠にかからないよう、番号の幅を2桁ぶん取る。かっこ書きは小さくしすぎない */
   .m-prevention ol { padding-left: 2em; }
   .m-center:not(.m-doc-behind) > .m-prevention { font-size: 1.05em; }
@@ -735,8 +738,10 @@
   [data-screen="map"] { background-size: auto 60%; }
   .m-mapscroll { width: auto; right: 0; top: 9%; bottom: auto; height: 62%; display: block; overflow-x: auto; overflow-y: hidden; }
   .m-map { height: 100%; width: auto; }
-  /* 地図の左右の端：画面の外にある場所の数。押すとその向きへ流す（main.ts の mapMore） */
-  .m-map-more { top: calc(9% + 31%); transform: translateY(-50%); z-index: 5; padding: .45em .7em; font: inherit; font-size: .9em; font-weight: 900; color: #fff3a8; background: rgba(42, 26, 12, .82); border: 2px solid #dcb04e; cursor: pointer; }
+  /* 地図の左右の端：画面の外にある場所の数。押すとその向きへ流す（main.ts の mapMore）。
+     札は地図の高さの 70% より上にしか無いので、その下の帯（地図の 85% の高さ）に置く。地図の真ん中に置いていたころは、
+     端に来た地域の札に重なって「ボスまだ」が読めなかった（39回目のプレイテスト） */
+  .m-map-more { top: calc(9% + 62% * .85); transform: translateY(-50%); z-index: 5; padding: .45em .7em; font: inherit; font-size: .9em; font-weight: 900; color: #fff3a8; background: rgba(42, 26, 12, .82); border: 2px solid #dcb04e; cursor: pointer; }
   .m-map-more.left { left: 0; border-left: 0; border-radius: 0 999px 999px 0; }
   .m-map-more.right { right: 0; border-right: 0; border-radius: 999px 0 0 999px; }
   .m-map-more[hidden] { display: none; }
@@ -968,7 +973,16 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-arr-detail .m-item-when { margin-right: .5em; }
 .m-arr-label { margin: .4em 0 .2em; text-align: left; font-weight: 900; color: #1f5a4c; font-size: .9em; }
 .m-arr-row { display: grid; gap: .5em; }
-.m-arr-tray { grid-template-columns: repeat(3, 5em); justify-content: center; }
+/* 新しいカードは縦に並べ、カードの右に名前・使うとき・効き目を書く。名前と使うときは右の文にあるので、カードは絵だけにする */
+.m-arr-tray { grid-template-columns: minmax(0, 1fr); gap: .35em; }
+.m-tray-item { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); gap: .7em; align-items: center; text-align: left; }
+.m-arr-tray .m-item b, .m-arr-tray .m-item small { display: none; }
+.m-arr-tray .m-spot { aspect-ratio: 1; }
+.m-arr-tray .m-item { align-content: center; padding: .25em; }
+.m-arr-label > span { font-weight: 700; color: var(--ink); }
+.m-tray-effect { margin: 0; font-weight: 700; line-height: 1.35; }
+.m-tray-effect b { margin-right: .4em; }
+.m-tray-effect .m-item-when { margin-right: .5em; }
 /* 持ち枠は狭いので、長い名前（スナップショット）が枠からはみ出さないよう字を小さくする */
 .m-arr-slots .m-item b { font-size: .72em; }
 .m-arr-slots { grid-template-columns: repeat(8, minmax(0, 1fr)); }
@@ -1118,8 +1132,9 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
   .m-shop-peek { margin-left: 0; }
   .m-items { grid-template-columns: 1fr; }
   .m-arrange { padding: .6em .8em .9em; }
-  .m-arr-slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .m-arr-tray { grid-template-columns: repeat(3, 5em); }
+  /* 持ち枠は5列にし、開いていない枠は出さない（新しいカードの効き目を並べたぶん、持ち枠5枠のときは1行に収める） */
+  .m-arr-slots { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .35em; }
+  .m-arr-slots .m-spot.locked { display: none; }
   .m-wanted { top: 10%; }
   /* 縦長の画面では、手配書を1枚ずつ縦に並べる */
   .m-posters { grid-template-columns: min(68%, 15em); justify-content: center; row-gap: 2.4em; padding: .4em 0 0; }

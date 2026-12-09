@@ -627,21 +627,25 @@ button { font: inherit; color: inherit; }
   .ox-mark { height: 84%; }
   .answers.window.match { grid-template-columns: 1fr; }
   /* 組み合わせは項目が多いので、戦場を縮めて答えの欄を広げる（モンスターの絵より答えを読むほうが大事）。
-     6組で3行になる項目が枠からはみ出さないよう、時計が入る18%まで縮める（26%では 317幅で項目が 33px しかなく、3行に 40px 要った。37回目のプレイテスト） */
-  .game:has(.answers.match:not(.feedback)) { --battle: 18%; }
+     6組で3行になる項目が枠からはみ出さないよう、18%まで縮めた（26%では 317幅で項目が 33px しかなく、3行に 40px 要った。37回目のプレイテスト）。
+     317幅でも字を 13px にするため、さらに時計が入る 12% まで縮め、答えの欄の余白を詰める（18% で字が 11px だった。39回目のプレイテスト） */
+  .game:has(.answers.match:not(.feedback)) { --battle: 12%; --battle-min: 12%; }
+  .answers.window.match { padding: 4px; }
   /* 並べ替えも項目が多いので、戦場を縮めて答えの欄を広げる */
   .game:has(.answers.order:not(.feedback)) { --battle: 30%; }
   /* 「2つ選べ」は選択肢5つと「決める」が並ぶので、同じく答えの欄を広げる */
   /* 「決める」は指で押せる 44px 以上、ボタンの間は 8px 以上にし、戦場を縮めて選択肢に高さを回す（317幅で選択肢 40px・「決める」33px・間 6px だった。
      36回目のプレイテスト。モンスターの絵より答えを押せるほうが大事）。略語の注が長い問題では、時計が入る 12% まで戦場を縮める。
      選択肢は入る高さに合わせて縮める（最低の高さを決めると、略語の注が長い問題で「決める」が画面の外に出た） */
-  .game:has(.answers.multi:not(.feedback)) { --battle: 20%; --battle-min: 12%; }
+  /* 選択肢の字を 14px にするため、はじめから時計が入る 12% まで縮める（20% で 317幅の字が 12px・高さ 39px だった。39回目のプレイテスト） */
+  .game:has(.answers.multi:not(.feedback)) { --battle: 12%; --battle-min: 12%; }
+  .answers.window.multi .choice:not(.decide) { font-size: max(14px, 1.05em); }
   /* 縦持ちでは1列に並べ、「決める」は1行の高さにして、残りを選択肢に回す */
   .answers.window.multi { grid-template-rows: repeat(5, minmax(0, 1fr)) auto; gap: max(8px, .5em); }
   .answers.window.multi .choice.decide { min-height: 44px; }
   .game:has(.answers.feedback) { --battle: 26%; }
   .match { column-gap: 1.1em; grid-template-columns: minmax(var(--col-min-0, 0px), var(--col-fr-0, .85fr)) minmax(var(--col-min-1, 0px), var(--col-fr-1, 1.4fr)); }
-  .match-item { font-size: max(11px, .8em); padding: .15em .4em; }
+  .match-item, .match-item.long { font-size: max(13px, .8em); padding: .15em .4em; line-height: 1.12; }
   .panel-row:has(.answers.match:not(.feedback)), .panel-row:has(.answers.multi:not(.feedback)) { grid-template-columns: minmax(0, 1fr); }
   /* 解説のあとの「次へ」は毎問押すので、指で押しやすい高さにする */
   .answers.window.feedback .next { min-height: 48px; font-size: 1.1em; }

@@ -183,7 +183,9 @@ export const FINAL_PHASE2 = {
   // はじめは1問で減らせるHPを30までにしたが、攻めても速くならず痛いだけになった（37回目）ので外した。
   // 試算では、全問正解で攻め続ける人は 7.5問・いちばん減ったHP 53、予告を見て身構えるのときだけ攻める人は 8.8問・64。ふつうの人の勝率は 21→14%
   attackCounter: 2,
-  rules: REGIONS.map(r => r.boss.rule).filter(rule => rule !== 'revive'),
+  // 地域の順に使うが、「まちがえると回復」を先頭にする。地域の順のままだと1問目がいつも「予告が見えない」で、
+  // 本当の姿の説明で「予告を見て」と言った直後なのに予告もダメージの数字も出なかった（39回目のプレイテスト）
+  rules: ((rules: BossRule[]) => ['regen' as BossRule, ...rules.filter(rule => rule !== 'regen')])(REGIONS.map(r => r.boss.rule).filter(rule => rule !== 'revive')),
   /** ルール → その技を持つ地域のルートコーズの名前（「計画は頭の中」）。戦闘の札に出す */
   from: Object.fromEntries(REGIONS.filter(r => r.boss.rule !== 'revive').map(r => [r.boss.rule, r.boss.name.replace(/^ルートコーズの「(.+)」$/, '$1')])) as Partial<Record<BossRule, string>>,
 };

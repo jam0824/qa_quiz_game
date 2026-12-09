@@ -176,11 +176,14 @@ describe('連戦の中で、敵が進むほど難しい問題を出す', () => {
 const MAX_HP_FOR_TEST = 100;
 
 describe('戦闘の強さ', () => {
-  it('最後のルートコーズは第2形態を持ち、地域のルートコーズの技（起き上がりを除く8つ）を地域の順に使う', () => {
+  it('最後のルートコーズは第2形態を持ち、地域のルートコーズの技（起き上がりを除く8つ）を1つずつ使う。1問目は予告が見える技（本当の姿の説明で「予告を見て」と言った直後なので。39回目のプレイテスト）', () => {
     const p2 = battleConfigFor('final').phase2!;
     const rules = REGIONS.map(r => r.boss.rule).filter(r => r !== 'revive');
-    expect(p2.rules).toEqual(rules);
+    expect([...p2.rules].sort()).toEqual([...rules].sort());
     expect(rules).toHaveLength(8);
+    expect(p2.rules[0]).not.toBe('hidden');
+    // 予告を伏せる技も、第2形態が3〜5問で終わる人に一度は出るよう、早めに置く
+    expect(p2.rules.indexOf('hidden')).toBeLessThan(3);
     expect(p2.hp).toBeGreaterThan(battleConfigFor('final').enemyMaxHp);
     // 札に出す元のボスの名前は「ルートコーズの」を外した名前
     expect(FINAL_PHASE2.from.hidden).toBe('計画は頭の中');
@@ -449,5 +452,11 @@ describe('見直し（最近答えた問題）', () => {
 
   it('答えた問題が無ければ空', () => {
     expect(recentAnswered({}, 30)).toEqual([]);
+  });
+});
+
+describe('世界地図の札の位置', () => {
+  it('地域の札は地図の高さの 70% より上に置く（スマホの左右の矢印を、その下の帯に出しているので）', () => {
+    for (const r of REGIONS) expect(r.y, r.genre).toBeLessThanOrEqual(70);
   });
 });

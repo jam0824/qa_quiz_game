@@ -1878,6 +1878,9 @@ function shop(line = pick(SHOP_LINES)) {
  * @param fresh 開けた直後だけ渡す。置き場があれば置き場の全部を、無ければ持ち枠のこの番号の枠のカードを、めくって出す
  * @param sel 押して効き目を見ているカードの場所
  */
+/** 束の画面に出す、カードの名前・使うとき・効き目。同じカードが2枚目からは、効き目の代わりに「上と同じ」と書く（317幅で画面に収めるため） */
+const effectLine = (id: ItemId, effect = true) => `<b>${ITEMS[id].name}</b><span class="m-item-when">${TIMING_LABEL[ITEMS[id].timing]}</span>${effect ? esc(ITEMS[id].effect) : '（上と同じ）'}`;
+
 function packOpen(a: Arrange, { fresh, sel }: { fresh?: number[]; sel?: Spot } = {}) {
   const left = leftInTray(a);
   const sold = toSell(a).length;
@@ -1891,12 +1894,12 @@ function packOpen(a: Arrange, { fresh, sel }: { fresh?: number[]; sel?: Spot } =
     ${center(`<div class="window m-card m-arrange">
       <h2>束を開けた！</h2>
       ${selId
-        ? `<p class="m-arr-detail"><b>${ITEMS[selId].name}</b><span class="m-item-when">${TIMING_LABEL[ITEMS[selId].timing]}</span>${esc(ITEMS[selId].effect)}</p>`
-        : `<p class="m-note">${a.tray.length
-          ? '新しいカードを<b>持ち枠</b>へドラッグ'
-          : 'いらないカードは<b>捨てる枠</b>へドラッグ'}</p>`}
-      ${a.tray.length ? `<div class="m-arr-label">新しいカード</div>
-      <div class="m-arr-row m-arr-tray">${a.tray.map((id, i) => spot('tray', i, id, fresh ? i : null)).join('')}</div>` : ''}
+        ? `<p class="m-arr-detail">${effectLine(selId)}</p>`
+        : a.tray.length ? '' : '<p class="m-note">いらないカードは<b>捨てる枠</b>へドラッグ</p>'}
+      ${a.tray.length ? `<div class="m-arr-label">新しいカード<span>（<b>持ち枠</b>へドラッグ）</span></div>
+      <div class="m-arr-row m-arr-tray">${a.tray.map((id, i) =>
+        // 新しいカードは、押さなくても効き目が読めるよう、右に名前・使うとき・効き目を書く（押すと効き目が出ることに気づかれず、何を残すか決められなかった。18・36・39回目のプレイテスト）
+        `<div class="m-tray-item">${spot('tray', i, id, fresh ? i : null)}<p class="m-tray-effect">${!id ? '' : a.tray.indexOf(id) < i ? effectLine(id, false) : effectLine(id)}</p></div>`).join('')}</div>` : ''}
       <div class="m-arr-label">持ち枠 ${a.slots.filter(Boolean).length} / ${a.slots.length}</div>
       <div class="m-arr-row m-arr-slots">${a.slots.map((id, i) => spot('slot', i, id, a.tray.length || !fresh?.includes(i) ? null : fresh.indexOf(i))).join('')}${
         Array.from({ length: SLOTS.max - a.slots.length }, () => `<div class="m-spot locked">${mark('lock', '開いていない枠')}</div>`).join('')}</div>
