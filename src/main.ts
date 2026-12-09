@@ -50,6 +50,7 @@ import {
   regionCards,
   loadSave,
   storeSave,
+  type KeyId,
   type Rank,
   type Save,
 } from './progress';
@@ -3518,6 +3519,37 @@ if (import.meta.env.DEV && new URLSearchParams(location.search).has('seed')) {
     };
     // 開いた場所の知らせと、戦闘のその場の案内は、もう見たことにする（ここまで遊んだ人には出ない）
     persist(coachLearn(takeNews(e).save, Object.keys(COACH) as CoachId[]));
+  }
+  // ?seed=c・?seed=b：C ランク・B ランクに上がったところ（中盤から最後のルートコーズの初戦までのプレイテスト用）。
+  // c：草原・風車・城塞・塔・港町のボスを倒し、水晶の森は鍵だけある。残りは火の山・歯車の町（C で開く）・水晶の森と、古い地図（未購入）。
+  // b：さらに火の山・水晶の森を倒し、古い地図で迷宮の6階まで。残りは歯車の町（6地域めで、A の試験と最後のルートコーズの条件）。
+  // 倒した地域は、連戦を1回通したくらい（約24問）に答えて8割強が正解。敵のカードは半分ほど落ち、残りは1回外れたことにする
+  const midSeed = ({ c: { rank: 'C', points: 2560, money: 420, extra: [] as GenreId[], keys: [] as KeyId[], dungeon: 0 }, b: { rank: 'B', points: 3260, money: 360, extra: ['tech', 'ai'] as GenreId[], keys: ['map'] as KeyId[], dungeon: 6 } } as const)[new URLSearchParams(location.search).get('seed') as 'c' | 'b'];
+  if (midSeed) {
+    const beaten: GenreId[] = ['basic', 'agile', 'mgmt', 'design', 'domain', ...midSeed.extra];
+    const asked = (g: GenreId) => {
+      const qs = questionsFor(g);
+      return qs.filter((_, i) => i % Math.max(1, Math.floor(qs.length / 24)) === 0).slice(0, 24);
+    };
+    const answers = [...beaten, 'terms' as GenreId].flatMap(g => asked(g).slice(0, g === 'terms' ? 10 : 24)).map((q, i) => ({ id: q.id, genre: q.genre, correct: i % 6 !== 5 }));
+    let m = recordAnswers(newSave('テスト太郎'), answers);
+    m = countAnswers(m, answers);
+    const regions = REGIONS.filter(r => beaten.includes(r.genre));
+    const enemies = regions.flatMap(r => [...r.quests.map(q => q.id), `${r.genre}-boss`]);
+    const dropped = regions.flatMap(r => [r.quests[0].id, r.quests[2].id, `${r.genre}-boss`]);
+    m = {
+      ...m, rank: midSeed.rank, points: midSeed.points, money: midSeed.money, slots: 6,
+      items: ['cut', 'debugger', 'retry', 'firstaid', 'insurance', 'cut'],
+      bosses: beaten, clearedQuests: enemies, huntCards: dropped,
+      huntMiss: Object.fromEntries(enemies.filter(id => !dropped.includes(id)).map(id => [id, 1])),
+      keys: ['ticket', 'crystal', ...midSeed.keys],
+      tally: { ...m.tally, hunts: 5, guildHunts: 2, itemsUsed: 9, maxCombo: 9, closeWin: 1, fullRuns: 2, dungeonBest: midSeed.dungeon },
+    };
+    m = earnCards(refillGuildWanted(m, () => 0.5));
+    // ここまでで見ているはずの注（ボスの前・昇格試験・迷宮）と、開いた場所の知らせ・戦闘のその場の案内は、見たことにする
+    const notes = ['boss-front', 'exam', ...(midSeed.dungeon ? ['delve-risk', 'relic', ...ROOM_IDS.map(r => `room:${r}`)] : [])];
+    m = { ...seeNotes(heardRouteTalk(m), notes), unseenCards: [] };
+    persist(coachLearn(takeNews(m).save, Object.keys(COACH) as CoachId[]));
   }
 }
 // プレイテスト（?fx=off で開く）では音を鳴らさない
