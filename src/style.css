@@ -240,7 +240,7 @@ button { font: inherit; color: inherit; }
 .message .window-body p { margin: 0; font-size: 1.12em; font-weight: 800; line-height: 1.6; white-space: pre-wrap; }
 /* 長い問題文は字を小さくして、枠に収める */
 .message .window-body p.long { font-size: .98em; line-height: 1.5; }
-.message .window-body p.xlong { font-size: .88em; line-height: 1.45; }
+.message .window-body p.xlong { font-size: max(12px, .88em); line-height: 1.45; }
 /* 押すまで待つ文の印（第2形態になる説明など）。押せば次へ進むことを、会話の窓の ▼ と同じ形で見せる */
 .message .say-next { display: block; text-align: right; color: #dcb04e; font-size: 1.1em; animation: m-bob 1s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .message .say-next { animation: none; } }
@@ -625,9 +625,13 @@ button { font: inherit; color: inherit; }
   /* 並べ替えも項目が多いので、戦場を縮めて答えの欄を広げる */
   .game:has(.answers.order:not(.feedback)) { --battle: 30%; }
   /* 「2つ選べ」は選択肢5つと「決める」が並ぶので、同じく答えの欄を広げる */
-  .game:has(.answers.multi:not(.feedback)) { --battle: 26%; }
+  /* 「決める」は指で押せる 44px 以上、ボタンの間は 8px 以上にし、戦場を縮めて選択肢に高さを回す（317幅で選択肢 40px・「決める」33px・間 6px だった。
+     36回目のプレイテスト。モンスターの絵より答えを押せるほうが大事）。略語の注が長い問題では、時計が入る 12% まで戦場を縮める。
+     選択肢は入る高さに合わせて縮める（最低の高さを決めると、略語の注が長い問題で「決める」が画面の外に出た） */
+  .game:has(.answers.multi:not(.feedback)) { --battle: 20%; --battle-min: 12%; }
   /* 縦持ちでは1列に並べ、「決める」は1行の高さにして、残りを選択肢に回す */
-  .answers.window.multi { grid-template-rows: repeat(5, minmax(0, 1fr)) auto; }
+  .answers.window.multi { grid-template-rows: repeat(5, minmax(0, 1fr)) auto; gap: max(8px, .5em); }
+  .answers.window.multi .choice.decide { min-height: 44px; }
   .game:has(.answers.feedback) { --battle: 26%; }
   .match { column-gap: 1.1em; grid-template-columns: minmax(var(--col-min-0, 0px), var(--col-fr-0, .85fr)) minmax(var(--col-min-1, 0px), var(--col-fr-1, 1.4fr)); }
   .match-item { font-size: max(11px, .8em); padding: .15em .4em; }
@@ -661,6 +665,14 @@ button { font: inherit; color: inherit; }
 .hand-card.ready { border-color: #ff8a3d; animation: hand-ready 1.1s ease-in-out infinite; }
 @keyframes hand-ready { 50% { box-shadow: 0 0 0 2px #ff8a3d, 0 0 .9em #ffb46b; } }
 @media (prefers-reduced-motion: reduce) { .hand-card.ready { animation: none; box-shadow: 0 0 0 2px #ff8a3d; } }
+/* 縦持ちの手札は、制限時間のなかで押すので 44px 以上・間 8px 以上にする（317幅で 38×35px・間 3px だった。36回目のプレイテスト）。
+   HP の右に詰めると2段・3段に積まれて答えのボタンが縮むので、HP の下に横1列で並べる */
+@media (max-aspect-ratio: 4/5) {
+  .status { grid-template-columns: minmax(0, 1fr); gap: .35em; }
+  .hand { gap: 8px; justify-content: flex-start; }
+  .hand-card { min-width: 44px; min-height: 44px; align-content: center; }
+  .hand-card img { width: 2.4em; height: 2.4em; }
+}
 .hand-armed.laststand { background: #b8461f; }
 .hand-armed.ally { background: #3d5fa8; }
 /* 遺物「フィーチャートグル」：問題文が出ているあいだ、作戦を切り替える小さなボタン（この戦いで1回） */

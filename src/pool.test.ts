@@ -52,9 +52,14 @@ describe('ジャンルごとの問題の山', () => {
 
   it('難しい問題の中でも、まだ答えていない問題を先に選ぶ', () => {
     const hards = questionsFor('domain').filter(q => difficulty(q.id) === 'hard');
-    const seen = Object.fromEntries(hards.slice(0, -2).map((q, i) => [q.id, { n: i + 1, ok: true }]));
+    // まだ答えていない2問は、シラバスの節が違うものにする（同じ節は1回の試験に1問まで）
+    const section = (q: { source: string }) => q.source.replace(/（p\.[^）]*）$/, '');
+    const last = hards[hards.length - 1];
+    const other = [...hards].reverse().find(q => section(q) !== section(last))!;
+    const fresh = [last, other];
+    const seen = Object.fromEntries(hards.filter(q => !fresh.includes(q)).map((q, i) => [q.id, { n: i + 1, ok: true }]));
     const picked = pickQuestions(['domain'], 2, () => 0.5, seen, { hard: 2, normal: 0 }).map(q => q.id).sort();
-    expect(picked).toEqual(hards.slice(-2).map(q => q.id).sort());
+    expect(picked).toEqual(fresh.map(q => q.id).sort());
   });
 });
 
@@ -314,6 +319,36 @@ describe('いくつもの分野から出すときは、分野をかわるがわ�
     const first = finalOrder(allAnswered()).slice(0, 8);
     expect(new Set(first.map(q => q.genre)).size).toBe(8);
     expect(first.every(q => q.genre !== 'terms')).toBe(true);
+  });
+});
+
+describe('昇格試験の並びと節の重なり（36回目のプレイテスト）', () => {
+  const GENRES = REGIONS.map(r => r.genre).filter(g => g !== 'terms');
+  const section = (q: { source: string }) => q.source.replace(/（p\.[^）]*）$/, '');
+
+  it('難しさを決めた枠（難しい・ふつう）の問題を先に出し、難しさを問わない残りは後ろに置く（7問で合格が決まると、後ろは出ない）', () => {
+    for (let t = 0; t < 30; t++) {
+      const picked = pickQuestions(GENRES, 10, Math.random, {}, { hard: 4, normal: 4 });
+      expect(picked.slice(0, 8).filter(q => difficulty(q.id) === 'easy').map(q => q.id)).toEqual([]);
+    }
+  });
+
+  it('1回の試験に、シラバスの同じ節の問題を2問出さない（まだ答えていない問題が同じ節に固まっていても）', () => {
+    const mgmt = ALL_QUESTIONS.filter(q => q.genre === 'mgmt');
+    const counts = new Map<string, number>();
+    for (const q of mgmt) counts.set(section(q), (counts.get(section(q)) ?? 0) + 1);
+    const big = [...counts].find(([, n]) => n >= 3)![0];
+    // その節の問題だけがまだ答えていない記録（ほかは全部答えてある）
+    const seen = Object.fromEntries(mgmt.filter(q => section(q) !== big).map((q, i) => [q.id, { n: i + 1, ok: true }]));
+    const picked = pickQuestions(['mgmt'], 6, Math.random, seen);
+    expect(picked.filter(q => section(q) === big).length).toBe(1);
+    expect(new Set(picked.map(section)).size).toBe(6);
+  });
+
+  it('節が足りなければ、同じ節の問題でも数をそろえる', () => {
+    const one = ALL_QUESTIONS.filter(q => q.genre === 'domain');
+    const n = new Set(one.map(section)).size;
+    expect(pickQuestions(['domain'], n + 3)).toHaveLength(n + 3);
   });
 });
 

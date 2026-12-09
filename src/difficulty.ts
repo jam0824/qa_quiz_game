@@ -7,7 +7,7 @@
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
 const EASY = [
-  'agile-1', 'agile-2', 'agile-3', 'ai-1', 'ai-3', 'ai-4', 'at-1', 'at-3', 'at-4', 'at-7', 'at-8', 'at-9',
+  'tas-44', 'agile-1', 'agile-2', 'agile-3', 'ai-1', 'ai-3', 'ai-4', 'at-1', 'at-3', 'at-4', 'at-7', 'at-8', 'at-9',
   'at-10', 'at-11', 'at-13', 'at-14', 'at-15', 'at-17', 'at-18', 'at-19', 'at-20', 'at-22', 'at-23', 'at-25',
   'at-27', 'at-28', 'at-29', 'at-30', 'at-31', 'at-32', 'at-33', 'at-35', 'at-36', 'at-37', 'at-38', 'at-40',
   'at-41', 'at-42', 'at-45', 'at-46', 'at-47', 'at-49', 'at-50', 'at-51', 'at-52', 'at-53', 'at-54', 'atlas-1',
@@ -146,11 +146,11 @@ const EASY = [
   'tta-61', 'tta-62', 'tta-63', 'tta-66', 'tta-67', 'tta-68', 'tta-69', 'tta-70', 'tta-71', 'tta-72', 'tta-73',
   'tta-74', 'tta-75', 'tta-76', 'tta-77', 'tta-78', 'tta-80', 'tta-82', 'tta-83', 'tta-84', 'tta-85', 'tta-86',
   'tta-88', 'tta-90', 'tta-91',
-  'at-m1', 'at-m3', 'at-m4', 'at-m5', 'atlas-m2', 'atlas-m5', 'att-m2', 'att-m3', 'att-m5', 'att-m6', 'aut-m1', 'aut-m2', 'aut-m3', 'aut-m4', 'aut-m5', 'aut-m7', 'cai-m2', 'cai-m3', 'cai-m7', 'cai-m8', 'cai-m9', 'cai-m10', 'cai-m11', 'cai-m12', 'cai-m13', 'etm-m1', 'etm-m2', 'etm-m3', 'etm-m4', 'etm-m5', 'etm-m6', 'etm-m7', 'etm-m8', 'etm-m9', 'etm-m12', 'fl-79', 'fl-m1', 'fl-m4', 'fl-m7', 'fl-m10', 'fl-m13', 'fl-m15', 'fl-m16', 'fl-m17', 'fl-m18', 'fl-m19', 'fl-m20', 'game-m1', 'game-m4', 'game-m6', 'genai-m1', 'genai-m2', 'genai-m3', 'genai-m4', 'genai-m5', 'genai-m6', 'mat-m1', 'mat-m2', 'mat-m3', 'mat-m4', 'mat-m5', 'mat-m6', 'mat-m7', 'mbt-m1', 'mbt-m3', 'mbt-m4', 'mbt-m5', 'mbt-m6', 'mbt-m7', 'mbt-m8', 'pt-m1', 'pt-m3', 'pt-m4', 'pt-m5', 'pt-m6', 'pt-m7', 'ta-m1', 'ta-m3', 'ta-m4', 'ta-m5', 'ta-m6', 'ta-m7', 'ta-m8', 'ta-m10', 'tae-m1', 'tae-m2', 'tae-m3', 'tae-m4', 'tae-m7', 'tae-m9', 'tae-m10', 'tas-m1', 'tas-m2', 'tas-m3', 'tas-m4', 'tas-m5', 'tas-m6', 'tas-m7', 'tas-m8', 'tas-m9', 'tas-m10', 'tm-m2', 'tm-m3', 'tm-m4', 'tm-m6', 'tm-m7', 'tta-m2', 'tta-m3', 'tta-m4', 'tta-m6', 'tta-m7', 'tta-m8', 'tta-m10', 'tta-m11',
+  'at-m1', 'at-m3', 'at-m4', 'at-m5', 'atlas-m2', 'atlas-m5', 'att-m2', 'att-m3', 'att-m5', 'att-m6', 'aut-m1', 'aut-m2', 'aut-m3', 'aut-m4', 'aut-m5', 'aut-m7', 'cai-m2', 'cai-m3', 'cai-m7', 'cai-m8', 'cai-m9', 'cai-m10', 'cai-m11', 'cai-m12', 'cai-m13', 'etm-m1', 'etm-m2', 'etm-m3', 'etm-m4', 'etm-m5', 'etm-m6', 'etm-m7', 'etm-m8', 'etm-m9', 'etm-m12', 'fl-79', 'fl-m1', 'fl-m4', 'fl-m7', 'fl-m10', 'fl-m13', 'fl-m15', 'fl-m16', 'fl-m17', 'fl-m18', 'fl-m19', 'fl-m20', 'game-m1', 'game-m4', 'game-m6', 'genai-m1', 'genai-m2', 'genai-m3', 'genai-m4', 'genai-m5', 'genai-m6', 'mat-m1', 'mat-m2', 'mat-m3', 'mat-m4', 'mat-m5', 'mat-m6', 'mat-m7', 'mbt-m1', 'mbt-m3', 'mbt-m4', 'mbt-m5', 'mbt-m6', 'mbt-m7', 'mbt-m8', 'pt-m1', 'pt-m3', 'pt-m4', 'pt-m5', 'pt-m6', 'pt-m7', 'ta-m1', 'ta-m3', 'ta-m4', 'ta-m5', 'ta-m6', 'ta-m7', 'ta-m8', 'ta-m10', 'tae-m1', 'tae-m2', 'tae-m3', 'tae-m7', 'tae-m9', 'tae-m10', 'tas-m1', 'tas-m2', 'tas-m3', 'tas-m4', 'tas-m5', 'tas-m6', 'tas-m7', 'tas-m8', 'tas-m9', 'tas-m10', 'tm-m2', 'tm-m3', 'tm-m4', 'tm-m6', 'tm-m7', 'tta-m2', 'tta-m3', 'tta-m4', 'tta-m6', 'tta-m7', 'tta-m8', 'tta-m10', 'tta-m11',
 ];
 
 const NORMAL = [
-  'agile-4', 'ai-2', 'at-2', 'at-5', 'at-6', 'at-12', 'at-21', 'at-24', 'at-26', 'at-34', 'at-39', 'atlas-5',
+  'tae-m4', 'agile-4', 'ai-2', 'at-2', 'at-5', 'at-6', 'at-12', 'at-21', 'at-24', 'at-26', 'at-34', 'at-39', 'atlas-5',
   'att-22', 'att-23', 'att-31', 'att-34', 'att-44', 'att-60', 'aut-12', 'aut-24', 'aut-26', 'aut-33', 'aut-35',
   'aut-36', 'aut-38', 'aut-40', 'aut-45', 'aut-50', 'aut-51', 'aut-52', 'aut-55', 'aut-60', 'aut-61', 'aut-71',
   'aut-73', 'cai-3', 'cai-4', 'cai-6', 'cai-9', 'cai-10', 'cai-20', 'cai-29', 'cai-31', 'cai-33', 'cai-34',
@@ -193,7 +193,7 @@ const HARD = [
   'mat-23', 'mat-24', 'mat-27', 'mat-60', 'mat-62', 'mat-69', 'mat-72', 'mbt-5', 'mbt-10', 'mbt-35', 'mbt-37',
   'mbt-43', 'mbt-46', 'mbt-50', 'pt-36', 'pt-39', 'ta-11', 'ta-16', 'ta-25', 'ta-26', 'ta-28', 'ta-33',
   'ta-35', 'ta-39', 'ta-41', 'tae-13', 'tae-29', 'tae-30', 'tae-36', 'tae-37', 'tae-41', 'tae-45', 'tas-1',
-  'tas-4', 'tas-11', 'tas-13', 'tas-17', 'tas-18', 'tas-21', 'tas-28', 'tas-34', 'tas-42', 'tas-44', 'tas-57',
+  'tas-4', 'tas-11', 'tas-13', 'tas-17', 'tas-18', 'tas-21', 'tas-28', 'tas-34', 'tas-42', 'tas-57',
   'term-agile-26', 'term-agile-29', 'term-agile-34', 'term-ai-76', 'term-auto-8', 'term-auto-20',
   'term-basic-24', 'term-domain-17', 'term-mgmt-19', 'term-mgmt-25', 'term-mgmt-35', 'term-tech-43', 'tm-12',
   'tm-15', 'tm-18', 'tm-49', 'tm-56', 'tm-57', 'tm-58', 'tm-62', 'tm-66', 'tm-67', 'tm-72', 'tta-10', 'tta-11',

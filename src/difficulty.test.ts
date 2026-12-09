@@ -18,6 +18,13 @@ describe('問題の難しさ', () => {
     expect(difficulty('game-69')).toBe('hard');
   });
 
+  it('プレイテストで札と中身が合わないと言われた問題を付け直す（36回目、テストのプロ）', () => {
+    // 共有のテスト環境に TAS を入れる：誤答が「知らせずに入れる」「話さずに決める」で、常識で消せる
+    expect(difficulty('tas-44')).toBe('easy');
+    // パイロットの進め方（5つから2つ）：CI/CD にパイロット中から組み込むのはシラバスを知らないと選べない
+    expect(difficulty('tae-m4')).toBe('normal');
+  });
+
   it('測っていない問題は「ふつう」とみなす', () => {
     expect(hasDifficulty('no-such-question')).toBe(false);
     expect(difficulty('no-such-question')).toBe('normal');

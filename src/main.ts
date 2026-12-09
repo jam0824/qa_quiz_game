@@ -766,6 +766,9 @@ function worldMap(selected: MapPin = mapSelected) {
   const bossState = (r: Region) => (save.bosses.includes(r.genre) ? 'cleared' : 'locked');
   const finalOpen = finalUnlocked(save);
   const mainBeaten = MAIN_REGIONS.filter(g => save.bosses.includes(g)).length;
+  // 最後のルートコーズを開くのに、まだボスを倒していない地域（地図の札と下の窓で、どこを倒せばいいか名前で出す。
+  // 「6地域のボスを倒すと開く」だけでは、上の「ボス撃破 7 / 9」と数が合わず、どの6地域か分からなかった。36回目のプレイテスト）
+  const finalLeft = REGIONS.filter(r => MAIN_REGIONS.includes(r.genre) && !save.bosses.includes(r.genre)).map(r => r.place);
   const r = selected === 'final' || selected === 'dungeon' ? undefined : regionOf(selected);
   const open = r ? regionOpen(save, r.genre) : true;
   const cards = (reg: Region) => regionCards(save, reg.genre);
@@ -812,6 +815,8 @@ function worldMap(selected: MapPin = mapSelected) {
       <h3>最後のルートコーズ</h3>
       <div class="m-side-place">バグの大元</div>
       <dl class="m-dl"><dt>出題</dt><dd>8つの分野の全部（書庫の用語は出ない）</dd><dt>開く条件</dt><dd>ランクで開く6地域のボスを倒す（${mainBeaten} / 6）</dd></dl>
+      ${/* 残りの地域は、縦持ちでも出る1行で名前を並べる（縦持ちでは上の表を出さない） */ ''}
+      ${finalLeft.length ? `<p class="m-maphint">残りは${finalLeft.join('・')}のボス</p>` : ''}
       ${finalOpen ? btn('final', '挑む', 'big-button', 'data-focus') : ''}`;
   };
   render('map', `
@@ -820,7 +825,7 @@ function worldMap(selected: MapPin = mapSelected) {
     <img class="m-landmark" src="${asset('landmark_library.webp')}" style="left:${LIBRARY.x}%;top:${LIBRARY.y}%" alt="">
     ${REGIONS.map(pin).join('')}
     ${dOpen ? '' : `<i class="m-fog" style="left:${DUNGEON_PIN.x}%;top:${DUNGEON_PIN.y}%"></i>`}<button class="m-pin dungeon${dOpen ? '' : ' fog'}${selected === 'dungeon' ? ' selected' : ''}" style="left:${DUNGEON_PIN.x}%;top:${DUNGEON_PIN.y}%" data-act="pin" data-genre="dungeon"><span class="m-pin-genre">${dOpen ? '<i class="m-lv lv-hard">全</i>地下迷宮' : `${mark('lock')}地下への入口？`}</span><span class="m-pin-state">${dOpen ? (save.tally.dungeonBest ? `最深 地下${save.tally.dungeonBest}階` : 'まだもぐっていない') : '霧に包まれている'}</span></button>
-    <button class="m-pin final${finalOpen ? ' open' : ''}${selected === 'final' ? ' selected' : ''}" style="left:50%;top:30%" data-act="pin" data-genre="final"><span class="m-pin-genre">最後のルートコーズ</span><span class="m-pin-state">${save.finalDefeated ? '✔ 撃破' : finalOpen ? '挑める！' : `${mark('lock')}6地域のボスを倒すと開く`}</span></button>
+    <button class="m-pin final${finalOpen ? ' open' : ''}${selected === 'final' ? ' selected' : ''}" style="left:50%;top:30%" data-act="pin" data-genre="final"><span class="m-pin-genre">最後のルートコーズ</span><span class="m-pin-state">${save.finalDefeated ? '✔ 撃破' : finalOpen ? '挑める！' : `${mark('lock')}${finalLeft.length === 1 ? `${finalLeft[0]}のボスを倒すと開く` : `あと${finalLeft.length}地域のボスを倒すと開く`}`}</span></button>
     </div></div>
     <button class="m-map-more left" type="button" hidden></button><button class="m-map-more right" type="button" hidden></button>
     <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">世界地図</div><div class="m-progress">ボス撃破 ${save.bosses.length} / ${REGIONS.length}</div></div>
@@ -1575,9 +1580,17 @@ async function finalBattle() {
     }
     // 手に入れたカード（最後のルートコーズのカードなど）は、話の途中で出さず、見終えてギルドに戻ったときに出す
     const pops = cardPops.splice(0);
-    showEnding(false, () => {
-      cardPops.push(...pops);
-      guild(AFTER_ENDING_LINE);
+    // 初めて倒したときも、結果の画面（正解数・貢献度・「出た問題を見直す」）を出してから、エンディングへ進む。
+    // 36回目のプレイテストで、すぐエンディングに入るので、獲得した貢献度もとどめの問題の解説も見られなかった
+    result(out, {
+      head: '最後のルートコーズ撃破！',
+      notes: [],
+      bounty,
+      line: ['やったぁ！ ……あれ？ ルートコーズのようすが、なにか変……。', 'joy'],
+      buttons: [['ending', 'つづきを見る', '', () => showEnding(false, () => {
+        cardPops.push(...pops);
+        guild(AFTER_ENDING_LINE, true);
+      })]],
     });
     return;
   }

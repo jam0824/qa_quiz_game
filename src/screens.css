@@ -252,11 +252,12 @@
 /* 書庫は棚の欄があるので、敵の一覧を詰めて「出発する」まで1画面に収める */
 .m-route.library { gap: .3em; }
 .m-route.library .m-row { padding-top: .3em; padding-bottom: .3em; }
-/* 縦長の画面（スマホ）では棚を2列にし、閉じた棚の手がかりと棒を省いて「出発する」まで1画面に収める（数字は残す） */
+/* 縦長の画面（スマホ）では棚を2列にし、閉じた棚の手がかりと棒を省く（数字は残す）。小さい画面では「出発する」まで窓の中を流す */
 @media (max-aspect-ratio: 4/5) {
-  .m-shelf-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25em; }
+  /* 棚は押して選ぶので、44px 以上の高さと 8px の間をとる（124×20px・間 3px だった。36回目のプレイテスト。そのぶん下へ流す） */
+  .m-shelf-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .m-shelf b { font-size: .8em; }
-  .m-shelf { padding: .1em .45em; }
+  .m-shelf { padding: .1em .45em; min-height: 44px; align-content: center; }
   .m-shelf.locked small, .m-shelf-bar { display: none; }
 }
 .m-menu { display: grid; gap: .6em; }

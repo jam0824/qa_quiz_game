@@ -153,7 +153,7 @@ const TOUGH_SHARE: readonly number[] = [1 / 2, 1 / 3];
  * order から n 問を取る。分野ごとの並びは変えず、毎回、これまでに選んだ数（counts。取った分を足す）がいちばん少ない分野から取る。
  * 同じ数なら、order で先に出てくる分野から
  */
-function takeBalanced<T extends { genre: string }>(order: readonly T[], n: number, counts: Map<string, number>): T[] {
+function takeBalanced<T extends { genre: string }>(order: readonly T[], n: number, counts: Map<string, number>, used?: Set<string>, key?: (q: T) => string): T[] {
   const byGenre = new Map<string, T[]>();
   for (const q of order) {
     const lane = byGenre.get(q.genre);
@@ -162,12 +162,25 @@ function takeBalanced<T extends { genre: string }>(order: readonly T[], n: numbe
   }
   const lanes = [...byGenre.values()];
   const out: T[] = [];
+  // used と key を渡すと、まだ使っていない節（key）の問題を先に取る。どの分野にも無くなったら、同じ節からも取る
+  const pickable = (lane: T[], strict: boolean) => (strict && used && key ? lane.findIndex(q => !used.has(key(q))) : lane.length ? 0 : -1);
   while (out.length < n) {
     let best: T[] | undefined;
-    for (const lane of lanes) if (lane.length && (!best || (counts.get(lane[0].genre) ?? 0) < (counts.get(best[0].genre) ?? 0))) best = lane;
+    let at = -1;
+    for (const strict of [true, false]) {
+      for (const lane of lanes) {
+        const i = pickable(lane, strict);
+        if (i >= 0 && (!best || (counts.get(lane[0].genre) ?? 0) < (counts.get(best[0].genre) ?? 0))) {
+          best = lane;
+          at = i;
+        }
+      }
+      if (best) break;
+    }
     if (!best) break;
-    const q = best.shift()!;
+    const [q] = best.splice(at, 1);
     counts.set(q.genre, (counts.get(q.genre) ?? 0) + 1);
+    if (used && key) used.add(key(q));
     out.push(q);
   }
   return out;
@@ -176,24 +189,35 @@ function takeBalanced<T extends { genre: string }>(order: readonly T[], n: numbe
 /** 試験の難しさの内訳：少なくとも入れる「難しい」「ふつう」の問題の数（残りは難しさを問わない） */
 export type DifficultyMix = { hard: number; normal: number };
 
+/** シラバスの節（出典からページを除いたもの）。同じ節の問題は、1回の試験に1問までにする */
+const sectionOf = (q: QuizQuestion) => q.source.replace(/（p\.[^）]*）$/, '');
+
 /**
  * いくつかのジャンルから、重ならないように count 問を選ぶ（昇格試験で使う）。まだ答えていない問題を先に選ぶ。
  * mix を渡すと、先に「難しい」「ふつう」の問題をその数だけ選ぶ。「難しい」が足りなければ、足りない分も「ふつう」から選ぶ。
- * allow を渡すと、それが true の問題だけから選ぶ（まだ出せない答え方の問題を除くため）
+ * allow を渡すと、それが true の問題だけから選ぶ（まだ出せない答え方の問題を除くため）。
+ * 同じ節の問題は1問まで（足りないときだけ、同じ節からも取る）。並びは、難しさを決めた枠の問題を先に、難しさを問わない残りを後ろに置く
+ * （試験は合格・不合格が決まったところで終わるので、後ろの問題は出ないことが多い。36回目のプレイテストで、A の試験の最初の2問が入門の定義で、
+ * B の試験に同じ節が2問出ていた）
  */
 export function pickQuestions(genres: GenreId[], count: number, rng: () => number = Math.random, seen: Seen = {}, mix: DifficultyMix = { hard: 0, normal: 0 }, allow: (q: QuizQuestion) => boolean = () => true): QuizQuestion[] {
   const order = freshOrder(ALL_QUESTIONS.filter(q => genres.includes(q.genre) && allow(q)), seen, rng);
-  // 分野ごとに選んだ数。難しさの枠ごとに、選んだ数がいちばん少ない分野から取る（全部答えたあとも、古い草原の問題ばかりにならないように）
+  // 分野ごとに選んだ数。難しさの枠ごとに、選んだ数がいちばん少ない分野から取る（全部答えたあとも、古い草原の問題ばかりにならないように）。
+  // 選んだ問題の節を覚えておき、まだ使っていない節の問題から取る
   const counts = new Map<string, number>();
+  const used = new Set<string>();
   const of = (d: Difficulty) => order.filter(q => difficulty(q.id) === d);
-  const hard = takeBalanced(of('hard'), Math.min(mix.hard, count), counts);
-  const normal = takeBalanced(of('normal'), Math.min(mix.normal + mix.hard - hard.length, count - hard.length), counts);
+  const hard = takeBalanced(of('hard'), Math.min(mix.hard, count), counts, used, sectionOf);
+  const normal = takeBalanced(of('normal'), Math.min(mix.normal + mix.hard - hard.length, count - hard.length), counts, used, sectionOf);
   const taken = new Set([...hard, ...normal]);
-  const chosen = [...hard, ...normal, ...takeBalanced(order.filter(q => !taken.has(q)), count - taken.size, counts)];
-  // 選んだ問題の中の順番は混ぜる（まちがえた問題がいつも後ろに固まらないように）
-  for (let i = chosen.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [chosen[i], chosen[j]] = [chosen[j], chosen[i]];
-  }
-  return chosen;
+  const rest = takeBalanced(order.filter(q => !taken.has(q)), count - taken.size, counts, used, sectionOf);
+  // 枠の中の順番は混ぜる（まちがえた問題がいつも後ろに固まらないように）
+  const shuffle = (qs: QuizQuestion[]) => {
+    for (let i = qs.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [qs[i], qs[j]] = [qs[j], qs[i]];
+    }
+    return qs;
+  };
+  return [...shuffle([...hard, ...normal]), ...shuffle(rest)];
 }
