@@ -1485,7 +1485,7 @@ function bossIntro(r: Region | null, run?: Run) {
     <img class="m-boss${final ? ' final' : ''}" src="${asset(enemyArt(boss.id, 'attack'))}" alt="">
     <div class="m-boss-name${short.length > 9 ? ' long' : ''}"><small>ルートコーズ</small>${short}</div>
     <div class="m-boss-dock">
-      <div class="m-boss-go">${run ? `<div class="window m-boss-hp">${hpGauge(run.hp)}</div>` : ''}${btn('back', run ? 'ギルドへ帰る' : 'にげる', 'big-button sub')} ${btn('go', '戦う', 'big-button', 'data-focus')}${run && save.items.includes('snapshot') ? `<div class="m-tools">${btn('snap', `${ITEMS.snapshot.name}を残して帰る`, 'm-tool-btn')}</div>` : ''}</div>
+      <div class="m-boss-go">${run ? `<div class="window m-boss-hp">${hpGauge(run.hp)}</div>` : ''}${btn('back', run ? 'ギルドへ帰る' : 'にげる', 'big-button sub')} ${/* 「戦う」には先にフォーカスを当てない（エンディングのあと会話を送る Enter のまま、ギルド→地図→「挑む」→「戦う」と進み、最後のルートコーズとの戦いが始まっていた。35回目のプレイテスト） */ btn('go', '戦う', 'big-button')}${run && save.items.includes('snapshot') ? `<div class="m-tools">${btn('snap', `${ITEMS.snapshot.name}を残して帰る`, 'm-tool-btn')}</div>` : ''}</div>
       ${talk(`${boss.line}<br><b class="m-rule">${BOSS_RULES[boss.rule].line}</b>`, boss.mood)}
     </div>
     </div>`, {
@@ -1565,7 +1565,8 @@ async function finalBattle() {
         head: 'ルートコーズ撃破！',
         notes: [],
         bounty,
-        line: ['また倒しちゃった！ 何度確かめても通る……これがリグレッションテストだね。', 'joy'],
+        // 何も変えずに同じ相手へまた勝つことはリグレッションテストではないので、用語は使わない（35回目のプレイテスト、テストのプロ）
+        line: ['また倒しちゃった！ キミの腕、ぜんぜん落ちてないね。', 'joy'],
         buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['map', '世界地図へ', '', () => worldMap('final')]],
       });
       return;
@@ -1634,7 +1635,8 @@ function endingStep(run: EndingRun, i = 0, standMood?: Mood) {
     // 選ぶあいだは、直前の女神のお願いを会話の窓に出しておく
     const asked = run.steps.slice(0, i).reverse().find(s => s.kind === 'say');
     render(`ending:${step.pic.image}`, `${endingPic(step.pic)}
-      ${center(`<div class="m-ending-choices">${step.options.map((o, k) => btn(`c${k}`, esc(o.label), 'big-button', k ? '' : 'data-focus')).join('')}</div>`, 'm-choice-wrap')}
+      ${/* 選択肢には先にフォーカスを当てない（会話を送る Enter で「もちろん」に決まっていた。35回目のプレイテスト） */ ''}
+      ${center(`<div class="m-ending-choices">${step.options.map((o, k) => btn(`c${k}`, esc(o.label), 'big-button')).join('')}</div>`, 'm-choice-wrap')}
       ${asked?.kind === 'say' ? endingWindow(asked) : ''}`,
     Object.fromEntries(step.options.map((o, k) => [`c${k}`, () => endingLine(
       { kind: 'say', who: 'goddess', text: o.reply[0], mood: o.reply[1], pic: step.pic }, undefined, () => next(),

@@ -635,7 +635,7 @@ function allyCut() {
 /** 作戦を選ぶあいだ、問題文の窓に出す次の問題の札。ボスのルール・誓約「札が見えない」では伏せる */
 function previewCard(p: PresentedQuestion): string {
   if (!state || hidesPreview(state.config, state.current.rule)) {
-    const why = state?.config.rule === 'blind' ? '何を元にテストするのか分からない……！' : '誓約により、札が見えない！';
+    const why = (state?.current.rule ?? state?.config.rule) === 'blind' ? '何を元にテストするのか分からない……！' : '誓約により、札が見えない！';
     return `<span class="q-tag">次の問題</span><div class="q-preview blind"><b>？？？</b></div><p class="q-preview-note">${why}</p>`;
   }
   const { form, level } = questionPreview(p.question, !!p.ramped);
@@ -1645,9 +1645,36 @@ function revealLie() {
   popText(pops, '予告はウソ！', plate.x, plate.y + plate.height, 'rule-pop');
 }
 
+/**
+ * 文を出し、プレイヤーが押す（戦闘の画面のどこか・Enter・スペース）まで待つ。見せ場の説明を読み切れるように
+ * （第2形態になる説明が1秒ほどで解説に替わり、5人とも読めなかった。35回目のプレイテスト）
+ */
+async function sayAndWait(text: string) {
+  await say(text, 22);
+  const mark = document.createElement('span');
+  mark.className = 'say-next';
+  mark.textContent = '▼';
+  messageEl.append(mark);
+  await new Promise<void>(done => {
+    const finish = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      removeEventListener('keydown', onKey, true);
+      game.removeEventListener('click', finish, true);
+      mark.remove();
+      done();
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') finish(e); };
+    addEventListener('keydown', onKey, true);
+    game.addEventListener('click', finish, true);
+  });
+}
+
 /** 最後のルートコーズが、本当の姿（第2形態）で起き上がる。絵を替え、HPの棒を第2形態の最大HPで満たす。heal はプレイヤーが回復したHP */
 async function awakenBoss(heal: number) {
   if (!opts) return;
+  // ボスの台詞が COMBO の絵に隠れないよう、説明のあいだは消しておく
+  comboEl.hidden = true;
   playSe('revive');
   enemyImg.classList.add('glitch');
   screenFlash(game, 'rgba(224, 79, 208, .7)', 480);
@@ -1662,17 +1689,18 @@ async function awakenBoss(heal: number) {
   ruleTag.textContent = '本当の姿：1問ごとに技が替わる';
   const plate = centerOf(enemyPlate);
   popText(pops, '本当の姿！', plate.x, plate.y + plate.height * 1.6, 'rule-pop');
-  await say(`${quoted(opts.enemy)}が 本当の姿を あらわした！`, 22);
   enemyImg.classList.remove('glitch');
+  await sayAndWait(`${quoted(opts.enemy)}が 本当の姿を あらわした！`);
   if (heal > 0) {
     const hp = centerOf($('hpFill').parentElement!);
     playSe('heal');
     popText(pops, `+${heal}`, hp.left + hp.width * 0.3, hp.y - hp.height * 1.5, 'heal-pop');
-    await say(`女神の 祈りで、HPが ${heal} 回復した！`, 22);
+    await sayAndWait(`女神の 祈りで、HPが ${heal} 回復した！`);
   }
-  await say('地域のルートコーズの技を、1問ごとに使ってくる！ 上の札を見て、作戦を選ぼう！', 22);
+  await sayAndWait('ここからは、地域のルートコーズたちの技を1問ごとに使ってくる！ 左上の札を見て、作戦を選ぼう！');
   speech.hidden = true;
   setSprite('idle');
+  if (state) showCombo(state.streak);
 }
 
 /** 倒したはずのボスが「直りました！」と起き上がる */

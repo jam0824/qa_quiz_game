@@ -653,6 +653,9 @@
   .m-menu-btn { padding: .4em 1em; }
 
   .m-result { grid-template-columns: 1fr; gap: .6em; }
+  /* 縦持ちは表と知らせが縦に2段になる。1段目だけ縮んでよい行にしていたので、表が押しつぶされて知らせの枠が「預かりの賞金」の行に重なっていた（35回目のプレイテスト）。段は縮めず、欄ごとスクロールする */
+  .m-result-wrap .m-result { grid-template-rows: none; }
+  .m-result:has(.m-extra) .m-stat { padding-block: .12em; } /* 知らせがあるときは、表の行を詰めて知らせの枠まで収める */
 
   .m-license { top: 11%; width: 94%; grid-template-columns: 1fr; gap: .6em; overflow: auto; }
 

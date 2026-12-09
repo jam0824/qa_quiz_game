@@ -239,6 +239,9 @@ button { font: inherit; color: inherit; }
 /* 長い問題文は字を小さくして、枠に収める */
 .message .window-body p.long { font-size: .98em; line-height: 1.5; }
 .message .window-body p.xlong { font-size: .88em; line-height: 1.45; }
+/* 押すまで待つ文の印（第2形態になる説明など）。押せば次へ進むことを、会話の窓の ▼ と同じ形で見せる */
+.message .say-next { display: block; text-align: right; color: #dcb04e; font-size: 1.1em; animation: m-bob 1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .message .say-next { animation: none; } }
 /* 作戦を選ぶあいだ、問題文の上に付ける札 */
 .q-tag { display: inline-block; margin-bottom: .3em; padding: .05em .7em; border-radius: 999px; font-size: .82em; font-weight: 900; color: #fff3a8; background: #5a4630; }
 .message .explain { margin-top: .5em; font-size: 1em; font-weight: 600; line-height: 1.6; }
