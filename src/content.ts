@@ -179,9 +179,10 @@ export const FINAL_BOSS = {
 export const FINAL_PHASE2 = {
   art: 'final-boss2',
   hp: 120, heal: 50, attack: 40,
-  // 1問で減らせるのは30まで、攻めると正解しても反撃が1.5倍（36回目のプレイテストで、全問正解で攻め続けると第2形態が3問で終わり「消化試合」と言われた。
-  // 試算では、全問正解で攻め続ける人の第2形態は 3.8→5問・いちばん減ったHPは 64→41。ふつうの人の勝率は 23→14%）
-  cap: 30, attackCounter: 1.5,
+  // 攻めると、正解しても反撃がさらに2倍（ふつうの4倍）。36回目のプレイテストで、全問正解で攻め続けると第2形態が3問で終わり「消化試合」と言われた。
+  // はじめは1問で減らせるHPを30までにしたが、攻めても速くならず痛いだけになった（37回目）ので外した。
+  // 試算では、全問正解で攻め続ける人は 7.5問・いちばん減ったHP 53、予告を見て身構えるのときだけ攻める人は 8.8問・64。ふつうの人の勝率は 21→14%
+  attackCounter: 2,
   rules: REGIONS.map(r => r.boss.rule).filter(rule => rule !== 'revive'),
   /** ルール → その技を持つ地域のルートコーズの名前（「計画は頭の中」）。戦闘の札に出す */
   from: Object.fromEntries(REGIONS.filter(r => r.boss.rule !== 'revive').map(r => [r.boss.rule, r.boss.name.replace(/^ルートコーズの「(.+)」$/, '$1')])) as Partial<Record<BossRule, string>>,
@@ -203,8 +204,8 @@ const ATTACK: Record<Region['level'], { quest: number; boss: number }> = {
 export function battleConfigFor(kind: 'quest' | 'boss' | 'final', stars: number = 1, level: Region['level'] = '入門'): BattleConfig {
   // どの敵も次の行動を予告する。ボスのルールは、戦うときにボスのデータから足す
   if (kind === 'final') {
-    const { hp, heal, attack, rules, cap, attackCounter } = FINAL_PHASE2;
-    return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 80, enemyAttack: 30, clearBonus: 300, phase2: { hp, heal, attack, rules, cap, attackCounter } };
+    const { hp, heal, attack, rules, attackCounter } = FINAL_PHASE2;
+    return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 80, enemyAttack: 30, clearBonus: 300, phase2: { hp, heal, attack, rules, attackCounter } };
   }
   // 地域のクエストとボスは連戦でHPが回復しない（最後のルートコーズは満タンから1戦だけ）
   if (kind === 'boss') return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 90, enemyAttack: ATTACK[level].boss, clearBonus: 100 };

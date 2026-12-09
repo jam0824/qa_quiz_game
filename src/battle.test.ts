@@ -618,21 +618,6 @@ describe('最後のルートコーズの第2形態', () => {
     expect(s.current.paceLimit).toBe(shrunk(s.current.question, 0.6));
   });
 
-  it('第2形態では、1問の正解で減らせるHPに上限があり、上限で止めたことを返す（第1形態には無い）', () => {
-    const capped = (o: Partial<BattleConfig> = {}) => final({ phase2: { hp: 50, heal: 20, rules: RULES, cap: 12 }, ...o });
-    // 第1形態：攻める（2倍）で20減る
-    const first = answerCorrectly(withIntent(chooseTactic(capped({ enemyMaxHp: 100 }), 'attack'), 'strike'));
-    expect(first.lastResult!.damageToEnemy).toBe(20);
-    expect(first.lastResult!.capped).toBeFalsy();
-    // 第2形態：攻めても12まで
-    const s = proceed(answerCorrectly(capped()));
-    const r = answerCorrectly(withIntent(chooseTactic({ ...s, current: { ...s.current, rule: 'hidden' } }, 'attack'), 'strike')).lastResult!;
-    expect(r.damageToEnemy).toBe(12);
-    expect(r.capped).toBe(true);
-    // 上限より少なければ、そのまま
-    expect(answerCorrectly(withIntent({ ...s, current: { ...s.current, rule: 'hidden' } }, 'strike')).lastResult!.capped).toBeFalsy();
-  });
-
   it('第2形態で「攻める」を選ぶと、正解しても受ける反撃がさらに重くなる（ふつう・守る、第1形態は変わらない）', () => {
     const cfg = (o: Partial<BattleConfig> = {}) => final({ enemyAttack: 40, phase2: { hp: 500, heal: 0, rules: RULES, attack: 40, attackCounter: 1.5 }, ...o });
     const counter = (s: BattleState, t: 'attack' | 'normal' | 'guard') => answerCorrectly(withIntent(chooseTactic({ ...s, current: { ...s.current, rule: 'hidden' } }, t), 'strike')).lastResult!.damageToPlayer;

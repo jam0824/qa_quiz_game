@@ -101,8 +101,6 @@ export type BattleConfig = {
    */
   phase2?: {
     hp: number; heal: number; rules: BossRule[]; attack?: number;
-    /** 第2形態で、1問の正解で減らせる敵のHPの上限 */
-    cap?: number;
     /** 第2形態で「攻める」を選んだとき、正解しても受ける反撃をさらに何倍にするか */
     attackCounter?: number;
   };
@@ -275,8 +273,6 @@ export type AnswerResult = {
   damageToPlayer: number;
   /** 2問続けて正解しないと通らないボスに、ダメージが通らなかった */
   blocked?: boolean;
-  /** 最後のルートコーズの第2形態で、1問で減らせるHPの上限に当たって止めた */
-  capped?: boolean;
   /** ボスが一度だけ起き上がった */
   revived?: boolean;
   /** 最後のルートコーズが第2形態になった。数はそのときにプレイヤーが回復したHP（満タンなら0） */
@@ -557,9 +553,6 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   damageToEnemy += assertion;
   // 硬いボスは、クリティカルでないと半分しか通らない
   if (rule === 'armor' && !critical) damageToEnemy = Math.floor(damageToEnemy / 2);
-  // 最後のルートコーズの第2形態は、1問で減らせるHPに上限がある（全問正解で攻め続けると3問で終わっていた。36回目のプレイテスト）
-  const capped = c.phase2?.cap !== undefined && state.awakenAt !== undefined && damageToEnemy > c.phase2.cap;
-  if (capped) damageToEnemy = c.phase2!.cap!;
   // 2問続けて正解しないと通らないボス
   const blocked = rule === 'streak' && combo < 2;
   if (blocked) damageToEnemy = 0;
@@ -601,7 +594,7 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
     answeredCount: state.answeredCount + 1,
     lastResult: {
       correct: true, timedOut: false, critical, combo, streak: state.streak + 1, damageToEnemy, damageToPlayer,
-      ...(blocked ? { blocked } : {}), ...(capped ? { capped } : {}), ...(revived ? { revived } : {}), ...(awakened ? { awakened, awakeHeal } : {}), ...(lied ? { lied } : {}), ...(exhausted ? { exhausted } : {}), ...(heldOn ? { heldOn } : {}),
+      ...(blocked ? { blocked } : {}), ...(revived ? { revived } : {}), ...(awakened ? { awakened, awakeHeal } : {}), ...(lied ? { lied } : {}), ...(exhausted ? { exhausted } : {}), ...(heldOn ? { heldOn } : {}),
       ...(healed > 0 ? { healed } : {}), ...(harnessed ? { harnessed } : {}), ...(assertion > 0 && !blocked ? { assertion } : {}),
     },
   };

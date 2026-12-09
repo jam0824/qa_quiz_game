@@ -1606,7 +1606,6 @@ async function playOutcome() {
       playSe('guard');
       popText(pops, '効いてない！ 2問続けて正解しよう', e.x, e.y + e.height * 0.12, 'rule-pop');
     }
-    if (r.capped) popText(pops, `1問で削れるのは${state.config.phase2?.cap}まで！`, e.x, e.y + e.height * 0.12, 'rule-pop');
     // 一度だけ起き上がるボス・第2形態になるボスは、いったんHPを0まで減らして見せてから起き上がらせる
     if (r.revived || r.awakened) setBar('enemyFill', 'enemyLag', 0);
     else updateBars();
@@ -1779,7 +1778,7 @@ async function awakenBoss(heal: number) {
   }
   await sayAndWait('ここからは、地域のルートコーズたちの技を1問ごとに使ってくる！ 左上の札を見て、作戦を選ぼう！');
   const p2 = state?.config.phase2;
-  if (p2?.cap && p2.attackCounter) await sayAndWait(`本当の姿は硬くて、1問で削れるのは${p2.cap}まで。攻めると、正解しても反撃が重いよ！`);
+  if (p2?.attackCounter) await sayAndWait('本当の姿は、攻めると正解しても反撃がとても重いよ！ 予告を見て、攻めどきを選んでね！');
   speech.hidden = true;
   setSprite('idle');
   if (state) showCombo(state.streak);
