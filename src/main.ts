@@ -6,7 +6,7 @@ import { runBattle, asset, esc, figureHtml, BATTLE_IMAGES, type BattleOptions, t
 import { enemyArt, wantedArtId } from './enemyArt';
 import { audioOn, audioPrefs, audioPrefsForQuery, battleMusic, cardSound, installAudioUnlock, playMusic, playSe, screenMusic, setAudioPrefs, stopMusic, toggleAudio } from './audio';
 import { REGIONS, FINAL_BOSS, FINAL_PHASE2, DUNGEON_BG, DUNGEON_PLACE_BG, FINAL_BG, battleConfigFor, regionOf, type Quest, type Region } from './content';
-import { ALL_QUESTIONS, askedLast, finalOrder, freshOrder, mastery, pickQuestions, questPool, questionsFor, recentAnswered, shelfMastery } from './pool';
+import { ALL_QUESTIONS, askedLast, examLevelOk, finalOrder, freshOrder, mastery, pickQuestions, questPool, questionsFor, recentAnswered, shelfMastery } from './pool';
 import { GLOSSARY } from './glossary';
 import { withTerms } from './termTip';
 import { syllabusPdf } from './syllabusPdf';
@@ -1447,7 +1447,8 @@ function examConfirm() {
 async function examBattle() {
   const next = nextRank(save.rank)!;
   const out = await fight({
-    kind: 'exam', questions: pickQuestions(examGenres(save), EXAM.questions, Math.random, save.seen, EXAM_MIX[next], q => openToPlayer(save, q)), enemy: '', taunts: [],
+    // 並べた順のとおりに出す（難しさを決めた枠の問題が先。混ぜて出していたので、7問で合格が決まると後ろの易しい問題や同じ分野が出ていた。37回目）
+    kind: 'exam', questions: pickQuestions(examGenres(save), EXAM.questions, Math.random, save.seen, EXAM_MIX[next], q => openToPlayer(save, q) && examLevelOk(next)(q)), inOrder: true, enemy: '', taunts: [],
     config: { ...DEFAULT_CONFIG, exam: EXAM }, examTitle: `${next}ランク昇格試験`,
   });
   persist(countAnswers(save, out.answers));

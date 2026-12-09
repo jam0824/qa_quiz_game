@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ALL_QUESTIONS, questionsFor, pickQuestions, freshOrder, questFirst, mastery, shelfMastery, askedLast, stageOrder, questPool, isRevenge, recentAnswered, spreadGenres, finalOrder } from './pool';
+import { ALL_QUESTIONS, questionsFor, pickQuestions, examLevelOk, advancedSource, freshOrder, questFirst, mastery, shelfMastery, askedLast, stageOrder, questPool, isRevenge, recentAnswered, spreadGenres, finalOrder } from './pool';
 import { REGIONS, FINAL_BOSS, FINAL_PHASE2, battleConfigFor } from './content';
 import { difficulty } from './difficulty';
 
@@ -353,6 +353,27 @@ describe('昇格試験の並びと節の重なり（36回目のプレイテス�
     const one = ALL_QUESTIONS.filter(q => q.genre === 'domain');
     const n = new Set(one.map(section)).size;
     expect(pickQuestions(['domain'], n + 3)).toHaveLength(n + 3);
+  });
+});
+
+describe('上の試験（A・S）の問題の重さ（37回目のプレイテスト）', () => {
+  const GENRES = REGIONS.map(r => r.genre).filter(g => g !== 'terms');
+
+  it('A・S へ上がる試験は、Advanced・Expert のシラバスの問題か「難しい」問題だけから出す。ほかのランクは絞らない', () => {
+    for (const q of ALL_QUESTIONS) {
+      expect(examLevelOk('A')(q), q.id).toBe(advancedSource(q) || difficulty(q.id) === 'hard');
+      expect(examLevelOk('S')(q), q.id).toBe(examLevelOk('A')(q));
+      expect(examLevelOk('B')(q), q.id).toBe(true);
+    }
+    expect(advancedSource({ source: 'Advanced Level テストアナリスト（CTAL-TA）v4.0 3.1.2' } as never)).toBe(true);
+    expect(advancedSource({ source: 'Foundation Level Specialist 性能テスト担当者（CT-PT）2018 2.2' } as never)).toBe(false);
+  });
+
+  it('「難しい」しか出せない分野（テストの基礎・AI・分野別）があっても、8分野から1問ずつ出す（「難しい」の枠をその分野から先に埋める）', () => {
+    for (let t = 0; t < 30; t++) {
+      const picked = pickQuestions(GENRES, 8, Math.random, {}, { hard: 4, normal: 4 }, examLevelOk('A'));
+      expect(new Set(picked.map(q => q.genre)).size, picked.map(q => q.genre).join(',')).toBe(8);
+    }
   });
 });
 

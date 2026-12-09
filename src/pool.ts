@@ -189,6 +189,16 @@ function takeBalanced<T extends { genre: string }>(order: readonly T[], n: numbe
 /** 試験の難しさの内訳：少なくとも入れる「難しい」「ふつう」の問題の数（残りは難しさを問わない） */
 export type DifficultyMix = { hard: number; normal: number };
 
+/** 出典のシラバスが Advanced Level か Expert Level か（CTFL と、CT- で始まる専門のシラバスは Foundation 系） */
+export const advancedSource = (q: QuizQuestion) => /Advanced Level|Expert Level/.test(q.source);
+
+/**
+ * 昇格試験に出してよい問題の重さ。A・S へ上がる試験は、Advanced・Expert のシラバスの問題か「難しい」問題だけにする。
+ * 37回目のプレイテストで、A の試験の7問中4問が Foundation 系（CT-PT・CT-MAT の○×・CT-AuT など）で、A の重みが無かった。
+ * テストの基礎・AI・分野別は Foundation 系のシラバスしか無いので、その分野からは「難しい」問題だけが出る
+ */
+export const examLevelOk = (next: string) => (q: QuizQuestion) => !(next === 'A' || next === 'S') || advancedSource(q) || difficulty(q.id) === 'hard';
+
 /** シラバスの節（出典からページを除いたもの）。同じ節の問題は、1回の試験に1問までにする */
 const sectionOf = (q: QuizQuestion) => q.source.replace(/（p\.[^）]*）$/, '');
 
@@ -207,7 +217,13 @@ export function pickQuestions(genres: GenreId[], count: number, rng: () => numbe
   const counts = new Map<string, number>();
   const used = new Set<string>();
   const of = (d: Difficulty) => order.filter(q => difficulty(q.id) === d);
+  // 「難しい」の枠は、「ふつう」を出せない分野から先に埋める（上の試験で、テストの基礎・AI・分野別は「難しい」しか出せないので、
+  // ほかの分野に「難しい」を取られると、その分野が試験から消えた）
+  const normalGenres = new Set(of('normal').map(q => q.genre));
+  const BIAS = 0.5;
+  for (const g of normalGenres) counts.set(g, (counts.get(g) ?? 0) + BIAS);
   const hard = takeBalanced(of('hard'), Math.min(mix.hard, count), counts, used, sectionOf);
+  for (const g of normalGenres) counts.set(g, counts.get(g)! - BIAS);
   const normal = takeBalanced(of('normal'), Math.min(mix.normal + mix.hard - hard.length, count - hard.length), counts, used, sectionOf);
   const taken = new Set([...hard, ...normal]);
   const rest = takeBalanced(order.filter(q => !taken.has(q)), count - taken.size, counts, used, sectionOf);

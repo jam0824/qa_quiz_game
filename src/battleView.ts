@@ -375,8 +375,14 @@ function updateBars(instant = false) {
   $('hpText').textContent = `${state.playerHp} / ${c.playerMaxHp}`;
 }
 
+/**
+ * 最後のルートコーズの第1形態を倒して、本当の姿の場面をまだ見せていない（とどめの問題の解説を読んでいるあいだ）。
+ * そのあいだは第1形態の絵のままにする（記録の上では、答えた時点でもう第2形態になっている）
+ */
+let awakenPending = false;
+
 function setSprite(pose: Pose) {
-  const awake = state?.awakenAt !== undefined && opts?.phase2;
+  const awake = state?.awakenAt !== undefined && opts?.phase2 && !awakenPending;
   enemyImg.src = asset(enemyArt(awake ? opts!.phase2!.art : opts?.art ?? 'basic-1', pose));
 }
 
@@ -1522,6 +1528,8 @@ async function playOutcome() {
   if (!state?.lastResult || !opts) return;
   const r = state.lastResult;
   const big = opts.fx !== false;
+  // 第1形態を倒した：本当の姿の場面は解説のあと（goNext）。それまでは第1形態の絵のまま
+  awakenPending = !!r.awakened;
   // 迷宮の部屋の1問勝負：倒す演出はせず、正解なら「やられ」の絵（宝箱は開いた絵）、まちがいなら「攻撃」の絵（宝箱は罠）にして一言
   if (opts.roomQuiz) {
     if (r.correct) {
@@ -1617,9 +1625,10 @@ async function playOutcome() {
       await reviveBoss();
       return;
     }
+    // 第1形態を倒したら、HPの棒を0のまま、まずとどめの問題の解説を読ませる。本当の姿の場面は「次の問題へ」を押してから（goNext）。
+    // 答えた直後に始めていたころは、正誤も解説も見ないまま会話が続いた（37回目のプレイテスト）
     if (r.awakened) {
       await Promise.all([attackLine, verdictDone, wait(big ? 500 : 250)]);
-      await awakenBoss(r.awakeHeal ?? 0);
       return;
     }
     // とどめの一撃なら、解説を待たずにその場で倒れる
@@ -1740,22 +1749,20 @@ async function sayAndWait(text: string) {
 /** 最後のルートコーズが、本当の姿（第2形態）で起き上がる。絵を替え、HPの棒を第2形態の最大HPで満たす。heal はプレイヤーが回復したHP */
 async function awakenBoss(heal: number) {
   if (!opts) return;
-  // ボスの台詞が COMBO の絵に隠れないよう、説明のあいだは消しておく。図も、本当の姿の絵を隠さないよう引っこめ、説明のあとで戻す（解説で使う）
+  // ボスの台詞が COMBO の絵に隠れないよう、説明のあいだは消しておく。とどめの問題の図も、本当の姿の絵を隠さないよう片づける（解説はもう読んだ）
   comboEl.hidden = true;
-  const figure = !figureEl.hidden;
-  if (figure) {
-    figureEl.hidden = true;
-    field.classList.remove('has-figure');
-  }
+  showFigure();
   playSe('revive');
   enemyImg.classList.add('glitch');
   screenFlash(game, 'rgba(224, 79, 208, .7)', 480);
   shake(game, 18, 700);
   await wait(350);
+  awakenPending = false;
   setSprite('attack');
   speech.textContent = 'あとで、あとで、ずーっとあとで！';
   speech.hidden = false;
-  updateBars();
+  // 敵のHPの棒だけ満たす。自分のHPは、女神の祈りの文と一緒に増やす（先に増えていた。37回目のプレイテスト）
+  if (state) setBar('enemyFill', 'enemyLag', state.enemyHp / state.config.enemyMaxHp);
   ruleTag.hidden = false;
   ruleTag.classList.remove('spent');
   ruleTag.textContent = '本当の姿：1問ごとに技が替わる';
@@ -1763,6 +1770,7 @@ async function awakenBoss(heal: number) {
   popText(pops, '本当の姿！', plate.x, plate.y + plate.height * 1.6, 'rule-pop');
   enemyImg.classList.remove('glitch');
   await sayAndWait(`${quoted(opts.enemy)}が 本当の姿を あらわした！`);
+  updateBars();
   if (heal > 0) {
     const hp = centerOf($('hpFill').parentElement!);
     playSe('heal');
@@ -1774,11 +1782,6 @@ async function awakenBoss(heal: number) {
   if (p2?.cap && p2.attackCounter) await sayAndWait(`本当の姿は硬くて、1問で削れるのは${p2.cap}まで。攻めると、正解しても反撃が重いよ！`);
   speech.hidden = true;
   setSprite('idle');
-  if (figure) {
-    figureEl.hidden = false;
-    field.classList.add('has-figure');
-    placeFigure();
-  }
   if (state) showCombo(state.streak);
 }
 
@@ -1907,6 +1910,10 @@ async function goNext() {
   if (!state || busy || state.phase !== 'feedback') return;
   busy = true;
   showHint(null);
+  if (awakenPending && state.lastResult?.awakened) {
+    answersEl.innerHTML = '';
+    await awakenBoss(state.lastResult.awakeHeal ?? 0);
+  }
   state = proceed(state);
   checkpoint();
   if (state.phase === 'won') await victory();
@@ -2034,6 +2041,7 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   const vows = o.config.vows ?? [];
   vowTag.hidden = !vows.length;
   vowTag.textContent = vows.length ? `誓約 ${vows.map(v => VOWS[v].short).join('・')}` : '';
+  awakenPending = false;
   // 敵と戦う戦い（試験・手配書を除く）では、連続正解が続くと難しい問題を先に出す。はじめての戦い（案内つき）では出さない
   const ramp = (o.kind === 'quest' || o.kind === 'boss' || o.kind === 'final') && !o.hints;
   // 続きから：保存した戦いを戻す。出ていた問題が無くなっていたら（問題を直したあと）、そのときのHPと連続正解で戦いを始め直す

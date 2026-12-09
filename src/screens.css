@@ -767,7 +767,8 @@
 }
 .mock .big-button { white-space: nowrap; }
 @media (max-aspect-ratio: 4/5) {
-  .m-accept-buttons { flex-wrap: wrap; gap: .6em; }
+  /* 並んだボタンの間は 8px 以上（7px だった。37回目のプレイテスト） */
+  .m-accept-buttons { flex-wrap: wrap; gap: max(10px, .6em); }
   .mock .m-accept-buttons .big-button { padding: .5em 1.1em; font-size: 1em; }
 }
 
@@ -1393,9 +1394,10 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
   .game * { scrollbar-width: thin; }
 }
 
-/* ===== 指で押すもの（タッチの端末）は高さ44px以上にする =====
-   Apple HIG の 44pt・WCAG 2.5.5 の目安。スマホの縦持ちでは字に合わせると31〜36pxしかなかった */
-@media (pointer: coarse) {
+/* ===== 指で押すもの（タッチの端末と縦持ちの画面）は高さ44px以上にする =====
+   Apple HIG の 44pt・WCAG 2.5.5 の目安。スマホの縦持ちでは字に合わせると31〜36pxしかなかった。
+   縦持ちの画面にも効かせる（マウスで動かすプレイテストの画面で 25〜33px に見え、スマホと大きさが食い違っていた。37回目） */
+@media (pointer: coarse), (max-aspect-ratio: 4/5) {
   .mock .big-button, .m-gotpop .big-button, .report-pop .big-button, .report-link, .m-tool-btn, .mock > .m-sound, .mock > .m-skip, .m-map-more { min-height: 44px; }
   .mock > .m-sound { min-width: 44px; }
   /* 名札の音のボタンは、絵は小さいまま、押せる範囲だけ 44px 四方に広げる */
