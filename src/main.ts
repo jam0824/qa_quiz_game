@@ -1899,7 +1899,7 @@ function packOpen(a: Arrange, { fresh, sel: picked0 }: { fresh?: number[]; sel?:
         : `<p class="m-note">${a.tray.length
           ? '新しいカードを<b>持ち枠</b>へドラッグ'
           : 'いらないカードは<b>捨てる枠</b>へドラッグ'}</p>`}
-      ${a.tray.length ? `<div class="m-arr-label">新しいカード<span>（押すと効き目・<b>持ち枠</b>へドラッグ）</span></div>
+      ${a.tray.length ? `<div class="m-arr-label">新しいカード<span>（<b>持ち枠</b>へドラッグ）</span></div>
       <div class="m-arr-row m-arr-tray">${a.tray.map((id, i) => spot('tray', i, id, fresh ? i : null)).join('')}</div>` : ''}
       <div class="m-arr-label">持ち枠 ${a.slots.filter(Boolean).length} / ${a.slots.length}</div>
       <div class="m-arr-row m-arr-slots">${a.slots.map((id, i) => spot('slot', i, id, a.tray.length || !fresh?.includes(i) ? null : fresh.indexOf(i))).join('')}${
