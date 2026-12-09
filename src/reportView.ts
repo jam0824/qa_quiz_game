@@ -32,7 +32,7 @@ export const reportButton = (qid: string) =>
   reportOn() ? `<button type="button" class="report-link" data-report="${esc(qid)}">まちがいを報告</button>` : '';
 
 let openPop: HTMLElement | null = null;
-/** 報告の窓を開いているか（戦闘のキー操作・見直しの Esc を止める） */
+/** 報告の窓を開いているか（見直しの窓が、Esc で報告の窓より先に閉じないように見る） */
 export const isReportOpen = () => !!openPop;
 
 /** 報告の窓を開く。#game の上に重ね、閉じるまで後ろの画面は押せない */

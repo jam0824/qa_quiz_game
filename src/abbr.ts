@@ -130,13 +130,6 @@ const ALIASES: Record<string, string[]> = {
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
 /**
- * 画面に出ている文（問題文・選択肢など）に出てくる略語と、その正式名。出てくる順。
- * - 言の葉の書庫では、答える前は、選択肢や問う用語（asked）に入っている略語は出さない（略語の意味そのものを問う場所なので）。
- *   それ以外の略語（問題文に出てくる TAE など）は出す。asked を渡さなければ、答える前は何も出さない。answered（答えたあとの解説）なら出す
- * - 正式名がすでに出ているときは出さない（括弧で説明済みか、正式名が選択肢＝答えになっている）
- * - 英語の語の一部や、長い略語の一部（gTAA の TAA、CI/CD の CI、CT-TA の TA）は数えない
- */
-/**
  * 答える前は、正解の選択肢にしか出てこない略語は説明しない（説明が答えのヒントになるため。
  * 「判定の中の各条件が…確かめるカバレッジは？」で「MC/DC＝改良条件判定カバレッジ」と出ていた。25回目のプレイテスト）。
  * 問題文やまちがいの選択肢にも出てくる略語は、読むのに要るので説明する
@@ -173,6 +166,13 @@ export function askedOf(q: { type: string; terms?: readonly string[]; choices?: 
   return [...parts, ...(q.terms ?? [])];
 }
 
+/**
+ * 画面に出ている文（問題文・選択肢など）に出てくる略語と、その正式名。出てくる順。
+ * - 言の葉の書庫では、答える前は、選択肢や問う用語（asked）に入っている略語は出さない（略語の意味そのものを問う場所なので）。
+ *   それ以外の略語（問題文に出てくる TAE など）は出す。asked を渡さなければ、答える前は何も出さない。answered（答えたあとの解説）なら出す
+ * - 正式名がすでに出ているときは出さない（括弧で説明済みか、正式名が選択肢＝答えになっている）
+ * - 英語の語の一部や、長い略語の一部（gTAA の TAA、CI/CD の CI、CT-TA の TA）は数えない
+ */
 export function abbrNotes(shown: string, genre: GenreId, answered = false, asked?: readonly string[]): [string, string][] {
   const hideAsked = genre === 'terms' && !answered;
   if (hideAsked && !asked) return [];

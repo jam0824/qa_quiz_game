@@ -177,7 +177,7 @@
 .game[data-battle="arena"] .field .bg { filter: none; }
 
 /* ===== 予選の結果・結果 ===== */
-/* 会話の窓（高さは main.ts が --talk-h に測る）の上までに収め、入りきらなければ窓の中を流す */
+/* 会話の窓（高さは screen.ts が --talk-h に測る）の上までに収め、入りきらなければ窓の中を流す */
 .m-center.a-result-wrap { padding: 1.5% 2% calc(var(--talk-h, 18%) + 1.2%) 30%; }
 .a-result {
   width: min(94%, 44em); max-height: 100%; overflow: hidden; box-sizing: border-box; padding-top: .7em; padding-bottom: .9em;
@@ -282,7 +282,6 @@
 .a-zoom-hint { position: fixed; left: 50%; bottom: calc(1em + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; padding: .2em .8em; border-radius: 999px; background: rgba(0, 0, 0, .6); color: #fff; font-size: .9em; font-weight: 800; pointer-events: none; }
 /* 挑戦料を払う前の確かめ */
 .a-confirm-card { width: min(92%, 28em); overflow: visible; }
-.a-confirm-text { margin: .5em 0 .2em; text-align: left; font-weight: 700; }
 .a-confirm-money { margin: 0 0 .6em; font-weight: 800; font-size: 1.1em; }
 
 /* ===== 縦持ちのスマホ ===== */

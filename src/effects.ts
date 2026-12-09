@@ -21,7 +21,6 @@ export function screenFlash(container: HTMLElement, color: string, duration = 35
   return anim.finished.then(() => flash.remove());
 }
 
-/** ダメージ数字などを跳ねさせて出す */
 /** 文字の代わりに出す絵（戦闘の書き文字）。登録されていれば、popText・slamText・setText は文字を絵にする（絵が無ければ null で、文字のまま） */
 let textArt: ((text: string, className: string) => string | null) | null = null;
 export const useTextArt = (fn: (text: string, className: string) => string | null) => {
@@ -39,6 +38,7 @@ export function setText(el: HTMLElement, text: string, className = '') {
   el.setAttribute('role', 'img');
   el.setAttribute('aria-label', text);
 }
+/** ダメージ数字などを跳ねさせて出す */
 export function popText(container: HTMLElement, text: string, x: number, y: number, className: string) {
   const el = document.createElement('div');
   el.className = `pop-text ${className}`;

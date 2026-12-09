@@ -1,5 +1,5 @@
 // 道具のカード：賞金で束を買って手に入れ、持ち枠に入れておく。持ち枠のカードがそのまま連戦の手札になる
-// コレクションのカード（100枚）とは別のもの。使うとなくなる
+// コレクションのカードとは別のもの。使うとなくなる
 import { SLOTS, SELL_PRICE, bankRun, type Run, type Save } from './progress';
 import { newCards, type Card } from './cards';
 

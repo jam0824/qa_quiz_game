@@ -531,8 +531,6 @@
 
 /* 戦闘の場面（ゲーム本体の部品に、ボスと試験の見た目を足す） */
 .field .m-boss-glitch { position: absolute; z-index: 0; }
-.m-enemy-boss { filter: brightness(.55) saturate(1.6) hue-rotate(250deg) drop-shadow(0 0 18px rgba(224, 79, 208, .9)); }
-.m-enemy-final { filter: brightness(.35) saturate(2) hue-rotate(290deg) drop-shadow(0 0 26px rgba(255, 60, 200, 1)); transform: scale(1.12); }
 .m-boss-glitch.final { opacity: .6; }
 .m-boss.final { height: 66%; filter: drop-shadow(0 0 30px rgba(255, 60, 200, 1)); }
 /* HPとボタンは右上に置く（下はボスの名前と会話ウィンドウで埋まる） */
@@ -749,12 +747,11 @@
 /* ===== ゲームで足した部品 ===== */
 .m-pin.final { cursor: pointer; }
 .m-pin.final:not(.open) { cursor: default; }
-.m-row .m-row-sub { display: block; font-size: .75em; color: #6b5a44; font-weight: 700; }
 .m-error { color: var(--bad); font-weight: 800; font-size: .85em; min-height: 1.2em; margin: .3em 0 0; }
 .m-ghost { margin-top: 1em; padding: .2em .8em; font-size: .8em; font-weight: 800; cursor: pointer; color: rgba(255, 255, 255, .7); background: none; border: 1px solid rgba(255, 255, 255, .35); border-radius: 6px; }
 .m-confirm { inset: 0; display: grid; place-items: center; background: rgba(20, 14, 32, .7); z-index: 50; }
 .m-extra { display: grid; gap: .5em; }
-.m-accept-enemy.tinted, .m-boss { will-change: filter; }
+.m-boss { will-change: filter; }
 
 /* 戦闘画面：ボスの背景のノイズと、試験の札・水晶 */
 #bossGlitch { position: absolute; z-index: 0; display: none; }

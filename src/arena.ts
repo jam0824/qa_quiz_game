@@ -1,6 +1,6 @@
-// 闘技場：最後のルートコーズを倒したあとに開く、8人の大会（docs/decisions.md の「闘技場」）。
+// 闘技場：交換所で招待状を買うと開く、8人の大会（docs/decisions.md の「闘技場」）。
 // 予選8問で上位4人が残り、決勝6問で優勝が決まる。全員が全問に答え、点は正解で50〜100（速いほど高い）。
-// 相手はNPC（ギルド名簿の転生者と、更生して出場してきたルートコーズ）。答えは大会の乱数の種で決まり、読み込み直しても変わらない
+// 相手はNPC（ギルド名簿の転生者と、更生して出場してきたルートコーズ）。記録の置き場があれば、本物の転生者のゴーストも座る。答えは大会の乱数の種で決まり、読み込み直しても変わらない
 import type { GenreId, QuizQuestion } from './questions';
 import { ALL_QUESTIONS, freshOrder, questionOf as findQuestion, type Seen } from './pool';
 import { difficulty, type Difficulty } from './difficulty';
@@ -539,7 +539,7 @@ export const rowOrder = (a: Row, b: Row) => byStanding(a, b) || Number(b.id === 
 
 /**
  * 予選・決勝の順位の表。upTo まで（省略すると、その回の全問）の答えで数える。
- * 点 → 正解の数 → 答えた時間の合計の順。それも同じなら、ほかの席を先に出す（自分が並んだだけで抜いたように見せない）
+ * 点 → 正解の数 → 答えた時間の合計の順。それも同じなら、自分を先に出す（rowOrder）
  */
 export function roundRows(t: Tournament, round: 'prelim' | 'final', upTo?: number): Row[] {
   const start = round === 'prelim' ? 0 : PRELIM_QUESTIONS;
@@ -561,10 +561,10 @@ export function roundRows(t: Tournament, round: 'prelim' | 'final', upTo?: numbe
   return rows.sort(rowOrder);
 }
 
-/** 予選の上位4人（決勝に進む席） */
 /** 同じ点の人がいるか（いるときだけ、同点の決め方を順位の表の下に出す） */
 export const hasTie = (rows: { points: number }[]): boolean => new Set(rows.map(r => r.points)).size < rows.length;
 
+/** 予選の上位4人（決勝に進む席） */
 export function finalists(t: Tournament): string[] {
   return roundRows(t, 'prelim').slice(0, FINALISTS).map(r => r.id);
 }

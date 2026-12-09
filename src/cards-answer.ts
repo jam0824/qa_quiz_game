@@ -1,4 +1,4 @@
-// 正解のカード（No.043〜081）：関係する問題にすべて正解するともらえる。並びはジャンルの順
+// 正解のカード（No.048〜086）：関係する問題にすべて正解するともらえる。並びはジャンルの順
 import type { GenreId } from './questions';
 
 export type AnswerCard = {

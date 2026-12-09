@@ -208,7 +208,7 @@ export function unlockAudio() {
   startWanted();
 }
 
-/** 最初の操作を待つ。index から1回だけ呼ぶ */
+/** 最初の操作を待つ。main.ts から1回だけ呼ぶ */
 export function installAudioUnlock(target: Window = window) {
   const go = () => {
     unlockAudio();

@@ -1,4 +1,4 @@
-// お宝一覧（コレクション117枚）・アイテム一覧（道具のカード）・敵一覧・音の一覧を docs に HTML で書き出す
+// お宝一覧（コレクション119枚）・アイテム一覧（道具のカード）・敵一覧・音の一覧を docs に HTML で書き出す
 // 作り直すとき: npm run docs:lists（カードや道具や音のデータを変えたら流す）
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

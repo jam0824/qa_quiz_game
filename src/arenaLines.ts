@@ -70,7 +70,7 @@ export type Reaction =
   | 'correct-me' | 'correct-me-top' | 'correct-me-chase' | 'miss-lost-lead' | 'miss-near' | 'miss-close'
   | 'correct-me-overtaken' | 'correct-me-top-close' | 'final-end-lost-lead';
 
-/** 残りの問題を全部いちばんに取れば、target の点に届くか */
+/** 残りの問題を全部いちばんに取れば、点差（gap）を埋められるか */
 const canCatch = (gap: number, left: number, kind: 'prelim' | 'final') => gap <= left * MAX_POINTS[kind];
 
 export function chooseReaction(c: ReactionCtx): Reaction {
@@ -338,7 +338,8 @@ export const ENTRANCE_PLAYER: Line[] = [
   ['拍手でお迎えください！ {title}{name}、入場！！', 'cheer'],
   ['招待状を握りしめて、この人が来た！ {title}{name}！！', 'wink'],
   ['バグ退治の腕は確かな転生者！ {title}{name}！！', 'shout'],
-];/** 自分の入場の紹介：最後のルートコーズを倒した人にだけ混ぜる台詞（クリアの前に入った人を英雄と呼ばない。2026-12-08） */
+];
+/** 自分の入場の紹介：最後のルートコーズを倒した人にだけ混ぜる台詞（クリアの前に入った人を英雄と呼ばない。2026-12-08） */
 export const ENTRANCE_PLAYER_HERO: Line[] = [
   ['そして！ 最後のルートコーズを倒した英雄！ {title}{name}！！', 'shout'],
   ['お待ちかね！ 世界を救った転生者！ {title}{name}の登場だーっ！！', 'cheer'],
@@ -348,7 +349,6 @@ export const ENTRANCE_PLAYER_HERO: Line[] = [
   ['あの最後のルートコーズを倒した腕前、今日も見せてくれるか！ {title}{name}！！', 'point'],
   ['最後のルートコーズまで倒した英雄に、ルートコーズたちが震えています！ {title}{name}！！', 'shout'],
 ];
-/** 自分の入場の紹介の台詞。hero（最後のルートコーズを倒した）なら英雄の台詞も混ぜる */
 /** 入場：最終防衛線を持っている人の紹介（防衛戦なのに「今日の台風の目になるか！？」と挑戦者扱いしていた。32回目） */
 export const ENTRANCE_PLAYER_CHAMPION: Line[] = [
   ['お待たせしました！ 最終防衛線の防衛戦！ 王者、{title}{name}！！', 'shout'],
@@ -364,6 +364,7 @@ export const ENTRANCE_PLAYER_CHAMPION: Line[] = [
   ['……実況席も緊張の防衛戦！ 王者、{title}{name}！！', 'blush'],
   ['王座の主のお出ましです！ {title}{name}！！', 'surprise'],
 ];
+/** 自分の入場の紹介の台詞。hero（最後のルートコーズを倒した）なら英雄の台詞も混ぜる */
 export const entrancePlayerLines = (hero: boolean, champion = false): Line[] =>
   champion ? ENTRANCE_PLAYER_CHAMPION : hero ? [...ENTRANCE_PLAYER, ...ENTRANCE_PLAYER_HERO] : ENTRANCE_PLAYER;
 

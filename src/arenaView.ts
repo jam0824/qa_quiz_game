@@ -120,7 +120,7 @@ function loadMatch(): Tournament | null {
 }
 
 // ===== 入口 =====
-/** ギルドから闘技場へ。はじめては実況のおねーさんが説明する。大会の途中なら、その続きから */
+/** ギルドから闘技場へ。はじめては実況のおねーさんが説明する。大会の途中なら、入口に「大会の続きから」のボタンが出る */
 export function arenaEntry() {
   preloadArena();
   if (!rec().toldIntro) return tutorial(0);
@@ -268,7 +268,7 @@ function seatCard(id: string, i: number, spot: boolean) {
   return `<div class="a-card ${c.kind}" ${attrs} data-act="fav" title="押すと得意な分野"><img class="a-face" src="${asset(c.face)}" alt=""><b>${esc(c.name)}</b>${tag}${c.fav.length ? `<small class="a-fav" hidden>得意：${c.fav.length > 3 ? '全分野' : c.fav.map(g => GENRE_LABEL[g]).join('・')}</small>` : ''}</div>`;
 }
 
-/** 入場：8人の札が順に出てくる。step 0 は呼び込み、step 1 は自分の紹介、step 2 で予選へ */
+/** 入場：8人の札が順に出てくる。step 0 は呼び込み、step 1 は自分の紹介（そのボタンで予選へ） */
 function entrance(t: Tournament, step: number) {
   const L = LEAGUES[t.league];
   const ghosts = t.seats.filter(id => id !== PLAYER && contestant(id).kind === 'ghost').length;

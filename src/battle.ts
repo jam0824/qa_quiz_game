@@ -194,7 +194,7 @@ const REVIVE_RATIO = 0.4;
 const REGEN_HP = 12;
 /** 予告がウソになる割合 */
 const LIE_RATIO = 0.35;
-/** 時間が短くなるときの割合（せかす・制限時間が6割のボス） */
+/** 制限時間が6割のボスの、時間の割合（予告の「せかす」の割合は INTENTS.rush.time） */
 const HURRY_RATIO = 0.6;
 /**
  * 本当の制限時間は、ふつうの時間（読む時間＋考える時間）の何倍か。読むのが遅い人・操作に手間取る人も、
@@ -211,11 +211,11 @@ export function thinkSeconds(q: Question, c: BattleConfig): number {
   return c.timeLimit.choice;
 }
 
-/** 問題文と選択肢（並べ替えの項目・組み合わせの左右）を読むのにかかる秒数 */
 /** 図の中の字（読む時間に入れる） */
 export const figureText = (f?: Figure): string =>
   !f ? '' : f.kind === 'code' ? f.lines.join('') : [...f.head, ...f.rows.flat(), f.note ?? ''].join('');
 
+/** 問題文と選択肢（並べ替えの項目・組み合わせの左右）を読むのにかかる秒数 */
 export function readSeconds(q: Question): number {
   const shown = q.type === 'choice' || q.type === 'multi' ? q.choices : q.type === 'order' ? q.items : q.pairs.flat();
   return (q.text.length + shown.join('').length + figureText(q.figure).length) / READ_CPS;
@@ -515,8 +515,7 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   const shown = state.current.shownIntent;
   const lied = shown !== 'unknown' && shown !== state.current.intent;
   if (!correct) {
-    // 時間切れは答えていないので、作戦では増えも減りもしない
-    // 時間切れは作戦の倍率を使わない（ふつうと同じ）
+    // 時間切れは答えていないので、作戦では増えも減りもしない（作戦の倍率を使わず、ふつうと同じ）
     const { damage: damageToPlayer, heldOn } = holdOn(state, c.exam ? 0 : damageOf(state, timedOut ? 'normal' : state.tactic, state.current.intent).miss);
     // まちがえると自動で直って回復するボス
     const regen = rule === 'regen' && state.enemyHp > 0 ? Math.min(REGEN_HP, c.enemyMaxHp - state.enemyHp) : 0;
@@ -610,7 +609,6 @@ export function useLastStand(state: BattleState): BattleState {
   return canLastStand(state) ? { ...state, lastStand: true } : state;
 }
 
-/** 背水で守っていて、HPが尽きるダメージなら、HP1が残るように減らす。hp はダメージを受ける前のHP */
 /**
  * 作戦と敵の行動から、正解しても受ける反撃（counter）と、まちがえたときに受けるダメージ（miss）。
  * 答えたとき（resolve）と、作戦のボタンに出す見込み（forecast）で同じ式を使う
@@ -644,6 +642,7 @@ export function healPlayer(state: BattleState, amount: number): BattleState {
   return { ...state, playerHp: Math.min(state.config.playerMaxHp, state.playerHp + amount) };
 }
 
+/** 背水で守っていて、HPが尽きるダメージなら、HP1が残るように減らす。hp はダメージを受ける前のHP */
 function holdOn(state: BattleState, damage: number, hp = state.playerHp): { damage: number; heldOn: boolean } {
   const held = !!state.lastStand && state.tactic === 'guard' && hp > 0 && damage >= hp;
   return held ? { damage: hp - 1, heldOn: true } : { damage, heldOn: false };
@@ -685,10 +684,10 @@ export function timeoutQuestion(state: BattleState): BattleState {
   return resolve(state, false, true, state.current.timeLimit);
 }
 
-/** フィードバックの後に進める：決着がついていれば勝敗へ、そうでなければ次の問題へ */
 /** 正解したターンの反撃で力尽きて終わった戦いか（まちがい・時間切れで倒れたのではない） */
 export const isExhausted = (state: BattleState) => state.phase === 'lost' && !!state.lastResult?.exhausted;
 
+/** フィードバックの後に進める：決着がついていれば勝敗へ、そうでなければ次の問題へ */
 export function proceed(state: BattleState): BattleState {
   if (state.phase !== 'feedback') return state;
   if (state.config.oneShot) return { ...state, phase: state.lastResult?.correct ? 'won' : 'lost' };

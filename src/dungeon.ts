@@ -32,8 +32,10 @@ export function floorConfig(floor: number): BattleConfig {
 
 // ===== 部屋・遺物・イベント =====
 export type Room = 'enemy' | 'elite' | 'rest' | 'shop' | 'chest' | 'event' | 'genre';
-/** 扉に出す部屋：名前・ひとこと・絵・出やすさ */
-/** image は小さい印（部屋の画面など）、door は次の部屋を選ぶときのカードの絵（開いた扉の向こうに部屋の中身が見える） */
+/**
+ * 扉に出す部屋：名前・ひとこと・絵・出やすさ。
+ * image は小さい印（部屋の画面など）、door は次の部屋を選ぶときのカードの絵（開いた扉の向こうに部屋の中身が見える）
+ */
 export const ROOMS: Record<Room, { name: string; note: string; image: string; door: string; weight: number }> = {
   enemy: { name: 'バグの部屋', note: 'ふつうの敵。倒すと、ごほうびを1つ選ぶ', image: 'dungeon/room_enemy.webp', door: 'dungeon/door_enemy.webp', weight: 30 },
   elite: { name: '強敵の部屋', note: 'ボスのルールを持つ強い敵。倒すと遺物を選べる', image: 'dungeon/room_elite.webp', door: 'dungeon/door_elite.webp', weight: 14 },

@@ -60,7 +60,7 @@ export const START_REGIONS: GenreId[] = ['basic', 'agile'];
 /** 最後のルートコーズに挑むのに、ボスを倒しておく地域（ランクで開く6地域。港町と水晶の森は寄り道） */
 export const MAIN_REGIONS: GenreId[] = ['basic', 'mgmt', 'design', 'tech', 'auto', 'agile'];
 
-/** 場所を開くアイテム：船の切符（港町）・水晶の鍵（水晶の森）・古い地図（地下迷宮） */
+/** 場所を開くアイテム：船の切符（港町）・水晶の鍵（水晶の森）・古い地図（地下迷宮）・闘技場の招待状 */
 export type KeyId = 'ticket' | 'crystal' | 'map' | 'arena';
 
 /** 条件つきのカードの判定に使う記録 */
@@ -217,7 +217,6 @@ export type BattleResult = {
   correct: number;
 };
 
-/** 戦いの結果を記録に足す：貢献度・ジャンルごとの答えた数。カードは連戦から持ち帰ったときに足す（bankRun） */
 /** 1つの戦いの結果を記録に足す（条件つきのカードの判定に使う） */
 export function tallyBattle(
   s: Save,
@@ -238,6 +237,7 @@ export function tallyBattle(
   };
 }
 
+/** 戦いの結果を記録に足す：貢献度・ジャンルごとの答えた数。カードは連戦から持ち帰ったときに足す（bankRun） */
 export function applyBattle(s: Save, o: BattleResult): Save {
   const stat = s.stats[o.genre];
   return {

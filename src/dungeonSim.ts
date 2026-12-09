@@ -123,7 +123,6 @@ export function chooseDoor(d: Delve, doors: Room[]): Room {
   return doors.reduce((a, b) => (score[b] > score[a] ? b : a));
 }
 
-/** 一度潜る（10階まで降り続ける） */
 /** 試したい決まりの変更（本番のコードに入れる前に、試算だけで比べる） */
 export type Variant = {
   /** 1〜9階の敵の攻撃を置き換える（階を受け取る） */
@@ -132,6 +131,7 @@ export type Variant = {
   vows?: VowId[];
 };
 
+/** 一度潜る（10階まで降り続ける） */
 export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): DelveRun {
   let d: Delve = { floor: 1, hp: 100, money: 0 };
   let save = newSave('試算');
