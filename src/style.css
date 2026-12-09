@@ -82,6 +82,8 @@ button { font: inherit; color: inherit; }
 .field.has-figure .enemy-wrap { opacity: .25; transition: opacity .3s; }
 /* 狭い戦場で、札の下に図が入りきらないときは、図を出しているあいだ札を引っこめる（battleView.ts の placeFigure） */
 .field.has-figure.figure-first :is(.battle-tags, #examSheet) { visibility: hidden; }
+/* 戦場が縮んで下の窓にかかる札は、半分見せずに引っこめる（battleView.ts の fitTags。37回目のプレイテストで、技の札や予告が半分隠れていた） */
+.battle-tags > .cut { visibility: hidden; }
 .q-figure {
   max-height: 100%; overflow: auto; box-sizing: border-box; margin: 0;
   padding: .5em .8em; border-radius: 8px; border: 2px solid #b8924e;
@@ -620,8 +622,9 @@ button { font: inherit; color: inherit; }
   .answers.window.ox { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ox-mark { height: 84%; }
   .answers.window.match { grid-template-columns: 1fr; }
-  /* 組み合わせは項目が多いので、戦場を縮めて答えの欄を広げる（モンスターの絵より答えを読むほうが大事。6組の問題で字が縮みすぎないように26%まで） */
-  .game:has(.answers.match:not(.feedback)) { --battle: 26%; }
+  /* 組み合わせは項目が多いので、戦場を縮めて答えの欄を広げる（モンスターの絵より答えを読むほうが大事）。
+     6組で3行になる項目が枠からはみ出さないよう、時計が入る18%まで縮める（26%では 317幅で項目が 33px しかなく、3行に 40px 要った。37回目のプレイテスト） */
+  .game:has(.answers.match:not(.feedback)) { --battle: 18%; }
   /* 並べ替えも項目が多いので、戦場を縮めて答えの欄を広げる */
   .game:has(.answers.order:not(.feedback)) { --battle: 30%; }
   /* 「2つ選べ」は選択肢5つと「決める」が並ぶので、同じく答えの欄を広げる */

@@ -242,6 +242,7 @@ const FIGURE_GAP = 6;
  * それでも入らないぶんは図の中を流す。縦持ちでは、まん中の図が第2形態の技の札や予告を隠していた（35回目のプレイテスト）
  */
 function placeFigure() {
+  fitTags();
   Object.assign(figureEl.style, { left: '', top: '', maxWidth: '' });
   field.classList.remove('figure-first');
   const inner = figureEl.firstElementChild;
@@ -279,6 +280,16 @@ function placeFigure() {
     field.classList.add('figure-first');
   }
   below(others);
+}
+/**
+ * 左上の札（技・予告など）のうち、縮んだ戦場の下にはみ出すものを引っこめる（半分だけ見えると崩れて見える）。
+ * 札は作戦を選ぶとき（戦場が広い）に読める。答えの欄が広い問題（2つ選べ・組み合わせ・長い問題文）で戦場が縮んだときに引っこむ
+ */
+function fitTags() {
+  const tags = [...document.querySelectorAll<HTMLElement>('.battle-tags > *')];
+  for (const el of tags) el.classList.remove('cut');
+  const bottom = field.getBoundingClientRect().bottom;
+  for (const el of tags) if (!el.hidden && el.getBoundingClientRect().bottom > bottom - 2) el.classList.add('cut');
 }
 // 解説が出て戦場が縮んだときや、画面の大きさが変わったときも置き直す
 new ResizeObserver(() => placeFigure()).observe(field);
@@ -966,7 +977,8 @@ function openCardPanel(index: number) {
   const b = handEl.querySelector<HTMLElement>(`[data-hand="${index}"]`)?.getBoundingClientRect();
   const g = game.getBoundingClientRect();
   if (b) {
-    cardPanel.style.right = `${Math.max(4, g.right - b.right - 40)}px`;
+    // 押したカードの右上に出す。画面の左からはみ出さないよう、窓の幅の分だけ右へ寄せる（縦持ちで手札を左から並べたら、左端のカードの説明が切れた。37回目のプレイテスト）
+    cardPanel.style.right = `${Math.min(Math.max(4, g.right - b.right - 40), g.width - cardPanel.offsetWidth - 4)}px`;
     cardPanel.style.bottom = `${g.bottom - b.top + 6}px`;
     cardPanel.style.maxHeight = `${Math.max(120, b.top - g.top - 10)}px`;
   }
