@@ -586,7 +586,8 @@ function guildLine(): ClerkLine {
 const menuBtn = (act: keyof typeof MENU_ICONS, label: string, info = '', cls = '', attrs = '') =>
   `<button class="m-menu-btn${cls ? ` ${cls}` : ''}" data-act="${act}"${attrs ? ` ${attrs}` : ''}><img class="m-menu-icon" src="${asset(MENU_ICONS[act])}" alt=""><span>${label}</span>${info ? `<small>${info}</small>` : ''}</button>`;
 
-function guild(said?: string | ClerkLine) {
+/** calm：メニューに先にフォーカスを当てない（エンディングのあと。会話を送る勢いの Enter で「クエストへ」から地図の「挑む」まで進んでいた。36回目のプレイテスト） */
+function guild(said?: string | ClerkLine, calm = false) {
   // 全部そろったら、真のエンディングへ（一度だけ）
   if (!save.trueEnding && collectionRate(save).owned >= CARD_TOTAL) return showTrueEnding();
   // ギルドの手配書は、討伐されて減った分をギルドに来るたびに貼り直す
@@ -609,7 +610,7 @@ function guild(said?: string | ClerkLine) {
       ${playerPlate(save)}
       <div class="m-menu">
         ${canTakeExam(save) && next ? menuBtn('exam', `${next}ランク昇格試験`, '', 'exam') : ''}
-        ${menuBtn('map', 'クエストへ', '', 'main', 'data-focus')}
+        ${menuBtn('map', 'クエストへ', '', 'main', calm ? '' : 'data-focus')}
         ${menuBtn('book', 'コレクションブック', `集めたカード ${collectionRate(save).owned} / ${CARD_TOTAL}`, save.unseenCards.length ? 'book has-new' : 'book')}
         ${menuBtn('wanted', '掲示板', specials ? `特別依頼 ${specials}件` : `指名手配 ${save.guildWanted.length + ownPosters().length}件`, specials ? 'hot' : '')}
         ${menuBtn('review', '見直し', `最近の${REVIEW_COUNT}問`)}
@@ -1743,7 +1744,7 @@ const preloadCgs = (steps: EndingStep[]) => {
  * watch：記録を変えずに見る（?debug のボタンと、ギルドカードの「思い出」から。再発防止策は挑むのに要る6地域を倒したことにする）。
  * 見終えたら done へ（watch の既定はタイトル）
  */
-function showEnding(watch = false, done = watch ? title : () => guild(AFTER_ENDING_LINE)) {
+function showEnding(watch = false, done = watch ? title : () => guild(AFTER_ENDING_LINE, true)) {
   const steps = normalEnding(playerName(), watch ? debugBosses(save.bosses) : save.bosses);
   preloadCgs(steps);
   endingStep({ steps, done, quit: watch ? done : undefined });
@@ -3421,6 +3422,10 @@ const DEV_JUMP: Record<string, () => void> = {
     config: { ...battleConfigFor('final'), rule: FINAL_BOSS.rule, enemyMaxHp: 1 },
     enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, phase2: { art: FINAL_PHASE2.art, from: FINAL_PHASE2.from }, taunts: FINAL_BOSS.taunts, bg: FINAL_BG, bgFilter: 'brightness(.6)',
   }).then(() => guild()),
+  // 図のある問題ばかりの昇格試験（図の窓と「第N問」の紙の重なりの確認用。記録は変えない）
+  'exam-fig': () => void fight({
+    kind: 'exam', questions: ALL_QUESTIONS.filter(q => q.figure), enemy: '', taunts: [], config: { ...DEFAULT_CONFIG, exam: EXAM }, examTitle: '確認用の試験',
+  }).then(() => guild()),
   // HP1で2体目に挑む（正解して反撃を受けると、力尽きて帰還する）
   exhaust: () => nextStage(REGIONS[0], { ...startRun('basic'), stage: 1, hp: 1, loot: ['basic-1'], money: 20 }),
   shop: () => shop(), items: () => itemsView(), wanted: wantedBoard,
@@ -3567,6 +3572,9 @@ document.addEventListener('touchstart', () => {}, { passive: true });
 // 会話を送る「▼」（画面いっぱいの m-tap-next）は、続けて読み進められるよう、すぐ押せるまま
 {
   const GUARD_MS = 600;
+  // カードや知らせのポップアップは、ごほうびを読む前に閉じないよう、出てから2秒は Enter・スペースで閉じない（クリック・タップはすぐ閉じる）。
+  // 36回目のプレイテストで、エンディングの会話を送る勢いの Enter で、★5のカード「はじまりの一行」と知らせを読まずに閉じていた
+  const POP_GUARD_MS = 2000;
   let tabAt = -Infinity;
   let autoAt = -Infinity;
   // 時刻はイベントの timeStamp で測る（プレイテストの道具は performance.now を止めて進めるので、それに左右されないように）
@@ -3579,7 +3587,8 @@ document.addEventListener('touchstart', () => {}, { passive: true });
   }, true);
   const guard = (e: KeyboardEvent) => {
     if ((e.key !== 'Enter' && e.key !== ' ') || !(e.target instanceof HTMLButtonElement) || e.target.classList.contains('m-tap-next')) return;
-    if (e.repeat || e.timeStamp - autoAt < GUARD_MS) e.preventDefault();
+    const wait = e.target.closest('.m-gotpop') ? POP_GUARD_MS : GUARD_MS;
+    if (e.repeat || e.timeStamp - autoAt < wait) e.preventDefault();
   };
   addEventListener('keydown', guard, true);
   addEventListener('keyup', guard, true);

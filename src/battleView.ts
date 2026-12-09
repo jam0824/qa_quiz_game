@@ -249,7 +249,8 @@ function placeFigure() {
   if (figureEl.hidden || !inner || field.querySelector(':scope > .a-seats')) return;
   const f = field.getBoundingClientRect();
   const rects = (els: Element[]) => els.filter(el => !(el as HTMLElement).hidden && el.getClientRects().length > 0).map(el => el.getBoundingClientRect());
-  const tags = rects([...document.querySelectorAll('.battle-tags > *')]);
+  // 札：左上の技・予告などと、昇格試験・適性検査の「第N問」の紙（どちらも図を出しているあいだは引っこめてよい）
+  const tags = rects([...document.querySelectorAll('.battle-tags > *'), sheet]);
   const others = rects([enemyPlate, timerBox, comboEl]);
   const hits = (blocks: DOMRect[]) => {
     const r = inner.getBoundingClientRect();
@@ -260,7 +261,7 @@ function placeFigure() {
   const below = (blocks: DOMRect[]) => {
     const r = inner.getBoundingClientRect();
     const over = blocks.filter(b => r.left < b.right + FIGURE_GAP && b.left < r.right + FIGURE_GAP);
-    if (over.length) figureEl.style.top = `${Math.max(...over.map(b => b.bottom)) - f.top + FIGURE_GAP}px`;
+    figureEl.style.top = over.length ? `${Math.max(...over.map(b => b.bottom)) - f.top + FIGURE_GAP}px` : '';
   };
   if (!hits([...tags, ...others])) return;
   if (tags.length) {
@@ -277,7 +278,7 @@ function placeFigure() {
     if (!cut()) return;
     field.classList.add('figure-first');
   }
-  if (others.length) below(others);
+  below(others);
 }
 // 解説が出て戦場が縮んだときや、画面の大きさが変わったときも置き直す
 new ResizeObserver(() => placeFigure()).observe(field);
