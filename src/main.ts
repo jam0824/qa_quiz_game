@@ -774,10 +774,13 @@ function worldMap(selected: MapPin = mapSelected) {
   const cards = (reg: Region) => regionCards(save, reg.genre);
   const dOpen = dungeonOpen(save);
   // 閉じた地域も霧をかけて見せ、開き方の手がかりを出す
+  // 最後のルートコーズを倒したあとは、まだボスを倒していない地域（たいていは言の葉の書庫）の札を光らせて「ボスまだ」と出す。
+  // 上の「ボス撃破 8 / 9」の残り1体がどこか、地図で分からなかったため（36・37回目のプレイテスト）
+  const remain = (g: Region) => save.finalDefeated && bossState(g) !== 'cleared';
   const pin = (g: Region) => regionOpen(save, g.genre)
-    ? `<button class="m-pin ${bossState(g)}${g.genre === selected ? ' selected' : ''}" style="left:${g.x}%;top:${g.y}%" data-act="pin" data-genre="${g.genre}">
+    ? `<button class="m-pin ${bossState(g)}${remain(g) ? ' remain' : ''}${g.genre === selected ? ' selected' : ''}" style="left:${g.x}%;top:${g.y}%" data-act="pin" data-genre="${g.genre}">
         <span class="m-pin-genre"><i class="m-lv lv-${LEVEL_CLASS[g.level]}">${g.level}</i>${g.genre === 'terms' ? g.place : g.label}</span>
-        <span class="m-pin-state">${g.genre === 'terms' ? `棚 ${openShelves(save).length} / ${SHELF_IDS.length}・` : ''}${bossState(g) === 'cleared' ? '✔ ボス撃破' : `カード ${cards(g)} / 4`}</span>
+        <span class="m-pin-state">${g.genre === 'terms' ? `棚 ${openShelves(save).length} / ${SHELF_IDS.length}・` : ''}${bossState(g) === 'cleared' ? '✔ ボス撃破' : remain(g) ? 'ボスまだ' : `カード ${cards(g)} / 4`}</span>
       </button>`
     : `<i class="m-fog" style="left:${g.x}%;top:${g.y}%"></i><button class="m-pin fog${g.genre === selected ? ' selected' : ''}" style="left:${g.x}%;top:${g.y}%" data-act="pin" data-genre="${g.genre}">
         <span class="m-pin-genre">${mark('lock')}${g.place}</span><span class="m-pin-state">霧に包まれている</span>

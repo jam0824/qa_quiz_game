@@ -320,6 +320,11 @@
 .m-pin.open { border-color: #ff6b5b; box-shadow: 0 0 12px 2px rgba(255, 90, 80, .7); }
 .m-pin.open .m-pin-state { color: #ff9a8f; }
 .m-pin.locked { opacity: .9; }
+/* 最後のルートコーズを倒したあと、まだボスを倒していない地域：縁を金色に光らせ、「ボスまだ」を明るく出す */
+.m-pin.remain { opacity: 1; border-color: #ffcf6b; animation: m-pin-remain 1.6s ease-in-out infinite; }
+.m-pin.remain .m-pin-state { color: #ffe9a8; }
+@keyframes m-pin-remain { 50% { box-shadow: 0 0 14px 3px rgba(255, 207, 107, .8); } }
+@media (prefers-reduced-motion: reduce) { .m-pin.remain { animation: none; box-shadow: 0 0 10px 2px rgba(255, 207, 107, .7); } }
 .m-pin.selected { outline: 3px solid #33d1b0; outline-offset: 3px; }
 .m-pin.final { background: rgba(60, 10, 50, .9); border-color: #e04fd0; cursor: default; }
 .m-pin.final .m-pin-state { color: #f1b6ea; }
