@@ -48,6 +48,15 @@ export const questionItems = (b: BattleSave | undefined): QuestionItems => ({
 export const askedFor = (b: BattleSave | undefined, now = Date.now()): number | null =>
   b?.asking ? Math.max(0, (now - b.asking) / 1000) : b?.chose ? 0 : null;
 
+/**
+ * 閉じていたあいだに、出ていた問題の制限時間が切れたか（デバッガで時計を止めた問題は切れない）。
+ * 続きから戦うと、その問題は時間切れになる。再開の画面で何も言わずにいたので、押したとたんに時間切れになって驚かせた（40回目のプレイテスト）
+ */
+export const timedOutWhileAway = (b: BattleSave | undefined, now = Date.now()): boolean => {
+  const asked = askedFor(b, now);
+  return !!b && asked !== null && b.state.phase === 'question' && !questionItems(b).frozen && asked >= b.state.current.timeLimit;
+};
+
 /** 戦いで1回だけ使えるもの：レビューの答え直し（地下迷宮のイベント）・フィーチャートグル（遺物） */
 export type Once = 'review' | 'toggle';
 /** 1回だけのものが、この戦いでまだ使えるか。offered はこの戦いで使えるはずか、resume は読み込み直す前の戦いの途中 */
@@ -72,7 +81,9 @@ export type Journey =
    * 答えを見てから挑み直せた。道具のカードを使ったあとだと、カードだけ減った（41回目のプレイテスト）
    */
   | { kind: 'wanted'; id: string; battle: BattleSave }
-  | { kind: 'special'; key: string; battle: BattleSave };
+  | { kind: 'special'; key: string; battle: BattleSave }
+  /** 昇格試験の途中（合格ラインに届いたあとに読み込み直すと、合格も答えた記録も消えた。41回目のプレイテスト） */
+  | { kind: 'exam'; battle: BattleSave };
 
 const KEY = 'qa-isekai-quest/journey';
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -103,7 +114,7 @@ export function loadJourney(store: Pick<Store, 'getItem'> = localStorage): Journ
     const j = JSON.parse(raw);
     if (!isObj(j)) return null;
     if (j.kind === 'region') return okRun(j.run) && (j.battle === undefined || okBattle(j.battle)) ? (j as Journey) : null;
-    if (j.kind === 'final') return okBattle(j.battle) ? (j as Journey) : null;
+    if (j.kind === 'final' || j.kind === 'exam') return okBattle(j.battle) ? (j as Journey) : null;
     if (j.kind === 'wanted') return typeof j.id === 'string' && okBattle(j.battle) ? (j as Journey) : null;
     if (j.kind === 'special') return typeof j.key === 'string' && okBattle(j.battle) ? (j as Journey) : null;
     if (j.kind !== 'dungeon' || !okDelve(j.delve)) return null;

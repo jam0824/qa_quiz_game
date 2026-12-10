@@ -179,6 +179,13 @@ export const VOWS: Record<VowId, { name: string; short: string; note: string }> 
   tough: { name: '敵が硬い', short: '敵HP増', note: '敵HP ×1.5' },
 };
 export const VOW_IDS = Object.keys(VOWS) as VowId[];
+/** ボスのルールと同じ誓約。重ねても何も変わらない（時間が6割のボスに「時間が短い」の0.7倍を重ねても、強いほうの6割のまま） */
+const VOW_SAME_AS_RULE: Partial<Record<VowId, BossRule>> = { dark: 'hidden', blind: 'blind', quick: 'hurry' };
+/**
+ * その相手との戦いで効く誓約（ボスのルールと同じ誓約を除く）。ボスの賞金の倍率と、誓約のカードの数はこれで数える。
+ * 同じルールのボスの前では誓約がタダになり、スナップショットでボスから出発すると、危険が増えないまま報酬だけ取れた（41回目のプレイテスト）
+ */
+export const bitingVows = (vows: readonly VowId[] = [], rule?: BossRule): VowId[] => vows.filter(v => !rule || VOW_SAME_AS_RULE[v] !== rule);
 const hasVow = (c: BattleConfig, v: VowId) => c.vows?.includes(v) ?? false;
 /** 作戦を選ぶときに、次の問題の札（難しさ・答え方）も伏せる戦いか（ボスのルールか、誓約）。作戦はいつも問題文の前に選ぶ */
 export const hidesPreview = (c: BattleConfig, rule = c.rule) => rule === 'blind' || hasVow(c, 'blind');

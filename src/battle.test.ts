@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   createBattle,
+  bitingVows,
   answerQuestion,
   timeoutQuestion,
   proceed,
@@ -1350,5 +1351,18 @@ describe('地下迷宮の遺物と、本番環境の罠（戦闘の側の効き�
     const s = fight({ vows: ['dark'], trap: true, relics: { lamp: true } });
     expect(s.current.shownIntent).toBe('unknown');
     expect(s.current.revealed).toBeUndefined();
+  });
+});
+
+describe('誓約とボスのルールの重なり', () => {
+  it('ボスのルールと同じ誓約（予告が見えない・札が見えない・時間が短い）は、そのボスでは効く誓約に数えない', () => {
+    expect(bitingVows(['dark', 'pain'], 'hidden')).toEqual(['pain']);
+    expect(bitingVows(['blind', 'tough'], 'blind')).toEqual(['tough']);
+    // 時間が6割のボスに「時間が短い」（0.7倍）を重ねても、強いほうの6割のまま
+    expect(bitingVows(['quick'], 'hurry')).toEqual([]);
+    // 重ならないボス・ふつうの敵（ルールなし）では全部効く
+    expect(bitingVows(['dark', 'blind', 'quick'], 'revive')).toEqual(['dark', 'blind', 'quick']);
+    expect(bitingVows(['dark'])).toEqual(['dark']);
+    expect(bitingVows(undefined, 'hidden')).toEqual([]);
   });
 });

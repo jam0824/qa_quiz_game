@@ -37,6 +37,7 @@ import {
   type Save,
 } from './progress';
 import type { ShelfId } from './questions';
+import type { VowId } from './battle';
 import { REGIONS } from './content';
 import { questionsFor } from './pool';
 
@@ -168,6 +169,15 @@ describe('地域の連戦', () => {
   it('次に出発するときは、また地域の最初から', () => {
     bankRun(newSave('a'), runTo('basic', 3));
     expect(runEnemy(startRun('basic'))).toBe(basic.quests[0].id);
+  });
+
+  it('誓約は、ルートコーズと同じルールのもの（重ねても何も変わらない）を、倒した誓約の数に数えない（41回目のプレイテスト）', () => {
+    // マネジメントのルートコーズは予告が見えない：「予告が見えない」は数えず、「痛手」だけ数える
+    const mgmt = { ...runTo('mgmt', 5), vows: ['dark', 'pain'] as VowId[] };
+    expect(bankRun(newSave('a'), mgmt).tally.vowBest).toBe(1);
+    // 草原のルートコーズ（起き上がる）には、どの誓約も重ならない
+    const basic5 = { ...runTo('basic', 5), vows: ['dark', 'pain'] as VowId[] };
+    expect(bankRun(newSave('a'), basic5).tally.vowBest).toBe(2);
   });
 
   it('元の連戦は書き換えない', () => {

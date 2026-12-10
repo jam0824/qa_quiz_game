@@ -1,5 +1,5 @@
 // 地域の連戦：出発の画面（誓約・書庫の棚）→ クエストの敵 → ルートコーズ。最後のルートコーズとの戦いもここ
-import { BOSS_RULES, VOW_IDS, isExhausted, type VowId } from './battle';
+import { BOSS_RULES, VOW_IDS, isExhausted, bitingVows, type VowId } from './battle';
 import { asset, esc } from './html';
 import { enemyArt } from './enemyArt';
 import { FINAL_BOSS, FINAL_PHASE2, FINAL_BG, battleConfigFor, regionOf, type Region } from './content';
@@ -31,12 +31,15 @@ import { showEnding, AFTER_ENDING_LINE } from './endingView';
 /** 選んでいる誓約（地域の連戦の出発前に選ぶ。選んだものは、次に出発するときも残る） */
 let vowPick: VowId[] = [];
 
-/** 誓約の見出しの説明：選んだ数での賞金の倍率と、ルートコーズを倒すと届くカード */
-function vowSummary(n: number): string {
+/**
+ * 誓約の見出しの説明：選んだ数での賞金の倍率と、ルートコーズを倒すと届くカード。
+ * boss はルートコーズに効く誓約の数（ルートコーズと同じルールの誓約は数えない。battle.ts の bitingVows）
+ */
+function vowSummary(n: number, boss = n): string {
   if (!n) return `1つにつき、敵を倒した賞金 +${Math.round(VOW_BOUNTY * 100)}%`;
-  const card = vowCard(n)!;
-  const owned = ownedCards(save).includes(card.no);
-  return `${n}つ：賞金 ×${(1 + VOW_BOUNTY * n).toFixed(1)}。ルートコーズを倒すと「${card.name}」${owned ? '（持っている）' : ''}`;
+  const card = boss ? vowCard(boss) : undefined;
+  const owned = card && ownedCards(save).includes(card.no);
+  return `${n}つ：賞金 ×${(1 + VOW_BOUNTY * n).toFixed(1)}${card ? `。ルートコーズを倒すと「${card.name}」${owned ? '（持っている）' : ''}` : ''}`;
 }
 
 /** 言の葉の書庫で選んでいる棚（空なら開いている棚の全部。選んだものは、次に来たときも残る） */
@@ -68,8 +71,8 @@ export function route(r: Region, talkAt = 0) {
   const vows = beaten ? VOW_IDS.filter(v => vowPick.includes(v)) : [];
   const vowPanel = beaten
     ? `<div class="m-vows">
-        <div class="m-vows-head">誓約<small>${vowSummary(vows.length)}</small></div>
-        ${vowList(vows)}
+        <div class="m-vows-head">誓約<small>${vowSummary(vows.length, bitingVows(vows, r.boss.rule).length)}</small></div>
+        ${vowList(vows, r.boss.rule)}
       </div>`
     : '';
   const resumeAt = save.resume[r.genre];
@@ -358,7 +361,8 @@ async function bossBattle(r: Region, run: Run, resume?: BattleSave) {
     return;
   }
   // ルートコーズを倒したら、そこまでのカードと賞金を全部持ち帰る
-  const bounty = defeatBounty('boss', 4, run.vows?.length);
+  // ルートコーズと同じルールの誓約は、賞金の倍率に数えない（battle.ts の bitingVows）
+  const bounty = defeatBounty('boss', 4, bitingVows(run.vows, r.boss.rule).length);
   const d = defeatEnemy(save, run, { hp: out.state.playerHp, bounty });
   const done = d.run;
   persist(bankRun(d.save, done));

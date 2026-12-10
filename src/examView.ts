@@ -10,6 +10,7 @@ import { pickLine, qline } from './lines';
 import * as QL from './questLines';
 import { RANK_UP } from './guildLines';
 import { save, persist } from './app';
+import { storeJourney, clearJourney, type BattleSave } from './journey';
 import { render, fight } from './screen';
 import { dimBg, clerkStand, center, rankEmblem, btn, clerk } from './parts';
 import { guild } from './guildView';
@@ -38,17 +39,20 @@ export function examConfirm() {
     </div>`, 'with-clerk')}
     ${clerk(say[0], '', say[1])}`, {
     back: () => guild(),
-    go: examBattle,
+    go: () => void examBattle(),
   });
 }
 
-async function examBattle() {
+/** 昇格試験の戦い。resume は読み込み直す前の試験の途中（タイトルの「つづきから」で続きから受ける） */
+export async function examBattle(resume?: BattleSave) {
   const next = nextRank(save.rank)!;
   const out = await fight({
+    resume, onCheckpoint: battle => storeJourney({ kind: 'exam', battle }),
     // 並べた順のとおりに出す（難しさを決めた枠の問題が先。混ぜて出していたので、7問で合格が決まると後ろの易しい問題や同じ分野が出ていた。37回目）
     kind: 'exam', questions: pickQuestions(examGenres(save), EXAM.questions, Math.random, save.seen, EXAM_MIX[next], q => openToPlayer(save, q) && examLevelOk(next)(q)), inOrder: true, enemy: '', taunts: [],
     config: { ...DEFAULT_CONFIG, exam: EXAM }, examTitle: `${next}ランク昇格試験`,
   });
+  clearJourney();
   persist(countAnswers(save, out.answers));
   if (out.won) {
     persist(applyExam(save, true));
@@ -60,7 +64,7 @@ async function examBattle() {
     stats: [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['合格ライン', `${EXAM.pass}問`]],
     notes: [],
     line: EXAM.pass - out.state.correctCount === 1 ? qline('examClose', QL.EXAM_FAILED_CLOSE) : qline('exam', QL.EXAM_FAILED),
-    buttons: [['retry', 'もう一度受ける', 'sub', examBattle], ['guild', 'ギルドへ戻る', '', () => guild()]],
+    buttons: [['retry', 'もう一度受ける', 'sub', () => void examBattle()], ['guild', 'ギルドへ戻る', '', () => guild()]],
   });
 }
 

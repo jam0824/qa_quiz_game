@@ -1,6 +1,6 @@
 // 画面の部品（HTML の文字列を返す小さな関数）：ボタン・会話の窓・立ち絵・ランクの札・道具のカード など
 import { asset, esc } from './html';
-import { VOWS, VOW_IDS, type VowId } from './battle';
+import { VOWS, VOW_IDS, bitingVows, type VowId, type BossRule } from './battle';
 import { audioOn } from './audio';
 import type { Region } from './content';
 import { MAX_HP, type Rank } from './progress';
@@ -81,9 +81,15 @@ const TIMING_TAG: Record<ItemTiming, string> = { battle: '戦闘中', between: '
 export const itemCard = (id: ItemId, attrs = '', tag: 'div' | 'button' = 'div', cls = '') =>
   `<${tag} class="m-item t-${ITEMS[id].timing} ${cls}" title="${esc(ITEMS[id].effect)}" ${attrs}><img src="${asset(ITEMS[id].image)}" alt=""><b${ITEMS[id].name.length > 5 ? ' class="long"' : ''}>${ITEMS[id].name}</b><small>${TIMING_TAG[ITEMS[id].timing]}</small></${tag}>`;
 
-/** 誓約を選ぶボタンの並び（地域の連戦の出発の画面と、地下迷宮の入口）。chosen は選んでいる誓約 */
-export const vowList = (chosen: readonly VowId[]) =>
-  `<div class="m-vow-list">${VOW_IDS.map(v => `<button class="m-vow${chosen.includes(v) ? ' on' : ''}" data-act="vow" data-vow="${v}" aria-pressed="${chosen.includes(v)}"><b>${VOWS[v].name}</b>${VOWS[v].note ? `<small>${VOWS[v].note}</small>` : ''}</button>`).join('')}</div>`;
+/**
+ * 誓約を選ぶボタンの並び（地域の連戦の出発の画面と、地下迷宮の入口）。chosen は選んでいる誓約。
+ * bossRule はその地域のルートコーズのルール。同じルールの誓約には、ルートコーズには効かない（数えない）ことを書く
+ */
+export const vowList = (chosen: readonly VowId[], bossRule?: BossRule) =>
+  `<div class="m-vow-list">${VOW_IDS.map(v => {
+    const note = bitingVows([v], bossRule).length ? VOWS[v].note : 'ルートコーズには効かない';
+    return `<button class="m-vow${chosen.includes(v) ? ' on' : ''}" data-act="vow" data-vow="${v}" aria-pressed="${chosen.includes(v)}"><b>${VOWS[v].name}</b>${note ? `<small>${note}</small>` : ''}</button>`;
+  }).join('')}</div>`;
 /** 押して選ぶ・もう一度押して外す：list に x があれば外し、無ければ足したものを返す */
 export const toggled = <T>(list: readonly T[], x: T): T[] => (list.includes(x) ? list.filter(y => y !== x) : [...list, x]);
 

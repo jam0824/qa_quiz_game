@@ -1,10 +1,10 @@
-// 連戦・地下迷宮・最後のルートコーズ・手配書・特別依頼の戦いの途中で閉じたあと、タイトルの「つづきから」で出す画面
+// 連戦・地下迷宮・最後のルートコーズ・手配書・特別依頼・昇格試験の途中で閉じたあと、タイトルの「つづきから」で出す画面
 import { DUNGEON_BG, DUNGEON_PLACE_BG, FINAL_BG, FINAL_BOSS, regionOf } from './content';
 import { questionOf } from './pool';
 import { SPECIALS } from './unlock';
-import { clearJourney } from './journey';
+import { clearJourney, timedOutWhileAway } from './journey';
 import { save } from './app';
-import { runStages, MAX_HP, type Run } from './progress';
+import { runStages, MAX_HP, nextRank, type Run } from './progress';
 import { DUNGEON_FLOORS, DUNGEON_LORD, delveMaxHp } from './dungeon';
 import type { Journey, BattleSave } from './journey';
 import type { GoddessLine } from './goddess';
@@ -14,6 +14,7 @@ import { pauseScreen, routePath, type Stat } from './resultView';
 import { delveBetween, relicPick, rewardScreen, floorBattle } from './dungeonView';
 import { goRoom } from './dungeonRoomsView';
 import { hunt, specialBattle } from './wantedView';
+import { examBattle } from './examView';
 import { guild } from './guildView';
 
 // ===== 連戦の途中から再開 =====
@@ -33,6 +34,10 @@ export function resumeJourney(j: Journey) {
   }
   if (j.kind === 'wanted' || j.kind === 'special') {
     resumeBoard(j);
+    return;
+  }
+  if (j.kind === 'exam') {
+    resumeExam(j.battle);
     return;
   }
   const r = regionOf(j.run.genre);
@@ -72,6 +77,19 @@ function resumeFinal(battle: BattleSave) {
     note: fightNote(battle, FINAL_BOSS.name),
     line: fightLine(battle),
     buttons: [['go', fightButton(battle), '', () => void finalBattle(battle)]],
+  });
+}
+
+/** 昇格試験の途中から：「続きから受ける」だけ（帰れると、まちがえそうなときに読み込み直して受け直せるため） */
+function resumeExam(battle: BattleSave) {
+  const done = settled(battle);
+  pauseScreen('resume', {
+    bg: 'bg_guild.png',
+    head: `${nextRank(save.rank)}ランク昇格試験の途中`,
+    stats: [['正解', `${battle.state.correctCount} / ${battle.state.answeredCount}問`, 'check']],
+    note: done ? '昇格試験は、決着がついたところ。続きから結果を見る' : timedOutWhileAway(battle) ? `昇格試験の途中。${AWAY_NOTE}` : '昇格試験の途中。出ていた問題から続ける',
+    line: done ? ['おかえり！ 試験の決着がついたところで止まってたよ。続きを見よう。', 'smile'] : timedOutWhileAway(battle) ? AWAY_LINE : ['おかえり！ 試験の途中で止まってたよ。さっきの問題から、続きをいこう！', 'explain'],
+    buttons: [['go', done ? '続きを見る' : '続きから受ける', '', () => void examBattle(battle)]],
   });
 }
 
@@ -142,8 +160,11 @@ function resumeDelve(j: Extract<Journey, { kind: 'dungeon' }>) {
 
 /** 戦いの途中で止まっていたとき：決着がもうついていたか（答えた直後に止まると、勝ち負けが決まったまま残る） */
 const settled = (b: BattleSave) => b.state.phase === 'won' || b.state.phase === 'lost';
+// 閉じていたあいだに出ていた問題の時間が切れていたら、押す前に言う（閉じているあいだも時計は進む。言わずにいたので、続きから戦うと即・時間切れで驚かせた。40回目のプレイテスト）
+const AWAY_NOTE = '出ていた問題は、閉じていたあいだに時間切れになった';
+const AWAY_LINE: GoddessLine = ['おかえり！ 閉じていたあいだに、出ていた問題は時間切れになっちゃった……。次の問題から、気を取り直していこう！', 'worry'];
 const fightNote = (b: BattleSave, who: string) =>
-  settled(b) ? `${who}との戦いは、決着がついたところ。続きから結果を見る` : `${who}との戦いの途中。出ていた問題から続ける`;
+  settled(b) ? `${who}との戦いは、決着がついたところ。続きから結果を見る` : timedOutWhileAway(b) ? `${who}との戦いの途中。${AWAY_NOTE}` : `${who}との戦いの途中。出ていた問題から続ける`;
 const fightLine = (b: BattleSave): GoddessLine =>
-  settled(b) ? ['おかえり！ 戦いの決着がついたところで止まってたよ。続きを見よう。', 'smile'] : ['おかえり！ 戦いの途中で止まってたよ。さっきの問題から、続きをいこう！', 'explain'];
+  settled(b) ? ['おかえり！ 戦いの決着がついたところで止まってたよ。続きを見よう。', 'smile'] : timedOutWhileAway(b) ? AWAY_LINE : ['おかえり！ 戦いの途中で止まってたよ。さっきの問題から、続きをいこう！', 'explain'];
 const fightButton = (b: BattleSave) => (settled(b) ? '続きを見る' : '続きから戦う');

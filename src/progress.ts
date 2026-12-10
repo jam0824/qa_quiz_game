@@ -3,7 +3,7 @@ import type { GenreId, ShelfId } from './questions';
 import { REGIONS } from './content';
 import type { DifficultyMix, Seen } from './pool';
 import type { ItemId } from './items';
-import type { VowId } from './battle';
+import { bitingVows, type VowId } from './battle';
 import type { ArenaRecord } from './arena';
 import { writesFrozen } from './stale';
 
@@ -363,7 +363,8 @@ export function bankRun(s: Save, run: Run): Save {
   const beatBoss = runCleared(run);
   const boss = beatBoss && !s.bosses.includes(run.genre);
   const full = beatBoss && run.fromStart;
-  const vows = beatBoss ? (run.vows?.length ?? 0) : 0;
+  // ルートコーズと同じルールの誓約は数えない（重ねても何も変わらないため。battle.ts の bitingVows）
+  const vows = beatBoss ? bitingVows(run.vows, REGIONS.find(r => r.genre === run.genre)?.boss.rule).length : 0;
   // 言の葉の書庫：選んだ棚を、ルートコーズを倒した棚として記録する（棚を選ばずに出発したときは記録しない）
   const shelves = beatBoss && run.genre === 'terms' ? (run.shelves ?? []).filter(g => !s.shelfBosses.includes(g)) : [];
   return {

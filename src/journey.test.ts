@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { storeJourney, loadJourney, clearJourney, stillHas, askedFor, questionItems, type Journey } from './journey';
+import { storeJourney, loadJourney, clearJourney, stillHas, askedFor, questionItems, timedOutWhileAway, type Journey } from './journey';
 import { startRun, winStage } from './progress';
 import { startDelve } from './dungeon';
 import { createBattle, snapshotBattle, DEFAULT_CONFIG, type Question } from './battle';
@@ -101,6 +101,27 @@ describe('連戦の途中の記録', () => {
     expect(loadJourney(store)).toBeNull();
     store.raw.set('qa-isekai-quest/journey', '{"kind":"wanted","id":"B-01"}');
     expect(loadJourney(store)).toBeNull();
+  });
+
+  it('昇格試験の途中も保存できる（合格ラインに届いたあとに読み込み直すと、合格も答えた記録も消えた。41回目のプレイテスト）', () => {
+    const store = memoryStore();
+    const j: Journey = { kind: 'exam', battle: battle() };
+    storeJourney(j, store);
+    expect(loadJourney(store)).toEqual(j);
+    store.raw.set('qa-isekai-quest/journey', '{"kind":"exam"}');
+    expect(loadJourney(store)).toBeNull();
+  });
+
+  it('閉じていたあいだに出ていた問題の時間が切れたかを返す（再開の画面で先に知らせる。40回目のプレイテスト）', () => {
+    const b = battle();
+    const limit = b.state.current.timeLimit;
+    // 問題文が出てから制限時間より長くたった
+    expect(timedOutWhileAway({ ...b, asking: 1000 }, 1000 + (limit + 1) * 1000)).toBe(true);
+    // まだ残っている
+    expect(timedOutWhileAway({ ...b, asking: 1000 }, 1000 + (limit - 1) * 1000)).toBe(false);
+    // 問題文がまだ出ていない（作戦を選ぶ前）・デバッガで止めた問題は切れない
+    expect(timedOutWhileAway(b, 999_999_999)).toBe(false);
+    expect(timedOutWhileAway({ ...b, asking: 1000, frozen: true }, 1000 + (limit + 1) * 1000)).toBe(false);
   });
 
   it('いまの問題で使った道具の効き目（切り分けで消した選択肢・デバッガで止めた時計・リトライで外した答え）を読み戻せる', () => {

@@ -35,7 +35,8 @@ const preventionDoc = (lines: Prevention[], behind = false) => center(`<div clas
 const goddessSide = (mood: Mood, side: 'left' | 'right') => `<img class="m-goddess-side ${side}" src="${asset(GODDESS_STANDS[mood])}" alt="女神">`;
 
 /** quit：見返しているときの「見るのをやめる」（左上。Esc でも押せる）。初めて見るときは出さない */
-type EndingRun = { steps: EndingStep[]; done: () => void; quit?: () => void };
+/** seen は、物語を見終えたとき（スタッフロールか「おわり」に入ったとき）に1回だけ呼ぶ */
+type EndingRun = { steps: EndingStep[]; done: () => void; quit?: () => void; seen?: () => void };
 /** いま出しているエンディングの「見るのをやめる」（endingStep が台本の1つごとに入れる） */
 let endingQuit: (() => void) | undefined;
 /** エンディングの画面を描く。見返しているときは、左上に「見るのをやめる」を足す */
@@ -53,6 +54,10 @@ function endingStep(run: EndingRun, i = 0, standMood?: Mood) {
   const next = (mood?: Mood) => endingStep(run, i + 1, mood);
   endingQuit = run.quit;
   if (!step) return run.done();
+  if (step.kind === 'credits' || step.kind === 'fin') {
+    run.seen?.();
+    run.seen = undefined;
+  }
   if (step.kind === 'credits') return staffRollView(() => next());
   if (step.kind === 'fin') return endingFin(lastPic(run.steps, i), run.done);
   if (step.kind === 'doc') {
@@ -168,12 +173,19 @@ export function showEnding(watch = false, done = watch ? title : () => guild(AFT
   endingStep({ steps, done, quit: watch ? done : undefined });
 }
 
-/** 真のエンディング「次の世界の設計書」（カードを全部そろえて、次にギルドへ戻ったとき）。見終えたら記録に残し、done（既定はタイトル）へ */
+/**
+ * 真のエンディング「次の世界の設計書」（カードを全部そろえて、次にギルドへ戻ったとき）。見終えたら done（既定はタイトル）へ。
+ * 見終えた記録は、物語を見終えてスタッフロールに入ったときに残す（最後の「おわり」を押したときだけ残していたので、
+ * 「おわり」の画面で閉じると、次に開いたときに最初から見直しになった。43回目のプレイテスト）
+ */
 export function showTrueEnding(watch = false, done = title) {
   const steps = trueEnding(playerName());
   preloadCgs(steps);
-  endingStep({ steps, quit: watch ? done : undefined, done: () => {
-    if (!watch) persist({ ...save, trueEnding: true });
+  const seen = () => {
+    if (!save.trueEnding) persist({ ...save, trueEnding: true });
+  };
+  endingStep({ steps, quit: watch ? done : undefined, seen: watch ? undefined : seen, done: () => {
+    if (!watch) seen();
     done();
   } });
 }
