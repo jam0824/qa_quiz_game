@@ -233,6 +233,11 @@ let cutUsed = false;
 let wrongGone: number[] = [];
 /** 読み込み直す前に、いまの問題で効いていた道具（問題文を出し直したときに、もう一度効かせる） */
 let resumeItems: QuestionItems | null = null;
+/**
+ * 読み込み直す前の、いまの問題の保存（問題を出した時刻・作戦を選んだ印・道具の効き目）。問題文を出し直して戻し終えるまで、保存はこれをそのまま書く
+ * （戻し終える前に保存すると、何も無い形で上書きされ、そのあいだにもう一度閉じると、作戦を選び直せて、道具の効き目だけ消えた。41回目のプレイテスト）
+ */
+let resumeSave: BattleSave | null = null;
 
 /**
  * 問題ごとの状態のうち、保存（checkpoint）が読むものを戻す。次の問題へ進むときは、保存より先に戻す
@@ -449,6 +454,8 @@ async function showQuestion() {
   // 読み込み直す前に問題文がもう出ていたら、作戦は選び直させず（保存した作戦のまま）、残り時間から続ける
   const already = resumeAsked;
   resumeAsked = null;
+  // 問題文がまだ出ていなかった（作戦を選ぶところだった）なら、戻すものは無い
+  if (already === null) resumeSave = null;
   if (already !== null) await askQuestion(p, already);
   else if (usesTactics()) {
     // 作戦は問題文の前に選ぶ。問題文の窓には次の問題の札（難しさ・答え方）だけを出し、答えの欄に作戦を並べる。
@@ -503,6 +510,8 @@ async function askQuestion(p: PresentedQuestion, already = 0) {
   } else startTimer(p.timeLimit, already);
   // 問題文が出た時刻を残す（読み込み直しで、問題を見てから作戦を選び直したり、時間を最初からにしたりできないように）
   askingSince = Date.now() - already * 1000;
+  // 読み込み直す前の問題を戻し終えた。ここからの保存は、いまの状態から作る
+  resumeSave = null;
   checkpoint();
   opts?.arena?.onAsk(state?.answeredCount ?? 0, p.timeLimit);
   if (p.extended) fireRelic('log', `制限時間+${LOG_EXTRA_SECONDS}秒`);
@@ -510,10 +519,11 @@ async function askQuestion(p: PresentedQuestion, already = 0) {
 
 /** 読み込み直す前に効いていた道具を戻す：消した選択肢・外した答え・止めた時計（時計は askQuestion が止める） */
 function restoreItems(items: QuestionItems) {
-  cutGone = items.cut;
-  cutUsed = items.cutUsed;
-  wrongGone = items.wrong;
-  frozen = items.frozen;
+  // 問題文を打ち出しているあいだに使った道具の効き目も残す（読み込み直す前の分と合わせる）
+  cutGone = [...new Set([...items.cut, ...cutGone])];
+  cutUsed = items.cutUsed || cutUsed;
+  wrongGone = [...new Set([...items.wrong, ...wrongGone])];
+  frozen = items.frozen || frozen;
   // 「2つ選べ」は、消した選択肢を出し直す（押せない形で描く）
   if (state?.current.question.type === 'multi') renderAnswers();
   answersEl.querySelectorAll<HTMLButtonElement>('[data-index]').forEach(b => {
@@ -1176,9 +1186,19 @@ function checkpoint() {
   if (!state || !opts?.onCheckpoint) return;
   // 1回だけのもので、使えるはずなのにもう無いものは、使った
   const used: Once[] = [...(opts.review && !reviewArmed ? ['review' as const] : []), ...(opts.toggle && !toggleLeft ? ['toggle' as const] : [])];
-  const asking = state.phase !== 'question' ? {} : askingSince !== null ? { asking: askingSince } : tacticChosen ? { chose: true } : {};
+  // 読み込み直したあと、まだ問題を戻し終えていないなら、読み込み直す前の保存の中身をそのまま書く
+  const kept = resumeSave && state.phase === 'question' ? resumeSave : null;
+  const keptItems = kept ? questionItems(kept) : null;
+  const asking = state.phase !== 'question' ? {}
+    : kept ? { ...(kept.asking ? { asking: kept.asking } : {}), ...(kept.chose ? { chose: true } : {}) }
+    : askingSince !== null ? { asking: askingSince } : tacticChosen ? { chose: true } : {};
+  // 戻し終えるまでのあいだに使った道具の効き目も合わせて書く
+  const cut = keptItems ? [...new Set([...keptItems.cut, ...cutGone])] : cutGone;
+  const used1 = (keptItems?.cutUsed ?? false) || cutUsed;
+  const froze = (keptItems?.frozen ?? false) || frozen;
+  const wrong = keptItems ? [...new Set([...keptItems.wrong, ...wrongGone])] : wrongGone;
   const items = state.phase !== 'question' ? {} : {
-    ...(cutGone.length ? { cut: [...cutGone] } : {}), ...(cutUsed ? { cutUsed } : {}), ...(frozen ? { frozen } : {}), ...(wrongGone.length ? { wrong: [...wrongGone] } : {}),
+    ...(cut.length ? { cut: [...cut] } : {}), ...(used1 ? { cutUsed: true } : {}), ...(froze ? { frozen: true } : {}), ...(wrong.length ? { wrong: [...wrong] } : {}),
   };
   opts.onCheckpoint({ state: snapshotBattle(state), answers: [...answers], ramped: rampedCount, lastResponse, ...(used.length ? { used } : {}), ...asking, ...items });
 }
@@ -1843,6 +1863,7 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   // 1問目の作戦を選んでいるあいだに読み込み直すと、作戦を選べずに問題が出て、すぐ時間切れになった
   resetQuestionState();
   resumeItems = null;
+  resumeSave = null;
   handEl.hidden = true;
   intentEl.hidden = true;
   relicPanel.hidden = true;
@@ -1865,6 +1886,8 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   resumeAsked = back && back.phase === 'question' ? askedFor(o.resume) : null;
   // 問題文が出ていたなら、その問題で効いていた道具（切り分け・デバッガ・答え直し・仲間）を、出し直したときに戻す
   if (resumeAsked !== null) resumeItems = questionItems(o.resume);
+  // 問題の途中から続けるなら、戻し終えるまでの保存は、読み込み直す前の中身のまま
+  if (back && back.phase === 'question' && o.resume) resumeSave = o.resume;
   if (back && o.resume) {
     state = back;
     // 本当の姿になったあとの戦いを続きから始めたときは、第2形態の曲にする
