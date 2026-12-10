@@ -181,6 +181,12 @@ export function fitMatchText() {
   const box = answersEl.querySelector<HTMLElement>('.match');
   // 隠れているあいだ（幅が0）は測れないので、次に出すときに任せる
   if (!box?.offsetWidth || !canSegment) return;
+  // 前に決めた列の幅を外してから測る。欄の列は 1fr（最小は中身の幅）なので、前の幅が残っていると欄ごと広がったまま測り、
+  // 横持ちで決めた広い幅が、縦持ちに戻しても縮まなかった（右の列が画面の外へはみ出した。41回目のプレイテスト）
+  for (const i of [0, 1]) {
+    box.style.removeProperty(`--col-min-${i}`);
+    box.style.removeProperty(`--col-fr-${i}`);
+  }
   const items = (col: Element) => [...col.querySelectorAll<HTMLElement>('.match-item')];
   // 字の幅は小数まで測る（scrollWidth などは整数に丸められ、1px 足りないだけの語を見逃す）
   const width = (el: Element) => el.getBoundingClientRect().width;

@@ -86,6 +86,23 @@ describe('連戦の途中の記録', () => {
     expect(loadJourney(store)).toBeNull();
   });
 
+  it('手配書・特別依頼の戦いの途中も保存できる（読み込み直して「一度きり」を挑み直したり、使ったカードだけ減ったりしない）', () => {
+    const store = memoryStore();
+    const wanted: Journey = { kind: 'wanted', id: 'B-01', battle: battle() };
+    storeJourney(wanted, store);
+    expect(loadJourney(store)).toEqual(wanted);
+    const special: Journey = { kind: 'special', key: 'mgmt', battle: battle() };
+    storeJourney(special, store);
+    expect(loadJourney(store)).toEqual(special);
+    // どの問題・どの依頼かが分からない、戦いの中身が無いときは読まない
+    store.raw.set('qa-isekai-quest/journey', JSON.stringify({ kind: 'wanted', battle: battle() }));
+    expect(loadJourney(store)).toBeNull();
+    store.raw.set('qa-isekai-quest/journey', JSON.stringify({ kind: 'special', key: 3, battle: battle() }));
+    expect(loadJourney(store)).toBeNull();
+    store.raw.set('qa-isekai-quest/journey', '{"kind":"wanted","id":"B-01"}');
+    expect(loadJourney(store)).toBeNull();
+  });
+
   it('いまの問題で使った道具の効き目（切り分けで消した選択肢・デバッガで止めた時計・リトライで外した答え）を読み戻せる', () => {
     expect(questionItems({ ...battle(), cut: [1, 3], cutUsed: true, frozen: true, wrong: [2] })).toEqual({ cut: [1, 3], cutUsed: true, frozen: true, wrong: [2] });
     // 何も使っていなければ、何も効いていない

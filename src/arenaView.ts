@@ -338,15 +338,25 @@ function seatsOverlay(t: Tournament, kind: 'prelim' | 'final'): Seats {
   field.appendChild(el);
   // 問題の図（表・コード）は席の段の下から出す。戦場は答え方や解説で縮むので、席の段の高さが変わるたびに測り直す
   // （図は戦場の上から13%に出していたので、表の見出しの行が席の裏に隠れた。29回目のプレイテスト）
-  // 縦持ちでは、左下の「第N問 / 8」の札の右から出す（札の右端も測る）
+  // 縦持ちでは、「第N問 / 8」の札を席の段の下の左に置き、図は札の右から出す（札の右端も測る）。
+  // 戦場は、席の段と札が入る高さより縮めない（arena.css の --arena-floor）
   const row = el.querySelector<HTMLElement>('.a-seat-row')!;
   const place = () => {
-    field.style.setProperty('--seats-bottom', `${row.offsetTop + row.offsetHeight}px`);
-    const sheet = field.querySelector<HTMLElement>('.m-arena-sheet');
-    if (sheet) field.style.setProperty('--sheet-right', `${sheet.offsetLeft + sheet.offsetWidth}px`);
+    // 大会が終わって席を外したら、見張りもやめる（次の大会の席の測りを、外した席の 0 で上書きしないように）
+    if (!el.isConnected) return void watch.disconnect();
+    const seatsBottom = row.offsetTop + row.offsetHeight;
+    field.style.setProperty('--seats-bottom', `${seatsBottom}px`);
+    // 札（何問目か）は戦いが始まってから出るので、出たときにも測り直す
+    if (!sheet.classList.contains('m-arena-sheet')) return;
+    field.style.setProperty('--sheet-right', `${sheet.offsetLeft + sheet.offsetWidth}px`);
+    const gap = parseFloat(getComputedStyle(sheet).fontSize) * 0.3;
+    field.closest<HTMLElement>('.game')?.style.setProperty('--arena-floor', `${Math.ceil(seatsBottom + gap * 2 + sheet.offsetHeight)}px`);
   };
+  const sheet = document.getElementById('examSheet')!;
+  const watch = new ResizeObserver(place);
   place();
-  new ResizeObserver(place).observe(row);
+  watch.observe(row);
+  watch.observe(sheet);
   return { el, timers: [], place };
 }
 

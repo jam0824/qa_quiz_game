@@ -7,7 +7,7 @@ import { UI_ART } from './uiArt';
 import { pick } from './lines';
 import { gold } from './gold';
 import { save, persist, screen } from './app';
-import { render, overlay, transition } from './screen';
+import { render, overlay, transition, holdClicks } from './screen';
 import { dimBg, backBtn, coin, center, btn, itemCard, clerk, TIMING_LABEL, mark } from './parts';
 import { guild } from './guildView';
 
@@ -17,7 +17,8 @@ const SHOP_LINES = [
   '持ち枠を広げると、連戦に持っていけるカードが増えますよ。少しお高いですけど。',
 ];
 
-export function shop(line = pick(SHOP_LINES)) {
+/** @param afterSlot 持ち枠を広げたあと（「広げる」に焦点を戻す。「束を買う」へ移ると、次の Enter で束を買ってしまった） */
+export function shop(line = pick(SHOP_LINES), afterSlot = false) {
   const price = slotPrice(save.slots);
   render('shop', `
     ${dimBg('bg_guild.png')}
@@ -26,7 +27,7 @@ export function shop(line = pick(SHOP_LINES)) {
       <div class="m-shop-row">
         <img class="m-shop-icon" src="${asset(UI_ART.pack)}" alt="">
         <div class="m-shop-text"><h3>道具のカードの束</h3><p class="m-note">${PACK.size}枚入り</p></div>
-        ${btn('pack', `買う<small>${coin()}${gold(PACK.price)}</small>`, 'big-button', save.money < PACK.price ? 'disabled' : 'data-focus')}
+        ${btn('pack', `買う<small>${coin()}${gold(PACK.price)}</small>`, 'big-button', save.money < PACK.price ? 'disabled' : afterSlot ? '' : 'data-focus')}
       </div>
       <details class="m-shop-peek">
         <summary>束から出るカード（${ITEM_IDS.length}種）</summary>
@@ -35,7 +36,7 @@ export function shop(line = pick(SHOP_LINES)) {
       <div class="m-shop-row">
         <div class="m-shop-icon"><img src="${asset(UI_ART.slots)}" alt=""><span class="m-shop-count">${save.slots}<small>/${SLOTS.max}</small></span></div>
         <div class="m-shop-text"><h3>持ち枠を広げる</h3></div>
-        ${price === null ? '<button class="big-button sub" disabled>最大まで広げた</button>' : btn('slot', `広げる<small>${coin()}${gold(price)}</small>`, 'big-button sub', save.money < price ? 'disabled' : '')}
+        ${price === null ? '<button class="big-button sub" disabled>最大まで広げた</button>' : btn('slot', `広げる<small>${coin()}${gold(price)}</small>`, 'big-button sub', save.money < price ? 'disabled' : afterSlot ? 'data-focus' : '')}
       </div>
       ${arenaOpen(save) ? '' : `<div class="m-shop-row">
         <img class="m-shop-icon" src="${asset(UI_ART.invite)}" alt="">
@@ -87,7 +88,8 @@ export function shop(line = pick(SHOP_LINES)) {
       if (!s) return;
       playSe('buy');
       persist(s);
-      shop(`持ち枠が ${save.slots}枠 になりました。持っていけるカードが1枚増えますね。`);
+      holdClicks();
+      shop(`持ち枠が ${save.slots}枠 になりました。持っていけるカードが1枚増えますね。`, true);
     },
   });
 }
@@ -235,6 +237,7 @@ export function itemsView(sel: number | undefined = save.items.length ? 0 : unde
     sell: () => {
       if (sel === undefined) return;
       persist(sellItems(save, [sel]));
+      holdClicks();
       itemsView(save.items.length ? Math.min(sel, save.items.length - 1) : undefined);
     },
   });

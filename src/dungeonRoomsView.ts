@@ -16,7 +16,7 @@ import { dline, pick } from './lines';
 import * as DL from './dungeonLines';
 import { gold } from './gold';
 import { save, persist, fresh, cardPops } from './app';
-import { type Handlers, render, fight } from './screen';
+import { type Handlers, render, fight, holdClicks } from './screen';
 import { dimBg, center, btn, talk, coin, merchant, goddessStand } from './parts';
 import { type Choice, actHandlers, choiceRow, statList } from './resultView';
 import { floorBattle, delveBetween } from './dungeonView';
@@ -213,6 +213,7 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO)) {
       if (!got) return;
       persist(got.save);
       storeJourney({ kind: 'dungeon', step: 'room', delve: got.delve });
+      holdClicks();
       shopRoom(got.delve, `${ITEMS[id].name}か、${gold(SHOP_SELL_PRICE)}で引き取ろう。がっはっは、ええ品じゃわい！`);
     };
   });

@@ -8,6 +8,7 @@ import type { GenreId } from './questions';
 import { applyBattle } from './progress';
 import { CARDS } from './cards';
 import { regionOpen, specialsOpen, specialQuestions, winSpecial, type Special } from './unlock';
+import { storeJourney, clearJourney, type BattleSave } from './journey';
 import { clueHuntLine } from './clues';
 import { BOUNTY, ownWanted, refillGuildWanted } from './wanted';
 import { difficulty } from './difficulty';
@@ -121,14 +122,17 @@ export function specialAccept(x: Special) {
 /** 特別依頼で開いた地域のポップアップ。絵は世界地図からその地域のあたりを切り出したもの */
 export const regionPop = (genre: GenreId): NewsPop => ({ news: `${regionOf(genre).place}への道が開いた！`, image: `pop_${genre}.webp` });
 
-async function specialBattle(x: Special) {
+/** 特別依頼の戦い。resume は読み込み直す前の戦いの途中（タイトルの「つづきから」で続きから戦う） */
+export async function specialBattle(x: Special, resume?: BattleSave) {
   const r = regionOf(x.genre);
   const before = save;
   const out = await fight({
+    resume, onCheckpoint: battle => storeJourney({ kind: 'special', key: x.key, battle }),
     kind: 'quest', questions: fresh(specialQuestions(x.genre)), inOrder: true,
     config: { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 40, enemyAttack: 20, clearBonus: 50 },
     enemy: x.enemy, art: `special-${x.key}`, taunts: x.taunts, bg: r.bg,
   });
+  clearJourney();
   persist(applyBattle(save, battleResult(out, x.genre)));
   if (out.won) persist(winSpecial(save, x.key));
   // 開いた地域は大きく知らせる（ギルドで同じ知らせをもう一度出さないよう、知らせずみにする）
@@ -147,8 +151,11 @@ async function specialBattle(x: Special) {
   });
 }
 
-/** 手配書の討伐：その問題1問だけの勝負。まちがえても何も失わない（自分の手配書は貼られたまま。ギルドの手配書ははがされ、自分の手配書に移る） */
-async function hunt(id: string) {
+/**
+ * 手配書の討伐：その問題1問だけの勝負。まちがえても何も失わない（自分の手配書は貼られたまま。ギルドの手配書ははがされ、自分の手配書に移る）。
+ * resume は読み込み直す前の戦いの途中（タイトルの「つづきから」で続きから戦う）
+ */
+export async function hunt(id: string, resume?: BattleSave) {
   const q = questionOf(id);
   if (!q) return;
   const r = regionOf(q.genre);
@@ -156,10 +163,12 @@ async function hunt(id: string) {
   const fromClue = !fromGuild && save.clueWanted.includes(id);
   const before = save;
   const out = await fight({
+    resume, onCheckpoint: battle => storeJourney({ kind: 'wanted', id, battle }),
     kind: 'wanted', questions: [q], inOrder: true,
     config: { ...DEFAULT_CONFIG, oneShot: true, enemyMaxHp: 1, enemyAttack: 0, clearBonus: 0 },
     enemy: fromGuild ? 'ギルド手配のバグ' : fromClue ? '手がかりのバグ' : '手配中のバグ', art: wantedArtId(id, q.genre), taunts: [], bg: r.bg,
   });
+  clearJourney();
   persist(applyBattle(save, battleResult(out, q.genre)));
   popExamReady(before);
   result(out, {

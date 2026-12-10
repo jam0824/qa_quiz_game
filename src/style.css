@@ -33,9 +33,10 @@ button { font: inherit; color: inherit; }
   display: grid;
   /* 上の段（戦場）の取り分。答え方や解説で変える。
      問題文や解説が窓に入りきらないときは、足りない高さ（--room、battleView.ts が測る）だけ戦場を縮めて窓に回す。
-     ただし敵が見えなくならないよう、--battle-min より小さくはしない */
+     ただし敵が見えなくならないよう、--battle-min より小さくはしない。
+     --battle-floor は、答え方にかかわらず戦場に要る高さ（闘技場の席と札。arena.css） */
   --battle: 56%; --battle-min: 28%; --room: 0px;
-  grid-template-rows: max(min(var(--battle), var(--battle-min)), calc(var(--battle) - var(--room))) minmax(0, 1fr);
+  grid-template-rows: max(var(--battle-floor, 0px), min(var(--battle), var(--battle-min)), calc(var(--battle) - var(--room))) minmax(0, 1fr);
   /* 列の幅は画面の幅に固定する（長い語の組み合わせ問題などで、中身に押し広げられて画面の右がはみ出さないように。25回目のプレイテスト） */
   grid-template-columns: minmax(0, 1fr);
   overflow: hidden;

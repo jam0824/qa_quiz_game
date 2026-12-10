@@ -1,4 +1,4 @@
-// 連戦の途中の記録：ページを読み込み直したり、ブラウザを閉じたりしても、連戦（地域・地下迷宮）と最後のルートコーズとの戦いの続きから再開するため。
+// 連戦の途中の記録：ページを読み込み直したり、ブラウザを閉じたりしても、連戦（地域・地下迷宮）・最後のルートコーズ・手配書・特別依頼の戦いの続きから再開するため。
 // 預かりの賞金・拾ったカード・HP・戦いの途中（いま出ている問題まで）を残す。ギルドへ戻る（帰る・倒れる・倒しきる）と消す。
 // 記録（Save）とは別に置く：連戦が終われば要らなくなるもので、記録の形を変えずに済むため
 import type { Run } from './progress';
@@ -65,7 +65,13 @@ export type Journey =
   /** 地下迷宮の戦いの途中。enemy は絵と名前に使ったクエストの敵のID（読み込み直しで敵が替わらないように） */
   | { kind: 'dungeon'; step: 'battle'; delve: Delve; enemy: string; battle: BattleSave }
   /** 最後のルートコーズとの戦いの途中（読み込み直すと戦いごと消え、負けそうなときに逃げられた。40回目のプレイテスト） */
-  | { kind: 'final'; battle: BattleSave };
+  | { kind: 'final'; battle: BattleSave }
+  /**
+   * 手配書（id は問題）・特別依頼（key は依頼）の戦いの途中。読み込み直すと戦いごと消え、ギルドの手配書（挑戦は一度きり）を
+   * 答えを見てから挑み直せた。道具のカードを使ったあとだと、カードだけ減った（41回目のプレイテスト）
+   */
+  | { kind: 'wanted'; id: string; battle: BattleSave }
+  | { kind: 'special'; key: string; battle: BattleSave };
 
 const KEY = 'qa-isekai-quest/journey';
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -94,6 +100,8 @@ export function loadJourney(store: Pick<Store, 'getItem'> = localStorage): Journ
     if (!isObj(j)) return null;
     if (j.kind === 'region') return okRun(j.run) && (j.battle === undefined || okBattle(j.battle)) ? (j as Journey) : null;
     if (j.kind === 'final') return okBattle(j.battle) ? (j as Journey) : null;
+    if (j.kind === 'wanted') return typeof j.id === 'string' && okBattle(j.battle) ? (j as Journey) : null;
+    if (j.kind === 'special') return typeof j.key === 'string' && okBattle(j.battle) ? (j as Journey) : null;
     if (j.kind !== 'dungeon' || !okDelve(j.delve)) return null;
     if (j.step === 'reward' || j.step === 'between') return j as Journey;
     if (j.step === 'room') return isObj(j.delve) && typeof j.delve.room === 'string' ? (j as Journey) : null;

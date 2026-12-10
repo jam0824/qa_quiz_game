@@ -26,6 +26,20 @@ export const transition = createTransition(document.getElementById('curtain')!, 
 export let currentScreen: string | undefined;
 
 export type Handlers = Record<string, (el: HTMLElement) => void>;
+
+/**
+ * 買う・売るボタンの二度押し止め：この時刻（performance.now()）までは、画面のボタンを押しても何もしない。
+ * 同じ画面の描き直しには幕が無く、描き直した同じ場所のボタン（次のカードの「売る」・次の値段の「広げる」）を
+ * 二度目の押しが押して、見ていないカードを売ったり、持ち枠が2段広がったりした（41回目のプレイテスト）
+ */
+let heldUntil = 0;
+/** 二度押しとみなす間（ミリ秒）。Windows のダブルクリックの既定と同じ */
+const HOLD_MS = 500;
+/** お金やカードが動くボタンを押したあとに呼ぶ（描き直した画面で、すぐ次の押しを受け付けない） */
+export const holdClicks = () => {
+  heldUntil = performance.now() + HOLD_MS;
+};
+
 /**
  * 画面を描き、data-act の付いた要素が押されたら handlers の同じ名前の関数を呼ぶ。
  * 描いたあとに画面の要素をさわる処理は onShown に渡す（フェードのあいだは、まだ前の画面が出ているため）
@@ -42,7 +56,7 @@ export function render(id: string, html: string, handlers: Handlers = {}, onShow
     screen.querySelectorAll<HTMLElement>('[data-act]').forEach(el =>
       el.addEventListener('click', () => {
         const fn = handlers[el.dataset.act!];
-        if (fn && !(el as HTMLButtonElement).disabled && !transition.busy) {
+        if (fn && !(el as HTMLButtonElement).disabled && !transition.busy && performance.now() >= heldUntil) {
           playSe('select');
           fn(el);
         }

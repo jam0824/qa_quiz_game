@@ -1,5 +1,9 @@
-// 連戦・地下迷宮・最後のルートコーズとの戦いの途中で閉じたあと、タイトルの「つづきから」で出す画面
+// 連戦・地下迷宮・最後のルートコーズ・手配書・特別依頼の戦いの途中で閉じたあと、タイトルの「つづきから」で出す画面
 import { DUNGEON_BG, DUNGEON_PLACE_BG, FINAL_BG, FINAL_BOSS, regionOf } from './content';
+import { questionOf } from './pool';
+import { SPECIALS } from './unlock';
+import { clearJourney } from './journey';
+import { save } from './app';
 import { runStages, MAX_HP, type Run } from './progress';
 import { DUNGEON_FLOORS, DUNGEON_LORD, delveMaxHp } from './dungeon';
 import type { Journey, BattleSave } from './journey';
@@ -9,6 +13,8 @@ import { keepRun, bossFrontNote, pendingCards, stopTools, nextStage, stopButtons
 import { pauseScreen, routePath, type Stat } from './resultView';
 import { delveBetween, relicPick, rewardScreen, floorBattle } from './dungeonView';
 import { goRoom } from './dungeonRoomsView';
+import { hunt, specialBattle } from './wantedView';
+import { guild } from './guildView';
 
 // ===== 連戦の途中から再開 =====
 /**
@@ -23,6 +29,10 @@ export function resumeJourney(j: Journey) {
   }
   if (j.kind === 'final') {
     resumeFinal(j.battle);
+    return;
+  }
+  if (j.kind === 'wanted' || j.kind === 'special') {
+    resumeBoard(j);
     return;
   }
   const r = regionOf(j.run.genre);
@@ -63,6 +73,38 @@ function resumeFinal(battle: BattleSave) {
     line: fightLine(battle),
     buttons: [['go', fightButton(battle), '', () => void finalBattle(battle)]],
   });
+}
+
+/** 手配書・特別依頼の戦いの途中から：「続きから戦う」だけ（帰れると、答えを見てから「一度きり」の手配書を挑み直せたため） */
+function resumeBoard(j: Extract<Journey, { kind: 'wanted' | 'special' }>) {
+  const x = j.kind === 'special' ? SPECIALS.find(s => s.key === j.key) : undefined;
+  const q = j.kind === 'wanted' ? questionOf(j.id) : undefined;
+  if (x) {
+    pauseScreen('resume', {
+      bg: regionOf(x.genre).bg,
+      head: `特別依頼 ― ${x.title}の途中`,
+      stats: [['HP', `${j.battle.state.playerHp} / ${MAX_HP}`, 'heart']],
+      note: fightNote(j.battle, x.enemy),
+      line: fightLine(j.battle),
+      buttons: [['go', fightButton(j.battle), '', () => void specialBattle(x, j.battle)]],
+    });
+    return;
+  }
+  if (q && j.kind === 'wanted') {
+    const id = j.id;
+    pauseScreen('resume', {
+      bg: regionOf(q.genre).bg,
+      head: '手配書 ― 討伐の途中',
+      stats: [['手配書', save.guildWanted.includes(id) ? 'ギルド' : save.clueWanted.includes(id) ? '手がかり' : '自分']],
+      note: fightNote(j.battle, '手配中のバグ'),
+      line: fightLine(j.battle),
+      buttons: [['go', fightButton(j.battle), '', () => void hunt(id, j.battle)]],
+    });
+    return;
+  }
+  // 問題や依頼が見つからない（版が変わって無くなった）ときは、続けられないのでギルドへ
+  clearJourney();
+  guild();
 }
 
 /** 地下迷宮の途中から：階のあいだ・部屋の中・遺物選び・ごほうび選び・戦いの途中 */
