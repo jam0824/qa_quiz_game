@@ -10,6 +10,8 @@ import * as QL from './questLines';
 import { screen, cardPops, type CardPop, game, FX, type NewsPop, type ThingPop, type StonePop, type ExamPop } from './app';
 import { TIMING_LABEL, rankEmblem, face, NO } from './parts';
 import { holdClicks, HOLD_MS } from './screen';
+/** 演出ありで、知らせの OK が出始めるまで（screens.css の .m-gotpop .big-button の m-gotpop-up .4s .65s）。それより前は押せても見えていない */
+const OK_SHOWN_MS = 750;
 
 // ===== カードのポップアップ =====
 // 1枚ずつ、画面の上にキラーンと出す。女神がひとこと、なぜ手に入ったか（なくしたか）を話す。
@@ -57,7 +59,8 @@ function openPop(pop: HTMLElement): Promise<void> {
     const ok = pop.querySelector<HTMLButtonElement>('[data-pop="ok"]')!;
     const onOk = () => {
       // 出てすぐの押しは受けない（知らせが続くとき、前の知らせの OK の二度目の押しが次の知らせの OK に当たり、読まないまま閉じた。44回目のプレイテスト）
-      if (performance.now() - shownAt < HOLD_MS) return;
+      // 演出ありでは、OK が見えてくるまで受けない（見えない OK が押せて、知らせが読めないまま閉じた。45回目のプレイテスト）
+      if (performance.now() - shownAt < (FX ? OK_SHOWN_MS : HOLD_MS)) return;
       ok.removeEventListener('click', onOk);
       ok.disabled = true;
       // 二度目の押しが、後ろの画面の同じ場所のボタン（「地上へ帰る」・扉など）に当たらないようにする（43回目のプレイテスト）。
@@ -124,12 +127,15 @@ function newsPop({ news, image }: NewsPop, more: boolean): Promise<void> {
 }
 
 /** 倒したあとに応急手当を使ったとき：回復したことを知らせる */
-export function healPop(before: number, after: number): Promise<void> {
+export async function healPop(before: number, after: number): Promise<void> {
   playSe('heal');
-  return gotPop({
+  // 出ているあいだは後ろの画面を押せないようにする（キーボードの Tab と Enter で、後ろの扉・「次へ進む」が押せた。45回目のプレイテスト）
+  screen.inert = true;
+  await gotPop({
     cls: 'thing item heal', label: 'HPが回復した', pic: popImg(ITEMS.firstaid.image),
     title: `HPが ${after - before} 回復した！`, below: `<p class="m-gotpop-effect">HP ${before} → ${after}</p>`, more: false,
   });
+  screen.inert = false;
 }
 
 /** 地下迷宮で拾った道具のカード・手に入れた遺物：絵を光の中から出し、名前と効き目を書く */

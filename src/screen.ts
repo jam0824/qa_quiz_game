@@ -11,6 +11,7 @@ import { payBounties, type Hunt } from './wanted';
 import { coachDue, coachLearn } from './coach';
 import { game, FX, screen, cardPops, toasts, save, persist } from './app';
 import { showCardPops, CARD_POP_DELAY_MS } from './pops';
+import { HOLD_MS } from './tapGuard';
 
 /**
  * 戦闘の画面を出す・下げる。下げているあいだは戦場と下の窓を inert にする（ギルドや闘技場の下に見えないまま残り、
@@ -33,8 +34,7 @@ export type Handlers = Record<string, (el: HTMLElement) => void>;
  * 二度目の押しが押して、見ていないカードを売ったり、持ち枠が2段広がったり、扉を選んだりした（41・42回目のプレイテスト）
  */
 let held: { until: number; acts: (act: string) => boolean } = { until: 0, acts: () => false };
-/** 二度押しとみなす間（ミリ秒）。Windows のダブルクリックの既定と同じ */
-export const HOLD_MS = 500;
+export { HOLD_MS };
 /**
  * お金やカードが動くボタンを押したあとに呼ぶ（描き直した画面で、すぐ次の押しを受け付けない）。
  * acts は止めるボタン（data-act）。カードを選ぶ押しまで止めると、選んだつもりのカードではなく前に選ばれていたカードを

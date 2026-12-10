@@ -1,5 +1,6 @@
 // その場の案内の画面：指す物だけを明るく残してほかを暗くし、横に女神の顔と1行の吹き出しを出す。
 // 画面のどこを押しても次へ（Enter・スペース・→ でも）。右上の「とばす」（Esc）で残りを飛ばす。押す所は縛らない（docs/teach_in_place.md）
+import { HOLD_MS } from './tapGuard';
 import { COACH, type CoachId } from './coach';
 import { asset } from './html';
 
@@ -29,13 +30,22 @@ export function showCoach(ids: readonly CoachId[]): Promise<CoachId[]> {
     box.tabIndex = -1;
     document.body.appendChild(box);
     let at = 0;
+    // いまの案内を出した時刻。出てすぐの押しは受けない（二度押しで次の案内を読まないまま閉じ、そのまま後ろの作戦まで押せた。45回目のプレイテスト）
+    let shownAt = performance.now();
     const finish = (done: CoachId[]) => {
       removeEventListener('keydown', onKey, true);
       removeEventListener('resize', draw);
       box.remove();
       resolve(done);
     };
-    const next = () => (at + 1 < steps.length ? (at++, draw()) : finish(steps));
+    const next = () => {
+      if (performance.now() - shownAt < HOLD_MS) return;
+      shownAt = performance.now();
+      if (at + 1 < steps.length) {
+        at++;
+        draw();
+      } else finish(steps);
+    };
     const skip = () => finish(steps);
     function draw() {
       const c = COACH[steps[at]];

@@ -1573,17 +1573,30 @@ async function sayAndWait(text: string) {
   mark.textContent = '▼';
   messageEl.append(mark);
   await new Promise<void>(done => {
+    // 文を打ち終えた押し（pointerdown）の click では進めない。▼ が出てから押し直したときだけ進む
+    // （打っている途中に1回押すと、その押しで打ち終えて、同じ押しの click で次の文へ進み、文が丸ごと飛んだ。45回目のプレイテスト）
+    let pressed = false;
+    const arm = () => {
+      pressed = true;
+    };
     const finish = (e: Event) => {
       e.preventDefault();
       e.stopPropagation();
       removeEventListener('keydown', onKey, true);
-      game.removeEventListener('click', finish, true);
+      game.removeEventListener('pointerdown', arm, true);
+      game.removeEventListener('click', onClick, true);
       mark.remove();
       done();
     };
+    const onClick = (e: MouseEvent) => {
+      // キーボードやコードの click（detail が 0）は、そのまま進める
+      if (pressed || e.detail === 0) finish(e);
+      else e.stopPropagation();
+    };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') finish(e); };
     addEventListener('keydown', onKey, true);
-    game.addEventListener('click', finish, true);
+    game.addEventListener('pointerdown', arm, true);
+    game.addEventListener('click', onClick, true);
   });
 }
 
