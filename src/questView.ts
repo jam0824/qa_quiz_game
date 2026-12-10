@@ -24,7 +24,8 @@ import { healPop } from './pops';
 import { guild, BACK_HURT } from './guildView';
 import { SHELF_IDS, worldMap, mapArt } from './mapView';
 import { battleResult, popExamReady, result, routePath, type Tool, type Choice } from './resultView';
-import { showEnding, AFTER_ENDING_LINE } from './endingView';
+import { firstEnding } from './endingView';
+import { toSaved } from './popStore';
 
 // ===== 10 地域（連戦の道のり） =====
 // 地域の連戦：クエスト1→2→3→4→ルートコーズの順に戦う。倒すたびに、持ち帰るか進むかを選ぶ
@@ -422,8 +423,10 @@ export async function finalBattle(resume?: BattleSave) {
       });
       return;
     }
-    // 手に入れたカード（最後のルートコーズのカードなど）は、話の途中で出さず、見終えてギルドに戻ったときに出す
+    // 手に入れたカード（最後のルートコーズのカードなど）は、話の途中で出さず、見終えてギルドに戻ったときに出す。
+    // 結果の画面のうちから「エンディングの途中」を残す（ここで閉じても、次の「つづきから」でエンディングから流す）
     const pops = cardPops.splice(0);
+    storeJourney({ kind: 'ending', step: 0, pops: pops.map(toSaved) });
     // 初めて倒したときも、結果の画面（正解数・貢献度・「出た問題を見直す」）を出してから、エンディングへ進む。
     // 36回目のプレイテストで、すぐエンディングに入るので、獲得した貢献度もとどめの問題の解説も見られなかった
     result(out, {
@@ -431,10 +434,7 @@ export async function finalBattle(resume?: BattleSave) {
       notes: [],
       bounty,
       line: ['やったぁ！ ……あれ？ ルートコーズのようすが、なにか変……。', 'joy'],
-      buttons: [['ending', 'つづきを見る', '', () => showEnding(false, () => {
-        cardPops.push(...pops);
-        guild(AFTER_ENDING_LINE, true);
-      })]],
+      buttons: [['ending', 'つづきを見る', '', () => firstEnding(pops)]],
     });
     return;
   }

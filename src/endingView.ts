@@ -4,7 +4,9 @@ import { CARDS } from './cards';
 import { GODDESS_STANDS, UI_ART } from './uiArt';
 import type { Mood } from './goddess';
 import { debugBosses, normalEnding, staffRoll, trueEnding, type EndingStep, type Picture, type Prevention } from './ending';
-import { screen, save, persist } from './app';
+import { screen, save, persist, cardPops } from './app';
+import { storeJourney, clearJourney } from './journey';
+import { toSaved, type Pop } from './popStore';
 import { type Handlers, render, holdClicks } from './screen';
 import { dimBg, clerkStand, clerk, talk, center, backBtn, tapNext, btn, goddessStand, playerName, skipBtn, PORTRAIT } from './parts';
 import { title } from './openingView';
@@ -36,7 +38,8 @@ const goddessSide = (mood: Mood, side: 'left' | 'right') => `<img class="m-godde
 
 /** quit：見返しているときの「見るのをやめる」（左上。Esc でも押せる）。初めて見るときは出さない */
 /** seen は、物語を見終えたとき（スタッフロールか「おわり」に入ったとき）に1回だけ呼ぶ */
-type EndingRun = { steps: EndingStep[]; done: () => void; quit?: () => void; seen?: () => void };
+/** at は、場面を出すたびにその番号を渡す（途中を残すため） */
+type EndingRun = { steps: EndingStep[]; done: () => void; quit?: () => void; seen?: () => void; at?: (i: number) => void };
 /** いま出しているエンディングの「見るのをやめる」（endingStep が台本の1つごとに入れる） */
 let endingQuit: (() => void) | undefined;
 /** エンディングの画面を描く。見返しているときは、左上に「見るのをやめる」を足す */
@@ -54,6 +57,7 @@ function endingStep(run: EndingRun, i = 0, standMood?: Mood) {
   const next = (mood?: Mood) => endingStep(run, i + 1, mood);
   endingQuit = run.quit;
   if (!step) return run.done();
+  run.at?.(i);
   if (step.kind === 'credits' || step.kind === 'fin') {
     run.seen?.();
     run.seen = undefined;
@@ -171,10 +175,25 @@ const preloadCgs = (steps: EndingStep[]) => {
  * watch：記録を変えずに見る（?debug のボタンと、ギルドカードの「思い出」から。再発防止策は挑むのに要る6地域を倒したことにする）。
  * 見終えたら done へ（watch の既定はタイトル）
  */
-export function showEnding(watch = false, done = watch ? title : () => guild(AFTER_ENDING_LINE, true)) {
+export function showEnding(watch = false, done = watch ? title : () => guild(AFTER_ENDING_LINE, true), from = 0, at?: (i: number) => void) {
   const steps = normalEnding(playerName(), watch ? debugBosses(save.bosses) : save.bosses);
   preloadCgs(steps);
-  endingStep({ steps, done, quit: watch ? done : undefined });
+  endingStep({ steps, done, quit: watch ? done : undefined, at }, from);
+}
+
+/**
+ * 初めて最後のルートコーズを倒したあとのエンディング。from 番目の場面から流し、場面を出すたびに途中を残す
+ * （読み込み直すと、エンディングの残りと知らせが二度と出なかった。40回目のプレイテスト）。
+ * 見終えたら、手に入れたカードの知らせ（pops。話の途中では出さない）を出してギルドへ
+ */
+export function firstEnding(pops: Pop[], from = 0) {
+  const keep = (step: number) => storeJourney({ kind: 'ending', step, pops: pops.map(toSaved) });
+  keep(from);
+  showEnding(false, () => {
+    clearJourney();
+    cardPops.push(...pops);
+    guild(AFTER_ENDING_LINE, true);
+  }, from, keep);
 }
 
 /**

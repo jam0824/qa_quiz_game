@@ -6,6 +6,7 @@ import type { Delve, RelicId } from './dungeon';
 import type { BattleSnap, Response } from './battle';
 import type { GenreId } from './questions';
 import { REGIONS } from './content';
+import type { SavedPop } from './popStore';
 import { writesFrozen } from './stale';
 
 /** 戦いの途中：戦いの状態と、画面の側で持っている記録（答えた問題・難問の数・直前の答え） */
@@ -83,7 +84,12 @@ export type Journey =
   | { kind: 'wanted'; id: string; battle: BattleSave }
   | { kind: 'special'; key: string; battle: BattleSave }
   /** 昇格試験の途中（合格ラインに届いたあとに読み込み直すと、合格も答えた記録も消えた。41回目のプレイテスト） */
-  | { kind: 'exam'; battle: BattleSave };
+  | { kind: 'exam'; battle: BattleSave }
+  /**
+   * 初めて最後のルートコーズを倒したあとのエンディングの途中。step は流している場面の番号、pops は見終えたあとに出す知らせ。
+   * 読み込み直すと、エンディングの残りと、手に入れたカードの知らせが二度と出なかった（40回目のプレイテスト）
+   */
+  | { kind: 'ending'; step: number; pops: SavedPop[] };
 
 const KEY = 'qa-isekai-quest/journey';
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -115,6 +121,7 @@ export function loadJourney(store: Pick<Store, 'getItem'> = localStorage): Journ
     if (!isObj(j)) return null;
     if (j.kind === 'region') return okRun(j.run) && (j.battle === undefined || okBattle(j.battle)) ? (j as Journey) : null;
     if (j.kind === 'final' || j.kind === 'exam') return okBattle(j.battle) ? (j as Journey) : null;
+    if (j.kind === 'ending') return num(j.step) && Array.isArray(j.pops) ? (j as Journey) : null;
     if (j.kind === 'wanted') return typeof j.id === 'string' && okBattle(j.battle) ? (j as Journey) : null;
     if (j.kind === 'special') return typeof j.key === 'string' && okBattle(j.battle) ? (j as Journey) : null;
     if (j.kind !== 'dungeon' || !okDelve(j.delve)) return null;

@@ -15,6 +15,8 @@ import { delveBetween, relicPick, rewardScreen, floorBattle } from './dungeonVie
 import { goRoom } from './dungeonRoomsView';
 import { hunt, specialBattle } from './wantedView';
 import { examBattle } from './examView';
+import { firstEnding } from './endingView';
+import { restorePops } from './popStore';
 import { guild } from './guildView';
 
 // ===== 連戦の途中から再開 =====
@@ -38,6 +40,18 @@ export function resumeJourney(j: Journey) {
   }
   if (j.kind === 'exam') {
     resumeExam(j.battle);
+    return;
+  }
+  if (j.kind === 'ending') {
+    // 最後のルートコーズを倒したあとのエンディングの途中：止まった場面から続きを流す
+    pauseScreen('resume', {
+      bg: FINAL_BG,
+      head: '世界の中心 ― エンディングの途中',
+      stats: [],
+      note: '最後のルートコーズを倒したあとのお話の途中。止まった場面から続ける',
+      line: ['おかえり！ お話の途中で止まってたよ。続きを見よう。', 'smile'],
+      buttons: [['go', '続きを見る', '', () => firstEnding(restorePops(j.pops), j.step)]],
+    });
     return;
   }
   const r = regionOf(j.run.genre);

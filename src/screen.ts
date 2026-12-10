@@ -12,6 +12,7 @@ import { coachDue, coachLearn } from './coach';
 import { game, FX, screen, cardPops, toasts, save, persist } from './app';
 import { showCardPops, CARD_POP_DELAY_MS } from './pops';
 import { HOLD_MS } from './tapGuard';
+import { keepPops } from './popStore';
 
 /**
  * 戦闘の画面を出す・下げる。下げているあいだは戦場と下の窓を inert にする（ギルドや闘技場の下に見えないまま残り、
@@ -54,6 +55,8 @@ const restartHold = () => {
  * 描いたあとに画面の要素をさわる処理は onShown に渡す（フェードのあいだは、まだ前の画面が出ているため）
  */
 export function render(id: string, html: string, handlers: Handlers = {}, onShown?: () => void) {
+  // まだ出していない知らせを残す（出すのは画面を描いたあと。そのあいだに閉じても、次の「つづきから」で出す。src/popStore.ts）
+  if (cardPops.length) keepPops(cardPops);
   const fade = fadeFor(currentScreen, id);
   currentScreen = id;
   playMusic(screenMusic(id));

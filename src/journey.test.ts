@@ -112,6 +112,15 @@ describe('連戦の途中の記録', () => {
     expect(loadJourney(store)).toBeNull();
   });
 
+  it('初めてのエンディングの途中（流している場面と、見終えたあとの知らせ）を保存できる（40回目のプレイテスト）', () => {
+    const store = memoryStore();
+    const j: Journey = { kind: 'ending', step: 12, pops: [{ cardNo: 47, mode: 'got' }, { news: '世界の中心が静かになった', image: 'x.png' }] };
+    storeJourney(j, store);
+    expect(loadJourney(store)).toEqual(j);
+    store.raw.set('qa-isekai-quest/journey', '{"kind":"ending","pops":[]}');
+    expect(loadJourney(store)).toBeNull();
+  });
+
   it('閉じていたあいだに出ていた問題の時間が切れたかを返す（再開の画面で先に知らせる。40回目のプレイテスト）', () => {
     const b = battle();
     const limit = b.state.current.timeLimit;

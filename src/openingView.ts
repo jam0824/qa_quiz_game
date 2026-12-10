@@ -13,7 +13,8 @@ import { VOID_TALK } from './goddess';
 import { defaultNet } from './online';
 import { nameAllowed } from './shared/names';
 import { clearArenaMatch } from './arenaView';
-import { DEBUG, save, resetSave, persist } from './app';
+import { DEBUG, save, resetSave, persist, cardPops } from './app';
+import { keepPops, loadPops } from './popStore';
 import { render, transition, fight } from './screen';
 import { btn, soundBtn, nameOf, tapNext, skipBtn, goddessStand, talk, dimBg, clerkStand, center, clerk, rankBadge, stars } from './parts';
 import { guild } from './guildView';
@@ -41,6 +42,8 @@ export function title() {
     dbgTrue: () => showTrueEnding(true),
     // 連戦の途中で読み込み直したり閉じたりしていたら、ギルドではなく、その連戦の続きへ
     cont: () => {
+      // 閉じる前に出していなかった知らせは、続きの画面で出す（src/popStore.ts）
+      cardPops.push(...loadPops());
       const j = loadJourney();
       if (j) resumeJourney(j);
       else if (tutorialPending(save)) license();
@@ -63,6 +66,7 @@ function confirmNew() {
       resetSave();
       clearJourney();
       clearArenaMatch();
+      keepPops([]);
       prologue();
     },
   });

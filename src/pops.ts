@@ -10,6 +10,7 @@ import * as QL from './questLines';
 import { screen, cardPops, type CardPop, game, FX, type NewsPop, type ThingPop, type StonePop, type ExamPop } from './app';
 import { TIMING_LABEL, rankEmblem, face, NO } from './parts';
 import { holdClicks, HOLD_MS } from './screen';
+import { keepPops } from './popStore';
 /** 演出ありで、知らせの OK が出始めるまで（screens.css の .m-gotpop .big-button の m-gotpop-up .4s .65s）。それより前は押せても見えていない */
 const OK_SHOWN_MS = 750;
 
@@ -28,11 +29,14 @@ export async function showCardPops() {
   screen.inert = true;
   try {
     while (cardPops.length) {
+      // 出している知らせと残りを残す（閉じる前に読み込み直したら、この知らせから出し直す）
+      keepPops(cardPops);
       const p = cardPops.shift()!;
       const more = cardPops.length > 0;
       await ('news' in p ? newsPop(p, more) : 'exam' in p ? examPop(p, more) : 'got' in p ? thingPop(p, more) : 'stone' in p ? stonePop(p, more) : cardPop(p, more));
     }
   } finally {
+    keepPops(cardPops);
     screen.inert = false;
     popping = false;
     (back && screen.contains(back) ? back : screen.querySelector<HTMLElement>('[data-focus]'))?.focus({ preventScroll: true });
