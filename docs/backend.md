@@ -1,4 +1,4 @@
-# ゲームのバックエンド（設計、2026-12-08 合意。Worker と D1 は出した。ゲームはまだつないでいない）
+# ゲームのバックエンド（設計、2026-12-08 合意。Worker と D1 を出し、同じ日に本番のゲームをつないだ）
 
 いまは保存がすべてブラウザの中（localStorage）にあり、ほかの転生者はゲームに書いた決まった顔ぶれ（NPC）だけ。本物のプレイヤーの記録を、ギルド名簿・踏破者の石碑・闘技場に出すための、記録の置き場の設計。置き場は Cloudflare Workers ＋ D1（[decisions.md](decisions.md) の「闘技場」の「本物の転生者のゴースト」で決めた）。リアルタイムの同期は作らない。
 
@@ -23,7 +23,7 @@
 | ギルド名簿・殿堂入り | 同じ | カードを全部集めた人を貢献度の順。自分は一番上 | 同上 |
 | ギルド名簿・迷宮 | 名前・ランク・誓約の数／主を倒した問題数・カードの数 | 誓約の多い順、同じなら主を倒した問題数の少ない順 | 同上（`DUNGEON` の8人） |
 | 踏破者の石碑 | 名前・誓約の数・主を倒した問題数 | 名簿の迷宮と同じ | `src/rosterView.ts` の `stoneRows`。迷宮の入口のボタンの自分の順位、踏破のあとの「石碑の記録が塗りかわった！」（何位になったか） |
-| 闘技場の席 | 名前・ランク・名乗っている称号。答えは記録から作る | 同じ組から選ぶ | `src/arena.ts` の `CONTESTANTS`（NPC 30人）。本物のゴーストはまだ |
+| 闘技場の席 | 名前・ランク・名乗っている称号。答えは記録から作る | 同じ組から選ぶ | `src/arena.ts` の `CONTESTANTS`（NPC 30人）と、置き場から取った同じ組の本物のゴースト（`seatGhosts`。4席まで） |
 | 登録の用紙 | 「ギルドの名簿に、この名前で載ります」 | ― | `src/openingView.ts` の `register` |
 
 名簿と石碑は、どのタブも**上位10人と自分**だけを出す（自分が11位より下なら、区切りの下に本当の順位で自分の行）。
@@ -333,7 +333,7 @@ GET /ghosts?league=unit&me=<自分のID>&q=fl-1,tta-3,...（14問）&r=<大会�
 
 ## 作ったもの（2026-12-08、ワークツリー arena-backend）
 
-手順1〜8まで作り、手元の D1 と workerd で確かめた。手順9のうち、本番の D1 を作り、表を用意し、Worker を出した（2026-12-08）。ゲームをつなぐ（リポジトリの Variables の `VITE_API` に Worker の URL を入れ、このブランチを main に入れる）のはまだ。
+手順1〜8まで作り、手元の D1 と workerd で確かめた。手順9のうち、本番の D1 を作り、表を用意し、Worker を出した（2026-12-08）。ゲームもつないだ（リポジトリの Variables の `VITE_API` に Worker の URL を入れ、main に入れた。2026-12-08）。GitHub Pages の版は、本番の置き場と通信している。
 
 | 場所 | 中身 |
 | --- | --- |
@@ -365,6 +365,6 @@ GET /ghosts?league=unit&me=<自分のID>&q=fl-1,tta-3,...（14問）&r=<大会�
 9. 出す：`wrangler d1 create qa-isekai`（出てきた ID を `wrangler.toml` の `database_id` に）・`wrangler d1 execute qa-isekai --remote --file schema.sql`・`wrangler deploy`。Worker を出すのは手で（GitHub Actions に Cloudflare の鍵を置かない）
    - 2026-12-08 に出した。本番で `GET /board`（200、空の一覧）と `GET /ghosts`（200、空）を確かめ、Origin が `https://jam0824.github.io` のときだけ `Access-Control-Allow-Origin` が付くのも見た。`POST /me` はまだ試していない
    - `.github/workflows/pages.yml` のビルドには、リポジトリの Variables の `VITE_API` を渡すようにした。Variables に入れるまでは空で、ゲームは通信しない
-   - **まだ**：Variables の `VITE_API` に Worker の URL を入れ、このブランチを main に入れる（ゲームがつながるのはそこから）
+   - Variables の `VITE_API` に Worker の URL を入れ、main に入れて、ゲームをつないだ（2026-12-08）。確かめに送った試しの記録は、本番の D1 から消した
 10. プレイテスト：手元の D1 にペルソナの記録を入れて遊び、はじく条件の数（×50・8問・97%・0.10。`src/shared/record.ts` の `LIMITS`）と、ゴーストの強さを確かめる
 
