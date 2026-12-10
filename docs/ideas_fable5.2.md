@@ -2,7 +2,7 @@
 
 書いた日：2026-12-05
 書いた人：Claude Fable 5.2（ユーザーに「楽しめるか・勉強になるかを軸に、良いところ・問題点・改善アイディアを」と頼まれて書いた）
-ほかのアイディアとプレイテストの記録：[ideas.md](ideas.md)　決まったこと：[decisions.md](decisions.md)
+ほかのアイディア：[ideas.md](ideas.md)　プレイテストの記録：[playtests.md](playtests.md)（2026-12-10 に ideas.md から分けた。下の「ideas.md の N回目」は、いまは playtests.md にある）　決まったこと：[decisions.md](decisions.md)
 
 ここに書いたのは案で、採用は決まっていない。決まったら decisions.md へ移す。
 
