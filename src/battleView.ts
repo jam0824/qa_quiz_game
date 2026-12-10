@@ -15,7 +15,7 @@ import { termsFor } from './glossary';
 import { withTerms, hideTermTip } from './termTip';
 import { isRevenge } from './pool';
 import { formOf, questionPreview, type Form } from './forms';
-import { stillHas, askedFor, type BattleSave, type Once } from './journey';
+import { stillHas, askedFor, questionItems, type BattleSave, type Once, type QuestionItems } from './journey';
 import { playMusic, playSe, type MusicId } from './audio';
 import { ParticleLayer, impact, popText, reducedMotion, screenFlash, setText, shake, shockwave, slamText, slash, speedLines, typewriter, useTextArt, wait } from './effects';
 import { artPieces, digitColorFor } from './wordArt';
@@ -229,6 +229,24 @@ let toggleLeft = false;
 let lampTold = false;
 let frozen = false;
 let cutUsed = false;
+/** いまの問題で、リトライ・レビューで答え直したときに外した選択肢（読み込み直しても押せないままにする） */
+let wrongGone: number[] = [];
+/** 読み込み直す前に、いまの問題で効いていた道具（問題文を出し直したときに、もう一度効かせる） */
+let resumeItems: QuestionItems | null = null;
+
+/**
+ * 問題ごとの状態のうち、保存（checkpoint）が読むものを戻す。次の問題へ進むときは、保存より先に戻す
+ * （保存のあとに戻していたので、同じ戦いの2問目からは、作戦を選んでいるあいだの保存に前の問題の時刻が入り、
+ * 読み込み直すと作戦を選べずに問題が出て、すぐ時間切れになった。40回目のプレイテスト）
+ */
+function resetQuestionState() {
+  askingSince = null;
+  tacticChosen = false;
+  cutGone = [];
+  cutUsed = false;
+  frozen = false;
+  wrongGone = [];
+}
 /** 作戦を選んでいる途中なら、選んだときに呼ぶ関数（null は、選ぶあいだに時間が切れたとき） */
 let tacticPick: ((t: Tactic | null) => void) | null = null;
 
@@ -407,16 +425,12 @@ async function showQuestion() {
   revenge = revengeNow(false);
   orderPicked = [];
   multiPicked = [];
-  cutGone = [];
   matchLinks.clear();
   matchSelected = null;
   answersEl.innerHTML = '';
   answersEl.className = 'window answers';
   showFigure();
-  askingSince = null;
-  tacticChosen = false;
-  frozen = false;
-  cutUsed = false;
+  resetQuestionState();
   timerBox.classList.remove('frozen');
   drawTimer(p.timeLimit, p.timeLimit);
   // 時計は動き出すときに出す（作戦を選ぶあいだに、残り秒数から問題の長さが透けないように）
@@ -470,7 +484,11 @@ async function askQuestion(p: PresentedQuestion, already = 0) {
   await say(q.text, 18, revenge ? 'リベンジ' : '', abbrLine(q));
   $('messageText').innerHTML = withTerms(q.text, termsFor(q, false));
   renderAnswers();
-  allyCut();
+  const items = resumeItems;
+  resumeItems = null;
+  if (items) restoreItems(items);
+  // ペアテストの仲間は、読み込み直す前に消していなければ、ここで1つ消す（問題文を打ち出している途中で読み込み直したときなど）
+  if (!items?.cut.length) allyCut();
   // いちばん最初の問題では、時計を動かす前に残り時間の円と選択肢を指す（円は、時計を動かす前から満タンで見せておく）
   if (!already && opts?.coach?.due('ask').length) {
     timerBox.hidden = false;
@@ -478,12 +496,46 @@ async function askQuestion(p: PresentedQuestion, already = 0) {
     await coachAt(['ask']);
   }
   teachForm();
-  startTimer(p.timeLimit, already);
+  // デバッガで止めていた問題は、止めたまま続ける（動かすと、読み込み直すあいだの時間で時間切れになる）
+  if (frozen) {
+    timerBox.hidden = false;
+    freezeTimer();
+  } else startTimer(p.timeLimit, already);
   // 問題文が出た時刻を残す（読み込み直しで、問題を見てから作戦を選び直したり、時間を最初からにしたりできないように）
   askingSince = Date.now() - already * 1000;
   checkpoint();
   opts?.arena?.onAsk(state?.answeredCount ?? 0, p.timeLimit);
   if (p.extended) fireRelic('log', `制限時間+${LOG_EXTRA_SECONDS}秒`);
+}
+
+/** 読み込み直す前に効いていた道具を戻す：消した選択肢・外した答え・止めた時計（時計は askQuestion が止める） */
+function restoreItems(items: QuestionItems) {
+  cutGone = items.cut;
+  cutUsed = items.cutUsed;
+  wrongGone = items.wrong;
+  frozen = items.frozen;
+  // 「2つ選べ」は、消した選択肢を出し直す（押せない形で描く）
+  if (state?.current.question.type === 'multi') renderAnswers();
+  answersEl.querySelectorAll<HTMLButtonElement>('[data-index]').forEach(b => {
+    const i = Number(b.dataset.index);
+    if (cutGone.includes(i)) {
+      b.disabled = true;
+      b.classList.add('cut');
+    }
+    if (wrongGone.includes(i)) {
+      b.disabled = true;
+      b.classList.add('wrong');
+    }
+  });
+}
+
+/** 時計を止める（デバッガ）。止めた問題はクリティカルにならない（答えたときの経過時間を制限時間として扱う） */
+function freezeTimer() {
+  frozen = true;
+  cancelAnimationFrame(timerFrame);
+  timerBox.classList.remove('danger');
+  timerBox.classList.add('frozen');
+  $('timeText').textContent = '∞';
 }
 
 /** ペアテストの仲間：4択（3択以上）の問題で、まちがいの選択肢を1つ消してくれる */
@@ -856,13 +908,12 @@ function playItem(index: number) {
         b.classList.add('cut');
       }
     });
+    // 消した選択肢を残す（残していなかったころは、読み込み直すと選択肢が戻り、使ったカードだけ減っていた。40回目のプレイテスト）
+    checkpoint();
   } else if (id === 'debugger') {
-    // 時間を止める。止めた問題はクリティカルにならない（答えたときの経過時間を制限時間として扱う）
-    frozen = true;
-    cancelAnimationFrame(timerFrame);
-    timerBox.classList.remove('danger');
-    timerBox.classList.add('frozen');
-    $('timeText').textContent = '∞';
+    freezeTimer();
+    // 止めたことを残す（読み込み直すと時計が動き出し、使ったカードだけ減っていた。40回目のプレイテスト）
+    checkpoint();
   } else if (id === 'retry') retryArmed = true;
   else if (id === 'firstaid') {
     const before = state.playerHp;
@@ -1126,7 +1177,10 @@ function checkpoint() {
   // 1回だけのもので、使えるはずなのにもう無いものは、使った
   const used: Once[] = [...(opts.review && !reviewArmed ? ['review' as const] : []), ...(opts.toggle && !toggleLeft ? ['toggle' as const] : [])];
   const asking = state.phase !== 'question' ? {} : askingSince !== null ? { asking: askingSince } : tacticChosen ? { chose: true } : {};
-  opts.onCheckpoint({ state: snapshotBattle(state), answers: [...answers], ramped: rampedCount, lastResponse, ...(used.length ? { used } : {}), ...asking });
+  const items = state.phase !== 'question' ? {} : {
+    ...(cutGone.length ? { cut: [...cutGone] } : {}), ...(cutUsed ? { cutUsed } : {}), ...(frozen ? { frozen } : {}), ...(wrongGone.length ? { wrong: [...wrongGone] } : {}),
+  };
+  opts.onCheckpoint({ state: snapshotBattle(state), answers: [...answers], ramped: rampedCount, lastResponse, ...(used.length ? { used } : {}), ...asking, ...items });
 }
 
 function record() {
@@ -1152,6 +1206,7 @@ async function submit(response: Response, chosen: HTMLButtonElement | null) {
     if (chosen) {
       chosen.disabled = true;
       chosen.classList.add('wrong');
+      if (chosen.dataset.index !== undefined) wrongGone = [...wrongGone, Number(chosen.dataset.index)];
     } else {
       orderPicked = [];
       multiPicked = [];
@@ -1669,6 +1724,7 @@ async function goNext() {
     await awakenBoss(state.lastResult.awakeHeal ?? 0);
   }
   state = proceed(state);
+  resetQuestionState();
   checkpoint();
   if (state.phase === 'won') await victory();
   else if (state.phase === 'lost') await defeat();
@@ -1785,8 +1841,8 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   // 問題ごとに戻すもの（showQuestion）のうち、保存（checkpoint）が読むものは、戦いの始めにも戻す。
   // 戻さないと、同じページの2戦目から、最初の保存に前の戦いの最後の問題の時刻が入り、
   // 1問目の作戦を選んでいるあいだに読み込み直すと、作戦を選べずに問題が出て、すぐ時間切れになった
-  askingSince = null;
-  tacticChosen = false;
+  resetQuestionState();
+  resumeItems = null;
   handEl.hidden = true;
   intentEl.hidden = true;
   relicPanel.hidden = true;
@@ -1807,6 +1863,8 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   const byId = new Map(o.questions.map(q => [q.id, q] as const));
   const back = o.resume ? restoreBattle(o.resume.state, id => byId.get(id), { difficultyOf: ramp ? difficulty : undefined, solved: o.solved, asking: !!(o.resume.asking || o.resume.chose) }) : null;
   resumeAsked = back && back.phase === 'question' ? askedFor(o.resume) : null;
+  // 問題文が出ていたなら、その問題で効いていた道具（切り分け・デバッガ・答え直し・仲間）を、出し直したときに戻す
+  if (resumeAsked !== null) resumeItems = questionItems(o.resume);
   if (back && o.resume) {
     state = back;
     // 本当の姿になったあとの戦いを続きから始めたときは、第2形態の曲にする

@@ -1,11 +1,11 @@
-// 連戦・地下迷宮の途中で閉じたあと、タイトルの「つづきから」で出す画面
-import { DUNGEON_BG, DUNGEON_PLACE_BG, regionOf } from './content';
+// 連戦・地下迷宮・最後のルートコーズとの戦いの途中で閉じたあと、タイトルの「つづきから」で出す画面
+import { DUNGEON_BG, DUNGEON_PLACE_BG, FINAL_BG, FINAL_BOSS, regionOf } from './content';
 import { runStages, MAX_HP, type Run } from './progress';
 import { DUNGEON_FLOORS, DUNGEON_LORD, delveMaxHp } from './dungeon';
 import type { Journey, BattleSave } from './journey';
 import type { GoddessLine } from './goddess';
 import { gold } from './gold';
-import { keepRun, bossFrontNote, pendingCards, stopTools, nextStage, stopButtons } from './questView';
+import { keepRun, bossFrontNote, pendingCards, stopTools, nextStage, stopButtons, finalBattle } from './questView';
 import { pauseScreen, routePath, type Stat } from './resultView';
 import { delveBetween, relicPick, rewardScreen, floorBattle } from './dungeonView';
 import { goRoom } from './dungeonRoomsView';
@@ -19,6 +19,10 @@ import { goRoom } from './dungeonRoomsView';
 export function resumeJourney(j: Journey) {
   if (j.kind === 'dungeon') {
     resumeDelve(j);
+    return;
+  }
+  if (j.kind === 'final') {
+    resumeFinal(j.battle);
     return;
   }
   const r = regionOf(j.run.genre);
@@ -47,6 +51,18 @@ export function resumeJourney(j: Journey) {
     });
   };
   show(j.run);
+}
+
+/** 最後のルートコーズとの戦いの途中から：「続きから戦う」だけ（帰れると、負けそうなときに逃げられるため） */
+function resumeFinal(battle: BattleSave) {
+  pauseScreen('resume', {
+    bg: FINAL_BG,
+    head: '世界の中心 ― 最後の戦いの途中',
+    stats: [['HP', `${battle.state.playerHp} / ${MAX_HP}`, 'heart']],
+    note: fightNote(battle, FINAL_BOSS.name),
+    line: fightLine(battle),
+    buttons: [['go', fightButton(battle), '', () => void finalBattle(battle)]],
+  });
 }
 
 /** 地下迷宮の途中から：階のあいだ・部屋の中・遺物選び・ごほうび選び・戦いの途中 */

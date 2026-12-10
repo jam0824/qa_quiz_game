@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { storeJourney, loadJourney, clearJourney, stillHas, askedFor, type Journey } from './journey';
+import { storeJourney, loadJourney, clearJourney, stillHas, askedFor, questionItems, type Journey } from './journey';
 import { startRun, winStage } from './progress';
 import { startDelve } from './dungeon';
 import { createBattle, snapshotBattle, DEFAULT_CONFIG, type Question } from './battle';
@@ -72,6 +72,28 @@ describe('連戦の途中の記録', () => {
     // 作戦を選び終えて、問題文を打ち出している途中なら、時間はまだ進んでいない（0秒）
     expect(askedFor({ ...battle(), chose: true }, 25_000)).toBe(0);
     expect(askedFor(undefined, 25_000)).toBeNull();
+  });
+
+  it('最後のルートコーズとの戦いの途中も保存できる（読み込み直しても、戦いが消えない）', () => {
+    const store = memoryStore();
+    const j: Journey = { kind: 'final', battle: battle() };
+    storeJourney(j, store);
+    expect(loadJourney(store)).toEqual(j);
+    // 戦いの中身が壊れていたら読まない
+    store.raw.set('qa-isekai-quest/journey', '{"kind":"final","battle":{"state":null,"answers":[]}}');
+    expect(loadJourney(store)).toBeNull();
+    store.raw.set('qa-isekai-quest/journey', '{"kind":"final"}');
+    expect(loadJourney(store)).toBeNull();
+  });
+
+  it('いまの問題で使った道具の効き目（切り分けで消した選択肢・デバッガで止めた時計・リトライで外した答え）を読み戻せる', () => {
+    expect(questionItems({ ...battle(), cut: [1, 3], cutUsed: true, frozen: true, wrong: [2] })).toEqual({ cut: [1, 3], cutUsed: true, frozen: true, wrong: [2] });
+    // 何も使っていなければ、何も効いていない
+    expect(questionItems(battle())).toEqual({ cut: [], cutUsed: false, frozen: false, wrong: [] });
+    expect(questionItems(undefined)).toEqual({ cut: [], cutUsed: false, frozen: false, wrong: [] });
+    // 形の合わない値は捨てる（壊れた記録で、押せない選択肢が増えたりしないように）
+    const broken = { ...battle(), cut: [1, 'x', -1, 2.5, 4], cutUsed: 'yes', frozen: 1, wrong: 'no' } as unknown as Parameters<typeof questionItems>[0];
+    expect(questionItems(broken)).toEqual({ cut: [1, 4], cutUsed: false, frozen: false, wrong: [] });
   });
 
   it('消すと、もう読み込めない', () => {

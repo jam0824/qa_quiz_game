@@ -1,4 +1,4 @@
-// 連戦の途中の記録：ページを読み込み直したり、ブラウザを閉じたりしても、連戦（地域・地下迷宮）の続きから再開するため。
+// 連戦の途中の記録：ページを読み込み直したり、ブラウザを閉じたりしても、連戦（地域・地下迷宮）と最後のルートコーズとの戦いの続きから再開するため。
 // 預かりの賞金・拾ったカード・HP・戦いの途中（いま出ている問題まで）を残す。ギルドへ戻る（帰る・倒れる・倒しきる）と消す。
 // 記録（Save）とは別に置く：連戦が終われば要らなくなるもので、記録の形を変えずに済むため
 import type { Run } from './progress';
@@ -22,7 +22,22 @@ export type BattleSave = {
   asking?: number;
   /** いまの問題の作戦を選び終えた（問題文を打ち出している途中。時計はまだ動いていない） */
   chose?: boolean;
+  /** いまの問題で押せなくした選択肢（切り分け・ペアテストの仲間）。読み込み直しても戻らない（戻すと、使ったカードだけ減った） */
+  cut?: number[];
+  /** いまの問題で切り分けを使った（同じ問題で2枚目は使えない） */
+  cutUsed?: boolean;
+  /** いまの問題の時計をデバッガで止めた */
+  frozen?: boolean;
+  /** いまの問題で、リトライ・レビューで答え直したときに外した選択肢 */
+  wrong?: number[];
 };
+
+/** いまの問題で使った道具の効き目（無い・壊れた値は、何も効いていないことにする） */
+export type QuestionItems = { cut: number[]; cutUsed: boolean; frozen: boolean; wrong: number[] };
+const indices = (v: unknown): number[] => (Array.isArray(v) ? v.filter((i): i is number => Number.isInteger(i) && i >= 0) : []);
+export const questionItems = (b: BattleSave | undefined): QuestionItems => ({
+  cut: indices(b?.cut), cutUsed: b?.cutUsed === true, frozen: b?.frozen === true, wrong: indices(b?.wrong),
+});
 
 /**
  * 問題文が出ていた戦いを読み込み直したとき、問題文が出てから何秒たったか（出ていなければ null）。
@@ -48,7 +63,9 @@ export type Journey =
   /** 地下迷宮：強敵のあと、遺物を選ぶところ。offers は選べる遺物、reward なら選んだあとにふつうのごほうびも選ぶ */
   | { kind: 'dungeon'; step: 'relic'; delve: Delve; offers: RelicId[]; reward?: boolean; start?: boolean }
   /** 地下迷宮の戦いの途中。enemy は絵と名前に使ったクエストの敵のID（読み込み直しで敵が替わらないように） */
-  | { kind: 'dungeon'; step: 'battle'; delve: Delve; enemy: string; battle: BattleSave };
+  | { kind: 'dungeon'; step: 'battle'; delve: Delve; enemy: string; battle: BattleSave }
+  /** 最後のルートコーズとの戦いの途中（読み込み直すと戦いごと消え、負けそうなときに逃げられた。40回目のプレイテスト） */
+  | { kind: 'final'; battle: BattleSave };
 
 const KEY = 'qa-isekai-quest/journey';
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -76,6 +93,7 @@ export function loadJourney(store: Pick<Store, 'getItem'> = localStorage): Journ
     const j = JSON.parse(raw);
     if (!isObj(j)) return null;
     if (j.kind === 'region') return okRun(j.run) && (j.battle === undefined || okBattle(j.battle)) ? (j as Journey) : null;
+    if (j.kind === 'final') return okBattle(j.battle) ? (j as Journey) : null;
     if (j.kind !== 'dungeon' || !okDelve(j.delve)) return null;
     if (j.step === 'reward' || j.step === 'between') return j as Journey;
     if (j.step === 'room') return isObj(j.delve) && typeof j.delve.room === 'string' ? (j as Journey) : null;

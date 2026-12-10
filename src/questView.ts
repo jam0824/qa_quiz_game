@@ -135,6 +135,9 @@ export function route(r: Region, talkAt = 0) {
  * resume は読み込み直す前の戦いの途中（ルートコーズでも前振りを挟まず、その続きから戦う）
  */
 export function nextStage(r: Region, run: Run, first = false, resume?: BattleSave) {
+  // 戦いの前の連戦を残しておく（スナップショットの「続きから（5体目）」で出たボス登場の画面で読み込み直すと、
+  // 連戦が残っておらず、使ったスナップショットごと消えていた。40回目のプレイテスト）。戦いの途中から続けるときは、残した戦いを消さない
+  if (!resume) keepRun(run, first);
   if (run.stage < r.quests.length) void questBattle(r, run, first, resume);
   else if (resume) void bossBattle(r, run, resume);
   else bossIntro(r, run);
@@ -382,12 +385,18 @@ async function bossBattle(r: Region, run: Run, resume?: BattleSave) {
   });
 }
 
-async function finalBattle() {
+/**
+ * 最後のルートコーズとの戦い。resume は読み込み直す前の戦いの途中（ボス登場の画面を挟まず、その続きから戦う）。
+ * 戦いの途中は残す（残していなかったころは、読み込み直すと戦いごと消え、負けそうなときに逃げられた。使った応急手当は減ったままだった。40回目のプレイテスト）
+ */
+export async function finalBattle(resume?: BattleSave) {
   const out = await fight({
+    resume, onCheckpoint: battle => storeJourney({ kind: 'final', battle }),
     // 言の葉の書庫の用語は、最後のルートコーズには出さない（シラバスの章の問題で戦う）
     kind: 'final', questions: finalOrder(save.seen), inOrder: true, config: { ...battleConfigFor('final'), rule: FINAL_BOSS.rule },
     enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, phase2: { art: FINAL_PHASE2.art, from: FINAL_PHASE2.from, music: 'finalBoss2' }, taunts: FINAL_BOSS.taunts, bg: FINAL_BG, bgFilter: 'brightness(.6)', tint: 'drop-shadow(0 0 26px rgba(255, 60, 200, 1))',
   });
+  clearJourney();
   const before = save;
   persist(applyFinal(save, out.won, out.points, out.answers));
   if (out.won) {
