@@ -124,8 +124,12 @@ function staffRollView(done: () => void) {
   const images = CARDS.flatMap(c => (c.image ? [c.image] : []));
   const column = (list: string[]) => `<div class="m-roll-cards"><div>${[...list, ...list].map(src => `<img src="${asset(src)}" alt="">`).join('')}</div></div>`;
   let anim: Animation | undefined;
+  /** このロールの欄（途中でやめて画面が替わったら、もう画面に無い） */
+  let box: HTMLElement | undefined;
   const showLast = () => {
     anim?.cancel();
+    // 途中でやめたあと、流れ終わって呼ばれたときは何もしない（もう無い欄をさわって例外になり、すぐ見返し直した2本目のロールも途中で飛んだ。40回目のプレイテスト）
+    if (box && !box.isConnected) return;
     screen.querySelector<HTMLElement>('.m-roll')!.hidden = true;
     screen.querySelector<HTMLElement>('.m-roll-last')!.hidden = false;
     screen.querySelector<HTMLElement>('.m-skip')!.hidden = true;
@@ -146,7 +150,7 @@ function staffRollView(done: () => void) {
     skip: showLast,
     next: done,
   }, () => {
-    const box = screen.querySelector<HTMLElement>('.m-roll')!;
+    box = screen.querySelector<HTMLElement>('.m-roll')!;
     const body = box.querySelector<HTMLElement>('.m-roll-body')!;
     const em = parseFloat(getComputedStyle(body).fontSize);
     const distance = box.clientHeight + body.scrollHeight;

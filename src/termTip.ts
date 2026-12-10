@@ -37,7 +37,11 @@ function showTermTip(term: HTMLElement) {
   el.hidden = false;
   const g = game().getBoundingClientRect();
   const r = term.getBoundingClientRect();
-  const anchor = (term.closest<HTMLElement>('[data-tip-above]') ?? term).getBoundingClientRect();
+  const box = term.closest<HTMLElement>('[data-tip-above]');
+  // [data-tip-avoid]（戦闘の手札の段）が窓のすぐ上にあれば、その上に出す（縦持ちで、手札を全部覆い、押せなくした。45回目のプレイテスト）
+  const avoid = box && document.querySelector<HTMLElement>('[data-tip-avoid]:not([hidden])')?.getBoundingClientRect();
+  const boxRect = (box ?? term).getBoundingClientRect();
+  const anchor = avoid && avoid.height > 0 && avoid.bottom <= boxRect.top + 2 && boxRect.top - avoid.bottom < 40 ? avoid : boxRect;
   const t = el.getBoundingClientRect();
   const margin = 6;
   const left = Math.min(Math.max(r.left - g.left + r.width / 2 - t.width / 2, margin), g.width - t.width - margin);
@@ -68,9 +72,9 @@ document.addEventListener('keydown', e => {
   }
   if (e.key === 'Escape') hideTermTip();
 }, true);
-// 用語の外を押したら閉じる
+// 用語の外か、吹き出しそのものを押したら閉じる（吹き出しを押しても閉じず、そのあいだも時計が進んだ。45回目のプレイテスト）
 window.addEventListener('pointerdown', e => {
-  if (!tip().hidden && !(e.target as HTMLElement).closest('.term, #termTip')) hideTermTip();
+  if (!tip().hidden && !(e.target as HTMLElement).closest('.term')) hideTermTip();
 });
 // 窓の中が流れたり、画面の大きさが変わったりしたら、吹き出しの位置がずれるので閉じる
 document.addEventListener('scroll', () => hideTermTip(), true);

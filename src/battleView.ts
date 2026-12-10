@@ -811,12 +811,17 @@ function toggleRelicPanel(open = relicPanel.hidden) {
   const b = handEl.querySelector<HTMLElement>('[data-relics]')?.getBoundingClientRect();
   const g = game.getBoundingClientRect();
   if (b) {
-    // ボタンの上に開く。上の空きに入りきらなければ、一覧の中を流す（画面の上へはみ出していた）
-    relicPanel.style.right = `${Math.max(4, g.right - b.right)}px`;
+    // ボタンの上に開く。上の空きに入りきらなければ、一覧の中を流す（画面の上へはみ出していた）。
+    // 左からはみ出さないよう、窓の幅の分だけ右へ寄せる（手札が1枚で遺物のボタンが中ほどにあると、317幅で左へ182px はみ出した。41・42回目のプレイテスト）
+    relicPanel.style.right = `${Math.min(Math.max(4, g.right - b.right), g.width - relicPanel.offsetWidth - 4)}px`;
     relicPanel.style.bottom = `${g.bottom - b.top + 6}px`;
     relicPanel.style.maxHeight = `${Math.max(120, b.top - g.top - 10)}px`;
   }
 }
+// 画面の大きさや向きが変わったら、開いている遺物の一覧を置き直す（前の大きさの位置のまま、遺物のボタンと手札を覆った。45回目のプレイテスト）
+addEventListener('resize', () => {
+  if (!relicPanel.hidden) toggleRelicPanel(true);
+});
 // 一覧とカードの説明は、ほかの場所を押すか、Esc で閉じる
 document.addEventListener('pointerdown', e => {
   const t = e.target as HTMLElement;

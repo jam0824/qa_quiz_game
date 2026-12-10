@@ -660,8 +660,13 @@ button { font: inherit; color: inherit; }
 .hand-armed.ally { background: #3d5fa8; }
 /* 遺物「フィーチャートグル」：問題文が出ているあいだ、作戦を切り替える小さなボタン（この戦いで1回） */
 .hand-toggle { display: inline-flex; align-items: center; gap: .25em; padding: .1em .3em; border-radius: 999px; background: rgba(90, 70, 48, .15); }
-.hand-toggle small { font-size: .65em; font-weight: 900; color: #5a4630; }
-.hand-toggle button { padding: .1em .55em; font: inherit; font-size: .72em; font-weight: 900; color: #fff; border: 0; border-radius: 999px; cursor: pointer; }
+.hand-toggle small { font-size: max(11px, .72em); font-weight: 900; color: #5a4630; }
+/* 制限時間のなかで押すので、押しやすい大きさにする（29×11px・字 9.4px で押しにくかった。43回目のプレイテスト）。縦持ちは手札と同じ 44px 以上 */
+.hand-toggle button { min-height: 2.2em; padding: .2em .8em; font: inherit; font-size: max(12px, .8em); font-weight: 900; color: #fff; border: 0; border-radius: 999px; cursor: pointer; }
+@media (max-aspect-ratio: 4/5) {
+  .hand-toggle { gap: 8px; }
+  .hand-toggle button { min-width: 44px; min-height: 44px; }
+}
 .hand-toggle .t-guard { background: #2f5fa8; }
 .hand-toggle .t-normal { background: #4a4f5c; }
 .hand-toggle .t-attack { background: #a3322a; }
