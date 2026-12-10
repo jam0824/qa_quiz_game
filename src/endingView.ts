@@ -5,7 +5,7 @@ import { GODDESS_STANDS, UI_ART } from './uiArt';
 import type { Mood } from './goddess';
 import { debugBosses, normalEnding, staffRoll, trueEnding, type EndingStep, type Picture, type Prevention } from './ending';
 import { screen, save, persist } from './app';
-import { type Handlers, render } from './screen';
+import { type Handlers, render, holdClicks } from './screen';
 import { dimBg, clerkStand, clerk, talk, center, backBtn, tapNext, btn, goddessStand, playerName, skipBtn, PORTRAIT } from './parts';
 import { title } from './openingView';
 import { guild } from './guildView';
@@ -66,9 +66,11 @@ function endingStep(run: EndingRun, i = 0, standMood?: Mood) {
       ${/* 選択肢には先にフォーカスを当てない（会話を送る Enter で「もちろん」に決まっていた。35回目のプレイテスト） */ ''}
       ${center(`<div class="m-ending-choices">${step.options.map((o, k) => btn(`c${k}`, esc(o.label), 'big-button')).join('')}</div>`, 'm-choice-wrap')}
       ${asked?.kind === 'say' ? endingWindow(asked) : ''}`,
-    Object.fromEntries(step.options.map((o, k) => [`c${k}`, () => endingLine(
-      { kind: 'say', who: 'goddess', text: o.reply[0], mood: o.reply[1], pic: step.pic }, undefined, () => next(),
-    )])));
+    // 返事は同じ画面のまま描き直す（幕が無い）ので、二度目の押しが返事の ▼ に当たり、返事を読まずにスタッフロールへ進んだ（44回目のプレイテスト）
+    Object.fromEntries(step.options.map((o, k) => [`c${k}`, () => {
+      holdClicks();
+      endingLine({ kind: 'say', who: 'goddess', text: o.reply[0], mood: o.reply[1], pic: step.pic }, undefined, () => next());
+    }])));
     return;
   }
   const doc = step.doc ? run.steps.slice(0, i).reverse().find(s => s.kind === 'doc') : undefined;

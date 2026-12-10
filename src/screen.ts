@@ -34,7 +34,7 @@ export type Handlers = Record<string, (el: HTMLElement) => void>;
  */
 let held: { until: number; acts: (act: string) => boolean } = { until: 0, acts: () => false };
 /** 二度押しとみなす間（ミリ秒）。Windows のダブルクリックの既定と同じ */
-const HOLD_MS = 500;
+export const HOLD_MS = 500;
 /**
  * お金やカードが動くボタンを押したあとに呼ぶ（描き直した画面で、すぐ次の押しを受け付けない）。
  * acts は止めるボタン（data-act）。カードを選ぶ押しまで止めると、選んだつもりのカードではなく前に選ばれていたカードを
@@ -44,6 +44,10 @@ export const holdClicks = (acts: (act: string) => boolean = () => true) => {
   held = { until: performance.now() + HOLD_MS, acts };
 };
 const isHeld = (act: string) => performance.now() < held.until && held.acts(act);
+/** 止めているあいだに画面が入れかわったら、入れかわったときから数え直す（幕のあいだに 0.5秒が減り、見えてから0.3秒ほどで押せた。44回目のプレイテスト） */
+const restartHold = () => {
+  if (performance.now() < held.until) held = { ...held, until: performance.now() + HOLD_MS };
+};
 
 /**
  * 画面を描き、data-act の付いた要素が押されたら handlers の同じ名前の関数を呼ぶ。
@@ -55,6 +59,7 @@ export function render(id: string, html: string, handlers: Handlers = {}, onShow
   playMusic(screenMusic(id));
   void transition.run(fade, () => {
     setInBattle(false);
+    restartHold();
     screen.dataset.screen = id;
     screen.innerHTML = html;
     measureTalk();

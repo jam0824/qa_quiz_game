@@ -262,6 +262,8 @@ function openStone() {
     removeEventListener('keydown', onKey);
     screen.inert = false;
     pop.remove();
+    // 閉じた二度目の押しが、後ろの同じ場所の「出発する」に当たって潜り始めた（44回目のプレイテスト）
+    holdClicks();
     back?.focus({ preventScroll: true });
   };
   const onKey = (e: KeyboardEvent) => {

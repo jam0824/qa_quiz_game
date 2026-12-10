@@ -100,6 +100,9 @@
 .a-card.spot { box-shadow: 0 0 0 .2em #fff3a8, 0 0 1.4em rgba(255, 220, 120, .9); animation: a-spot 1.2s ease-in-out infinite alternate; }
 @keyframes a-spot { to { box-shadow: 0 0 0 .25em #fff3a8, 0 0 2.2em rgba(255, 220, 120, 1); } }
 
+/* 入口と称号・記録の戻るボタンの段は、ボタンの幅だけにする（見出しが無いので、横いっぱいに広げると後ろの窓の上の端を覆う） */
+.m-topbar.a-top { right: auto; }
+
 /* ===== 大会（戦場に重ねる8人の席） ===== */
 /* 席の並びの下に実況の吹き出しを積む（吹き出しが席の点数や「/ 8」の札を隠さないように。25回目のプレイテスト） */
 .a-seats {

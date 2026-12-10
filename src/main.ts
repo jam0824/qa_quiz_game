@@ -56,7 +56,11 @@ function preload() {
 }
 if (import.meta.env.DEV && QUERY.has('seed')) devSeed();
 // ブラウザの「戻る」で古いページが戻ってきた・ほかのタブが記録を書きかえたら、読み込み直す（古い記録で上書きしないように。src/stale.ts）
-watchStale(window, () => location.reload());
+// 読み込み直しが始まるまでのあいだも押せないようにする（通信が遅いと、そのあいだに答えて解説まで見られた。44回目のプレイテスト）
+watchStale(window, () => {
+  document.body.inert = true;
+  location.reload();
+});
 // プレイテスト（?fx=off で開く）では音を鳴らさない
 {
   const prefs = audioPrefs();
@@ -113,7 +117,8 @@ preload().then(() => {
   // 戦闘の書き文字の絵（正解！・ダメージの数字など）も、最初の戦闘までに読んでおく
   const wordArts = [...Object.values(WORD_ART), ...DIGIT_COLORS.flatMap(c => [...DIGITS].map(ch => digitArt(ch, c)))];
   for (const name of [...Object.values(GODDESS_STANDS), ...REGIONS.map(r => r.bg), DUNGEON_BG, ...Object.values(DUNGEON_PLACE_BG), FINAL_BG, ...wordArts]) new Image().src = asset(name);
-  const jump = DEV_JUMP[location.hash.slice(1)];
+  // 確認用の入口は開発中だけ（本番でも #arena-win などで記録に優勝やお金を何度でも書けた。44回目のプレイテスト）
+  const jump = import.meta.env.DEV ? DEV_JUMP[location.hash.slice(1)] : undefined;
   if (jump && loadSave()) jump();
   else title();
 });

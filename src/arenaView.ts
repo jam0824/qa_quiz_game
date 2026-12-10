@@ -20,7 +20,7 @@ import { countAnswers, recordAnswers } from './progress';
 import { openToPlayer } from './forms';
 import { defaultNet, fetchGhosts, syncRecord } from './online';
 import { save, persist, FX, QUERY, screen } from './app';
-import { render, showBattle, currentScreen } from './screen';
+import { render, showBattle, currentScreen, holdClicks } from './screen';
 import { PORTRAIT, btn, backBtn, coin, tapNext, playerName } from './parts';
 import { guild } from './guildView';
 import { pickLine } from './lines';
@@ -162,7 +162,8 @@ function lobby(line?: Line) {
   render('arena', `
     ${bgPicture('prelim')}${shade()}
     ${stand(line[1])}
-    ${backBtn('back', 'ギルドへ')}
+    ${/* 戻るボタンは上の段（.m-topbar）に置く。じかに置くと、あとの窓の枠に覆われて、マウスでも指でも押せなかった（44回目のプレイテスト） */ ''}
+    <div class="m-topbar a-top">${backBtn('back', 'ギルドへ')}</div>
     <div class="m-center with-clerk a-lobby-wrap">
       <div class="window m-card a-lobby">
         <div class="m-accept-head">ギルド闘技場</div>
@@ -840,7 +841,7 @@ function records() {
   const owned = r.titles.length;
   render('arena-records', `
     ${bgPicture('prelim')}${shade()}
-    ${backBtn('back', '闘技場へ')}
+    <div class="m-topbar a-top">${backBtn('back', '闘技場へ')}</div>
     <div class="m-center a-records-wrap">
       <div class="window m-card a-records">
         <div class="m-accept-head">称号と記録</div>
@@ -1096,6 +1097,8 @@ function openModal(box: HTMLElement, onClose?: () => void): () => void {
     modals.splice(i, 1);
     box.remove();
     for (const el of behind) el.inert = false;
+    // 閉じた二度目の押しが、後ろの同じ場所のボタン（「闘技場へ」など）に当たらないようにする（44回目のプレイテスト）
+    holdClicks();
     onClose?.();
   };
   modals.push(close);

@@ -9,7 +9,7 @@ import { pickLine, qline } from './lines';
 import * as QL from './questLines';
 import { screen, cardPops, type CardPop, game, FX, type NewsPop, type ThingPop, type StonePop, type ExamPop } from './app';
 import { TIMING_LABEL, rankEmblem, face, NO } from './parts';
-import { holdClicks } from './screen';
+import { holdClicks, HOLD_MS } from './screen';
 
 // ===== カードのポップアップ =====
 // 1枚ずつ、画面の上にキラーンと出す。女神がひとこと、なぜ手に入ったか（なくしたか）を話す。
@@ -49,18 +49,24 @@ const popSparkles = () => Array.from({ length: 6 }, (_, i) => `<i class="m-gotpo
 function openPop(pop: HTMLElement): Promise<void> {
   return new Promise(done => {
     game.append(pop);
+    const shownAt = performance.now();
     const close = () => {
       pop.remove();
-      // 二度目の押しが、後ろの画面の同じ場所のボタン（「地上へ帰る」・扉など）に当たらないようにする（43回目のプレイテスト）
-      holdClicks();
       done();
     };
     const ok = pop.querySelector<HTMLButtonElement>('[data-pop="ok"]')!;
-    ok.addEventListener('click', () => {
+    const onOk = () => {
+      // 出てすぐの押しは受けない（知らせが続くとき、前の知らせの OK の二度目の押しが次の知らせの OK に当たり、読まないまま閉じた。44回目のプレイテスト）
+      if (performance.now() - shownAt < HOLD_MS) return;
+      ok.removeEventListener('click', onOk);
       ok.disabled = true;
+      // 二度目の押しが、後ろの画面の同じ場所のボタン（「地上へ帰る」・扉など）に当たらないようにする（43回目のプレイテスト）。
+      // 押したときから数える（消え終わってから数えると、演出ありでは押してから0.68秒も後ろが効かなかった。44回目のプレイテスト）
+      holdClicks();
       if (!FX) return close();
       pop.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'forwards' }).finished.then(close);
-    }, { once: true });
+    };
+    ok.addEventListener('click', onOk);
     ok.focus({ preventScroll: true });
   });
 }
