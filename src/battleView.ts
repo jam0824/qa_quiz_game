@@ -1782,6 +1782,11 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   toggleLeft = stillHas(!!o.toggle, 'toggle', o.resume);
   lampTold = false;
   tacticPick = null;
+  // 問題ごとに戻すもの（showQuestion）のうち、保存（checkpoint）が読むものは、戦いの始めにも戻す。
+  // 戻さないと、同じページの2戦目から、最初の保存に前の戦いの最後の問題の時刻が入り、
+  // 1問目の作戦を選んでいるあいだに読み込み直すと、作戦を選べずに問題が出て、すぐ時間切れになった
+  askingSince = null;
+  tacticChosen = false;
   handEl.hidden = true;
   intentEl.hidden = true;
   relicPanel.hidden = true;

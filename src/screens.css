@@ -1516,14 +1516,15 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-merchant-stand { z-index: 1; left: 0; top: 16%; height: 74%; }
 .m-dshop { text-align: left; }
 .m-dshop h2 { text-align: center; }
-.m-shop-rows { display: grid; gap: .4em; margin: .4em 0; }
-.m-shop-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .55em; padding: .35em .5em; background: #fff6dc; border: 1px solid #c9a35a; border-radius: 6px; }
-.m-shop-row.relic { background: #f4efff; border-color: #8a6ac9; }
-.m-shop-row.sold { opacity: .55; }
-.m-shop-row img { width: 2.6em; height: 2.6em; border-radius: 4px; object-fit: cover; }
-.m-shop-row span { display: grid; }
-.m-shop-row b { font-size: .95em; }
-.m-shop-row small { font-size: .76em; color: #5a4630; line-height: 1.35; }
+/* 行商人の店の行。交換所の行（.m-shop-row）とは別の名前にする（同じ名前だったころ、あとに書いたこちらの規則が交換所にも効き、束と招待状の絵が縮んでいた） */
+.m-dshop-rows { display: grid; gap: .4em; margin: .4em 0; }
+.m-dshop-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .55em; padding: .35em .5em; background: #fff6dc; border: 1px solid #c9a35a; border-radius: 6px; }
+.m-dshop-row.relic { background: #f4efff; border-color: #8a6ac9; }
+.m-dshop-row.sold { opacity: .55; }
+.m-dshop-row img { width: 2.6em; height: 2.6em; border-radius: 4px; object-fit: cover; }
+.m-dshop-row span { display: grid; }
+.m-dshop-row b { font-size: .95em; }
+.m-dshop-row small { font-size: .76em; color: #5a4630; line-height: 1.35; }
 /* イベント：女神の立ち絵の前に、題名と選ぶボタンの窓を上に置く（女神の台詞は下の会話の窓） */
 .m-event { position: absolute; left: 50%; top: 4%; transform: translateX(-50%); width: min(92%, 32em); z-index: 2; padding: .8em 1.2em 1em; }
 .m-event h2 { margin: 0 0 .4em; }
@@ -1561,8 +1562,8 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-dshop-purse { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .2em 1em; margin: 0 0 .3em; font-weight: 800; color: #5a4630; }
 .m-dshop-purse b { color: #3b2a12; font-size: 1.1em; }
 .m-center.m-tall > .m-dshop { padding: .8em 1em 1em; }
-.m-dshop .m-shop-rows { gap: .3em; margin: .3em 0; }
-.m-dshop .m-shop-row { padding: .25em .45em; }
+.m-dshop .m-dshop-rows { gap: .3em; margin: .3em 0; }
+.m-dshop .m-dshop-row { padding: .25em .45em; }
 .m-dshop .m-accept-buttons { margin-top: .4em; }
 /* 品が多くて窓の中を流すときも、「店を出る」はいつも窓の下に見えるようにする */
 .m-dshop .m-accept-buttons { position: sticky; bottom: -1em; z-index: 1; padding: .4em 0 .2em; background: linear-gradient(rgba(250, 240, 215, 0), rgba(250, 240, 215, .96) 35%); }
@@ -1604,13 +1605,6 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
   animation: m-stonepop-in .45s cubic-bezier(.2, .9, .3, 1.15) both;
 }
 .m-stonepop.still .m-stonepop-tablet, .m-stonepop.still .m-stonepop-shade { animation: none; }
-/* 縦長の画面では板が縦に伸びて縁が太くなるので、内側の余白を広げ、見出しを小さくする（見出しが上の縁に、説明が左の縁にかかっていた） */
-@media (max-aspect-ratio: 4/5) {
-  .m-stonepop-tablet { padding: 4.6em 12% 2.6em; }
-  .m-stonepop-tablet h2 { font-size: 1.35em; letter-spacing: .15em; }
-  .m-stonepop-rule { font-size: .78em; }
-  .m-stonepop-tablet li { font-size: .9em; gap: .4em; }
-}
 /* 彫った字：暗い字の下に明るい縁（光が下から当たる溝のように見せる） */
 .m-stonepop-tablet h2, .m-stonepop-tablet li, .m-stonepop-tablet p { color: #3a3631; text-shadow: 0 1px 0 rgba(255, 255, 255, .45), 0 -1px 0 rgba(0, 0, 0, .35); }
 .m-stonepop-tablet h2 { margin: 0; font-size: 1.7em; letter-spacing: .3em; }
@@ -1630,6 +1624,14 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-stonepop-note { margin: .2em 0 0; font-size: .9em; }
 .m-stonepop-tablet .big-button { margin-top: .4em; min-width: 8em; }
 @keyframes m-stonepop-in { from { opacity: 0; transform: translateY(1.5em) scale(.92); } to { opacity: 1; transform: none; } }
+/* 縦長の画面では板が縦に伸びて縁が太くなるので、内側の余白を広げ、見出しを小さくする（見出しが上の縁に、説明が左の縁にかかっていた）。
+   基本の規則より後ろに書く（前に書いていたころは、同じ強さの基本の規則に負けて、見出し・説明・行のすき間の指定が効いていなかった）。説明の字は 11px より小さくしない */
+@media (max-aspect-ratio: 4/5) {
+  .m-stonepop-tablet { padding: 4.6em 12% 2.6em; }
+  .m-stonepop-tablet h2 { font-size: 1.35em; letter-spacing: .15em; }
+  .m-stonepop-rule { font-size: max(11px, .78em); }
+  .m-stonepop-tablet li { font-size: .9em; gap: .4em; }
+}
 /* 準備と誓約の、支払いの合計 */
 .m-gate-cost { margin: .45em 0 0; display: flex; justify-content: center; align-items: baseline; gap: 1em; font-weight: 900; color: #3b2a12; }
 .m-gate-cost span { font-size: .85em; color: #6b5a44; }

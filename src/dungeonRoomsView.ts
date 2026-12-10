@@ -192,7 +192,7 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO)) {
       storeJourney({ kind: 'dungeon', step: 'room', delve: got.delve });
       shopRoom(got.delve, `${ITEMS[id].name}じゃな、毎度あり！ 大事に使うんじゃぞ。`);
     };
-    return `<div class="m-shop-row${sold ? ' sold' : ''}"><img src="${asset(ITEMS[id].image)}" alt=""><span><b>${ITEMS[id].name}</b><small>${ITEMS[id].effect}</small></span>${btn(`item${i}`, sold ? '売り切れ' : `${gold(SHOP_ITEM_PRICE)}`, 'm-tool-btn', off ? 'disabled' : '')}</div>`;
+    return `<div class="m-dshop-row${sold ? ' sold' : ''}"><img src="${asset(ITEMS[id].image)}" alt=""><span><b>${ITEMS[id].name}</b><small>${ITEMS[id].effect}</small></span>${btn(`item${i}`, sold ? '売り切れ' : `${gold(SHOP_ITEM_PRICE)}`, 'm-tool-btn', off ? 'disabled' : '')}</div>`;
   });
   if (shop.relic) {
     const r = shop.relic;
@@ -204,7 +204,7 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO)) {
       storeJourney({ kind: 'dungeon', step: 'room', delve: got });
       shopRoom(got, `${RELICS[r].name}に目をつけるとは、おぬし、なかなか分かっとるのう！ 毎度あり！`);
     };
-    rows.push(`<div class="m-shop-row relic${sold ? ' sold' : ''}"><img src="${asset(RELICS[r].image)}" alt=""><span><b>遺物：${RELICS[r].name}</b><small>${RELICS[r].effect}</small></span>${btn('relic', sold ? '売り切れ' : `${gold(SHOP_RELIC_PRICE)}`, 'm-tool-btn', sold || d.money < SHOP_RELIC_PRICE ? 'disabled' : '')}</div>`);
+    rows.push(`<div class="m-dshop-row relic${sold ? ' sold' : ''}"><img src="${asset(RELICS[r].image)}" alt=""><span><b>遺物：${RELICS[r].name}</b><small>${RELICS[r].effect}</small></span>${btn('relic', sold ? '売り切れ' : `${gold(SHOP_RELIC_PRICE)}`, 'm-tool-btn', sold || d.money < SHOP_RELIC_PRICE ? 'disabled' : '')}</div>`);
   }
   // 持っている道具のカードを売れる（預かりの賞金に入るので、倒れるとなくなる）。持ち枠が埋まって買えないときも、売れば空く
   save.items.forEach((id, i) => {
@@ -225,7 +225,7 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO)) {
     ${center(`<div class="window m-card m-result-card m-dshop">
       <h2>行商人の店</h2>
       <p class="m-dshop-purse">${coin()}預かりの賞金 <b>${gold(d.money)}</b><span>持ち枠 <b>${save.items.length} / ${save.slots}</b></span></p>
-      <div class="m-shop-rows">${rows.join('')}</div>
+      <div class="m-dshop-rows">${rows.join('')}</div>
       ${sells}
       <div class="m-accept-buttons">${btn('leave', '店を出る', 'big-button', 'data-focus')}</div>
     </div>`, 'with-clerk m-tall')}
