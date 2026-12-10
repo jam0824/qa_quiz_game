@@ -1053,6 +1053,8 @@ function refit(root: HTMLElement) {
   if (root.querySelector('.match')) fitMatchText();
   if (opts) makeRoomForText();
   fitChoices(root);
+  // 組み合わせの線も引き直す（resize のあとで欄の大きさが変わると、線が前の大きさのまま別の行を結んで見えた。42回目のプレイテストのあと）
+  drawMatchLines();
 }
 // 答えの欄の大きさが、出したあとで変わったら（戦場が縮む・隠れていた欄が出る など）、選択肢の字の大きさを測り直す。
 // 出した直後の1回だけ測っていたころは、地下迷宮の部屋の1問で「2つ選ぶ」の選択肢が縮まず、上下の行と重なった（24回目のプレイテスト）
@@ -1153,6 +1155,17 @@ window.addEventListener('resize', () => {
   fitMatchText();
   drawMatchLines();
 });
+/**
+ * 画面の大きさは同じまま、戦場の高さが変わったときに、resize と同じく置き直す（文の入りきらない分・吹き出し・組み合わせの列と線）。
+ * 闘技場の戦場の下限（席の段と札の高さ）は resize のあとで測り直すので、resize のときは古い下限のまま測っていた。
+ * 横持ちから縦に戻すと、組み合わせの線が別の行を結んで見え、初めての答え方の案内が問題文にかぶった（42回目のプレイテスト）
+ */
+export function relayoutBattle() {
+  if (opts) makeRoomForText();
+  placeHint();
+  fitMatchText();
+  drawMatchLines();
+}
 
 /** 項目を押したとき：反対側の項目を選んでいれば結ぶ。結んである項目を押すと外す */
 function pickMatch(side: 'left' | 'right', value: string) {

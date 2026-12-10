@@ -88,7 +88,7 @@ export function shop(line = pick(SHOP_LINES), afterSlot = false) {
       if (!s) return;
       playSe('buy');
       persist(s);
-      holdClicks();
+      holdClicks(act => act === 'slot');
       shop(`持ち枠が ${save.slots}枠 になりました。持っていけるカードが1枚増えますね。`, true);
     },
   });
@@ -237,7 +237,7 @@ export function itemsView(sel: number | undefined = save.items.length ? 0 : unde
     sell: () => {
       if (sel === undefined) return;
       persist(sellItems(save, [sel]));
-      holdClicks();
+      holdClicks(act => act === 'sell');
       itemsView(save.items.length ? Math.min(sel, save.items.length - 1) : undefined);
     },
   });

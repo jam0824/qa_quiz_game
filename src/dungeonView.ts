@@ -15,7 +15,7 @@ import * as DL from './dungeonLines';
 import { gold } from './gold';
 import { rosterTop, type Member } from './roster';
 import { save, fresh, persist, cardPops, FX, screen, game } from './app';
-import { fight, render, type Handlers } from './screen';
+import { fight, render, holdClicks, type Handlers } from './screen';
 import { dimBg, center, btn, talk, nameOf, toggled, vowList } from './parts';
 import { healPop } from './pops';
 import { guild, BACK_HURT } from './guildView';
@@ -155,6 +155,8 @@ function rewardButtons(next: Delve): Choice[] {
     persist(got.save);
     if (k === 'heal') playSe('heal');
     if (got.item) cardPops.push({ got: 'item', id: got.item, title: `「${ITEMS[got.item].name}」を拾った！` });
+    // ごほうびと階のあいだは同じ画面（幕が無い）なので、二度目の押しが同じ場所の扉に当たり、扉を選んでしまった（42回目のプレイテスト）
+    holdClicks();
     delveBetween(got.delve, got.item
       ? dline('rewardItem', DL.REWARD_ITEM)(ITEMS[got.item].name)
       : k === 'heal' ? dline('rewardHeal', DL.REWARD_HEALED)(got.delve.hp) : dline('rewardMoney', DL.REWARD_MONEY)(gold(got.delve.money - next.money)));

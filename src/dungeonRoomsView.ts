@@ -213,7 +213,7 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO)) {
       if (!got) return;
       persist(got.save);
       storeJourney({ kind: 'dungeon', step: 'room', delve: got.delve });
-      holdClicks();
+      holdClicks(act => act.startsWith('sell'));
       shopRoom(got.delve, `${ITEMS[id].name}か、${gold(SHOP_SELL_PRICE)}で引き取ろう。がっはっは、ええ品じゃわい！`);
     };
   });

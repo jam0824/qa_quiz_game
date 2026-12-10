@@ -12,7 +12,7 @@ import * as AL from './arenaLines';
 import { wrapChunks } from './wordWrap';
 import { ANNOUNCER, ANNOUNCER_FACES, ANNOUNCER_STANDS, fill, chooseReaction, lastQuestionLine, speaker, finalEndScene, prelimEndScene, marginTier, tieBreakBy, CLOSE_GAP, type Cheer, type Line } from './arenaLines';
 import { asset, esc } from './html';
-import type { BattleOptions } from './battleView';
+import { relayoutBattle, type BattleOptions } from './battleView';
 import { DEFAULT_CONFIG } from './battle';
 import type { QuizQuestion } from './questions';
 import { countAnswers, recordAnswers } from './progress';
@@ -350,13 +350,22 @@ function seatsOverlay(t: Tournament, kind: 'prelim' | 'final'): Seats {
     if (!sheet.classList.contains('m-arena-sheet')) return;
     field.style.setProperty('--sheet-right', `${sheet.offsetLeft + sheet.offsetWidth}px`);
     const gap = parseFloat(getComputedStyle(sheet).fontSize) * 0.3;
-    field.closest<HTMLElement>('.game')?.style.setProperty('--arena-floor', `${Math.ceil(seatsBottom + gap * 2 + sheet.offsetHeight)}px`);
+    // 実況の吹き出しが出ているときは、吹き出しも入る高さにする（「最後の問題です！」の下が戦場の下で切れた。42回目のプレイテスト）
+    const said = callout.hidden ? 0 : callout.offsetTop + callout.offsetHeight + gap;
+    const floor = `${Math.ceil(Math.max(seatsBottom + gap * 2 + sheet.offsetHeight, said))}px`;
+    const game = field.closest<HTMLElement>('.game');
+    if (!game || game.style.getPropertyValue('--arena-floor') === floor) return;
+    game.style.setProperty('--arena-floor', floor);
+    // 戦場の高さが変わったので、答えの欄の文・吹き出し・組み合わせの線を置き直す
+    relayoutBattle();
   };
   const sheet = document.getElementById('examSheet')!;
+  const callout = el.querySelector<HTMLElement>('.a-callout')!;
   const watch = new ResizeObserver(place);
   place();
   watch.observe(row);
   watch.observe(sheet);
+  watch.observe(callout);
   return { el, timers: [], place };
 }
 

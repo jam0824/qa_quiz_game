@@ -28,17 +28,22 @@ export let currentScreen: string | undefined;
 export type Handlers = Record<string, (el: HTMLElement) => void>;
 
 /**
- * 買う・売るボタンの二度押し止め：この時刻（performance.now()）までは、画面のボタンを押しても何もしない。
- * 同じ画面の描き直しには幕が無く、描き直した同じ場所のボタン（次のカードの「売る」・次の値段の「広げる」）を
- * 二度目の押しが押して、見ていないカードを売ったり、持ち枠が2段広がったりした（41回目のプレイテスト）
+ * 二度押し止め：held.until（performance.now()）までは、held.acts に当たるボタンを押しても何もしない。
+ * 同じ画面の描き直しには幕が無く、描き直した同じ場所のボタン（次のカードの「売る」・次の値段の「広げる」・次の階の扉）を
+ * 二度目の押しが押して、見ていないカードを売ったり、持ち枠が2段広がったり、扉を選んだりした（41・42回目のプレイテスト）
  */
-let heldUntil = 0;
+let held: { until: number; acts: (act: string) => boolean } = { until: 0, acts: () => false };
 /** 二度押しとみなす間（ミリ秒）。Windows のダブルクリックの既定と同じ */
 const HOLD_MS = 500;
-/** お金やカードが動くボタンを押したあとに呼ぶ（描き直した画面で、すぐ次の押しを受け付けない） */
-export const holdClicks = () => {
-  heldUntil = performance.now() + HOLD_MS;
+/**
+ * お金やカードが動くボタンを押したあとに呼ぶ（描き直した画面で、すぐ次の押しを受け付けない）。
+ * acts は止めるボタン（data-act）。カードを選ぶ押しまで止めると、選んだつもりのカードではなく前に選ばれていたカードを
+ * 次の「売る」で売ってしまったので、止めるのは同じボタンだけにする（42回目のプレイテスト）。省くと全部のボタンを止める
+ */
+export const holdClicks = (acts: (act: string) => boolean = () => true) => {
+  held = { until: performance.now() + HOLD_MS, acts };
 };
+const isHeld = (act: string) => performance.now() < held.until && held.acts(act);
 
 /**
  * 画面を描き、data-act の付いた要素が押されたら handlers の同じ名前の関数を呼ぶ。
@@ -56,7 +61,7 @@ export function render(id: string, html: string, handlers: Handlers = {}, onShow
     screen.querySelectorAll<HTMLElement>('[data-act]').forEach(el =>
       el.addEventListener('click', () => {
         const fn = handlers[el.dataset.act!];
-        if (fn && !(el as HTMLButtonElement).disabled && !transition.busy && performance.now() >= heldUntil) {
+        if (fn && !(el as HTMLButtonElement).disabled && !transition.busy && !isHeld(el.dataset.act!)) {
           playSe('select');
           fn(el);
         }

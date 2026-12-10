@@ -16,6 +16,7 @@ import { soundIcon } from './parts';
 import { title } from './openingView';
 import { mapArt } from './mapView';
 import { devSeed, DEV_JUMP } from './dev';
+import { watchStale } from './stale';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
 const UI_IMAGES = {
@@ -54,6 +55,8 @@ function preload() {
   ]);
 }
 if (import.meta.env.DEV && QUERY.has('seed')) devSeed();
+// ブラウザの「戻る」で古いページが戻ってきた・ほかのタブが記録を書きかえたら、読み込み直す（古い記録で上書きしないように。src/stale.ts）
+watchStale(window, () => location.reload());
 // プレイテスト（?fx=off で開く）では音を鳴らさない
 {
   const prefs = audioPrefs();
