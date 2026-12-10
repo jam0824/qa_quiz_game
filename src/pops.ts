@@ -9,6 +9,7 @@ import { pickLine, qline } from './lines';
 import * as QL from './questLines';
 import { screen, cardPops, type CardPop, game, FX, type NewsPop, type ThingPop, type StonePop, type ExamPop } from './app';
 import { TIMING_LABEL, rankEmblem, face, NO } from './parts';
+import { holdClicks } from './screen';
 
 // ===== カードのポップアップ =====
 // 1枚ずつ、画面の上にキラーンと出す。女神がひとこと、なぜ手に入ったか（なくしたか）を話す。
@@ -50,6 +51,8 @@ function openPop(pop: HTMLElement): Promise<void> {
     game.append(pop);
     const close = () => {
       pop.remove();
+      // 二度目の押しが、後ろの画面の同じ場所のボタン（「地上へ帰る」・扉など）に当たらないようにする（43回目のプレイテスト）
+      holdClicks();
       done();
     };
     const ok = pop.querySelector<HTMLButtonElement>('[data-pop="ok"]')!;

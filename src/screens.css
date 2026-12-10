@@ -1228,8 +1228,9 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-gotpop-shade { position: absolute; inset: 0; background: rgba(12, 8, 22, .84); backdrop-filter: blur(3px); animation: m-gotpop-fade .3s ease-out both; }
 .m-gotpop-body { position: relative; width: min(92%, 40em); display: grid; justify-items: center; gap: .45em; text-align: center; }
 .m-gotpop-card { position: relative; width: 12em; aspect-ratio: 1; display: grid; place-items: center; margin-bottom: .4em; }
+/* 光の帯は絵の枠より大きく広がるので、押しを通す（石碑の窓で帯が OK にかぶり、どこを押しても閉じなかった。43回目のプレイテスト） */
 .m-gotpop-rays {
-  position: absolute; inset: -70%; border-radius: 50%; opacity: .75;
+  position: absolute; inset: -70%; border-radius: 50%; opacity: .75; pointer-events: none;
   background: repeating-conic-gradient(from 0deg, rgba(255, 238, 160, .7) 0 7deg, transparent 7deg 22deg);
   -webkit-mask: radial-gradient(circle, #000 18%, transparent 62%); mask: radial-gradient(circle, #000 18%, transparent 62%);
   animation: m-gotpop-fade .5s .15s ease-out both, m-gotpop-spin 12s linear infinite;

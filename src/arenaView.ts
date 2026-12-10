@@ -1,5 +1,6 @@
 // 闘技場の画面：入口（はじめては実況のおねーさんの説明）→ 入場 → 予選 → 予選の結果 → 決勝 → 結果（称号・共有）。記録（称号の一覧・戦績）。
 // 大会の問題は戦闘の画面（battleView の昇格試験と同じ出し方）で出し、戦場に8人の席を重ねる。
+import { writesFrozen } from './stale';
 import './arena.css';
 import {
   LEAGUES, LEAGUE_IDS, PLAYER, PRELIM_QUESTIONS, FINAL_QUESTIONS, FINALISTS, GENRE_LABEL, GHOST_FACES, ghostFeat, correctSummary, entranceAfterWait, demoteNote,
@@ -94,6 +95,8 @@ const wordImg = (w: keyof typeof WORDS, cls = '') => `<img class="a-word ${cls}"
 // ===== 大会の途中（読み込み直しても続きから） =====
 const MATCH_KEY = 'qa-isekai-quest/arena-match';
 function storeMatch(t: Tournament | null) {
+  // 古いページ（読み込み直す途中）からは書かない（src/stale.ts）
+  if (writesFrozen()) return;
   try {
     if (t) localStorage.setItem(MATCH_KEY, JSON.stringify(t));
     else localStorage.removeItem(MATCH_KEY);

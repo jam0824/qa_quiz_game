@@ -155,8 +155,6 @@ function rewardButtons(next: Delve): Choice[] {
     persist(got.save);
     if (k === 'heal') playSe('heal');
     if (got.item) cardPops.push({ got: 'item', id: got.item, title: `「${ITEMS[got.item].name}」を拾った！` });
-    // ごほうびと階のあいだは同じ画面（幕が無い）なので、二度目の押しが同じ場所の扉に当たり、扉を選んでしまった（42回目のプレイテスト）
-    holdClicks();
     delveBetween(got.delve, got.item
       ? dline('rewardItem', DL.REWARD_ITEM)(ITEMS[got.item].name)
       : k === 'heal' ? dline('rewardHeal', DL.REWARD_HEALED)(got.delve.hp) : dline('rewardMoney', DL.REWARD_MONEY)(gold(got.delve.money - next.money)));
@@ -313,6 +311,9 @@ const repaidNote = (d: Delve): string[] => {
 
 /** 階のあいだ：地上へ帰るか、次の部屋を2つの扉から選ぶ（次が10階なら迷宮の主へ）。応急手当も使える */
 export function delveBetween(d: Delve, line: GoddessLine) {
+  // 出てすぐは押しを止める。ごほうび・部屋の中（休む・店を出る・イベントの2択）と階のあいだは同じ画面か幕が短く、
+  // 二度目の押しが同じ場所の扉に当たり、扉を選ぶ画面を見ないまま部屋へ入った（42・43回目のプレイテスト）
+  holdClicks();
   const lordNext = d.floor >= DUNGEON_FLOORS;
   // 迷宮の主の手前では、休憩所で1回だけ回復する（読み込み直しや応急手当で描き直しても、2回は効かない）
   const here: Delve = lordNext ? restBeforeLord(d) : { ...d, ...doorsFor(d) };
@@ -375,6 +376,8 @@ export function delveBetween(d: Delve, line: GoddessLine) {
  * 遺物を1つ選ぶ。then は選んだあとの行き先：'reward'（強敵のあと。ふつうのごほうびも選ぶ）・'start'（入口の準備。そのまま1階へ）・'between'（階のあいだへ）
  */
 export function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward' | 'start' = 'between') {
+  // 出てすぐは押しを止める（強敵の結果の「遺物を選ぶ」の二度目の押しが、並んだ遺物を見ないまま取った。43回目のプレイテスト）
+  holdClicks();
   const reward = then === 'reward';
   storeJourney({ kind: 'dungeon', step: 'relic', delve: d, offers, ...(reward ? { reward } : {}), ...(then === 'start' ? { start: true } : {}) });
   const handlers: Handlers = {};
@@ -414,6 +417,8 @@ export function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward
 
 /** 倒した階のごほうびを1つ選ぶ画面（強敵の遺物を選んだあと・読み込み直したとき）。d は次の階へ進んだあと */
 export function rewardScreen(d: Delve, line: GoddessLine) {
+  // 出てすぐは押しを止める（遺物を選んだ二度目の押しが、ごほうびを選ばないように）
+  holdClicks();
   storeJourney({ kind: 'dungeon', step: 'reward', delve: d });
   pauseScreen('delve', {
     bg: DUNGEON_BG,

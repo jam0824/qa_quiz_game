@@ -46,4 +46,28 @@ describe('古いページで記録を上書きしない', () => {
     w.fire('pageshow', { persisted: true });
     expect(reload).toHaveBeenCalledTimes(1);
   });
+
+  it('古いページだと分かったら、読み込み直すまでのあいだ、記録も途中も書かない（戻ってきたページの時間切れで、新しい途中を上書きした）', async () => {
+    // ほかのテストで古いページになった印が残らないよう、読み込みからやり直す
+    vi.resetModules();
+    const { watchStale, writesFrozen } = await import('./stale');
+    const { storeSave, newSave } = await import('./progress');
+    const { storeJourney, clearJourney } = await import('./journey');
+    const raw = new Map<string, string>();
+    const store = { setItem: (k: string, v: string) => void raw.set(k, v), removeItem: (k: string) => void raw.delete(k), getItem: (k: string) => raw.get(k) ?? null };
+    storeSave(newSave('前'), store);
+    expect(raw.has('qa-isekai-quest/save')).toBe(true);
+    expect(writesFrozen()).toBe(false);
+    const w = fakeWindow();
+    watchStale(w, () => {});
+    w.fire('pageshow', { persisted: true });
+    expect(writesFrozen()).toBe(true);
+    raw.clear();
+    storeSave(newSave('古いページ'), store);
+    storeJourney({ kind: 'final', battle: { state: {} as never, answers: [], ramped: 0, lastResponse: null } }, store);
+    expect(raw.size).toBe(0);
+    raw.set('qa-isekai-quest/journey', '{}');
+    clearJourney(store);
+    expect(raw.has('qa-isekai-quest/journey')).toBe(true);
+  });
 });

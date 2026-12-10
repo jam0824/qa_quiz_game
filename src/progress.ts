@@ -5,6 +5,7 @@ import type { DifficultyMix, Seen } from './pool';
 import type { ItemId } from './items';
 import type { VowId } from './battle';
 import type { ArenaRecord } from './arena';
+import { writesFrozen } from './stale';
 
 // 階級はギルドのランク（F→S）。貢献度を貯めて昇格試験に受かると上がる。下がらない
 export const RANKS = ['F', 'E', 'D', 'C', 'B', 'A', 'S'] as const;
@@ -419,6 +420,8 @@ const KEY = 'qa-isekai-quest/save';
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 export function storeSave(s: Save, store: Store = localStorage) {
+  // 古いページ（読み込み直す途中）からは書かない（src/stale.ts）
+  if (writesFrozen()) return;
   store.setItem(KEY, JSON.stringify(s));
 }
 

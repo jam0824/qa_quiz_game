@@ -6,6 +6,7 @@ import type { Delve, RelicId } from './dungeon';
 import type { BattleSnap, Response } from './battle';
 import type { GenreId } from './questions';
 import { REGIONS } from './content';
+import { writesFrozen } from './stale';
 
 /** 戦いの途中：戦いの状態と、画面の側で持っている記録（答えた問題・難問の数・直前の答え） */
 export type BattleSave = {
@@ -77,10 +78,13 @@ const KEY = 'qa-isekai-quest/journey';
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export function storeJourney(j: Journey, store: Pick<Storage, 'setItem'> = localStorage) {
+  // 古いページ（読み込み直す途中）からは書かない（src/stale.ts）
+  if (writesFrozen()) return;
   store.setItem(KEY, JSON.stringify(j));
 }
 
 export function clearJourney(store: Pick<Storage, 'removeItem'> = localStorage) {
+  if (writesFrozen()) return;
   store.removeItem(KEY);
 }
 
