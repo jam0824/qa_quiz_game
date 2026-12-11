@@ -530,7 +530,7 @@ export function delveBetween(d: Delve, line: GoddessLine) {
           : `<div class="m-delve-pick"><p class="m-door-head">地下${here.floor}階：進む扉を選ぶ</p><div class="m-doors">${doors.map(door).join('')}</div>${here.ahead ? `<p class="m-ahead">迷宮の地図：地下${here.floor + 1}階の扉は ${here.ahead.map(r => `<b>${ROOMS[r].name}</b>`).join('・')}</p>` : ''}</div>`}
         <div class="m-delve-act">
           <p class="m-note m-delve-note">${fresh.includes('delve-risk') ? '倒れると預かりの賞金はなくなる。帰れば受け取れる（次はまた地下1階から）' : '倒れると預かりの賞金を失う'}</p>
-          <div class="m-accept-buttons">${canAid ? btn('aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, 'm-tool-btn') : ''}${canPause ? btn('pause', '中断してギルドへ', 'big-button sub') : ''}${btn('home', '地上へ帰る', 'big-button sub')}${lordNext ? btn('down', d.abyss ? '主に挑む' : '迷宮の主に挑む', 'big-button', 'data-focus') : ''}</div>
+          <div class="m-accept-buttons">${canAid ? btn('aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, 'm-tool-btn') : ''}${canPause ? btn('pause', '中断してギルドへ', 'big-button pause') : ''}${btn('home', '地上へ帰る', 'big-button sub')}${lordNext ? btn('down', d.abyss ? '主に挑む' : '迷宮の主に挑む', 'big-button', 'data-focus') : ''}</div>
         </div>
       </div>
     </div>`, 'm-tall')}
@@ -548,17 +548,42 @@ export function delveBetween(d: Delve, line: GoddessLine) {
       clearJourney();
       guild(AL.PAUSED_GUILD(here.floor));
     },
-    home: () => {
-      persist(bankDelve(save, here));
-      abyssStonePop(here);
-      clearJourney();
-      const paid = delvePayout(here);
-      const repaid = here.money - paid;
-      guild(`おかえりなさい！ ${here.abyss ? '奈落の' : ''}地下${here.floor - 1}階まで降りたんですね。${repaid ? `借りていた ${gold(repaid)} はお返ししておきました。` : ''}${paid ? `${gold(paid)}、たしかに受け取りました。` : ''}`);
-    },
+    home: () => confirmHome(here, line, canPause),
     down: () => void floorBattle(here),
     door0: () => goRoom(openRoom(here, doors[0])),
     door1: () => goRoom(openRoom(here, doors[1])),
+  });
+}
+
+/**
+ * 「地上へ帰る」の確かめ：潜りが終わり、次はまた地下1階から（押しまちがえて深い潜りを終わらせた。46回目のプレイテスト）。
+ * 受け取る賞金・返す借金・返らない誓約の賭け金と、中断できる階なら中断のほうが続きから潜れることを見せる。焦点は「やめない」
+ */
+function confirmHome(here: Delve, line: GoddessLine, canPause: boolean) {
+  const paid = delvePayout(here);
+  const repaid = here.money - paid;
+  const notes = [
+    'この潜りは終わり、次はまた地下1階から',
+    ...(repaid ? [`技術的負債で借りた ${gold(repaid)} は、預かりの賞金から返す`] : []),
+    ...(here.stake ? [`誓約の賭け金 ${gold(here.stake)} は返らない`] : []),
+    ...(canPause ? ['「中断してギルドへ」なら、あとで続きから潜れる'] : []),
+  ];
+  pauseScreen('delve', {
+    bg: delvePlace(here).bg,
+    head: '地上へ帰る？',
+    stats: [['いまいる所', `地下${here.floor}階の手前`], ['受け取る賞金', gold(paid), 'coin']],
+    note: notes.join('<br>'),
+    line: ['帰るの？ 預かりの賞金は受け取れるよ。……でも、ここまでの道のりは、また1階から。', 'worry'],
+    // 取り返しのつかない方を右（はじめに選ばれている位置）に置かない
+    buttons: [
+      ['home', '帰る', 'sub', () => {
+        persist(bankDelve(save, here));
+        abyssStonePop(here);
+        clearJourney();
+        guild(`おかえりなさい！ ${here.abyss ? '奈落の' : ''}地下${here.floor - 1}階まで降りたんですね。${repaid ? `借りていた ${gold(repaid)} はお返ししておきました。` : ''}${paid ? `${gold(paid)}、たしかに受け取りました。` : ''}`);
+      }],
+      ['keep', 'やめない', '', () => delveBetween(here, line)],
+    ],
   });
 }
 
