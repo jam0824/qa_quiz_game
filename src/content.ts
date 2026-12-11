@@ -63,6 +63,22 @@ export const DUNGEON_PLACE_BG = {
   genre: 'bg_dungeon_genre.webp',
   lord: 'bg_dungeon_lord.webp',
 } as const;
+/** 奈落の大迷宮（10階の迷宮を踏破すると開く、50階の別の場所）の通路と、場所ごとの背景。どれも新しく描いた（場所を分けた意味が薄れないように） */
+export const ABYSS_BG = 'bg_abyss.webp';
+export const ABYSS_PLACE_BG: Record<keyof typeof DUNGEON_PLACE_BG, string> = {
+  gate: 'bg_abyss_gate.webp',
+  rest: 'bg_abyss_rest.webp',
+  shop: 'bg_abyss_shop.webp',
+  chest: 'bg_abyss_chest.webp',
+  event: 'bg_abyss_event.webp',
+  genre: 'bg_abyss_genre.webp',
+  lord: 'bg_abyss_lord.webp',
+};
+/** 潜る場所：名前・通路の背景・場所ごとの背景・扉の絵のフォルダ（10階の迷宮か、奈落の大迷宮か） */
+export type DelvePlace = { name: string; bg: string; at: Record<keyof typeof DUNGEON_PLACE_BG, string>; doors: string };
+export const DUNGEON_PLACE: DelvePlace = { name: '忘れられた地下迷宮', bg: DUNGEON_BG, at: DUNGEON_PLACE_BG, doors: 'dungeon' };
+export const ABYSS_PLACE: DelvePlace = { name: '奈落の大迷宮', bg: ABYSS_BG, at: ABYSS_PLACE_BG, doors: 'abyss' };
+export const delvePlace = (d: { abyss?: boolean }): DelvePlace => (d.abyss ? ABYSS_PLACE : DUNGEON_PLACE);
 export const FINAL_BG = 'bg_world_center.webp';
 
 export const REGIONS: Region[] = [

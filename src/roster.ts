@@ -1,10 +1,17 @@
 // ギルド名簿：ほかの転生者と自分を、タブごとの決まりで並べる
 import type { Rank } from './progress';
 
-/** dungeon は地下迷宮の踏破の記録（誓約の数と、迷宮の主を倒した問題数）。踏破していなければ無い */
-export type Member = { name: string; rank: Rank; points: number; cards: number; me: boolean; dungeon?: { vows: number; lordQ: number } };
-/** 貢献度／カードの収集率／殿堂入り（カードを全部集めた人）／地下迷宮の踏破 */
-export type RosterTab = 'points' | 'cards' | 'fame' | 'dungeon';
+/**
+ * dungeon は地下迷宮の踏破の記録（誓約の数と、迷宮の主を倒した問題数）。踏破していなければ無い。
+ * abyss は奈落の大迷宮で倒したいちばん深い階と、そこに初めて着いた時刻（ミリ秒）。潜っていなければ無い
+ */
+export type Member = {
+  name: string; rank: Rank; points: number; cards: number; me: boolean;
+  dungeon?: { vows: number; lordQ: number };
+  abyss?: { best: number; at: number };
+};
+/** 貢献度／カードの収集率／殿堂入り（カードを全部集めた人）／地下迷宮の踏破／奈落の大迷宮の深さ */
+export type RosterTab = 'points' | 'cards' | 'fame' | 'dungeon' | 'abyss';
 
 /**
  * ほかの転生者の地下迷宮の踏破の記録（入口の石碑と名簿の「迷宮」に出す）。上位の人ほど誓約が多い。
@@ -14,6 +21,15 @@ const DUNGEON: Record<string, { vows: number; lordQ: number }> = {
   'りん': { vows: 4, lordQ: 5 }, 'デシジョン姫': { vows: 3, lordQ: 4 }, '太田': { vows: 2, lordQ: 6 }, 'ウサコ': { vows: 3, lordQ: 7 },
   'リグレ職人': { vows: 1, lordQ: 5 }, 'きゅん': { vows: 0, lordQ: 7 }, '探索の旅人': { vows: 1, lordQ: 8 }, '境界値マニア': { vows: 0, lordQ: 9 },
 };
+
+/**
+ * ほかの転生者の奈落の大迷宮の記録（奈落の石碑と名簿の「奈落」に出す）。10階の迷宮を踏破した人だけが潜っている。
+ * いちばん深くても34階：慣れた人（試算で倒れる階の中央値が39階）なら抜ける。着いた時刻はみな11月（同じ階なら先に着いた NPC が上）
+ */
+const ABYSS: Record<string, number> = {
+  'りん': 34, 'デシジョン姫': 27, 'ウサコ': 22, '太田': 18, 'リグレ職人': 15, '探索の旅人': 13, '境界値マニア': 12, 'きゅん': 11,
+};
+const ABYSS_AT = new Date(2026, 10, 20).getTime();
 
 // ほかの転生者の決まった顔ぶれ（NPC）。記録の置き場から取った本物の転生者は、画面の側でこれに足す（rosterView.ts の others）。
 // 決まった顔ぶれには、カードを全部集めた人を入れない：殿堂入りの一番乗りを、プレイヤーが狙えるようにする。
@@ -25,7 +41,11 @@ export const OTHERS: Member[] = ([
   ['境界値マニア', 'D', 2230, 31], ['探索の旅人', 'D', 1940, 34], ['名無しの転生者', 'D', 1620, 20], ['ペアワイズ', 'D', 1380, 24], ['静的解析おじさん', 'D', 1090, 17],
   ['ぽんず', 'E', 870, 15], ['みかん', 'E', 640, 9], ['はじめてのQA', 'E', 540, 11], ['夜勤のQA', 'E', 360, 7], ['チェックリスト係', 'E', 210, 6],
   ['ログ読み', 'F', 90, 4], ['見習いテスター', 'F', 60, 3], ['転生したて', 'F', 40, 2], ['ひよこ', 'F', 20, 1],
-] as const).map(([name, rank, points, cards]) => ({ name, rank, points, cards, me: false, ...(DUNGEON[name] ? { dungeon: DUNGEON[name] } : {}) }));
+] as const).map(([name, rank, points, cards], i) => ({
+  name, rank, points, cards, me: false,
+  ...(DUNGEON[name] ? { dungeon: DUNGEON[name] } : {}),
+  ...(ABYSS[name] ? { abyss: { best: ABYSS[name], at: ABYSS_AT + i * 3_600_000 } } : {}),
+}));
 
 /**
  * タブに載せる人を、上から順に返す。total はカードの総数。
@@ -42,6 +62,10 @@ export function rosterRows(tab: RosterTab, others: Member[], me: Member, total: 
     return done ? [me, ...fame] : fame;
   }
   if (tab === 'points') return [...others, me].sort((a, b) => b.points - a.points || meLast(a, b));
+  // 奈落：潜った人だけを、深い順、同じ階なら先に着いた順（踏破しなくても載る。ほとんどの人は途中で倒れるため）
+  if (tab === 'abyss') {
+    return [...others, me].filter(m => m.abyss).sort((a, b) => b.abyss!.best - a.abyss!.best || a.abyss!.at - b.abyss!.at || meLast(a, b));
+  }
   // 迷宮：踏破した人だけを、誓約の多い順、同じなら迷宮の主を倒した問題数の少ない順
   if (tab === 'dungeon') {
     return [...others, me].filter(m => m.dungeon).sort((a, b) => b.dungeon!.vows - a.dungeon!.vows || a.dungeon!.lordQ - b.dungeon!.lordQ || meLast(a, b));

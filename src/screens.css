@@ -1148,6 +1148,10 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-pin.dungeon:not(.fog) { background: rgba(18, 30, 52, .9); border-color: #5aa0e0; }
 .m-pin.dungeon:not(.fog)::before { border-top-color: #5aa0e0; }
 .m-pin.dungeon .m-pin-state { color: #a9d2ff; }
+/* 奈落の大迷宮：地下迷宮より深い藍と紫 */
+.m-pin.abyss { background: rgba(26, 14, 48, .92); border-color: #8f6be8; }
+.m-pin.abyss::before { border-top-color: #8f6be8; }
+.m-pin.abyss .m-pin-state { color: #cdb8ff; }
 .m-maphint { margin: .5em 0; padding: .5em .7em; font-weight: 800; line-height: 1.6; background: rgba(60, 70, 90, .12); border-left: .3em solid #8a94a6; border-radius: 4px; }
 
 /* ギルド：特別依頼が出ているときの掲示板 */
@@ -1289,6 +1293,12 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-gotpop.stone .m-gotpop-pic img { object-fit: contain; }
 .m-gotpop.stone .m-gotpop-pic::after { display: none; }
 .m-gotpop.stone .m-gotpop-no { font-family: inherit; }
+/* 迷宮で取った称号：枠は出さず、札を光の真ん中に大きく出す */
+.m-gotpop.badge .m-gotpop-card { width: min(22em, 92%); aspect-ratio: 2.2; }
+.m-gotpop.badge .m-gotpop-pic { display: grid; place-items: center; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
+.m-gotpop.badge .m-gotpop-pic::after { display: none; }
+.m-gotpop.badge .a-plate { width: 100%; font-size: 1.5em; }
+.m-gotpop.badge .m-gotpop-no { font-family: inherit; }
 /* 昇格試験を受けられるようになった：とてもめでたいので、光がはじけて、次のランクの紋章が大きく打ち出される */
 .m-gotpop.exam::before {
   content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
@@ -1648,6 +1658,11 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-gate-foot .m-gate-cost { margin-top: .2em; font-size: .9em; }
 .m-gate-foot .m-accept-buttons { margin-top: .3em; }
 .m-gate-foot .m-accept-buttons { flex-wrap: nowrap; gap: .5em; }
+/* 中断した潜りの入口はボタンが3つ。縦持ちでは並びきらないので、「続きから潜る」を上の段に広く置く */
+@media (max-aspect-ratio: 4/5) {
+  .m-gate-paused .m-accept-buttons { flex-wrap: wrap; }
+  .m-gate-paused [data-act="resume"] { order: -1; flex-basis: 100%; }
+}
 .m-gate-foot .big-button { font-size: .9em; padding-left: .9em; padding-right: .9em; white-space: nowrap; }
 
 /* ===== 遊び方の本（ギルド）：案内の画面の絵（小さく。押すと大きく）＋2行 ===== */

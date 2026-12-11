@@ -10,6 +10,7 @@ import { MAX_HP, type Save } from './progress';
 import { drawItem, ITEMS, ITEM_IDS, type ItemId } from './items';
 import type { GenreId, QuizQuestion } from './questions';
 import type { BattleSave } from './journey';
+import type { TitleId } from './arenaTitles';
 
 export const DUNGEON_FLOORS = 10;
 /** ごほうびのHP回復の量 */
@@ -20,10 +21,13 @@ export const HEAL_REWARD = 25;
  */
 export const floorMoney = (floor: number) => Math.min(floor, DUNGEON_FLOORS) * 10;
 
+/** 主の名前・あおり文句・絵（public/assets/enemies/<art>.webp） */
+export type Lord = { name: string; taunts: string[]; art: string };
 /** 10階の主 */
-export const DUNGEON_LORD = {
+export const DUNGEON_LORD: Lord = {
   name: '迷宮の主「本番で確かめれば十分」',
   taunts: ['本番で確かめれば十分！', '利用者がテストしてくれます！'],
+  art: 'dungeon-lord',
 };
 
 /** n階の敵の強さ。降りるほど硬く、攻撃が痛い。10階は迷宮の主 */
@@ -139,6 +143,9 @@ export type Delve = {
   ahead?: Room[];
   /** 深い迷宮（50階）の潜り。無ければ10階の迷宮 */
   abyss?: true;
+  /** 奈落の潜りを始めたときの、いちばん深い記録とその時刻（塗りかえたら石碑の知らせを出す。前の順位を出すのに時刻も要る） */
+  from?: number;
+  fromAt?: number;
 };
 
 export const startDelve = (vows: VowId[] = []): Delve => ({ floor: 1, hp: MAX_HP, money: 0, ...(vows.length ? { vows } : {}) });
@@ -148,8 +155,49 @@ export const startAbyss = (): Delve => ({ ...startDelve(), abyss: true });
 export const lastFloor = (d: Pick<Delve, 'abyss'>) => (d.abyss ? ABYSS_FLOORS : DUNGEON_FLOORS);
 /** その階が主の階か（10階の迷宮は10階だけ、深い迷宮は10階ごと） */
 export const isLordFloor = (d: Pick<Delve, 'abyss' | 'floor'>) => (d.abyss ? d.floor % LORD_EVERY === 0 : d.floor >= DUNGEON_FLOORS);
+/**
+ * 奈落の大迷宮の主（10・20・30・40・50階）。どれもテストの悪い習慣が魔物になったもの。深いほど根の深い習慣にし、
+ * 50階の奈落の王は、首がたがいに責任を押しつけ合う多頭の竜（2026-12-11）
+ */
+export const ABYSS_LORDS: Lord[] = [
+  { name: '奈落の番人「テストは最後にまとめて」', taunts: ['テストは最後にまとめてやればいい！', 'リリース前の一週間で全部見る！'], art: 'abyss-lord-1' },
+  { name: '奈落の亡霊「再現しないので仕様です」', taunts: ['再現しないなら、仕様です！', 'こちらの環境では動いています！'], art: 'abyss-lord-2' },
+  { name: '奈落の古機「動いているから触るな」', taunts: ['動いているなら触るな！', '中身は誰も知らない。だが動く！'], art: 'abyss-lord-3' },
+  { name: '奈落の騎士「レビューは時間の無駄」', taunts: ['レビューなど時間の無駄！', '見なくても分かる。承認だ！'], art: 'abyss-lord-4' },
+  { name: '奈落の王「品質は誰かが見てくれる」', taunts: ['品質？ 誰かが見てくれる！', '責任は、ほかの首にある！'], art: 'abyss-lord-5' },
+];
+/** その主の階の主（主の階でなければ、その区切りの主） */
+export const lordOf = (d: Pick<Delve, 'abyss' | 'floor'>): Lord => (d.abyss ? ABYSS_LORDS[Math.min(ABYSS_LORDS.length, Math.ceil(d.floor / LORD_EVERY)) - 1] : DUNGEON_LORD);
+
 /** いまの階の敵の強さ（部屋の上乗せの前） */
 export const delveConfig = (d: Pick<Delve, 'abyss' | 'floor'>): BattleConfig => (d.abyss ? abyssConfig(d.floor) : floorConfig(d.floor));
+/** 奈落の大迷宮は、忘れられた地下迷宮を踏破すると地図に出る */
+export const abyssOpen = (s: Save) => s.tally.dungeonBest >= DUNGEON_FLOORS;
+/** 主を倒したところで中断する（地図の入口から続きを潜る。1〜2時間の潜りのあいだ、ほかの場所で遊べるように） */
+export const pauseAbyss = (s: Save, d: Delve): Save => ({ ...s, abyssPause: d });
+/** 中断した潜りを続ける（記録からは消す。続きは途中の記録に移る） */
+export function resumeAbyss(s: Save): { save: Save; delve: Delve } | null {
+  if (!s.abyssPause) return null;
+  const { abyssPause: delve, ...rest } = s;
+  return { save: rest, delve };
+}
+/** 中断した潜りをやめる：地上へ帰るのと同じく、預かりの賞金から借りた分を返して受け取る */
+export function leavePause(s: Save): Save {
+  if (!s.abyssPause) return s;
+  const { abyssPause: d, ...rest } = s;
+  return bankDelve(rest, d);
+}
+/**
+ * 潜りを倒しきったときにもらう称号：奈落の大迷宮を50階まで倒すと「五十階の覇者」、忘れられた地下迷宮を誓約5つで踏破すると「誓約の覇者」。
+ * d は倒しきったあと（次の階が最後の階より下）
+ */
+export function clearTitles(d: Delve): TitleId[] {
+  if (!delveCleared(d)) return [];
+  if (d.abyss) return ['abyss-king'];
+  return vowsOf(d).length >= VOW_IDS_COUNT ? ['vow-master'] : [];
+}
+/** 誓約の数（全部立てると誓約の覇者） */
+const VOW_IDS_COUNT = Object.keys(VOWS).length;
 /** 地下迷宮の誓約は、一度10階を倒してから選べる（はじめて潜る人は今までどおり） */
 export const dungeonVowsOpen = (s: Save) => s.tally.dungeonBest >= DUNGEON_FLOORS;
 /** 立てた誓約（知らない名前は捨てる） */
@@ -448,7 +496,9 @@ export function takeReward(s: Save, d: Delve, r: Reward, rng: () => number = Mat
 }
 
 /** 倒した階の深さを記録する（浅い階では下がらない）。倒れても、そこまで降りた記録は残る */
-export function noteDepth(s: Save, d: Delve): Save {
+export function noteDepth(s: Save, d: Delve, now = Date.now()): Save {
+  // 奈落の大迷宮は別に数え、初めてその深さに着いた時刻も残す（石碑で、同じ階なら先に着いた人が上）
+  if (d.abyss) return d.floor - 1 > s.tally.abyssBest ? { ...s, tally: { ...s.tally, abyssBest: d.floor - 1, abyssAt: now } } : s;
   const depth = Math.max(s.tally.dungeonBest, d.floor - 1);
   return depth === s.tally.dungeonBest ? s : { ...s, tally: { ...s.tally, dungeonBest: depth } };
 }
@@ -492,12 +542,14 @@ export const gateCost = (vows: readonly VowId[], preps: readonly PrepId[]) =>
 /**
  * 入口で払って出発する。足りなければ null。遺物の準備は、呼ぶ側で遺物を選ばせる（ここでは払うだけ）
  */
-export function prepareDelve(s: Save, vows: VowId[], preps: PrepId[]): { save: Save; delve: Delve } | null {
+export function prepareDelve(s: Save, vowPick: VowId[], preps: PrepId[], abyss = false): { save: Save; delve: Delve } | null {
+  // 奈落の大迷宮には誓約が無い（深さそのものを難しさにする）。出発したときの最深の記録を覚え、塗りかえたら石碑の知らせを出す
+  const vows = abyss ? [] : vowPick;
   const cost = gateCost(vows, preps);
   if (s.money < cost) return null;
   const food = preps.includes('food');
   const delve: Delve = {
-    ...startDelve(vows),
+    ...(abyss ? { ...startAbyss(), from: s.tally.abyssBest, fromAt: s.tally.abyssAt } : startDelve(vows)),
     ...(food ? { maxHp: MAX_HP + FOOD_HP, hp: MAX_HP + FOOD_HP } : {}),
     ...(preps.includes('map') ? { mapped: true } : {}),
     ...(vows.length ? { stake: VOW_STAKE * vows.length } : {}),

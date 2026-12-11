@@ -1,11 +1,11 @@
 // 連戦・地下迷宮・最後のルートコーズ・手配書・特別依頼・昇格試験の途中で閉じたあと、タイトルの「つづきから」で出す画面
-import { DUNGEON_BG, DUNGEON_PLACE_BG, FINAL_BG, FINAL_BOSS, regionOf } from './content';
+import { delvePlace, FINAL_BG, FINAL_BOSS, regionOf } from './content';
 import { questionOf } from './pool';
 import { SPECIALS } from './unlock';
 import { clearJourney, timedOutWhileAway } from './journey';
 import { save } from './app';
 import { runStages, MAX_HP, nextRank, type Run } from './progress';
-import { DUNGEON_FLOORS, DUNGEON_LORD, delveMaxHp } from './dungeon';
+import { LORD_EVERY, delveMaxHp, isLordFloor, lordOf } from './dungeon';
 import type { Journey, BattleSave } from './journey';
 import type { GoddessLine } from './goddess';
 import { gold } from './gold';
@@ -143,7 +143,7 @@ function resumeBoard(j: Extract<Journey, { kind: 'wanted' | 'special' }>) {
 function resumeDelve(j: Extract<Journey, { kind: 'dungeon' }>) {
   const d = j.delve;
   if (j.step === 'between') {
-    delveBetween(d, ['おかえり！ 地下迷宮の途中だったよ。預かりの賞金はそのまま。帰る？ 進む？', 'smile']);
+    delveBetween(d, [`おかえり！ ${d.abyss ? '奈落の大迷宮' : '地下迷宮'}の途中だったよ。預かりの賞金はそのまま。帰る？ 進む？`, 'smile']);
     return;
   }
   if (j.step === 'room') {
@@ -159,13 +159,14 @@ function resumeDelve(j: Extract<Journey, { kind: 'dungeon' }>) {
     return;
   }
   const stats: Stat[] = [['HP', `${j.battle.state.playerHp} / ${delveMaxHp(d)}`, 'heart'], ['預かりの賞金', gold(d.money), 'coin']];
-  const lord = d.floor >= DUNGEON_FLOORS;
+  const lord = isLordFloor(d);
+  const place = delvePlace(d);
   const resume = { enemy: j.enemy, battle: j.battle };
   pauseScreen('delve', {
-    bg: lord ? DUNGEON_PLACE_BG.lord : DUNGEON_BG,
-    head: `地下迷宮 ― 地下${d.floor}階の途中`,
+    bg: lord ? place.at.lord : place.bg,
+    head: `${d.abyss ? place.name : '地下迷宮'} ― 地下${d.floor}階の途中`,
     stats,
-    path: routePath(d.floor - 1, DUNGEON_FLOORS, lord ? `【ボス】${DUNGEON_LORD.name}` : `地下${d.floor}階のバグ`, 'いまの相手'),
+    path: routePath((d.floor - 1) % LORD_EVERY, LORD_EVERY, lord ? `【ボス】${lordOf(d).name}` : `地下${d.floor}階のバグ`, 'いまの相手'),
     note: fightNote(j.battle, `地下${d.floor}階のバグ`),
     line: fightLine(j.battle),
     buttons: [['go', fightButton(j.battle), '', () => void floorBattle(d, resume)]],

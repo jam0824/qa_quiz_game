@@ -706,6 +706,16 @@ export function arenaOf(s: { arena?: unknown }): ArenaRecord {
   };
 }
 
+/**
+ * 迷宮で取った称号を記録に入れる。闘技場をまだ開いていなくても入れ、開いたら名乗れる。
+ * got は、まだ持っていなかったもの（知らせを出す）
+ */
+export function grantTitles<S extends { arena?: unknown }>(s: S, ids: readonly TitleId[]): { save: S & { arena: ArenaRecord }; got: TitleId[] } {
+  const rec = arenaOf(s);
+  const got = ids.filter(id => !rec.titles.includes(id));
+  return { save: { ...s, arena: got.length ? { ...rec, titles: [...rec.titles, ...got] } : rec }, got };
+}
+
 /** 挑戦料。最初の1回はお試しで無料 */
 export const entryFee = (rec: ArenaRecord, league: LeagueId): number => (rec.trialUsed ? LEAGUES[league].fee : 0);
 /** 持っている賞金で、いまの組に挑めるか */

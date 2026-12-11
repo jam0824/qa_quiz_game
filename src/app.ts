@@ -7,6 +7,7 @@ import type { RelicId } from './dungeon';
 import { fxSetting } from './transition';
 import type { ItemId } from './items';
 import type { GoddessLine } from './goddess';
+import type { TitleId } from './arenaTitles';
 
 export const game = document.getElementById('game')!;
 export const screen = document.getElementById('screen')!;
@@ -30,10 +31,12 @@ export type NewsPop = { news: string; image: string };
 export type ExamPop = { exam: Rank; points: number; bosses?: number; final?: boolean };
 /** 地下迷宮で拾った道具のカード・手に入れた遺物。絵と名前と効き目を出す（拾ったことが台詞1行だけで、気づきにくかった） */
 export type ThingPop = { got: 'item'; id: ItemId; title: string } | { got: 'relic'; id: RelicId; title: string };
-/** 踏破者の石碑の記録が塗りかわった（stone は新しい順位、was は前の順位。はじめて刻まれたなら無い） */
-export type StonePop = { stone: number; was?: number; record: string };
+/** 踏破者の石碑の記録が塗りかわった（stone は新しい順位、was は前の順位。はじめて刻まれたなら無い。abyss は奈落の石碑） */
+export type StonePop = { stone: number; was?: number; record: string; abyss?: true };
+/** 迷宮で闘技場の称号を手に入れた（誓約の覇者・五十階の覇者）。札の絵を出す */
+export type BadgePop = { badge: TitleId };
 /** たまったポップアップ。次に画面を描いたあと、1枚ずつ順に出す（pops.ts の showCardPops） */
-export const cardPops: (CardPop | NewsPop | ExamPop | ThingPop | StonePop)[] = [];
+export const cardPops: (CardPop | NewsPop | ExamPop | ThingPop | StonePop | BadgePop)[] = [];
 /** 記録をまっさらにする（「はじめから」。名前を登録するまで保存はしない） */
 export const resetSave = () => {
   save = newSave('');

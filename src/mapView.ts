@@ -9,13 +9,16 @@ import { render } from './screen';
 import { LEVEL_CLASS, mark, btn, backBtn } from './parts';
 import { guild } from './guildView';
 import { route, bossIntro } from './questView';
-import { dungeonGate } from './dungeonView';
+import { dungeonGate, abyssGate } from './dungeonView';
+import { abyssOpen, ABYSS_FLOORS } from './dungeon';
 
 // ===== 9 世界地図 =====
-type MapPin = GenreId | 'final' | 'dungeon';
+type MapPin = GenreId | 'final' | 'dungeon' | 'abyss';
 let mapSelected: MapPin = 'basic';
 /** 地下迷宮の、世界地図の上の位置（%） */
 const DUNGEON_PIN = { x: 36, y: 47 };
+/** 奈落の大迷宮：地図の左下の崖の下の遺跡（ほかのピンから離れていて、名札が重ならない） */
+const ABYSS_PIN = { x: 12, y: 78 };
 /** 言の葉の書庫（地図の絵に描いていないので、建物の絵を重ねる） */
 export const LIBRARY = regionOf('terms');
 /** 書庫の棚（世界地図の並び） */
@@ -35,10 +38,14 @@ export function worldMap(selected: MapPin = mapSelected) {
   // 最後のルートコーズを開くのに、まだボスを倒していない地域（地図の札と下の窓で、どこを倒せばいいか名前で出す。
   // 「6地域のボスを倒すと開く」だけでは、上の「ボス撃破 7 / 9」と数が合わず、どの6地域か分からなかった。36回目のプレイテスト）
   const finalLeft = REGIONS.filter(r => MAIN_REGIONS.includes(r.genre) && !save.bosses.includes(r.genre)).map(r => r.place);
-  const r = selected === 'final' || selected === 'dungeon' ? undefined : regionOf(selected);
+  const r = selected === 'final' || selected === 'dungeon' || selected === 'abyss' ? undefined : regionOf(selected);
   const open = r ? regionOpen(save, r.genre) : true;
   const cards = (reg: Region) => regionCards(save, reg.genre);
   const dOpen = dungeonOpen(save);
+  // 奈落は、10階の迷宮を踏破するまで地図に出さない（霧の札も出さない。踏破したときに「次が開いた」と分かるように）
+  const aOpen = abyssOpen(save);
+  const abyssBest = save.tally.abyssBest;
+  const abyssState = save.abyssPause ? `地下${save.abyssPause.floor}階の手前で中断中` : abyssBest >= ABYSS_FLOORS ? '✔ 踏破' : abyssBest ? `最深 地下${abyssBest}階` : 'まだもぐっていない';
   // 閉じた地域も霧をかけて見せ、開き方の手がかりを出す
   // 最後のルートコーズを倒したあとは、まだボスを倒していない地域（たいていは言の葉の書庫）の札を光らせて「ボスまだ」と出す。
   // 上の「ボス撃破 8 / 9」の残り1体がどこか、地図で分からなかったため（36・37回目のプレイテスト）
@@ -79,6 +86,13 @@ export function worldMap(selected: MapPin = mapSelected) {
       <p class="m-note">10階の迷宮の主を目指す。HPは階をまたいで持ち越し</p>
       ${btn('dungeon', '迷宮の入口へ', 'big-button', 'data-focus')}`
       : `<p class="m-maphint">入口の場所は、古い地図に描かれているらしい。ギルドの交換所で売られているとか……</p>`}`;
+    if (selected === 'abyss') return `
+      <div class="m-side-label">ノンジャンル</div>
+      <h3>奈落の大迷宮</h3>
+      <div class="m-side-place">崖の下の縦穴（50階）</div>
+      <dl class="m-dl"><dt>出題</dt><dd>全部のジャンル</dd><dt>最深</dt><dd>${abyssBest ? (abyssBest >= ABYSS_FLOORS ? '踏破' : `地下${abyssBest}階まで突破`) : 'まだ'}</dd></dl>
+      <p class="m-note">50階の奈落の王を目指す。10階ごとの主を倒すとHPが全回復し、そこで中断できる</p>
+      ${btn('abyss', '奈落の入口へ', 'big-button', 'data-focus')}`;
     return `
       <div class="m-side-label">世界の中心</div>
       <h3>最後のルートコーズ</h3>
@@ -94,6 +108,7 @@ export function worldMap(selected: MapPin = mapSelected) {
     <img class="m-landmark" src="${asset('landmark_library.webp')}" style="left:${LIBRARY.x}%;top:${LIBRARY.y}%" alt="">
     ${REGIONS.map(pin).join('')}
     ${dOpen ? '' : `<i class="m-fog" style="left:${DUNGEON_PIN.x}%;top:${DUNGEON_PIN.y}%"></i>`}<button class="m-pin dungeon${dOpen ? '' : ' fog'}${selected === 'dungeon' ? ' selected' : ''}" style="left:${DUNGEON_PIN.x}%;top:${DUNGEON_PIN.y}%" data-act="pin" data-genre="dungeon"><span class="m-pin-genre">${dOpen ? '<i class="m-lv lv-hard">全</i>地下迷宮' : `${mark('lock')}地下への入口？`}</span><span class="m-pin-state">${dOpen ? (save.tally.dungeonBest ? `最深 地下${save.tally.dungeonBest}階` : 'まだもぐっていない') : '霧に包まれている'}</span></button>
+    ${aOpen ? `<button class="m-pin abyss${selected === 'abyss' ? ' selected' : ''}" style="left:${ABYSS_PIN.x}%;top:${ABYSS_PIN.y}%" data-act="pin" data-genre="abyss"><span class="m-pin-genre"><i class="m-lv lv-hard">全</i>奈落の大迷宮</span><span class="m-pin-state">${abyssState}</span></button>` : ''}
     <button class="m-pin final${finalOpen ? ' open' : ''}${selected === 'final' ? ' selected' : ''}" style="left:50%;top:30%" data-act="pin" data-genre="final"><span class="m-pin-genre">最後のルートコーズ</span><span class="m-pin-state">${save.finalDefeated ? '✔ 撃破' : finalOpen ? '挑める！' : `${mark('lock')}${finalLeft.length === 1 ? `${finalLeft[0]}のボスを倒すと開く` : `あと${finalLeft.length}地域のボスを倒すと開く`}`}</span></button>
     </div></div>
     <button class="m-map-more left" type="button" hidden></button><button class="m-map-more right" type="button" hidden></button>
@@ -106,6 +121,7 @@ export function worldMap(selected: MapPin = mapSelected) {
     // 一度踏破したら、誓約を選ぶ入口の画面を挟む
     // 入口の画面で、準備を買い、誓約を立て（一度踏破してから）、踏破者の石碑を見てから潜る
     dungeon: () => dungeonGate(),
+    abyss: () => abyssGate(),
   }, () => {
     // スマホの地図は横に流すので、選んでいる地域が見える位置にしておく
     const scroller = screen.querySelector<HTMLElement>('.m-mapscroll');

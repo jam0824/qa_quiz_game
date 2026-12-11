@@ -33,7 +33,7 @@ function cleared(): Save {
     stats: { basic: { answered: 60, correct: 48 }, mgmt: { answered: 50, correct: 40 }, design: { answered: 40, correct: 30 }, tech: { answered: 40, correct: 31 },
       auto: { answered: 30, correct: 24 }, agile: { answered: 40, correct: 33 }, ai: { answered: 20, correct: 14 }, domain: { answered: 20, correct: 15 }, terms: { answered: 30, correct: 25 } },
     seen: { 'fl-1': { n: 1, ok: true }, 'fl-2': { n: 2, ok: false } },
-    tally: { ...s.tally, dungeonVows: 2, dungeonLordQ: 6 },
+    tally: { ...s.tally, dungeonVows: 2, dungeonLordQ: 6, abyssBest: 23, abyssAt: 1_765_000_000_000 },
     cards: [1, 2, 3],
     arena: { ...newArena(), entries: 3, league: 'integration', wearing: 'first-win', titles: ['first-win'], pace: { choice: { n: 10, sum: 4 } } },
   };
@@ -43,7 +43,7 @@ describe('送る記録の中身', () => {
   it('名簿・石碑・闘技場に出るものと、確かめに使う答えた数を入れる', () => {
     const u = uploadOf(cleared(), { id: '00000000-0000-4000-8000-000000000001', secret: 'a'.repeat(64) });
     expect(u).toMatchObject({
-      ver: 1, name: 'テスト太郎', rank: 'S', points: 5000, dungeon: { vows: 2, lordQ: 6 },
+      ver: 1, name: 'テスト太郎', rank: 'S', points: 5000, dungeon: { vows: 2, lordQ: 6 }, abyss: { best: 23, at: 1_765_000_000_000 },
       arena: { league: 'integration', wearing: 'first-win', seenOk: ['fl-1'], seenNg: ['fl-2'], pace: { choice: [10, 4] } },
     });
     expect(u.stats.basic).toEqual([60, 48]);
@@ -53,6 +53,7 @@ describe('送る記録の中身', () => {
   it('迷宮を踏破していなければ迷宮の記録を、闘技場に出ていなければ闘技場の記録を入れない', () => {
     const u = uploadOf(newSave('はじめ'), { id: '00000000-0000-4000-8000-000000000001', secret: 'a'.repeat(64) });
     expect(u.dungeon).toBeUndefined();
+    expect(u.abyss).toBeUndefined();
     expect(u.arena).toBeUndefined();
   });
 });
@@ -127,7 +128,8 @@ describe('記録を送る', () => {
 
 describe('名簿と石碑の一覧', () => {
   const rows: BoardRow[] = [
-    ['00000000-0000-4000-8000-000000000009', '本物の人', 'S', 4800, 60, 5, 3],
+    ['00000000-0000-4000-8000-000000000009', '本物の人', 'S', 4800, 60, 5, 3, 31, 1_765_000_000_000],
+    // 奈落の記録が無い前の一覧（7つの行）も読める
     ['00000000-0000-4000-8000-000000000008', 'まだの人', 'D', 1500, 20, null, null],
   ];
   it('10分たつまでは取り直さない。古ければ取り直して残す', async () => {
@@ -161,8 +163,9 @@ describe('名簿と石碑の一覧', () => {
     await refreshBoard({ ...net, fetch: async () => new Response(JSON.stringify({ rows: [...rows, [me, 'テスト太郎', 'S', 5000, 3, 2, 6]], builtAt: 1 })) });
     const others = boardOthers(net.store);
     expect(others.map(m => m.name)).toEqual(['本物の人', 'まだの人']);
-    expect(others[0]).toEqual({ name: '本物の人', rank: 'S', points: 4800, cards: 60, me: false, dungeon: { vows: 5, lordQ: 3 } });
+    expect(others[0]).toEqual({ name: '本物の人', rank: 'S', points: 4800, cards: 60, me: false, dungeon: { vows: 5, lordQ: 3 }, abyss: { best: 31, at: 1_765_000_000_000 } });
     expect(others[1].dungeon).toBeUndefined();
+    expect(others[1].abyss).toBeUndefined();
   });
   it('統合テスト：取った本物を NPC と同じ並びに混ぜ、名簿と石碑の順位に入る', async () => {
     const { net } = fakeNet(() => new Response(JSON.stringify({ rows, builtAt: 1 })));

@@ -71,6 +71,11 @@ describe('送られた記録の確かめ', () => {
   });
   it('迷宮の記録：誓約は0〜5、主を倒した問題数は2以上', () => {
     expect(reason(good({ dungeon: { vows: 6, lordQ: 5 } }))).toBe('shape');
+    // 奈落の大迷宮：1〜50階と、着いた時刻
+    expect(reason(good({ abyss: { best: 23, at: 1_765_000_000_000 } }))).toBe('ok');
+    expect(reason(good({ abyss: { best: 51, at: 1 } }))).toBe('shape');
+    expect(reason(good({ abyss: { best: 0, at: 1 } }))).toBe('shape');
+    expect(reason(good({ abyss: { best: 3, at: -1 } }))).toBe('shape');
     expect(reason(good({ dungeon: { vows: 3, lordQ: 1 } }))).toBe('too-strong');
   });
   describe('闘技場の記録', () => {

@@ -183,6 +183,28 @@ export function trueEnding(name: string): EndingStep[] {
   ], name);
 }
 
+// ===== 奈落の大迷宮の底（50階の奈落の王を倒したあと） =====
+/**
+ * 奈落の大迷宮を踏破したときのイベント（2026-12-11）。真のエンディングとぶつからないよう「エンディング」とは呼ばない。
+ * 奈落は、女神が「あとで直す」と下へ押しこみ続けて積もった深さ（女神も作った覚えがない）
+ */
+export function abyssEvent(name: string): EndingStep[] {
+  const bottom = cg('ev_abyss_bottom');
+  return withName([
+    ...scene(bottom, [
+      ['narration', '奈落の王が崩れ、紫の欠片が光の粒になって消えていく。'],
+      ['narration', 'はるか上、縦穴の口から、一すじの光が差しこんでいた。'],
+      ['goddess', '{name}ーーー！ ほんとに、ほんとに底まで来ちゃった！', 'joy'],
+      ['goddess', 'ていうか、ここどこ!? ワタシ、こんなに深く作った覚え、ぜんぜん無いんだけど！', 'panic'],
+      ['goddess', '……たぶん「あとで直す」って下へ押しこんでたら、積もり積もって50階になっちゃったんだね……。', 'dodge'],
+      ['goddess', 'でも、キミが1階ずつ確かめてくれたから、こんな底まで光が届いたよ。', 'sincere'],
+      ['goddess', '見えないところほど、だれかが確かめなきゃいけないんだね。……ありがとう、{name}。', 'sincere'],
+      ['goddess', 'よーし、帰ったら奈落の設計書を書くぞ！ ……ちゃんと、テストの計画から！', 'smug'],
+      ['goddess', '……で、帰りの階段、50階ぶんあるんだけど。おんぶしてくれる？', 'teehee'],
+    ]),
+  ], name);
+}
+
 // ===== スタッフロール =====
 /** スタッフロールの1欄。big：少し止めて大きく出す（最後の「テスト」の欄） */
 export type CreditSection = { head?: string; lines: string[]; big?: boolean };

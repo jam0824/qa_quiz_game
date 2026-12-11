@@ -100,6 +100,8 @@ CREATE TABLE players (
   cards       INTEGER NOT NULL,   -- 集めたカードの数
   vows        INTEGER,            -- 踏破したときの誓約の数（踏破していなければ NULL）
   lord_q      INTEGER,            -- その誓約の数で主を倒した問題数
+  abyss_best  INTEGER,            -- 奈落の大迷宮で倒したいちばん深い階（1階も倒していなければ NULL。2026-12-11 に足した）
+  abyss_at    INTEGER,            -- そこに初めて着いた時刻（ミリ秒。奈落の石碑で、同じ階なら先に着いた人が上）
   stats       TEXT NOT NULL,      -- {"basic":[答えた数,正解数],...} の JSON
   -- ここから闘技場に入った人だけ（入っていなければ NULL）
   league      TEXT,               -- 'unit' | 'integration' | 'system'
@@ -131,6 +133,8 @@ CREATE TABLE board (
 
 - 名簿・石碑を開くたびに全員を読むと、500人で1回500行、1日に何千回で何百万行になる。代わりに、全員の名簿の行を1行の JSON にまとめておき、開くときはその1行だけを読む
 - 作り直しは、読んだときに `built_at` が10分より古ければ、返したあとで（`ctx.waitUntil`）SQL だけで作る：`INSERT OR REPLACE INTO board SELECT 1, json_group_array(json_array(id, CASE name_ok WHEN 1 THEN name ELSE 'とある転生者' END, rank, points, cards, vows, lord_q)), ? FROM players WHERE hidden = 0`。JSON を D1 の中で組むので、Worker の CPU をほぼ使わない。読む行は人数ぶん、書く行は1
+- 一覧の1行は [ID, 名前, ランク, 貢献度, カード, 誓約の数, 主を倒した問題数, 奈落の最深の階, そこに着いた時刻]。奈落の2つは 2026-12-11 に足したので、ゲームは7つの行（前の一覧）も読む
+- 前からある本番の表に列を足すときは `worker/migrations/` の SQL を `wrangler d1 execute qa-isekai --remote --file migrations/<ファイル>` で流してから Worker を出す（先に Worker を出すと、無い列に書いて記録を送れなくなる）。奈落の列は `0002_abyss.sql`
 - 遊ぶ人がいない時間は作り直さない（Cron は使わない）。作り直しは多くて1日144回
 - 1人あたり約60バイトなので、500人で約30KB。1行の上限（2MB）に届くのは約3万人
 

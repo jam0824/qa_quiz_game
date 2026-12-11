@@ -3,7 +3,7 @@ import { DEFAULT_CONFIG } from './battle';
 import { asset } from './html';
 import { wantedArtId } from './enemyArt';
 import { playSe } from './audio';
-import { REGIONS, DUNGEON_BG, DUNGEON_PLACE_BG, regionOf } from './content';
+import { REGIONS, delvePlace, regionOf } from './content';
 import { ALL_QUESTIONS, questionOf } from './pool';
 import type { QuizQuestion } from './questions';
 import { countAnswers } from './progress';
@@ -52,7 +52,10 @@ const leaveRoom = (d: Delve, line: GoddessLine | ((next: Delve) => GoddessLine),
 };
 
 /** いる部屋の背景（休憩所・行商人・宝箱・イベント・分野の扉）。ほかは迷宮の通路 */
-const placeBg = (d: Delve): string => (d.room && d.room in DUNGEON_PLACE_BG ? DUNGEON_PLACE_BG[d.room as keyof typeof DUNGEON_PLACE_BG] : DUNGEON_BG);
+const placeBg = (d: Delve): string => {
+  const place = delvePlace(d);
+  return d.room && d.room in place.at ? place.at[d.room as keyof typeof place.at] : place.bg;
+};
 
 /** 部屋の画面：迷宮の背景に窓を1つ。下に女神のひとこと */
 function roomScreen(d: Delve, o: { head: string; body: string; line: GoddessLine; buttons: Choice[]; auto?: string }) {

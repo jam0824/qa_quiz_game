@@ -3,6 +3,7 @@
 import type { GenreId } from './questions';
 import { REGIONS, FINAL_BOSS, FINAL_PHASE2 } from './content';
 import { SPECIALS } from './unlock';
+import { ABYSS_LORDS } from './dungeon';
 
 export type Pose = 'idle' | 'attack' | 'hurt';
 
@@ -16,6 +17,8 @@ export const ENEMY_IDS: string[] = [
   'dungeon-lord',
   // 地下迷宮の宝箱（1問勝負の部屋で、敵の位置に出す。攻撃＝罠、やられ＝開いた絵）
   'dungeon-chest',
+  // 奈落の大迷宮の主（10・20・30・40・50階）
+  ...ABYSS_LORDS.map(l => l.art),
 ];
 
 /** 敵の絵の場所（assets からの道筋） */

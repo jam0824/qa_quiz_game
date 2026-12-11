@@ -5,6 +5,7 @@ import type { DifficultyMix, Seen } from './pool';
 import type { ItemId } from './items';
 import { bitingVows, type VowId } from './battle';
 import type { ArenaRecord } from './arena';
+import type { Delve } from './dungeon';
 import { writesFrozen } from './stale';
 
 // 階級はギルドのランク（F→S）。貢献度を貯めて昇格試験に受かると上がる。下がらない
@@ -87,8 +88,13 @@ export type Tally = {
   dungeonVows: number;
   /** その誓約の数で踏破したとき、迷宮の主を倒すのにかかった問題数の、いちばん少ない記録（踏破していなければ0） */
   dungeonLordQ: number;
+  /** 奈落の大迷宮で倒したいちばん深い階と、そこに初めて着いた時刻（ミリ秒。石碑で、同じ階なら先に着いた人が上） */
+  abyssBest: number;
+  abyssAt: number;
 };
-const newTally = (): Tally => ({ hunts: 0, guildHunts: 0, itemsUsed: 0, maxCombo: 0, perfectBoss: 0, closeWin: 0, fullRuns: 0, dungeonBest: 0, vowBest: 0, dungeonVows: 0, dungeonLordQ: 0 });
+const newTally = (): Tally => ({
+  hunts: 0, guildHunts: 0, itemsUsed: 0, maxCombo: 0, perfectBoss: 0, closeWin: 0, fullRuns: 0, dungeonBest: 0, vowBest: 0, dungeonVows: 0, dungeonLordQ: 0, abyssBest: 0, abyssAt: 0,
+});
 
 export type Save = {
   version: 1;
@@ -140,6 +146,8 @@ export type Save = {
   unseenCards: number[];
   /** 闘技場の記録（組・戦績・称号）。読むときは src/arena.ts の arenaOf で、無い・おかしい値をはじめの値に直す */
   arena?: ArenaRecord;
+  /** 奈落の大迷宮で、主を倒したところで中断した潜り（地図の入口から続きを潜る） */
+  abyssPause?: Delve;
 };
 
 export function newSave(name: string): Save {
@@ -426,6 +434,13 @@ export function storeSave(s: Save, store: Store = localStorage) {
   store.setItem(KEY, JSON.stringify(s));
 }
 
+/** 中断した奈落の潜りの形（階・HP・預かりの賞金が数で、奈落の潜り） */
+const okPause = (v: unknown): v is Delve => {
+  const d = v as Record<string, unknown> | null;
+  const n = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
+  return !!d && typeof d === 'object' && !Array.isArray(d) && n(d.floor) && n(d.hp) && n(d.money) && d.abyss === true;
+};
+
 export function loadSave(store: Store = localStorage): Save | null {
   try {
     const raw = store.getItem(KEY);
@@ -474,6 +489,8 @@ export function loadSave(store: Store = localStorage): Save | null {
       resume: d.resume && typeof d.resume === 'object' && !Array.isArray(d.resume) ? d.resume : {},
       keys: strings(d.keys) as KeyId[],
       tally, huntCards, huntMiss,
+      // 奈落の大迷宮の中断：形の合わないものは捨てる（続きから潜れないだけで、ほかの記録は読める）
+      abyssPause: okPause(d.abyssPause) ? d.abyssPause : undefined,
       cards, cardOrder: CARD_ORDER,
       shelfBosses: strings(d.shelfBosses) as ShelfId[],
       notified: Array.isArray(d.notified) ? strings(d.notified) : [...new Set([...START_REGIONS, ...played])],

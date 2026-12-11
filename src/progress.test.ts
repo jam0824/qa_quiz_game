@@ -526,6 +526,26 @@ describe('最後のルートコーズが開く条件', () => {
 });
 
 describe('保存と読み込み', () => {
+  it('奈落の大迷宮で中断した潜りは読み込んでも残り、形の合わないものは捨てる', () => {
+    const store = memory();
+    const pause = { floor: 21, hp: 80, money: 120, abyss: true };
+    store.setItem('qa-isekai-quest/save', JSON.stringify({ ...newSave('a'), abyssPause: pause }));
+    expect(loadSave(store)!.abyssPause).toEqual(pause);
+    store.setItem('qa-isekai-quest/save', JSON.stringify({ ...newSave('a'), abyssPause: { floor: 'x' } }));
+    expect(loadSave(store)!.abyssPause).toBeUndefined();
+    store.setItem('qa-isekai-quest/save', JSON.stringify({ ...newSave('a'), abyssPause: { floor: 21, hp: 80, money: 0 } }));
+    expect(loadSave(store)!.abyssPause).toBeUndefined();
+  });
+
+  it('奈落の記録が無い前の保存データは、0から', () => {
+    const store = memory();
+    const old = newSave('a') as unknown as { tally: Record<string, number> };
+    delete old.tally.abyssBest;
+    delete old.tally.abyssAt;
+    store.setItem('qa-isekai-quest/save', JSON.stringify(old));
+    expect(loadSave(store)!.tally).toMatchObject({ abyssBest: 0, abyssAt: 0 });
+  });
+
   it('賞金・道具・持ち枠を記録していなかった前の保存データは、賞金0・道具なし・5枠で読み込む', () => {
     const store = memory();
     const { money: _m, items: _i, slots: _s, guildWanted: _g, resume: _r, ...old } = newSave('a');

@@ -85,6 +85,7 @@ export function uploadOf(s: Save, me: Pick<MeState, 'id' | 'secret'>): Upload {
     stats: Object.fromEntries(GENRE_IDS.map(g => [g, pair(s.stats[g])])) as Upload['stats'],
   };
   if (s.tally.dungeonLordQ > 0) u.dungeon = { vows: s.tally.dungeonVows, lordQ: s.tally.dungeonLordQ };
+  if (s.tally.abyssBest > 0) u.abyss = { best: s.tally.abyssBest, at: s.tally.abyssAt };
   if (rec.entries > 0) {
     const seen = Object.entries(s.seen);
     u.arena = {
@@ -203,9 +204,10 @@ export function boardOthers(store: Store = localStorage): Member[] {
   const cache = boardCache(store);
   if (!cache) return [];
   const myId = meState(store).id;
-  return cache.rows.filter(isRow).filter(r => r[0] !== myId).map(([, name, rank, points, cards, vows, lordQ]) => ({
+  return cache.rows.filter(isRow).filter(r => r[0] !== myId).map(([, name, rank, points, cards, vows, lordQ, best, at]) => ({
     name, rank, points, cards, me: false,
     ...(typeof vows === 'number' && typeof lordQ === 'number' ? { dungeon: { vows, lordQ } } : {}),
+    ...(typeof best === 'number' && typeof at === 'number' ? { abyss: { best, at } } : {}),
   }));
 }
 

@@ -16,11 +16,14 @@ export const TITLE_KEYS = [
   'unit-final', 'unit-second', 'unit-win', 'integration-final', 'integration-second', 'integration-win', 'system-final', 'system-second', 'system-win',
   'guardian', 'first-win', 'streak3', 'streak5', 'streak10', 'perfect', 'boundary', 'root-all', 'entries10', 'entries50', 'entries100', 'shift-left',
   'sage-basic', 'sage-mgmt', 'sage-design', 'sage-tech', 'sage-auto', 'sage-agile', 'sage-ai', 'sage-domain', 'sage-terms', 'mukan', 'dr', 'shinsoku',
+  'vow-master', 'abyss-king',
 ] as const;
 /** コレクションのカードの総数（src/cards.ts の CARD_TOTAL） */
 export const CARD_COUNT = 119;
 /** 誓約の数（src/battle.ts の VOW_IDS） */
 export const VOW_COUNT = 5;
+/** 奈落の大迷宮の階の数（src/dungeon.ts の ABYSS_FLOORS） */
+export const ABYSS_FLOOR_COUNT = 50;
 /** 名前の字の数の上限（登録の用紙と同じ） */
 export const NAME_MAX = 12;
 /** 問題のまちがいの報告の、意見の字の数の上限（前後の空白を落としたあと） */
@@ -65,6 +68,8 @@ export type Upload = {
   cards: number;
   /** 踏破したときの誓約の数と、その数で主を倒した問題数（踏破していなければ無い） */
   dungeon?: { vows: number; lordQ: number };
+  /** 奈落の大迷宮で倒したいちばん深い階と、そこに初めて着いた時刻（ミリ秒。1階も倒していなければ無い） */
+  abyss?: { best: number; at: number };
   stats: Record<GenreKey, Pair>;
   /** 闘技場に1回出てから */
   arena?: ArenaUpload;
@@ -100,6 +105,11 @@ function shapeOf(d: unknown): Upload | null {
     const v = d.dungeon;
     if (!isObj(v) || !isInt(v.vows, 0, VOW_COUNT) || !isInt(v.lordQ, 1)) return null;
     out.dungeon = { vows: v.vows, lordQ: v.lordQ };
+  }
+  if (d.abyss !== undefined) {
+    const v = d.abyss;
+    if (!isObj(v) || !isInt(v.best, 1, ABYSS_FLOOR_COUNT) || !isInt(v.at)) return null;
+    out.abyss = { best: v.best, at: v.at };
   }
   if (d.arena !== undefined) {
     const a = d.arena;
@@ -163,8 +173,11 @@ export type GhostData = {
   pace: Partial<Record<FormKey, Pair>>;
 };
 
-/** 名簿と石碑の一覧の1行：[ID, 名前, ランク, 貢献度, カード, 誓約の数, 主を倒した問題数] */
-export type BoardRow = [string, string, RankId, number, number, number | null, number | null];
+/**
+ * 名簿と石碑の一覧の1行：[ID, 名前, ランク, 貢献度, カード, 誓約の数, 主を倒した問題数, 奈落の最深の階, そこに着いた時刻]。
+ * 奈落の2つは後から足したので、前の一覧の行には無い
+ */
+export type BoardRow = [string, string, RankId, number, number, number | null, number | null, (number | null)?, (number | null)?];
 
 /** ほかの人に出せない名前の代わり */
 export const HIDDEN_NAME = 'とある転生者';

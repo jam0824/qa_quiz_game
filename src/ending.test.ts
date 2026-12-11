@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { preventionLines, normalEnding, trueEnding, staffRoll, debugBosses, type EndingStep } from './ending';
+import { preventionLines, normalEnding, trueEnding, staffRoll, debugBosses, abyssEvent, type EndingStep } from './ending';
 import { FINAL_BOSS, REGIONS, regionOf } from './content';
 import { MUSIC, SOUNDS } from './audio';
 import { MAIN_REGIONS } from './progress';
@@ -16,7 +16,7 @@ const present = new Set(Object.keys(import.meta.glob('../public/assets/*.{webp,p
 
 describe('エンディングの絵', () => {
   it('台本に出てくる絵が全部ある（イベント絵は横長と縦長の2枚ずつ）', () => {
-    const steps = [...normalEnding('x', MAIN_REGIONS), ...trueEnding('x')];
+    const steps = [...normalEnding('x', MAIN_REGIONS), ...trueEnding('x'), ...abyssEvent('x')];
     for (const s of steps) {
       if (!('pic' in s)) continue;
       const files = s.pic.kind === 'cg' ? [`${s.pic.image}_wide.webp`, `${s.pic.image}_tall.webp`] : [s.pic.image];

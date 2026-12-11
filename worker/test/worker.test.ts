@@ -106,13 +106,13 @@ describe('記録を送る（POST /me）', () => {
 
 describe('名簿と石碑の一覧（GET /board）', () => {
   it('送った人の名簿の行を返す（名前を出せない人は代わりの名前）', async () => {
-    await send(1, { dungeon: { vows: 3, lordQ: 5 } });
+    await send(1, { dungeon: { vows: 3, lordQ: 5 }, abyss: { best: 27, at: 900_000 } });
     await send(2, { name: 'バカ', arena: undefined, rank: 'B', points: 3300 });
     const r = await call('GET', '/board', { now: 1_000_000 });
     expect(r.status).toBe(200);
     expect(r.json.rows).toEqual(expect.arrayContaining([
-      [idOf(1), '転生者1', 'S', 5000, 80, 3, 5],
-      [idOf(2), HIDDEN_NAME, 'B', 3300, 80, null, null],
+      [idOf(1), '転生者1', 'S', 5000, 80, 3, 5, 27, 900_000],
+      [idOf(2), HIDDEN_NAME, 'B', 3300, 80, null, null, null, null],
     ]));
   });
   it('10分は同じ一覧を返し、古くなったら返したあとで作り直す', async () => {

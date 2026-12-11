@@ -37,7 +37,7 @@ export const GHOST_FILL_SQL =
   'SELECT id, name, name_ok, rank, wearing, seen_ok, seen_ng, stats, pace FROM players WHERE league = ?1 AND hidden = 0 ORDER BY pick LIMIT ?2';
 /** 名簿と石碑のスナップショットを、D1 の中で JSON に組んで作り直す（Worker の CPU を使わない） */
 const BOARD_BUILD_SQL = `INSERT OR REPLACE INTO board (k, rows, built_at)
-  SELECT 1, json_group_array(json_array(id, CASE name_ok WHEN 1 THEN name ELSE ?1 END, rank, points, cards, vows, lord_q)), ?2
+  SELECT 1, json_group_array(json_array(id, CASE name_ok WHEN 1 THEN name ELSE ?1 END, rank, points, cards, vows, lord_q, abyss_best, abyss_at)), ?2
   FROM players WHERE hidden = 0`;
 
 export async function handle(req: Request, env: Env, ctx: Ctx, now: number): Promise<Response> {
@@ -115,7 +115,8 @@ async function postMe(req: Request, env: Env, now: number, reply: Reply): Promis
 function baseCols(u: Upload, nameShown: boolean, now: number): Record<string, unknown> {
   return {
     name: u.name, name_ok: nameShown ? 1 : 0, rank: u.rank, points: u.points, cards: u.cards,
-    vows: u.dungeon?.vows ?? null, lord_q: u.dungeon?.lordQ ?? null, stats: JSON.stringify(u.stats), ver: u.ver, updated_at: now,
+    vows: u.dungeon?.vows ?? null, lord_q: u.dungeon?.lordQ ?? null, abyss_best: u.abyss?.best ?? null, abyss_at: u.abyss?.at ?? null,
+    stats: JSON.stringify(u.stats), ver: u.ver, updated_at: now,
   };
 }
 /** 闘技場の列（索引の列 league・pick は別に扱う） */

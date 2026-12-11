@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { REGIONS, FINAL_BOSS, DUNGEON_BG, FINAL_BG, DUNGEON_PLACE_BG } from './content';
-import { ROOMS } from './dungeon';
+import { REGIONS, FINAL_BOSS, DUNGEON_BG, FINAL_BG, DUNGEON_PLACE_BG, ABYSS_BG, ABYSS_PLACE_BG } from './content';
+import { ROOMS, ABYSS_LORDS } from './dungeon';
 import { ENEMY_IDS, enemyArt, wantedArtId } from './enemyArt';
 
 describe('敵の絵', () => {
-  it('敵の絵は51種類：地域（言の葉の書庫を含む）ごとにクエストの敵4体とボス、最後のルートコーズ（第2形態も）、特別依頼2体、迷宮の主、迷宮の宝箱', () => {
-    expect(ENEMY_IDS).toHaveLength(51);
-    expect(new Set(ENEMY_IDS).size).toBe(51);
+  it('敵の絵は56種類：地域（言の葉の書庫を含む）ごとにクエストの敵4体とボス、最後のルートコーズ（第2形態も）、特別依頼2体、迷宮の主、迷宮の宝箱、奈落の主5体', () => {
+    expect(ENEMY_IDS).toHaveLength(56);
+    expect(new Set(ENEMY_IDS).size).toBe(56);
+    expect(ENEMY_IDS).toEqual(expect.arrayContaining(ABYSS_LORDS.map(l => l.art)));
     for (const r of REGIONS) for (const q of [...r.quests, r.boss]) expect(ENEMY_IDS).toContain(q.id);
     expect(ENEMY_IDS).toEqual(expect.arrayContaining([FINAL_BOSS.id, 'final-boss2', 'special-ticket', 'special-crystal', 'dungeon-lord', 'dungeon-chest']));
   });
@@ -52,5 +53,18 @@ describe('戦闘の背景', () => {
     const bgs = [DUNGEON_BG, ...Object.values(DUNGEON_PLACE_BG)];
     expect(new Set(bgs).size).toBe(bgs.length);
     for (const bg of bgs) expect(files.has(bg), bg).toBe(true);
+  });
+
+  it('奈落の大迷宮は、通路と場所ごとの背景を地下迷宮とは別に描いてある', () => {
+    const files = new Set(Object.keys(import.meta.glob('../public/assets/bg_*.{png,webp}')).map(f => f.replace('../public/assets/', '')));
+    const bgs = [ABYSS_BG, ...Object.values(ABYSS_PLACE_BG)];
+    const dungeon = new Set([DUNGEON_BG, ...Object.values(DUNGEON_PLACE_BG)]);
+    expect(new Set(bgs).size).toBe(bgs.length);
+    for (const bg of bgs) expect(files.has(bg) && !dungeon.has(bg), bg).toBe(true);
+  });
+
+  it('奈落の大迷宮の扉のカードの絵が、部屋の種類ごとにある', () => {
+    const files = new Set(Object.keys(import.meta.glob('../public/assets/abyss/door_*.webp')).map(f => f.replace('../public/assets/', '')));
+    for (const r of Object.values(ROOMS)) expect(files.has(r.door.replace(/^dungeon\//, 'abyss/')), r.door).toBe(true);
   });
 });

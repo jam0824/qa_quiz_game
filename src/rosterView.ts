@@ -3,17 +3,18 @@ import { esc } from './html';
 import { collectionRate } from './cards';
 import { OTHERS, rosterRows, rosterTop, type Member, type RosterTab } from './roster';
 import { boardOthers, defaultNet, meState, refreshBoard, setShare } from './online';
+import { ABYSS_FLOORS, abyssOpen } from './dungeon';
 import { HIDDEN_NAME } from './shared/record';
 import { save } from './app';
 import { render, currentScreen } from './screen';
 import { playerName, nameOf, rankBadge, dimBg, backBtn } from './parts';
 import { guild } from './guildView';
 
-/** 自分の踏破の記録（名簿・石碑の行）。踏破していなければ dungeon は無い */
+/** 自分の踏破の記録（名簿・石碑の行）。踏破していなければ dungeon は無い。奈落は1階でも倒していれば abyss がある */
 const meWithDungeon = (): Member => {
   const { owned } = collectionRate(save);
   const t = save.tally;
-  return { name: playerName(), rank: save.rank, points: save.points, cards: owned, me: true, ...(t.dungeonLordQ > 0 ? { dungeon: { vows: t.dungeonVows, lordQ: t.dungeonLordQ } } : {}) };
+  return { name: playerName(), rank: save.rank, points: save.points, cards: owned, me: true, ...(t.abyssBest > 0 ? { abyss: { best: t.abyssBest, at: t.abyssAt } } : {}), ...(t.dungeonLordQ > 0 ? { dungeon: { vows: t.dungeonVows, lordQ: t.dungeonLordQ } } : {}) };
 };
 export const dungeonRecord = (m: Member) => (m.dungeon ? `${m.dungeon.vows ? `誓約${m.dungeon.vows}つ` : '誓約なし'}・主を${m.dungeon.lordQ}問` : '');
 
@@ -24,10 +25,17 @@ export const dungeonRecord = (m: Member) => (m.dungeon ? `${m.dungeon.vows ? `�
 const others = (): Member[] => [...OTHERS, ...boardOthers()];
 /** 石碑の並び：踏破した転生者と自分（誓約が多いほど上、同じなら迷宮の主を早く倒したほど上） */
 export const stoneRows = () => rosterRows('dungeon', others(), meWithDungeon(), collectionRate(save).total).map((member, i) => ({ no: i + 1, member }));
+/** 奈落の石碑の並び：潜った転生者と自分（深いほど上、同じ階なら先に着いた人が上）。mine を渡すと、自分をその記録にして並べる（前の順位を出すため） */
+export const abyssStoneRows = (mine?: Member['abyss']) => {
+  const me = meWithDungeon();
+  return rosterRows('abyss', others(), mine ? { ...me, abyss: mine } : me, collectionRate(save).total).map((member, i) => ({ no: i + 1, member }));
+};
+/** 奈落の記録の書き方（50階まで倒していれば踏破） */
+export const abyssRecord = (m: Member) => (!m.abyss ? '' : m.abyss.best >= ABYSS_FLOORS ? '踏破' : `地下${m.abyss.best}階`);
 
 // ===== 16 ギルド名簿 =====
 // 貢献度・収集率・殿堂入りのタブで切り替える。並べ方は roster.ts
-const ROSTER_TABS: [RosterTab, string][] = [['points', '貢献度'], ['cards', '収集率'], ['fame', '殿堂入り'], ['dungeon', '迷宮']];
+const ROSTER_TABS: [RosterTab, string][] = [['points', '貢献度'], ['cards', '収集率'], ['fame', '殿堂入り'], ['dungeon', '迷宮'], ['abyss', '奈落']];
 /** 名簿に出すのは上位10人まで。自分がその外なら、区切りの下に自分の行を本当の順位で足す */
 const ROSTER_LIMIT = 10;
 /** いま開いている名簿のタブ（一覧を取り直して描き直すとき、押したタブに戻さないように） */
@@ -52,7 +60,9 @@ export function roster(tab: RosterTab = 'points') {
   // 迷宮：踏破した人だけ。自分がまだなら、載る条件を下に出す
   const dungeonNote = me.dungeon ? '' : '<div class="m-roster-empty">地下迷宮を踏破すると載る。誓約が多いほど、迷宮の主を早く倒すほど上</div>';
   // 列が狭いので、誓約の数と迷宮の主を倒した問題数を「4／5問」と短く出す（石碑では長く書く）
+  const abyssNote = me.abyss ? '' : '<div class="m-roster-empty">奈落の大迷宮で1階でも倒すと載る。深く降りるほど上</div>';
   const body = tab === 'dungeon' ? table('誓約／主', x => (x.dungeon ? `${x.dungeon.vows}／${x.dungeon.lordQ}問` : '')) + dungeonNote
+    : tab === 'abyss' ? table('最深', abyssRecord) + abyssNote
     : tab === 'fame' ? table('貢献度', x => x.points.toLocaleString()) + (rows.length ? '' : fameEmpty)
     : tab === 'cards' ? table('収集率', x => `${Math.floor((x.cards / total) * 100)}%`)
     : table('貢献度', x => x.points.toLocaleString());
@@ -60,7 +70,7 @@ export function roster(tab: RosterTab = 'points') {
     ${dimBg('bg_guild.png')}
     <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">ギルド名簿</div></div>
     <div class="window m-list m-roster">
-      <div class="m-roster-tabs" role="tablist">${ROSTER_TABS.map(([t, label]) => `<button role="tab" data-act="tab" data-tab="${t}" aria-selected="${t === tab}"${t === tab ? ' class="on"' : ''}>${label}</button>`).join('')}</div>
+      <div class="m-roster-tabs" role="tablist">${ROSTER_TABS.filter(([t]) => t !== 'abyss' || abyssOpen(save)).map(([t, label]) => `<button role="tab" data-act="tab" data-tab="${t}" aria-selected="${t === tab}"${t === tab ? ' class="on"' : ''}>${label}</button>`).join('')}</div>
       <div class="m-roster-body">${body}</div>
       ${shareRow()}
     </div>`, {

@@ -2,10 +2,10 @@
 import { VOWS, VOW_IDS, isExhausted, type VowId } from './battle';
 import { asset, esc } from './html';
 import { battleMusic, playSe } from './audio';
-import { REGIONS, DUNGEON_BG, DUNGEON_PLACE_BG } from './content';
+import { REGIONS, DUNGEON_PLACE, ABYSS_PLACE, delvePlace } from './content';
 import { ALL_QUESTIONS, askedLast } from './pool';
 import { MAX_HP, countAnswers } from './progress';
-import { DUNGEON_FLOORS, DUNGEON_LORD, HEAL_REWARD, winFloor, rewardOptions, takeReward, noteDepth, bankDelve, ROOMS, RELICS, DEBT_HP, HAMMER_HP, HAMMER_MAX_HP, LORD_REST, roomConfig, restBeforeLord, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, delvePayout, ELITE_RELICS, PREPS, PREP_IDS, VOW_STAKE, gateCost, prepareDelve, doorsFor, noteClear, FLAKY_SECONDS, rewardMoney, type Delve, type Reward, type Room, type RelicId, type PrepId, hasRelic } from './dungeon';
+import { abyssOpen, isLordFloor, lordOf, lastFloor, LORD_EVERY, ABYSS_FLOORS, pauseAbyss, resumeAbyss, leavePause, clearTitles, HEAL_REWARD, winFloor, rewardOptions, takeReward, noteDepth, bankDelve, ROOMS, RELICS, DEBT_HP, HAMMER_HP, HAMMER_MAX_HP, LORD_REST, roomConfig, restBeforeLord, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, delvePayout, ELITE_RELICS, PREPS, PREP_IDS, VOW_STAKE, gateCost, prepareDelve, doorsFor, noteClear, FLAKY_SECONDS, rewardMoney, type Delve, type Reward, type Room, type RelicId, type PrepId, hasRelic } from './dungeon';
 import { storeJourney, clearJourney, type BattleSave } from './journey';
 import { ITEMS, FIRST_AID_HP, useItem } from './items';
 import { seeNotes, unseenNotes } from './lessons';
@@ -15,7 +15,7 @@ import * as DL from './dungeonLines';
 import { gold } from './gold';
 import { rosterTop, type Member } from './roster';
 import { save, fresh, persist, cardPops, FX, screen, game } from './app';
-import { fight, render, holdClicks, type Handlers } from './screen';
+import { fight, render, holdClicks, type Handlers, type Fought } from './screen';
 import { dimBg, center, btn, talk, nameOf, toggled, vowList } from './parts';
 import { healPop } from './pops';
 import { guild, BACK_HURT } from './guildView';
@@ -23,14 +23,27 @@ import { worldMap } from './mapView';
 import { BOSS_GLOW } from './questView';
 import { popExamReady, result, type Choice, type Stat, routePath, statList, pauseScreen } from './resultView';
 import { goRoom, openRoom } from './dungeonRoomsView';
-import { stoneRows, dungeonRecord } from './rosterView';
+import { stoneRows, dungeonRecord, abyssStoneRows, abyssRecord } from './rosterView';
+import { grantTitles } from './arena';
+import * as AL from './abyssLines';
+import { showAbyssEvent } from './endingView';
 
 // ===== 地下迷宮 =====
 const ALL_ENEMIES = REGIONS.flatMap(r => r.quests.map(q => ({ q, r })));
 
-/** n階の敵と戦う（ふつうの敵・強敵・分野の扉の敵）。10階は迷宮の主 */
+/** 潜っている場所の通路の暗さ：降りるほど暗くする（奈落は50階あるので、ゆっくり暗くする） */
+const darkness = (d: Delve) => (1 - d.floor * (d.abyss ? 0.008 : 0.04)).toFixed(2);
+/** 道のりの図：10階ごとの区切りの中で、次の主までの階を並べる（10階の迷宮は1つの区切り） */
+const sectionPath = (d: Delve, label?: string) =>
+  routePath((d.floor - 1) % LORD_EVERY, LORD_EVERY, `【ボス】${lordOf(d).name}`, label ?? `地下${Math.ceil(d.floor / LORD_EVERY) * LORD_EVERY}階`);
+/** 扉の絵（奈落は奈落の扉の絵） */
+const doorArt = (d: Delve, r: Room) => ROOMS[r].door.replace(/^dungeon\//, `${delvePlace(d).doors}/`);
+
+/** n階の敵と戦う（ふつうの敵・強敵・分野の扉の敵）。主の階（10階の迷宮は10階、奈落は10階ごと）は主 */
 export async function floorBattle(d: Delve, resume?: { enemy: string; battle: BattleSave }) {
-  const lord = d.floor >= DUNGEON_FLOORS;
+  const lord = isLordFloor(d);
+  const boss = lordOf(d);
+  const place = delvePlace(d);
   const elite = !lord && d.room === 'elite';
   // 続きから戦うときは、読み込み直す前と同じ敵
   const { q } = (resume && ALL_ENEMIES.find(e => e.q.id === resume.enemy)) || pick(ALL_ENEMIES);
@@ -40,20 +53,21 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
   const out = await fight({
     resume: resume?.battle, onCheckpoint: battle => storeJourney({ kind: 'dungeon', step: 'battle', delve: d, enemy: q.id, battle }),
     kind: lord ? 'boss' : 'quest', questions: askedLast(fresh(pool), d.asked ?? []), inOrder: true, config: roomConfig(d),
-    enemy: lord ? DUNGEON_LORD.name : elite ? `強敵 ${q.enemy}` : q.enemy, taunts: lord ? DUNGEON_LORD.taunts : q.taunts,
-    art: lord ? 'dungeon-lord' : q.id, tint: lord || elite ? BOSS_GLOW : undefined, music: battleMusic(lord || elite ? 'boss' : 'quest', true),
+    enemy: lord ? boss.name : elite ? `強敵 ${q.enemy}` : q.enemy, taunts: lord ? boss.taunts : q.taunts,
+    art: lord ? boss.art : q.id, tint: lord || elite ? BOSS_GLOW : undefined, music: battleMusic(lord || elite ? 'boss' : 'quest', true),
     // 降りるほど暗くする
     // 迷宮の主は、いちばん奥の広間で戦う
-    bg: lord ? DUNGEON_PLACE_BG.lord : DUNGEON_BG, bgFilter: `brightness(${(1 - d.floor * 0.04).toFixed(2)})`, startHp: d.hp, streak: d.streak, asked: d.asked,
-    toggle: hasRelic(d, 'toggle'), ally: !!d.next?.pair, review: !!d.next?.review, relics: d.relics, place: `地下${d.floor}階 / ${DUNGEON_FLOORS}`,
+    bg: lord ? place.at.lord : place.bg, bgFilter: `brightness(${darkness(d)})`, startHp: d.hp, streak: d.streak, asked: d.asked,
+    toggle: hasRelic(d, 'toggle'), ally: !!d.next?.pair, review: !!d.next?.review, relics: d.relics, place: `地下${d.floor}階 / ${lastFloor(d)}`,
   });
   persist({ ...countAnswers(save, out.answers), points: save.points + out.points });
   const noted = noteAnswers(d, out.answers, out.points);
   // 倒れた・力尽きたときの結果の表（どこまで降りたかを出す）
-  const lostStats = (): Stat[] => [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['獲得した貢献度', `+ ${out.points}`, 'merit'], ['いちばん深く', `地下${save.tally.dungeonBest}階まで突破`]];
+  const lostStats = (): Stat[] => [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['獲得した貢献度', `+ ${out.points}`, 'merit'], ['いちばん深く', `地下${d.abyss ? save.tally.abyssBest : save.tally.dungeonBest}階まで突破`]];
   if (!out.won && isExhausted(out.state)) {
     // 正解したターンの反撃で力尽きたときは、預かりの賞金を持ち帰る
     persist(bankDelve(save, d));
+    abyssStonePop(d);
     clearJourney();
     popExamReady(before);
     result(out, {
@@ -66,6 +80,7 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
     return;
   }
   if (!out.won) {
+    abyssStonePop(d);
     clearJourney();
     popExamReady(before);
     result(out, {
@@ -79,6 +94,15 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
   }
   const next = winFloor(noted, out.state.playerHp, out.answers.map(a => a.id), out.state.streak);
   persist(noteDepth(save, next));
+  // 奈落の10〜40階の主：HPは全回復し（winFloor）、主の賞金を預かりに足して先へ。ここで中断もできる
+  if (lord && d.abyss && d.floor < ABYSS_FLOORS) {
+    abyssLordWon(out, next, before);
+    return;
+  }
+  if (lord && d.abyss) {
+    abyssCleared(out, next, before);
+    return;
+  }
   if (lord) {
     const cleared = { ...next, money: next.money + lordMoney(next) };
     const stakeBack = (cleared.stake ?? 0) * 2;
@@ -89,6 +113,10 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
     // 石碑の記録が塗りかわったら（はじめての踏破・誓約が増えた・主を早く倒した）、新しい順位を出す
     const mine = stoneRows().find(x => x.member.me);
     if (mine && [save.tally.dungeonVows, save.tally.dungeonLordQ].join() !== record) cardPops.push({ stone: mine.no, ...(was !== undefined ? { was } : {}), record: dungeonRecord(mine.member) });
+    // 誓約を5つ全部立てて踏破したら、闘技場の称号「誓約の覇者」
+    giveTitles(cleared);
+    // 初めての踏破で、奈落の大迷宮が地図に出る（ピンが増えるだけでは気づけないので知らせる）
+    if (!abyssOpen(before) && abyssOpen(save)) cardPops.push({ news: '奈落の大迷宮への道が開いた！', image: ABYSS_PLACE.at.gate });
     clearJourney();
     popExamReady(before);
     result(out, {
@@ -139,6 +167,67 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
     // 罠とフレーキーなテストが重なったら、2倍と半分で打ち消し合うので、ふつうの台詞
     line: next.doubled && !next.halved ? dline('reward2', DL.REWARD_INTRO_DOUBLED) : next.halved && !next.doubled ? dline('rewardHalf', DL.REWARD_INTRO_HALVED) : dline('reward', DL.REWARD_INTRO),
     buttons: rewardButtons(next),
+  });
+}
+
+/** 潜りを倒しきってもらった称号を記録に入れ、知らせを出す（誓約の覇者・五十階の覇者） */
+function giveTitles(cleared: Delve) {
+  const got = grantTitles(save, clearTitles(cleared));
+  if (!got.got.length) return;
+  persist(got.save);
+  for (const id of got.got) cardPops.push({ badge: id });
+}
+
+/** 奈落の石碑の記録が、この潜りを始めたときより深くなっていたら、新しい順位を知らせる（倒れた・帰った・中断した・踏破したとき） */
+function abyssStonePop(d: Delve) {
+  if (!d.abyss || save.tally.abyssBest <= (d.from ?? 0)) return;
+  const mine = abyssStoneRows().find(x => x.member.me);
+  if (!mine) return;
+  const was = d.from ? abyssStoneRows({ best: d.from, at: d.fromAt ?? 0 }).find(x => x.member.me)?.no : undefined;
+  cardPops.push({ stone: mine.no, ...(was !== undefined ? { was } : {}), record: abyssRecord(mine.member), abyss: true });
+}
+
+/** 奈落の10〜40階の主を倒したとき：HPは全回復（winFloor）。主の賞金を預かりに足し、次の区切りへ（階のあいだで中断もできる） */
+export function abyssLordWon(out: Fought, next: Delve, before: typeof save) {
+  const after = { ...next, money: next.money + lordMoney(next) };
+  storeJourney({ kind: 'dungeon', step: 'between', delve: after });
+  popExamReady(before);
+  const floor = next.floor - 1;
+  result(out, {
+    head: `地下${floor}階の主を倒した！`,
+    notes: ['HPが全回復した'],
+    hp: after.hp,
+    maxHp: delveMaxHp(after),
+    more: [['主の賞金（預かり）', `+${gold(lordMoney(next))}`, 'coin'], ['預かりの賞金', gold(after.money), 'coin']],
+    line: dline('abyssLordWon', AL.LORD_WON)(floor),
+    buttons: [['next', '先へ', '', () => delveBetween(after, dline('abyssLordWon', AL.LORD_WON)(floor))]],
+  });
+}
+
+/** 奈落の大迷宮の踏破（50階の奈落の王を倒した） */
+export function abyssCleared(out: Fought, next: Delve, before: typeof save) {
+  const cleared = { ...next, money: next.money + lordMoney(next) };
+  const total = delvePayout(cleared);
+  persist(bankDelve(save, cleared, true));
+  abyssStonePop(cleared);
+  giveTitles(cleared);
+  clearJourney();
+  popExamReady(before);
+  result(out, {
+    head: '奈落の大迷宮 踏破！',
+    stats: [
+      ['この潜りの正解数', `${next.hits ?? 0} / ${next.answered ?? 0}`, 'check'],
+      ['奈落の王', `${out.answers.length}問で撃破`, 'flame'],
+      ['この潜りの貢献度', `+ ${next.earned ?? 0}`, 'merit'],
+      ['残りHP', `${next.hp} / ${delveMaxHp(next)}`, 'heart'],
+    ],
+    notes: [clearedMoneyNote(next.money, lordMoney(next), cleared.money - total, 0, '奈落の王')],
+    bounty: total,
+    hp: next.hp,
+    maxHp: delveMaxHp(next),
+    line: dline('abyssCleared', AL.CLEARED),
+    // 先に結果（賞金・称号・石碑の知らせ）を見せ、そのあとで奈落の底のイベントへ（最後のルートコーズのあとのエンディングと同じ順）
+    buttons: [['event', 'つづきを見る', '', () => showAbyssEvent(() => guild('奈落の大迷宮を踏破したんですね……！ ギルドじゅう、その話でもちきりですよ。'))]],
   });
 }
 
@@ -198,7 +287,7 @@ export function dungeonGate(said?: GoddessLine) {
   const base = said ?? (open ? dline('gate', DL.GATE_OPEN) : dline('gateFirst', DL.GATE_FIRST));
   const line: GoddessLine = short ? ['お金が足りないみたい……。準備か誓約を減らそう。', 'worry'] : base;
   render('delve', `
-    ${dimBg(DUNGEON_PLACE_BG.gate)}
+    ${dimBg(DUNGEON_PLACE.at.gate)}
     ${center(`<div class="window m-card m-result-card m-delve m-gate">
       <h2>忘れられた地下迷宮</h2>
       ${stone}
@@ -220,7 +309,7 @@ export function dungeonGate(said?: GoddessLine) {
       delveVowPick = toggled(delveVowPick, v);
       dungeonGate(base);
     },
-    stone: () => openStone(),
+    stone: () => openStone(false),
     back: () => worldMap('dungeon'),
     go: () => {
       const got = prepareDelve(save, vows, preps);
@@ -234,25 +323,112 @@ export function dungeonGate(said?: GoddessLine) {
     },
   });
 }
+/**
+ * 奈落の大迷宮の入口：奈落の石碑を見て、準備を買って潜る（誓約は無い）。
+ * 主を倒したところで中断した潜りがあれば、続きから潜るか、やめて預かりの賞金を受け取るかを選ぶ（新しく潜るのは、やめてから）
+ */
+export function abyssGate(said?: GoddessLine) {
+  // 奈落の背景は、入口に来てから読んでおく（開いていない人には要らない）
+  for (const name of [ABYSS_PLACE.bg, ...Object.values(ABYSS_PLACE.at)]) new Image().src = asset(name);
+  const paused = save.abyssPause;
+  const preps = paused ? [] : PREP_IDS.filter(p => prepPick.includes(p));
+  const cost = gateCost([], preps);
+  const short = cost > save.money;
+  const mine = abyssStoneRows().find(x => x.member.me);
+  const stone = `<button class="m-stone-open" data-act="stone"><img src="${asset('dungeon/stone_tablet.webp')}" alt=""><span><b>奈落の石碑</b>${
+    mine?.member.abyss ? `<small>キミは ${mine.no}位（${abyssRecord(mine.member)}）</small>` : ''}</span><i>見る ▶</i></button>`;
+  const firstVisit = save.tally.abyssBest === 0 && !paused;
+  const base = said ?? (paused ? dline('abyssGatePaused', AL.GATE_PAUSED)(paused.floor) : firstVisit ? dline('abyssGateFirst', AL.GATE_FIRST) : dline('abyssGate', AL.GATE));
+  const line: GoddessLine = short ? ['お金が足りないみたい……。準備を減らそう。', 'worry'] : base;
+  const body = paused
+    ? `<div class="m-result">${statList([['中断した所', `地下${paused.floor}階の手前`], ['HP', `${paused.hp} / ${delveMaxHp(paused)}`, 'heart'], ['預かりの賞金', gold(paused.money), 'coin']], true)}</div>
+      ${relicList(paused)}
+      <div class="m-gate-foot m-gate-paused">
+        <div class="m-accept-buttons">${btn('back', '地図へ戻る', 'big-button sub')}${btn('quit', 'やめて帰る', 'big-button sub')}${btn('resume', '続きから潜る', 'big-button', 'data-focus')}</div>
+      </div>`
+    : `<div class="m-vows m-preps">
+        <div class="m-vows-head">準備</div>
+        <div class="m-vow-list">${PREP_IDS.map(p => `<button class="m-vow${preps.includes(p) ? ' on' : ''}" data-act="prep" data-prep="${p}" aria-pressed="${preps.includes(p)}"><b>${PREPS[p].name}</b><small>${PREPS[p].note}（${gold(PREPS[p].price)}）</small></button>`).join('')}</div>
+      </div>
+      ${firstVisit ? '<p class="m-note">50階まで。10階ごとの主を倒すとHPが全回復し、そこで中断できる</p>' : ''}
+      <div class="m-gate-foot">
+        <p class="m-gate-cost${short ? ' short' : ''}">支払い ${gold(cost)}<span>所持金 ${gold(save.money)}</span></p>
+        <div class="m-accept-buttons">${btn('back', '地図へ戻る', 'big-button sub')}${btn('go', '出発する', 'big-button', short ? 'disabled' : 'data-focus')}</div>
+      </div>`;
+  render('delve', `
+    ${dimBg(ABYSS_PLACE.at.gate)}
+    ${center(`<div class="window m-card m-result-card m-delve m-gate">
+      <h2>奈落の大迷宮</h2>
+      ${stone}
+      ${body}
+    </div>`, 'm-tall')}
+    ${talk(...line)}`, {
+    prep: el => {
+      prepPick = toggled(prepPick, el.dataset.prep as PrepId);
+      abyssGate(base);
+    },
+    stone: () => openStone(true),
+    back: () => worldMap('abyss'),
+    go: () => {
+      const got = prepareDelve(save, [], preps, true);
+      if (!got) return;
+      persist(got.save);
+      prepPick = [];
+      if (preps.includes('relic')) return relicPick(got.delve, relicChoices(got.delve, Math.random, ELITE_RELICS), 'start');
+      void floorBattle(got.delve);
+    },
+    resume: () => {
+      const got = resumeAbyss(save);
+      if (!got) return;
+      persist(got.save);
+      delveBetween(got.delve, dline('abyssResumed', AL.GATE_PAUSED)(got.delve.floor));
+    },
+    quit: () => confirmQuit(),
+  });
+}
+
+/** 中断した潜りをやめるか確かめる（やめると、次はまた地下1階から） */
+function confirmQuit() {
+  const paused = save.abyssPause;
+  if (!paused) return abyssGate();
+  const paid = delvePayout(paused);
+  pauseScreen('delve', {
+    bg: ABYSS_PLACE.at.gate,
+    head: 'この潜りをやめる？',
+    stats: [['中断した所', `地下${paused.floor}階の手前`], ['受け取る賞金', gold(paid), 'coin']],
+    note: `やめると、次はまた地下1階から${paused.borrowed ? '（技術的負債で借りた分は、預かりの賞金から返す）' : ''}`,
+    line: ['やめるの？ ……ここまでの記録は、石碑にちゃんと残るよ。', 'worry'],
+    // 取り返しのつかない方を右（押しやすい・はじめに選ばれている位置）に置かない
+    buttons: [
+      ['quit', 'やめて帰る', 'sub', () => {
+        persist(leavePause(save));
+        guild(`おかえりなさい！ 奈落の大迷宮は地下${paused.floor - 1}階まで降りたんですね。${paid ? `${gold(paid)}、たしかに受け取りました。` : ''}`);
+      }],
+      ['keep', 'やめない', '', () => abyssGate()],
+    ],
+  });
+}
+
 /** 石碑に刻む人数（その外なら、区切りの下に自分） */
 const STONE_LIMIT = 10;
 
-/** 踏破者の石碑を、石の板の窓で開く。閉じるボタン・Esc・外側を押すと閉じる */
-function openStone() {
-  const rows = stoneRows();
+/** 石碑を、石の板の窓で開く（踏破者の石碑か、奈落の石碑）。閉じるボタン・Esc・外側を押すと閉じる */
+function openStone(abyss: boolean) {
+  const rows = abyss ? abyssStoneRows() : stoneRows();
   const view = rosterTop(rows.map(x => x.member), STONE_LIMIT);
+  const record = abyss ? abyssRecord : dungeonRecord;
   const row = ({ no, member: x }: { no: number; member: Member }) =>
-    `<li class="${x.me ? 'me' : ''}"><span>${no}</span><b>${x.me ? `${nameOf()}（キミ）` : esc(x.name)}</b><small>${dungeonRecord(x)}</small></li>`;
+    `<li class="${x.me ? 'me' : ''}"><span>${no}</span><b>${x.me ? `${nameOf()}（キミ）` : esc(x.name)}</b><small>${record(x)}</small></li>`;
   const pop = document.createElement('div');
   pop.className = `m-stonepop${FX ? '' : ' still'}`;
   // 石の板の絵は CSS の変数で渡すので、絶対の URL にする（相対のままだと、ビルドした版では CSS ファイルの場所から数えられて、絵が出なかった）
   pop.innerHTML = `
     <div class="m-stonepop-shade" data-stone="close"></div>
-    <div class="m-stonepop-tablet" role="dialog" aria-label="踏破者の石碑" style="--stone: url('${new URL(asset('dungeon/stone_tablet.webp'), document.baseURI).href}')">
-      <h2>踏破者の石碑</h2>
-      <p class="m-stonepop-rule">誓約が多いほど上。同じなら、迷宮の主を早く倒した人が上</p>
+    <div class="m-stonepop-tablet" role="dialog" aria-label="${abyss ? '奈落の石碑' : '踏破者の石碑'}" style="--stone: url('${new URL(asset('dungeon/stone_tablet.webp'), document.baseURI).href}')">
+      <h2>${abyss ? '奈落の石碑' : '踏破者の石碑'}</h2>
+      <p class="m-stonepop-rule">${abyss ? '深く降りた人ほど上。同じ階なら、先に着いた人が上' : '誓約が多いほど上。同じなら、迷宮の主を早く倒した人が上'}</p>
       <ol>${view.top.map(row).join('')}${view.me ? `${view.gap ? '<li class="gap" aria-hidden="true">⋮</li>' : ''}${row(view.me)}` : ''}</ol>
-      ${save.tally.dungeonLordQ ? '' : '<p class="m-stonepop-note">踏破すると、ここにキミの名前が刻まれる</p>'}
+      ${(abyss ? save.tally.abyssBest : save.tally.dungeonLordQ) ? '' : `<p class="m-stonepop-note">${abyss ? '1階でも倒すと' : '踏破すると'}、ここにキミの名前が刻まれる</p>`}
       <button class="big-button" data-stone="close">閉じる</button>
     </div>`;
   const back = document.activeElement as HTMLElement | null;
@@ -302,8 +478,8 @@ function delveNotes(d: Delve): string {
 }
 
 /** 踏破したときの賞金の内訳：預かりの賞金＋迷宮の主の賞金−技術的負債の返済＋誓約の賭け金 */
-const clearedMoneyNote = (kept: number, lord: number, repaid: number, stake: number) =>
-  `賞金の内訳<br>預かり ${gold(kept)} ＋ 迷宮の主 ${gold(lord)}${repaid ? `<br>− 技術的負債の返済 ${gold(repaid)}` : ''}${stake ? `<br>＋ 賭け金が倍で ${gold(stake)}` : ''}`;
+const clearedMoneyNote = (kept: number, lord: number, repaid: number, stake: number, lordLabel = '迷宮の主') =>
+  `賞金の内訳<br>預かり ${gold(kept)} ＋ ${lordLabel} ${gold(lord)}${repaid ? `<br>− 技術的負債の返済 ${gold(repaid)}` : ''}${stake ? `<br>＋ 賭け金が倍で ${gold(stake)}` : ''}`;
 
 /** 技術的負債で借りた分を返したことの知らせ（結果の画面）。借りていなければ空 */
 const repaidNote = (d: Delve): string[] => {
@@ -316,12 +492,13 @@ export function delveBetween(d: Delve, line: GoddessLine) {
   // 出てすぐは押しを止める。ごほうび・部屋の中（休む・店を出る・イベントの2択）と階のあいだは同じ画面か幕が短く、
   // 二度目の押しが同じ場所の扉に当たり、扉を選ぶ画面を見ないまま部屋へ入った（42・43回目のプレイテスト）
   holdClicks();
-  const lordNext = d.floor >= DUNGEON_FLOORS;
+  const lordNext = isLordFloor(d);
+  const place = delvePlace(d);
   // 迷宮の主の手前では、休憩所で1回だけ回復する（読み込み直しや応急手当で描き直しても、2回は効かない）
   const here: Delve = lordNext ? restBeforeLord(d) : { ...d, ...doorsFor(d) };
   // 迷宮の主の手前に着いたときは、休憩所で回復したあとのHPを言う台詞にする（前の階の台詞のままだと、回復前の数字やお金の話になっていた）
   if (lordNext && !d.lordRested) {
-    line = dline('lordFront', DL.LORD_FRONT)(here.hp);
+    line = d.abyss ? dline('abyssLordFront', AL.LORD_FRONT)(here.hp, here.floor) : dline('lordFront', DL.LORD_FRONT)(here.hp);
     playSe('heal');
   }
   storeJourney({ kind: 'dungeon', step: 'between', delve: here });
@@ -333,24 +510,26 @@ export function delveBetween(d: Delve, line: GoddessLine) {
   const fresh = unseenNotes(save, [...doors.map(r => `room:${r}`), 'delve-risk']);
   persist(seeNotes(save, fresh));
   // 扉は、開いた扉の向こうに部屋の中身が見える絵のカードにする（小さな印と文字だけでは、選ぶ楽しさが無かった）
-  const door = (r: Room, i: number) => `<button class="m-door" data-act="door${i}" data-room="${r}"><img class="m-door-art" src="${asset(ROOMS[r].door)}" alt=""><span><b>${ROOMS[r].name}</b>${fresh.includes(`room:${r}`) ? `<small>${ROOMS[r].note}</small>` : ''}</span></button>`;
+  // 奈落は、主を倒したすぐあと（区切りのはじめ）だけ中断できる（1〜2時間の潜りのあいだ、ほかの場所で遊べるように）
+  const canPause = !!here.abyss && here.floor > 1 && (here.floor - 1) % LORD_EVERY === 0;
+  const door = (r: Room, i: number) => `<button class="m-door" data-act="door${i}" data-room="${r}"><img class="m-door-art" src="${asset(doorArt(here, r))}" alt=""><span><b>${ROOMS[r].name}</b>${fresh.includes(`room:${r}`) ? `<small>${ROOMS[r].note}</small>` : ''}</span></button>`;
   render('delve', `
-    ${dimBg(lordNext ? DUNGEON_PLACE_BG.rest : DUNGEON_BG)}
+    ${dimBg(lordNext ? place.at.rest : place.bg)}
     ${center(`<div class="window m-card m-result-card m-delve">
       <h2>地下${here.floor - 1}階 → 地下${here.floor}階</h2>
       <div class="m-delve-cols${lordNext ? ' lord' : ''}">
         <div class="m-delve-info">
-          ${lordNext ? '' : routePath(here.floor - 1, DUNGEON_FLOORS, `【ボス】${DUNGEON_LORD.name}`, `地下${DUNGEON_FLOORS}階`)}
+          ${lordNext ? '' : sectionPath(here)}
           <div class="m-result">${statList([['HP', `${here.hp} / ${max}`, 'heart'], ['預かりの賞金', gold(here.money), 'coin']])}</div>
           ${relicList(here)}
           ${delveNotes(here)}
         </div>
         ${lordNext
-          ? `<div class="m-delve-pick"><p class="m-note m-lord-rest">迷宮の主の手前の休憩所で、ひと息ついた（HP +${LORD_REST}。最大HPまで）</p>${routePath(here.floor - 1, DUNGEON_FLOORS, `【ボス】${DUNGEON_LORD.name}`)}</div>`
+          ? `<div class="m-delve-pick"><p class="m-note m-lord-rest">${d.abyss ? '主' : '迷宮の主'}の手前の休憩所で、ひと息ついた（HP +${LORD_REST}。最大HPまで）</p>${sectionPath(here, '次の相手')}</div>`
           : `<div class="m-delve-pick"><p class="m-door-head">地下${here.floor}階：進む扉を選ぶ</p><div class="m-doors">${doors.map(door).join('')}</div>${here.ahead ? `<p class="m-ahead">迷宮の地図：地下${here.floor + 1}階の扉は ${here.ahead.map(r => `<b>${ROOMS[r].name}</b>`).join('・')}</p>` : ''}</div>`}
         <div class="m-delve-act">
           <p class="m-note m-delve-note">${fresh.includes('delve-risk') ? '倒れると預かりの賞金はなくなる。帰れば受け取れる（次はまた地下1階から）' : '倒れると預かりの賞金を失う'}</p>
-          <div class="m-accept-buttons">${canAid ? btn('aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, 'm-tool-btn') : ''}${btn('home', '地上へ帰る', 'big-button sub')}${lordNext ? btn('down', '迷宮の主に挑む', 'big-button', 'data-focus') : ''}</div>
+          <div class="m-accept-buttons">${canAid ? btn('aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, 'm-tool-btn') : ''}${canPause ? btn('pause', '中断してギルドへ', 'big-button sub') : ''}${btn('home', '地上へ帰る', 'big-button sub')}${lordNext ? btn('down', d.abyss ? '主に挑む' : '迷宮の主に挑む', 'big-button', 'data-focus') : ''}</div>
         </div>
       </div>
     </div>`, 'm-tall')}
@@ -361,12 +540,20 @@ export function delveBetween(d: Delve, line: GoddessLine) {
       delveBetween({ ...here, hp }, line);
       void healPop(here.hp, hp);
     },
+    // 中断：続きは地図の入口から。石碑の記録が塗りかわっていたら、ここで知らせ、次の知らせはここからの差で出す
+    pause: () => {
+      abyssStonePop(here);
+      persist(pauseAbyss(save, { ...here, from: save.tally.abyssBest, fromAt: save.tally.abyssAt }));
+      clearJourney();
+      guild(AL.PAUSED_GUILD(here.floor));
+    },
     home: () => {
       persist(bankDelve(save, here));
+      abyssStonePop(here);
       clearJourney();
       const paid = delvePayout(here);
       const repaid = here.money - paid;
-      guild(`おかえりなさい！ 地下${here.floor - 1}階まで降りたんですね。${repaid ? `借りていた ${gold(repaid)} はお返ししておきました。` : ''}${paid ? `${gold(paid)}、たしかに受け取りました。` : ''}`);
+      guild(`おかえりなさい！ ${here.abyss ? '奈落の' : ''}地下${here.floor - 1}階まで降りたんですね。${repaid ? `借りていた ${gold(repaid)} はお返ししておきました。` : ''}${paid ? `${gold(paid)}、たしかに受け取りました。` : ''}`);
     },
     down: () => void floorBattle(here),
     door0: () => goRoom(openRoom(here, doors[0])),
@@ -399,7 +586,8 @@ export function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward
   const first = unseenNotes(save, ['relic']).length > 0;
   persist(seeNotes(save, ['relic']));
   // 女神は、並んだ遺物・持っている遺物との組み合わせ・HP・主までの近さに反応しておしゃべりする（「どれにする？」だけでは面白みがなかった）
-  const said = DL.relicTalk({ offers, held: d.relics ?? [], hp: d.hp, maxHp: delveMaxHp(d), floor: d.floor, first, dark: !!d.vows?.includes('dark') });
+  // 「主が近い」の話は、区切りの中の階で決める（奈落は10階ごとに主がいるので、深い階で毎回「主はもうすぐ」と言わないように）
+  const said = DL.relicTalk({ offers, held: d.relics ?? [], hp: d.hp, maxHp: delveMaxHp(d), floor: ((d.floor - 1) % LORD_EVERY) + 1, first, dark: !!d.vows?.includes('dark') });
   const chat: GoddessLine = said.kind === 'first' ? DL.RELIC_FIRST[0]
     : said.kind === 'pair' ? dline(`relicPair.${said.pair.join('-')}`, DL.RELIC_PAIRS.find(p => p.pair === said.pair)!.lines)
     : said.kind === 'low' ? dline('relicLow', DL.RELIC_LOW_HP)
@@ -407,7 +595,7 @@ export function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward
     : said.kind === 'relic' ? dline(`relicTalk.${said.relic}`, DL.RELIC_TALK[said.relic])
     : dline('relicChat', DL.RELIC_CHAT);
   render('relic', `
-    ${dimBg(DUNGEON_BG)}
+    ${dimBg(delvePlace(d).bg)}
     ${center(`<div class="window m-card m-result-card m-relic-pick">
       <h2>遺物を1つ選ぶ</h2>
       ${first ? '<p class="m-note">遺物は、この潜りのあいだだけ効く</p>' : ''}
@@ -423,7 +611,7 @@ export function rewardScreen(d: Delve, line: GoddessLine) {
   holdClicks();
   storeJourney({ kind: 'dungeon', step: 'reward', delve: d });
   pauseScreen('delve', {
-    bg: DUNGEON_BG,
+    bg: delvePlace(d).bg,
     head: `地下${d.floor - 1}階 突破！`,
     stats: [['HP', `${d.hp} / ${delveMaxHp(d)}`, 'heart'], ['預かりの賞金', gold(d.money), 'coin']],
     note: rewardOptions(save).includes('item') ? '倒した階のごほうびを1つ選ぶ' : FULL_SLOTS.replace('<br>', ''),

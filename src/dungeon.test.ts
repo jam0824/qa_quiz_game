@@ -13,6 +13,7 @@ import {
   sectionOf, retryQuestion, PREPS, FOOD_HP, VOW_STAKE, prepareDelve, doorsFor, noteClear,
   acceptReview, REVIEW_HP, outageResult, outageMoney, quarantine, FLAKY_SECONDS,
   ABYSS_FLOORS, LORD_EVERY, startAbyss, lastFloor, isLordFloor, abyssConfig, delveConfig,
+  noteDepth, abyssOpen, pauseAbyss, resumeAbyss, leavePause, lordOf, ABYSS_LORDS, DUNGEON_LORD, clearTitles,
 } from './dungeon';
 
 describe('地下迷宮の階', () => {
@@ -642,5 +643,75 @@ describe('深い迷宮（50階。10階ごとに主）', () => {
   it('次が主の階なら、地図があっても先の扉を見せない', () => {
     expect(doorsFor(at(19, { mapped: true })).ahead).toBeUndefined();
     expect(doorsFor(at(17, { mapped: true })).ahead).toBeDefined();
+  });
+});
+describe('奈落の大迷宮：開く条件・記録・中断・主・称号', () => {
+  const at = (floor: number, extra: Partial<ReturnType<typeof startAbyss>> = {}) => ({ ...startAbyss(), floor, ...extra });
+
+  it('10階の迷宮を踏破すると開く', () => {
+    const s = newSave('t');
+    expect(abyssOpen(s)).toBe(false);
+    expect(abyssOpen({ ...s, tally: { ...s.tally, dungeonBest: 9 } })).toBe(false);
+    expect(abyssOpen({ ...s, tally: { ...s.tally, dungeonBest: 10 } })).toBe(true);
+  });
+
+  it('奈落で降りた階は、10階の迷宮とは別に、いちばん深い階と着いた時刻を記録する', () => {
+    const s = newSave('t');
+    const d1 = noteDepth(s, at(24), 1000);
+    expect(d1.tally.abyssBest).toBe(23);
+    expect(d1.tally.abyssAt).toBe(1000);
+    expect(d1.tally.dungeonBest).toBe(0);
+    // 浅い階や同じ階では塗りかえない（先に着いた人が上なので、時刻も残す）
+    expect(noteDepth(d1, at(24), 2000).tally.abyssAt).toBe(1000);
+    expect(noteDepth(d1, at(12), 2000).tally.abyssBest).toBe(23);
+    expect(noteDepth(d1, at(30), 3000).tally).toMatchObject({ abyssBest: 29, abyssAt: 3000 });
+  });
+
+  it('10階の迷宮の記録は今までどおり', () => {
+    expect(noteDepth(newSave('t'), { ...startDelve(), floor: 7 }).tally).toMatchObject({ dungeonBest: 6, abyssBest: 0 });
+  });
+
+  it('主を倒したところで中断し、あとで同じ所から続ける', () => {
+    const d = at(21, { hp: 120, maxHp: 130, money: 340, relics: ['log'] });
+    const paused = pauseAbyss(newSave('t'), d);
+    expect(paused.abyssPause).toEqual(d);
+    const back = resumeAbyss(paused)!;
+    expect(back.delve).toEqual(d);
+    expect(back.save.abyssPause).toBeUndefined();
+    expect(resumeAbyss(newSave('t'))).toBeNull();
+  });
+
+  it('中断した潜りをやめると、預かりの賞金を受け取って記録を消す', () => {
+    const s = pauseAbyss({ ...newSave('t'), money: 50 }, at(31, { money: 300, borrowed: 100 }));
+    const left = leavePause(s);
+    expect(left.money).toBe(50 + 200);
+    expect(left.abyssPause).toBeUndefined();
+    expect(left.tally.abyssBest).toBe(30);
+  });
+
+  it('主は10階ごとに5体。10階の迷宮の主は今までどおり', () => {
+    expect(ABYSS_LORDS).toHaveLength(5);
+    expect(new Set(ABYSS_LORDS.map(l => l.name)).size).toBe(5);
+    expect(lordOf(at(20))).toBe(ABYSS_LORDS[1]);
+    expect(lordOf(at(50))).toBe(ABYSS_LORDS[4]);
+    expect(lordOf({ ...startDelve(), floor: 10 })).toBe(DUNGEON_LORD);
+  });
+
+  it('奈落の入口：準備は10階の迷宮と同じく買え、誓約は立てない。出発したときの最深の記録を覚える', () => {
+    const s = { ...newSave('t'), money: 500, tally: { ...newSave('t').tally, abyssBest: 17 } };
+    const got = prepareDelve(s, ['pain'], ['food', 'map'], true)!;
+    expect(got.delve).toMatchObject({ abyss: true, floor: 1, mapped: true, maxHp: MAX_HP + FOOD_HP, from: 17 });
+    expect(got.delve.vows).toBeUndefined();
+    expect(got.delve.stake).toBeUndefined();
+    expect(got.save.money).toBe(500 - PREPS.food.price - PREPS.map.price);
+  });
+
+  it('称号：奈落を50階まで倒すと五十階の覇者、10階の迷宮を誓約5つで踏破すると誓約の覇者', () => {
+    expect(clearTitles(at(51))).toEqual(['abyss-king']);
+    expect(clearTitles(at(50))).toEqual([]);
+    const all = ['quick', 'dark', 'blind', 'pain', 'tough'] as const;
+    expect(clearTitles({ ...startDelve([...all]), floor: 11 })).toEqual(['vow-master']);
+    expect(clearTitles({ ...startDelve(['pain']), floor: 11 })).toEqual([]);
+    expect(clearTitles({ ...startDelve([...all]), floor: 10 })).toEqual([]);
   });
 });

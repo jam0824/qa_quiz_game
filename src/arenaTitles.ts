@@ -3,6 +3,7 @@
 import type { ArenaRecord, LeagueId, Outcome } from './arena';
 import { ROOT_IDS } from './arena';
 import type { GenreId } from './questions';
+import { asset, esc } from './html';
 
 /** 札の格：上ほど珍しい（称号の札の絵を替える） */
 export type Tier = 'bronze' | 'silver' | 'gold' | 'rainbow';
@@ -15,8 +16,8 @@ export type Title = {
   /** 取るまで名前も条件も伏せる */
   hidden?: boolean;
   /** 種類（一覧の見出し） */
-  group: 'league' | 'guardian' | 'feat' | 'sage' | 'hidden';
-  /** 記録（大会のあと）と大会の結果で、取れるか。大会の外で確かめるときは outcome が null */
+  group: 'league' | 'guardian' | 'feat' | 'sage' | 'delve' | 'hidden';
+  /** 記録（大会のあと）と大会の結果で、取れるか。大会の外で確かめるときは outcome が null。迷宮の称号は迷宮で渡す（arena.ts の grantTitles）ので、ここでは取れない */
   check: (r: ArenaRecord, o: Outcome | null) => boolean;
   /** 数を積み上げる称号の、いまの数と要る数（一覧に「あと N」を出す。隠しの称号には付けない） */
   progress?: (r: ArenaRecord) => [now: number, need: number];
@@ -76,6 +77,9 @@ const RAW = {
   entries100: { name: '不滅のデーモン', how: '大会に100回出る', tier: 'gold', group: 'feat', ...counted(100, r => r.entries) },
   'shift-left': { name: 'シフトレフト', how: '正解した人の中でいちばん速かった問題が、合わせて30問になる', tier: 'gold', group: 'feat', ...counted(30, r => r.fastest) },
   ...sageTitles,
+  // 迷宮の称号（2026-12-11）：10階の迷宮は誓約で難しさを、奈落の大迷宮は深さを競うので、対の名前にする。虹は五十階の覇者に取っておく
+  'vow-master': { name: '誓約の覇者', how: '忘れられた地下迷宮を、誓約を5つ立てて踏破する', tier: 'gold', group: 'delve', check: () => false },
+  'abyss-king': { name: '五十階の覇者', how: '奈落の大迷宮を、地下50階まで踏破する', tier: 'rainbow', group: 'delve', check: () => false },
   mukan: { name: '無冠の帝王', how: '準優勝を5回', tier: 'rainbow', group: 'hidden', hidden: true, check: r => r.runnerUps >= 5 },
   dr: { name: 'ディザスタリカバリ', how: '予選の最初の3問をまちがえてから優勝する', tier: 'rainbow', group: 'hidden', hidden: true, check: (_, o) => won(o) && o!.earlyMiss },
   shinsoku: { name: '神速', how: '全問正解で、しかも全問でいちばん速く正解して優勝する', tier: 'rainbow', group: 'hidden', hidden: true, check: (_, o) => won(o) && o!.perfect && o!.allFastest },
@@ -92,6 +96,7 @@ export const TITLE_GROUPS: { group: Title['group']; label: string }[] = [
   { group: 'guardian', label: '現役の王者' },
   { group: 'feat', label: 'やりとげたこと' },
   { group: 'sage', label: '分野' },
+  { group: 'delve', label: '迷宮' },
   { group: 'hidden', label: '隠し' },
 ];
 
@@ -120,6 +125,16 @@ export function notable(earned: TitleId[]): TitleId[] {
 const TIER_RANK: Record<Tier, number> = { rainbow: 0, gold: 1, silver: 2, bronze: 3 };
 /** 共有の絵に載せる順：珍しい札（虹 → 金 → 銀 → 銅）から。同じ格なら取った順（共有の絵で虹の称号が「ほか N個」に隠れていた。26回目） */
 export const showcase = (ids: TitleId[]): TitleId[] => [...ids].sort((a, b) => TIER_RANK[TITLES[a].tier] - TIER_RANK[TITLES[b].tier]);
+
+/** 称号の札の絵（格ごと） */
+export const PLATES: Record<Tier, string> = { bronze: 'arena/plate_bronze.webp', silver: 'arena/plate_silver.webp', gold: 'arena/plate_gold.webp', rainbow: 'arena/plate_rainbow.webp' };
+/** 称号の札（絵の上に名前の字を重ねる。闘技場の画面と、迷宮で称号を取ったときの知らせで使う） */
+export const plate = (id: TitleId, cls = '') => {
+  const t = TITLES[id];
+  // 字の数（--len）で字の大きさを決め、長い名前（「ディザスタリカバリ」など）も札の中に収める
+  // 札の絵は CSS の変数で渡すので、絶対の URL にする（相対のままだと、ビルドした版では CSS ファイルの場所から数えられて、絵が出ない）
+  return `<span class="a-plate t-${t.tier} ${cls}" style="--plate: url('${new URL(asset(PLATES[t.tier]), document.baseURI).href}'); --len: ${[...t.name].length}"><span>${esc(t.name)}</span></span>`;
+};
 
 /** その称号を名乗れるか（持っている称号だけ） */
 export const wearable = (r: ArenaRecord, id: TitleId): boolean => r.titles.includes(id);

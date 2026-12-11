@@ -3,7 +3,7 @@ import { asset, esc } from './html';
 import { CARDS } from './cards';
 import { GODDESS_STANDS, UI_ART } from './uiArt';
 import type { Mood } from './goddess';
-import { debugBosses, normalEnding, staffRoll, trueEnding, type EndingStep, type Picture, type Prevention } from './ending';
+import { abyssEvent, debugBosses, normalEnding, staffRoll, trueEnding, type EndingStep, type Picture, type Prevention } from './ending';
 import { screen, save, persist, cardPops } from './app';
 import { storeJourney, clearJourney } from './journey';
 import { toSaved, type Pop } from './popStore';
@@ -194,6 +194,13 @@ export function firstEnding(pops: Pop[], from = 0) {
     cardPops.push(...pops);
     guild(AFTER_ENDING_LINE, true);
   }, from, keep);
+}
+
+/** 奈落の大迷宮の底のイベント（踏破の結果の「つづきを見る」から）。見終えたら done へ */
+export function showAbyssEvent(done: () => void) {
+  const steps = abyssEvent(playerName());
+  preloadCgs(steps);
+  endingStep({ steps, done });
 }
 
 /**

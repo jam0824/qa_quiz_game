@@ -148,3 +148,23 @@ describe('ギルド名簿の「迷宮」（踏破の記録）', () => {
     expect(Math.max(...cleared.map(o => o.dungeon!.vows))).toBeLessThan(5);
   });
 });
+describe('奈落の大迷宮の石碑（いちばん深く倒した階）', () => {
+  const rec = (name: string, best: number, at: number, mine = false): Member => ({ ...npc(name, 1000, 10), me: mine, abyss: { best, at } });
+
+  it('奈落に潜った人だけを、深い順、同じ階なら先に着いた人を上に並べる（踏破しなくても載る）', () => {
+    const rows = rosterRows('abyss', [rec('甲', 23, 500), rec('乙', 50, 900), rec('丙', 23, 100), npc('丁', 9000, 90)], me(0, 0), TOTAL);
+    expect(names(rows)).toEqual(['乙', '丙', '甲']);
+  });
+
+  it('自分も入れる（同じ階・同じ時刻なら、ほかの転生者を先に）', () => {
+    const rows = rosterRows('abyss', [rec('甲', 12, 5)], rec('あなた', 12, 5, true), TOTAL);
+    expect(names(rows)).toEqual(['甲', 'あなた']);
+  });
+
+  it('ほかの転生者は10階の迷宮を踏破した人だけが奈落に潜っていて、いちばん深くても踏破していない（慣れた人が抜ける）', () => {
+    const deep = OTHERS.filter(o => o.abyss);
+    expect(deep.length).toBeGreaterThanOrEqual(5);
+    expect(deep.every(o => o.dungeon)).toBe(true);
+    expect(Math.max(...deep.map(o => o.abyss!.best))).toBeLessThan(40);
+  });
+});

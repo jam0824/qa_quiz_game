@@ -7,10 +7,11 @@ import { RELICS } from './dungeon';
 import { ITEMS } from './items';
 import { pickLine, qline } from './lines';
 import * as QL from './questLines';
-import { screen, cardPops, type CardPop, game, FX, type NewsPop, type ThingPop, type StonePop, type ExamPop } from './app';
+import { screen, cardPops, type CardPop, game, FX, type NewsPop, type ThingPop, type StonePop, type BadgePop, type ExamPop } from './app';
 import { TIMING_LABEL, rankEmblem, face, NO } from './parts';
 import { holdClicks, HOLD_MS } from './screen';
 import { keepPops } from './popStore';
+import { TITLES, plate } from './arenaTitles';
 /** 演出ありで、知らせの OK が出始めるまで（screens.css の .m-gotpop .big-button の m-gotpop-up .4s .65s）。それより前は押せても見えていない */
 const OK_SHOWN_MS = 750;
 
@@ -33,7 +34,7 @@ export async function showCardPops() {
       keepPops(cardPops);
       const p = cardPops.shift()!;
       const more = cardPops.length > 0;
-      await ('news' in p ? newsPop(p, more) : 'exam' in p ? examPop(p, more) : 'got' in p ? thingPop(p, more) : 'stone' in p ? stonePop(p, more) : cardPop(p, more));
+      await ('news' in p ? newsPop(p, more) : 'exam' in p ? examPop(p, more) : 'got' in p ? thingPop(p, more) : 'stone' in p ? stonePop(p, more) : 'badge' in p ? badgePop(p, more) : cardPop(p, more));
     }
   } finally {
     keepPops(cardPops);
@@ -155,12 +156,23 @@ function thingPop(p: ThingPop, more: boolean): Promise<void> {
 }
 
 /** 踏破者の石碑の記録が塗りかわった：石碑の絵と、新しい順位・記録（踏破の画面に記録の更新が出ず、石碑を見に行くまで分からなかった） */
-function stonePop({ stone, was, record }: StonePop, more: boolean): Promise<void> {
+function stonePop({ stone, was, record, abyss }: StonePop, more: boolean): Promise<void> {
   playSe('card');
-  const title = was === undefined ? '踏破者の石碑に、名前が刻まれた！' : '石碑の記録が塗りかわった！';
+  const title = was === undefined ? `${abyss ? '奈落の石碑' : '踏破者の石碑'}に、名前が刻まれた！` : '石碑の記録が塗りかわった！';
   return gotPop({
     cls: 'stone', label: title, pic: popImg('dungeon/stone_tablet.webp'),
     no: `${stone}位${was !== undefined && was !== stone ? `（${was}位から）` : ''}・${esc(record)}`, title, more,
+  });
+}
+
+/** 迷宮で闘技場の称号を手に入れたポップアップ。札の絵を光の中から出し、闘技場で名乗れることを言う */
+function badgePop({ badge }: BadgePop, more: boolean): Promise<void> {
+  playSe('examReady');
+  const t = TITLES[badge];
+  const title = `称号【${esc(t.name)}】を手に入れた！`;
+  return gotPop({
+    cls: 'badge', label: title, pic: plate(badge),
+    no: esc(t.how), title, below: popTalk('joy', '闘技場で、この称号を名乗れるよ！'), more,
   });
 }
 

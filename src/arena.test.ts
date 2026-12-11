@@ -4,7 +4,7 @@ import {
   scoreOf, limitOf, hasTie, npcAnswer, startTournament, markOf, roundRows, finalists, placing, settle, newArena, arenaOf,
   canEnter, entryFee, contestant, questionOf, recordPace, SHORT_NAMES, afterReload, seatGhosts, ghostAnswer, shortName, GHOST_SEATS,
   GHOST_FACES, ghostFaces, ghostsBeaten, ghostFeat, correctSummary, entranceAfterWait, related, demoteNote, seatShortNames, rowOrder,
-  type Tournament, type Mark, type ArenaRecord,
+  type Tournament, type Mark, type ArenaRecord, grantTitles,
 } from './arena';
 import { seededRng } from './shared/rng';
 import { TITLES, TITLE_IDS, titleOf, wearable, ROOT_COUNT, notable, showcase } from './arenaTitles';
@@ -480,9 +480,29 @@ describe('戦績', () => {
 });
 
 describe('称号', () => {
-  it('33個あり、名前がかぶらない', () => {
-    expect(TITLE_IDS).toHaveLength(33);
-    expect(new Set(TITLE_IDS.map(id => TITLES[id].name)).size).toBe(33);
+  it('35個あり、名前がかぶらない', () => {
+    expect(TITLE_IDS).toHaveLength(35);
+    expect(new Set(TITLE_IDS.map(id => TITLES[id].name)).size).toBe(35);
+  });
+
+  it('迷宮の称号：誓約の覇者（金）と五十階の覇者（虹）。大会では取れない', () => {
+    expect(TITLES['vow-master']).toMatchObject({ name: '誓約の覇者', tier: 'gold', group: 'delve' });
+    expect(TITLES['abyss-king']).toMatchObject({ name: '五十階の覇者', tier: 'rainbow', group: 'delve' });
+    expect(finish(newArena(), 'unit', 'win').earned).not.toEqual(expect.arrayContaining(['vow-master']));
+  });
+
+  it('迷宮で取った称号は、闘技場をまだ開いていなくても記録に入り、あとで名乗れる', () => {
+    const got = grantTitles({}, ['abyss-king']);
+    expect(got.got).toEqual(['abyss-king']);
+    expect(arenaOf(got.save).titles).toEqual(['abyss-king']);
+    expect(wearable(arenaOf(got.save), 'abyss-king')).toBe(true);
+  });
+
+  it('もう持っている称号は、もう一度は知らせない', () => {
+    const once = grantTitles({}, ['vow-master']).save;
+    const twice = grantTitles(once, ['vow-master']);
+    expect(twice.got).toEqual([]);
+    expect(arenaOf(twice.save).titles).toEqual(['vow-master']);
   });
 
   it('隠しの称号は3つ', () => {

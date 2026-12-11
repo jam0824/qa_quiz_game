@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS players (
   cards       INTEGER NOT NULL,
   vows        INTEGER,
   lord_q      INTEGER,
+  -- 奈落の大迷宮で倒したいちばん深い階と、そこに初めて着いた時刻（2026-12-11 に足した。前からある表には migrations/0002_abyss.sql で足す）
+  abyss_best  INTEGER,
+  abyss_at    INTEGER,
   stats       TEXT NOT NULL,
   league      TEXT,
   wearing     TEXT,

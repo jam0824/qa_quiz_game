@@ -7,7 +7,7 @@ import type { GenreId } from './questions';
 import { EXAM, runStages, newSave, applyBattle, MAX_HP, recordAnswers, countAnswers, applyExam, startRun, bankRun, MAIN_REGIONS, type KeyId } from './progress';
 import { CARDS, earnCards, type Card } from './cards';
 import { specialsOpen, takeNews } from './unlock';
-import { startDelve, winFloor, ROOM_IDS, relicChoices, ELITE_RELICS, type Delve, type DungeonEvent } from './dungeon';
+import { startDelve, startAbyss, pauseAbyss, winFloor, ROOM_IDS, relicChoices, ELITE_RELICS, type Delve, type DungeonEvent } from './dungeon';
 import { ITEMS, FIRST_AID_HP } from './items';
 import { refillGuildWanted } from './wanted';
 import { heardRouteTalk, seeNotes } from './lessons';
@@ -25,7 +25,7 @@ import { examConfirm, rankUp } from './examView';
 import { showEnding, showTrueEnding } from './endingView';
 import { shop, itemsView } from './shopView';
 import { wantedBoard, specialAccept, regionPop } from './wantedView';
-import { floorBattle, delveBetween, relicPick, dungeonGate } from './dungeonView';
+import { floorBattle, delveBetween, relicPick, dungeonGate, abyssGate, abyssLordWon, abyssCleared } from './dungeonView';
 import { goRoom, openRoom, roomQuiz } from './dungeonRoomsView';
 import { roster } from './rosterView';
 import { card, book } from './bookView';
@@ -74,6 +74,15 @@ export const DEV_JUMP: Record<string, () => void> = {
   relic: () => relicPick(debugDelve(), relicChoices(debugDelve(), Math.random, ELITE_RELICS), 'reward'),
   // 地下迷宮の入口（一度踏破したあと、誓約を選ぶ画面）
   gate: () => dungeonGate(),
+  // 奈落の大迷宮（?seed=end で10階の迷宮を踏破した記録を入れてから）：入口・1階・20階の主の手前・主を倒したあと（中断できる）・50階の手前・中断した潜りのある入口
+  'abyss-gate': () => abyssGate(), abyss: () => void floorBattle(startAbyss()),
+  'abyss-lord': () => delveBetween(winFloor({ ...debugDelve(), abyss: true, floor: 19, hp: 50 }, 50), ['（確認用）', 'explain']),
+  'abyss-after': () => delveBetween({ ...debugDelve(), abyss: true, floor: 21, hp: 100 }, ['（確認用）', 'joy']),
+  'abyss-final': () => delveBetween(winFloor({ ...debugDelve(), abyss: true, floor: 49, hp: 90 }, 90), ['（確認用）', 'explain']),
+  // 主を倒した結果（30階の主）と、50階の奈落の王を倒した踏破の結果（そこから奈落の底のイベントへ）
+  'abyss-won': () => abyssLordWon(fakeWin(5), { ...debugDelve(), abyss: true, floor: 31, hp: 130, maxHp: 130 }, save),
+  'abyss-clear': () => abyssCleared(fakeWin(7), { ...debugDelve(), abyss: true, floor: 51, hp: 90, hits: 120, answered: 131, earned: 2400, from: 34 }, save),
+  'abyss-paused': () => (persist(pauseAbyss(save, { ...debugDelve(), abyss: true, floor: 31, hp: 120, maxHp: 130, money: 460 })), abyssGate()),
   // 迷宮の主の手前（9階を突破して、休憩所で回復したところ）
   lord: () => delveBetween(winFloor({ ...debugDelve(), floor: 9, hp: 50 }, 50), ['次はいよいよ迷宮の主だよ！', 'explain']),
   special: () => specialAccept(specialsOpen(save)[0] ?? SPECIALS_FALLBACK()), trueending: () => showTrueEnding(true), license: () => license(),
@@ -102,6 +111,8 @@ export const DEV_JUMP: Record<string, () => void> = {
 };
 /** 部屋の確認用の潜り：地下4階・HP70・預かり200G・遺物1つ・この潜りでまちがえた問題2つ */
 const debugDelve = (): Delve => ({ floor: 4, hp: 70, money: 200, relics: ['harness'], missed: questionsFor('basic').slice(0, 2).map(q => q.id) });
+/** 勝った戦いの結果（確認用。answers は問題数だけ数える） */
+const fakeWin = (n: number) => ({ won: true, points: 60, answers: Array.from({ length: n }, (_, i) => ({ id: `x${i}`, correct: true })), hunted: [], state: { correctCount: n, answeredCount: n, maxCombo: n, maxStreak: n, playerHp: 90, config: DEFAULT_CONFIG } }) as unknown as Fought;
 const wonCheck = (next: number) => {
   const r = REGIONS[0];
   result({ won: true, points: 60, answers: [], hunted: [], state: { correctCount: 4, answeredCount: 5, maxCombo: 3, maxStreak: 3, playerHp: 70, config: DEFAULT_CONFIG } } as unknown as Fought, {

@@ -3,11 +3,12 @@
 // 記録は正しいのに、手に入れたカードや「港町への道が開いた！」の知らせが二度と出なかった（40・42・44回目のプレイテスト）
 import { CARDS } from './cards';
 import { writesFrozen } from './stale';
-import type { CardPop, NewsPop, ExamPop, ThingPop, StonePop } from './app';
+import type { CardPop, NewsPop, ExamPop, ThingPop, StonePop, BadgePop } from './app';
+import { TITLES } from './arenaTitles';
 
-export type Pop = CardPop | NewsPop | ExamPop | ThingPop | StonePop;
+export type Pop = CardPop | NewsPop | ExamPop | ThingPop | StonePop | BadgePop;
 /** 残す形：カードは番号だけにする（ほかはそのまま書ける値だけでできている） */
-export type SavedPop = (Omit<CardPop, 'card'> & { cardNo: number }) | NewsPop | ExamPop | ThingPop | StonePop;
+export type SavedPop = (Omit<CardPop, 'card'> & { cardNo: number }) | NewsPop | ExamPop | ThingPop | StonePop | BadgePop;
 
 const KEY = 'qa-isekai-quest/pops';
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -30,6 +31,7 @@ export function fromSaved(x: unknown): Pop | null {
     return { ...rest, card } as CardPop;
   }
   if (typeof x.news === 'string' || typeof x.exam === 'string' || typeof x.got === 'string' || typeof x.stone === 'number') return x as Pop;
+  if (typeof x.badge === 'string' && x.badge in TITLES) return x as Pop;
   return null;
 }
 

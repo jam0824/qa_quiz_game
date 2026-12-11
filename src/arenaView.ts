@@ -7,7 +7,7 @@ import {
   afterReload, arenaOf, canEnter, hasTie, contestant, entryFee, seatGhosts, seatShortNames, useGhosts, finalists, limitOf, markOf, placing, questionOf, roundRows, settle, startTournament,
   type ArenaRecord, type LeagueId, type Mark, type Tournament,
 } from './arena';
-import { TITLES, TITLE_GROUPS, TITLE_IDS, notable, showcase, type Tier, type TitleId } from './arenaTitles';
+import { TITLES, TITLE_GROUPS, TITLE_IDS, notable, showcase, PLATES, plate, type Tier, type TitleId } from './arenaTitles';
 import type { GhostData } from './shared/record';
 import * as AL from './arenaLines';
 import { wrapChunks } from './wordWrap';
@@ -32,7 +32,6 @@ import { wait, reducedMotion } from './effects';
 const tall = () => matchMedia(PORTRAIT).matches;
 const BG = { prelim: 'bg_arena', final: 'bg_arena_final' } as const;
 const bgFile = (which: keyof typeof BG, t = tall()) => `${BG[which]}_${t ? 'tall' : 'wide'}.webp`;
-const PLATES: Record<Tier, string> = { bronze: 'arena/plate_bronze.webp', silver: 'arena/plate_silver.webp', gold: 'arena/plate_gold.webp', rainbow: 'arena/plate_rainbow.webp' };
 const WORDS = {
   prelim: 'arena/word_prelim.webp', final: 'arena/word_final.webp', last: 'arena/word_last.webp', pass: 'arena/word_pass.webp', out: 'arena/word_out.webp',
   champion: 'arena/word_champion.webp', runnerup: 'arena/word_runnerup.webp', title: 'arena/word_title.webp', promote: 'arena/word_promote.webp',
@@ -80,13 +79,6 @@ const call = ([text, mood]: Line) => `
   <div class="m-bottom"><div class="window m-talk a-talk"><img class="m-goddess is-announcer" src="${asset(ANNOUNCER_FACES[mood])}" alt="${ANNOUNCER}"><div class="m-talk-body"><b class="a-announcer-name">${AL.ANNOUNCER_ROLE} ${ANNOUNCER}</b><p>${text}</p></div></div></div>`;
 const stand = (mood: Cheer, cls = '') => `<img class="a-stand ${cls}" src="${asset(ANNOUNCER_STANDS[mood])}" alt="">`;
 const emblem = (l: LeagueId, cls = '') => `<img class="a-emblem ${cls}" src="${asset(`arena/${LEAGUES[l].emblem}`)}" alt="${LEAGUES[l].name}">`;
-/** 称号の札（絵の上に名前の字を重ねる） */
-export const plate = (id: TitleId, cls = '') => {
-  const t = TITLES[id];
-  // 字の数（--len）で字の大きさを決め、長い名前（「ディザスタリカバリ」など）も札の中に収める
-  // 札の絵は CSS の変数で渡すので、絶対の URL にする（相対のままだと、ビルドした版では CSS ファイルの場所から数えられて、絵が出ない）
-  return `<span class="a-plate t-${t.tier} ${cls}" style="--plate: url('${new URL(asset(PLATES[t.tier]), document.baseURI).href}'); --len: ${[...t.name].length}"><span>${esc(t.name)}</span></span>`;
-};
 const titleTag = (id: TitleId | null) => (id ? `【${TITLES[id].name}】` : '');
 /** 賞金が足りずに挑めないとき、いくら足りないかを出す（稼ぎ方はキララが言う） */
 const shortNote = (fee: number, money: number) => `<p class="a-short">賞金があと ${gold(fee - money)} 足りない</p>`;
