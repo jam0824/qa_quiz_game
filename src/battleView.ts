@@ -1,5 +1,5 @@
 // 戦闘の画面。runBattle で始め、決着がつくと結果を返す
-import { createBattle, forecast, healPlayer, answerQuestion, timeoutQuestion, proceed, calcRewards, isOxQuestion, isCorrect, cutChoices, chooseTactic, hidesPreview, BOSS_RULES, VOWS, INTENTS, TACTICS, TACTIC_IDS, LAST_STAND_DEAL, RAMP_HEAL, LOG_EXTRA_SECONDS, canLastStand, useLastStand, partialResponse, multiHits, snapshotBattle, restoreBattle, type Tactic, type Figure, type BattleConfig, type BattleState, type BossRule, type PresentedQuestion, type Response } from './battle';
+import { assertionBonus, createBattle, forecast, healPlayer, answerQuestion, timeoutQuestion, proceed, calcRewards, isOxQuestion, isCorrect, cutChoices, chooseTactic, hidesPreview, BOSS_RULES, VOWS, INTENTS, TACTICS, TACTIC_IDS, LAST_STAND_DEAL, RAMP_HEAL, LOG_EXTRA_SECONDS, canLastStand, useLastStand, partialResponse, multiHits, snapshotBattle, restoreBattle, type Tactic, type Figure, type BattleConfig, type BattleState, type BossRule, type PresentedQuestion, type Response } from './battle';
 import type { GenreId, QuizQuestion } from './questions';
 import { ITEMS, FIRST_AID_HP, usableInBattle, type ItemId } from './items';
 import { RELICS, type RelicId } from './dungeon';
@@ -774,8 +774,7 @@ function intentDetail(): string {
 
 /** アサーションで、いま与えるダメージがいくつ増えているか（持っていなければ null） */
 function assertionNow(): number | null {
-  const a = state?.config.relics?.assertion;
-  return a === undefined || !state ? null : a + state.correctCount;
+  return state ? assertionBonus(state.config.relics?.assertion, state.correctCount) : null;
 }
 
 /**

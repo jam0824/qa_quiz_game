@@ -7,11 +7,12 @@ import {
   DUNGEON_FLOORS, floorConfig, startDelve, winFloor, delveCleared, rewardOptions, takeReward, bankDelve, HEAL_REWARD, floorMoney,
   ROOMS, RELICS, ROOM_IDS, RELIC_IDS, pickDoors, enterRoom, roomConfig, relicChoices, gainRelic, noteAnswers, delveMaxHp,
   restHeal, REST_HEAL, borrowDebt, debtMoney, delvePayout, enterTrap, hirePair, chestTrap, regressionResult, shopOffers, buyShopItem, buyShopRelic,
-  SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, eventsFor, genreChoices, ELITE_HP, DEBT_HP, HAMMER_HP, LORD_REST, restBeforeLord,
+  SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, eventsFor, genreChoices, ELITE_HP, DEBT_HP, HAMMER_HP, HAMMER_MAX_HP, LORD_REST, restBeforeLord,
   dungeonVowsOpen, rewardMoney, lordMoney,
   SHOP_FLOOR, SHOP_SELL_PRICE, sellShopItem, ELITE_RELICS, chestRelic, retryResult, RETRY_HEAL, RETRY_MISS_HEAL, keyQuestion,
   sectionOf, retryQuestion, PREPS, FOOD_HP, VOW_STAKE, prepareDelve, doorsFor, noteClear,
   acceptReview, REVIEW_HP, outageResult, outageMoney, quarantine, FLAKY_SECONDS,
+  ABYSS_FLOORS, LORD_EVERY, startAbyss, lastFloor, isLordFloor, abyssConfig, delveConfig,
 } from './dungeon';
 
 describe('地下迷宮の階', () => {
@@ -286,6 +287,16 @@ describe('地下迷宮の遺物', () => {
     expect(d.hp).toBe(60 + HAMMER_HP);
   });
 
+  it('リファクタリングの槌で増える最大HPは200まで（深い迷宮で50階ぶん増え続けていた）', () => {
+    expect(HAMMER_MAX_HP).toBe(200);
+    const near = winFloor(gainRelic(at({ hp: 150, maxHp: 198 }), 'hammer'), 150);
+    expect(delveMaxHp(near)).toBe(200);
+    expect(near.hp).toBe(152);
+    const top = winFloor(near, 152);
+    expect(delveMaxHp(top)).toBe(200);
+    expect(top.hp).toBe(152);
+  });
+
   it('戦いの遺物は、戦いの決まりに渡す', () => {
     let d = at({ hits: 7, room: 'enemy' });
     for (const r of ['harness', 'assertion', 'log', 'lamp'] as const) d = gainRelic(d, r);
@@ -526,5 +537,100 @@ describe('休憩所の解き直しは、同じ節の別の問題', () => {
   it('この潜りでまだ出ていない問題を先に出す', () => {
     const missed = q('m', S);
     expect(retryQuestion(missed, [missed, q('b', S), q('b2', S)], ['b'])?.id).toBe('b2');
+  });
+});
+describe('深い迷宮（50階。10階ごとに主）', () => {
+  const at = (floor: number, extra: Partial<ReturnType<typeof startAbyss>> = {}) => ({ ...startAbyss(), floor, ...extra });
+
+  it('50階まで降り、10・20・30・40・50階が主の階', () => {
+    expect(ABYSS_FLOORS).toBe(50);
+    expect(LORD_EVERY).toBe(10);
+    expect(lastFloor(startAbyss())).toBe(50);
+    expect([10, 20, 30, 40, 50].every(f => isLordFloor(at(f)))).toBe(true);
+    expect([1, 9, 11, 15, 49].some(f => isLordFloor(at(f)))).toBe(false);
+  });
+
+  it('50階を倒しきるまでは踏破にならない', () => {
+    expect(delveCleared(at(11))).toBe(false);
+    expect(delveCleared(at(50))).toBe(false);
+    expect(delveCleared(at(51))).toBe(true);
+  });
+
+  it('10階の迷宮は今までどおり（10階で主、10階を倒せば踏破）', () => {
+    const d = startDelve();
+    expect(lastFloor(d)).toBe(10);
+    expect(isLordFloor({ ...d, floor: 10 })).toBe(true);
+    expect(isLordFloor({ ...d, floor: 9 })).toBe(false);
+    expect(delveConfig({ ...d, floor: 4 })).toEqual(floorConfig(4));
+  });
+
+  it('ふつうの階は、降りるほど敵が硬く、攻撃が痛い', () => {
+    const plain = Array.from({ length: ABYSS_FLOORS }, (_, i) => i + 1).filter(f => f % LORD_EVERY !== 0).map(abyssConfig);
+    for (let i = 1; i < plain.length; i++) {
+      expect(plain[i].enemyMaxHp).toBeGreaterThan(plain[i - 1].enemyMaxHp);
+      expect(plain[i].enemyAttack).toBeGreaterThanOrEqual(plain[i - 1].enemyAttack);
+    }
+  });
+
+  it('10階の主は今の迷宮の主と同じ強さ、50階の主は HP 310・攻撃 62', () => {
+    expect(abyssConfig(10)).toMatchObject({ enemyMaxHp: floorConfig(10).enemyMaxHp, enemyAttack: floorConfig(10).enemyAttack });
+    expect(abyssConfig(50)).toMatchObject({ enemyMaxHp: 310, enemyAttack: 62 });
+    expect(abyssConfig(9)).toMatchObject({ enemyMaxHp: floorConfig(9).enemyMaxHp, enemyAttack: floorConfig(9).enemyAttack });
+  });
+
+  it('主は、その手前の階の敵より硬く、深い主ほど強い', () => {
+    for (const f of [10, 20, 30, 40, 50]) {
+      expect(abyssConfig(f).enemyMaxHp).toBeGreaterThan(abyssConfig(f - 1).enemyMaxHp);
+      expect(abyssConfig(f).enemyAttack).toBeGreaterThan(abyssConfig(f - 1).enemyAttack);
+    }
+    for (const f of [20, 30, 40, 50]) expect(abyssConfig(f).enemyMaxHp).toBeGreaterThan(abyssConfig(f - LORD_EVERY).enemyMaxHp);
+  });
+
+  it('戦いの決まり・宝箱の罠は、深い迷宮の強さで決まる', () => {
+    expect(roomConfig(at(23)).enemyMaxHp).toBe(abyssConfig(23).enemyMaxHp);
+    expect(roomConfig(at(23)).enemyAttack).toBe(abyssConfig(23).enemyAttack);
+    expect(chestTrap(at(23, { hp: 100 })).hp).toBe(100 - abyssConfig(23).enemyAttack);
+  });
+
+  it('どの主の手前でも休憩所で HP+30（1つの区切りで1回）', () => {
+    const d = restBeforeLord(at(20, { hp: 40 }));
+    expect(d.hp).toBe(40 + LORD_REST);
+    expect(restBeforeLord(d).hp).toBe(40 + LORD_REST);
+    expect(restBeforeLord(at(19, { hp: 40 })).hp).toBe(40);
+  });
+
+  it('主を倒すと最大HPまで全回復し、次の主の手前でもまた休める', () => {
+    const won = winFloor(at(20, { hp: 30, lordRested: true }), 12);
+    expect(won.floor).toBe(21);
+    expect(won.hp).toBe(delveMaxHp(won));
+    expect(won.lordRested).toBeUndefined();
+    expect(restBeforeLord({ ...won, floor: 30, hp: 50 }).hp).toBe(50 + LORD_REST);
+  });
+
+  it('主に負けたら全回復しない', () => {
+    expect(winFloor(at(20, { hp: 30 }), 0).hp).toBe(0);
+  });
+
+  it('ふつうの階を倒しても全回復しない', () => {
+    expect(winFloor(at(14, { hp: 80 }), 33).hp).toBe(33);
+  });
+
+  it('10階の迷宮では、主を倒しても全回復しない（今までどおり）', () => {
+    expect(winFloor({ ...startDelve(), floor: 10, hp: 30 }, 12).hp).toBe(12);
+  });
+
+  it('行商人は、区切りごとに5階目（5・15・25・35・45階）で片方の扉に必ず出る', () => {
+    for (const f of [5, 15, 25, 35, 45]) {
+      for (let seed = 0; seed < 20; seed++) {
+        let x = seed / 20;
+        const rng = () => (x = (x * 9301 + 0.49297) % 1);
+        expect(pickDoors(at(f), rng)).toContain('shop');
+      }
+    }
+  });
+
+  it('次が主の階なら、地図があっても先の扉を見せない', () => {
+    expect(doorsFor(at(19, { mapped: true })).ahead).toBeUndefined();
+    expect(doorsFor(at(17, { mapped: true })).ahead).toBeDefined();
   });
 });

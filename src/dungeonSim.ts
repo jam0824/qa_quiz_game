@@ -1,9 +1,10 @@
 // 地下迷宮の試算：決まった腕前の遊び手に、本物の戦闘と迷宮の決まりで何度も潜らせ、何階で倒れるか・迷宮の主に何問かかるかを数える。
 // 難しさのつり合いを、プレイテスト（AI のペルソナは正答率が高すぎる）だけに頼らずに決めるための道具。
-// 道具のカード（買う・売る・使う）・時間切れ・遺物「ログ」「フィーチャートグル」・地上へ帰る判断は数えない（遊び手は10階まで降り続ける）
+// 道具のカード（買う・売る・使う）・時間切れ・遺物「ログ」「フィーチャートグル」・地上へ帰る判断は数えない（遊び手はいちばん下まで降り続ける）
+// 10階の迷宮と、深い迷宮（50階。10階ごとに主）のどちらも潜れる（Variant の abyss）
 import { answerQuestion, chooseTactic, createBattle, proceed, type BattleState, type Response, type Tactic, type VowId } from './battle';
 import {
-  DUNGEON_FLOORS, delveMaxHp, enterRoom, gainRelic, noteAnswers, pickDoors, relicChoices, restHeal, retryResult, roomConfig, winFloor, restBeforeLord,
+  delveMaxHp, delveConfig, isLordFloor, lastFloor, startAbyss, startDelve, enterRoom, gainRelic, noteAnswers, pickDoors, relicChoices, restHeal, retryResult, roomConfig, winFloor, restBeforeLord,
   chestRelic, keyQuestion, ELITE_RELICS, SHOP_RELIC_PRICE, retryQuestion,
   borrowDebt, enterTrap, hirePair, acceptReview, outageResult, chestTrap, regressionResult, buyShopRelic, takeReward,
   BATTLE_ROOMS, type Delve, type Room,
@@ -57,6 +58,10 @@ export type DelveRun = {
   moneyAt: number[];
   /** 行商人の扉が一度でも出たか */
   shopOffered: boolean;
+  /** 主の戦い（階・入ったときのHPと最大HP・答えた数・勝ったか） */
+  lords: { floor: number; hp: number; max: number; questions: number; won: boolean }[];
+  /** この潜りで答えた数（戦い・1問勝負をあわせて。遊ぶ時間の目安） */
+  questions: number;
 };
 
 function correctResponse(q: QuizQuestion): Response {
@@ -80,8 +85,11 @@ export function chance(p: Player, q: QuizQuestion, ally = false): number {
 
 /** 1回の戦いを最後まで戦う */
 function fight(d: Delve, p: Player, rng: () => number, v: Variant = {}) {
-  const base = roomConfig(d);
-  const attacked = v.attack && d.floor < DUNGEON_FLOORS ? { ...base, enemyAttack: v.attack(d.floor) } : base;
+  const room = roomConfig(d);
+  // 敵の強さを試しに置き換える：強敵・技術的負債の倍率は、元の階の強さとの比で残す
+  const swap = v.enemy?.(d.floor, isLordFloor(d));
+  const base = swap ? { ...room, enemyMaxHp: Math.round(swap.hp * (room.enemyMaxHp / delveConfig(d).enemyMaxHp)), enemyAttack: swap.attack } : room;
+  const attacked = v.attack && !isLordFloor(d) ? { ...base, enemyAttack: v.attack(d.floor) } : base;
   const config = v.vows?.length ? { ...attacked, vows: v.vows } : attacked;
   let s = createBattle(askedLast(shuffle(ALL_QUESTIONS, rng), d.asked ?? []), config, rng, {
     keepOrder: true, playerHp: d.hp, streak: d.streak ?? 0, difficultyOf: difficulty, asked: d.asked,
@@ -107,7 +115,8 @@ function fight(d: Delve, p: Player, rng: () => number, v: Variant = {}) {
 }
 
 /** 1問勝負（宝箱・回帰の部屋・休憩所の解き直し）の問題を1つ選んで答える */
-function quiz(d: Delve, p: Player, rng: () => number, id?: string): { id: string; correct: boolean } {
+function quiz(d: Delve, p: Player, rng: () => number, id?: string, count?: { questions: number }): { id: string; correct: boolean } {
+  if (count) count.questions++;
   const q = (id && questionOf(id)) || askedLast(shuffle(ALL_QUESTIONS, rng), d.asked ?? [])[0];
   return { id: q.id, correct: rng() < chance(p, q) };
 }
@@ -129,28 +138,35 @@ export type Variant = {
   attack?: (floor: number) => number;
   /** 立てる誓約 */
   vows?: VowId[];
+  /** 深い迷宮（50階）に潜る */
+  abyss?: boolean;
+  /** 敵の強さを置き換える（階と、主の階かを受け取る。強敵・技術的負債の倍率はそのまま掛かる） */
+  enemy?: (floor: number, lord: boolean) => { hp: number; attack: number };
 };
 
-/** 一度潜る（10階まで降り続ける） */
+/** 一度潜る（いちばん下の階まで降り続ける） */
 export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): DelveRun {
-  let d: Delve = { floor: 1, hp: 100, money: 0 };
+  let d: Delve = v.abyss ? startAbyss() : startDelve();
   let save = newSave('試算');
-  const run: DelveRun = { fellAt: null, battles: 0, lordHp: null, lordQuestions: null, hpLeft: null, relics: 0, rooms: {}, moneyAt: [], shopOffered: false };
+  const run: DelveRun = { fellAt: null, battles: 0, lordHp: null, lordQuestions: null, hpLeft: null, relics: 0, rooms: {}, moneyAt: [], shopOffered: false, lords: [], questions: 0 };
   const battle = (room: Delve): Delve | null => {
     run.battles++;
     const out = fight(room, p, rng, v);
+    run.questions += out.answers.length;
     if (!out.won) return null;
     return winFloor(noteAnswers(room, out.answers), out.hp, out.answers.map(a => a.id), out.streak);
   };
-  while (d.floor <= DUNGEON_FLOORS) {
-    // 1階はいきなり戦い、10階は迷宮の主。そのほかは扉を2つから選ぶ
-    if (d.floor === 1 || d.floor === DUNGEON_FLOORS) {
-      const lord = d.floor === DUNGEON_FLOORS;
+  while (d.floor <= lastFloor(d)) {
+    // 1階はいきなり戦い、主の階（10階の迷宮は10階、深い迷宮は10階ごと）は主。そのほかは扉を2つから選ぶ
+    if (d.floor === 1 || isLordFloor(d)) {
+      const lord = isLordFloor(d);
       if (lord) d = restBeforeLord(d);
       if (lord) run.lordHp = { hp: d.hp, max: delveMaxHp(d) };
       run.battles++;
       const out = fight(d, p, rng, v);
+      run.questions += out.answers.length;
       if (lord) run.lordQuestions = out.answers.length;
+      if (lord) run.lords.push({ floor: d.floor, ...run.lordHp!, questions: out.answers.length, won: out.won });
       if (!out.won) return { ...run, fellAt: d.floor, relics: d.relics?.length ?? 0 };
       d = winFloor(noteAnswers(d, out.answers), out.hp, out.answers.map(a => a.id), out.streak);
       if (!lord) d = reward(d);
@@ -175,7 +191,7 @@ export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): De
       const missedQ = id ? questionOf(id) : undefined;
       const q = missedQ ? retryQuestion(missedQ, shuffle(ALL_QUESTIONS, rng), r.asked ?? []) : undefined;
       if (missedQ && q && chance(p, q) >= 0.6) {
-        const a = quiz(r, p, rng, q.id);
+        const a = quiz(r, p, rng, q.id, run);
         const after = retryResult(r, missedQ.id, a.correct);
         d = winFloor(after, after.hp, [a.id]);
       } else {
@@ -183,7 +199,7 @@ export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): De
       }
     } else if (room === 'chest') {
       const key = keyQuestion(shuffle(ALL_QUESTIONS, rng), r.asked ?? [])!;
-      const a = quiz(r, p, rng, key.id);
+      const a = quiz(r, p, rng, key.id, run);
       const relic = chestRelic(r, rng);
       const after = a.correct ? (relic ? gainRelic(r, relic) : r) : chestTrap(r);
       d = winFloor(after, after.hp, [a.id]);
@@ -199,11 +215,11 @@ export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): De
       // レビュー：HPに余裕があれば受ける。故障：倒れないので手伝う。フレーキーなテスト：時間切れを数えないので、試算では隔離しない
       if (r.event === 'review' && r.hp > delveMaxHp(r) * 0.5) after = acceptReview(r);
       if (r.event === 'outage') {
-        const a = quiz(r, p, rng);
+        const a = quiz(r, p, rng, undefined, run);
         after = outageResult(r, a.correct);
       }
       if (r.event === 'regression') {
-        const a = quiz(r, p, rng, (r.missed ?? []).at(-1));
+        const a = quiz(r, p, rng, (r.missed ?? []).at(-1), run);
         after = regressionResult(r, a.id, a.correct);
       }
       d = winFloor(after, after.hp);
@@ -219,6 +235,11 @@ export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): De
     return got.delve;
   }
 }
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.floor(s.length / 2)];
+};
 
 /** 何度も潜らせて数をまとめる */
 export function summarize(p: Player, runs: number, seed = 1, v: Variant = {}) {
@@ -243,5 +264,13 @@ export function summarize(p: Player, runs: number, seed = 1, v: Variant = {}) {
     hpLeft: avg(cleared.map(r => r.hpLeft!)),
     relics: avg(all.map(r => r.relics)),
     rooms,
+    /** 主の階ごとの、たどり着いた割合と倒した割合 */
+    lords: [...new Set(all.flatMap(r => r.lords.map(l => l.floor)))].sort((a, b) => a - b).map(floor => {
+      const met = all.flatMap(r => r.lords.filter(l => l.floor === floor));
+      return { floor, reach: met.length / runs, win: met.filter(l => l.won).length / runs, questions: avg(met.map(l => l.questions)) };
+    }),
+    /** 倒れた階の中央値（踏破した潜りは Infinity として並べる） */
+    medianDepth: median(all.map(r => r.fellAt ?? Infinity)),
+    questions: avg(all.map(r => r.questions)),
   };
 }

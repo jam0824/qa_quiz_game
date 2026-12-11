@@ -3,7 +3,7 @@
 // 部屋は、ふつうの敵・強敵・休憩所・商人・宝箱・イベント（女神が事情を話す）・分野の扉。
 // 強敵と宝箱からは、その潜りのあいだだけ効く「遺物」が手に入る（地上へは持ち帰れない）。
 // 賞金は帰るまで預かりで、倒れるとなくなる。毎回1階から（スナップショットは使えない）
-import { BOSS_RULES, DEFAULT_CONFIG, VOWS, isOxQuestion, type BattleConfig, type BossRule, type VowId } from './battle';
+import { ASSERTION_MAX, BOSS_RULES, DEFAULT_CONFIG, VOWS, isOxQuestion, type BattleConfig, type BossRule, type VowId } from './battle';
 import { askedLast } from './pool';
 import { difficulty } from './difficulty';
 import { MAX_HP, type Save } from './progress';
@@ -30,6 +30,21 @@ export function floorConfig(floor: number): BattleConfig {
   return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 30 + 5 * floor, enemyAttack: 10 + floor, clearBonus: 10 + 5 * floor };
 }
 
+/** 深い迷宮（10階を踏破すると開く別の場所。名前は未定）：50階まで、10階ごとに主 */
+export const ABYSS_FLOORS = 50;
+export const LORD_EVERY = 10;
+/** 深い迷宮のふつうの階の敵の攻撃：10階までは10階の迷宮と同じ 10+階、11階からは1階で+0.8 */
+const abyssAttack = (floor: number) => (floor <= DUNGEON_FLOORS ? 10 + floor : 20 + Math.round(0.8 * (floor - DUNGEON_FLOORS)));
+/**
+ * 深い迷宮のn階の敵の強さ。ふつうの階の HP は10階の迷宮と同じ 30+5×階。
+ * 主（10・20・30・40・50階）は HP 110+5×(階-10)、攻撃は手前の階の敵より11強い（10階の主は今の迷宮の主と同じ HP 110・攻撃 30）。
+ * 試算（scripts/abyss-sim.ts）で、慣れ（正答率90%）が40階の手前で倒れ、踏破は1割弱、完璧（100%）は9割弱になるようにした
+ */
+export function abyssConfig(floor: number): BattleConfig {
+  if (floor % LORD_EVERY === 0) return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 110 + 5 * (floor - 10), enemyAttack: abyssAttack(floor - 1) + 11, clearBonus: 150 };
+  return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 30 + 5 * floor, enemyAttack: abyssAttack(floor), clearBonus: 10 + 5 * Math.min(floor, DUNGEON_FLOORS) };
+}
+
 // ===== 部屋・遺物・イベント =====
 export type Room = 'enemy' | 'elite' | 'rest' | 'shop' | 'chest' | 'event' | 'genre';
 /**
@@ -54,8 +69,8 @@ export type RelicId = 'harness' | 'assertion' | 'hammer' | 'log' | 'lamp' | 'tog
 /** 遺物：その潜りのあいだだけ効く（地上へは持ち帰れない） */
 export const RELICS: Record<RelicId, { name: string; effect: string; image: string }> = {
   harness: { name: 'テストハーネス', effect: '各階の最初の1問は、正解したあとの反撃を受けない', image: 'dungeon/relic_harness.webp' },
-  assertion: { name: 'アサーション', effect: '手に入れてから正解するたびに、与えるダメージが1ずつ増える', image: 'dungeon/relic_assertion.webp' },
-  hammer: { name: 'リファクタリングの槌', effect: '階を突破するたびに、最大HPとHPが5ふえる', image: 'dungeon/relic_hammer.webp' },
+  assertion: { name: 'アサーション', effect: `手に入れてから正解するたびに、与えるダメージが1ずつ増える（+${ASSERTION_MAX}まで）`, image: 'dungeon/relic_assertion.webp' },
+  hammer: { name: 'リファクタリングの槌', effect: '階を突破するたびに、最大HPとHPが5ふえる（最大HP200まで）', image: 'dungeon/relic_hammer.webp' },
   log: { name: 'ログ', effect: 'まちがえた次の問題は、制限時間が5秒のびる', image: 'dungeon/relic_log.webp' },
   lamp: { name: 'モニタリングの灯', effect: '本番環境の罠や予告の見えない敵でも、予告が見える（誓約は除く）', image: 'dungeon/relic_lamp.webp' },
   toggle: { name: 'フィーチャートグル', effect: '各階で1回、問題文を見たあとに作戦を切り替えられる', image: 'dungeon/relic_toggle.webp' },
@@ -119,9 +134,19 @@ export type Delve = {
   /** 入口で迷宮の地図を買った。ahead は、次の階に出る扉（地図で見えている） */
   mapped?: boolean;
   ahead?: Room[];
+  /** 深い迷宮（50階）の潜り。無ければ10階の迷宮 */
+  abyss?: true;
 };
 
 export const startDelve = (vows: VowId[] = []): Delve => ({ floor: 1, hp: MAX_HP, money: 0, ...(vows.length ? { vows } : {}) });
+/** 深い迷宮の潜りを始める（誓約は無い） */
+export const startAbyss = (): Delve => ({ ...startDelve(), abyss: true });
+/** その潜りのいちばん下の階 */
+export const lastFloor = (d: Pick<Delve, 'abyss'>) => (d.abyss ? ABYSS_FLOORS : DUNGEON_FLOORS);
+/** その階が主の階か（10階の迷宮は10階だけ、深い迷宮は10階ごと） */
+export const isLordFloor = (d: Pick<Delve, 'abyss' | 'floor'>) => (d.abyss ? d.floor % LORD_EVERY === 0 : d.floor >= DUNGEON_FLOORS);
+/** いまの階の敵の強さ（部屋の上乗せの前） */
+export const delveConfig = (d: Pick<Delve, 'abyss' | 'floor'>): BattleConfig => (d.abyss ? abyssConfig(d.floor) : floorConfig(d.floor));
 /** 地下迷宮の誓約は、一度10階を倒してから選べる（はじめて潜る人は今までどおり） */
 export const dungeonVowsOpen = (s: Save) => s.tally.dungeonBest >= DUNGEON_FLOORS;
 /** 立てた誓約（知らない名前は捨てる） */
@@ -138,6 +163,8 @@ export const hasRelic = (d: Delve, r: RelicId) => !!d.relics?.includes(r);
 
 /** リファクタリングの槌：階を突破するたびに、最大HPとHPがこれだけふえる */
 export const HAMMER_HP = 5;
+/** リファクタリングの槌で増える最大HPの上限（深い迷宮で50階ぶん増え続け、深い階が崩れていた。10階の迷宮ではここまで届かない） */
+export const HAMMER_MAX_HP = 200;
 /** 迷宮の主の手前の休憩所で回復するHP（主の階の手前の画面で、いつも1回） */
 export const LORD_REST = 30;
 /**
@@ -146,31 +173,34 @@ export const LORD_REST = 30;
  * そこで「HP+25」のごほうびを選ぶと上限で無駄になっていた（22回目のプレイテスト）
  */
 export function restBeforeLord(d: Delve): Delve {
-  if (d.floor !== DUNGEON_FLOORS || d.lordRested) return d;
+  if (!isLordFloor(d) || d.lordRested) return d;
   return { ...d, hp: Math.min(delveMaxHp(d), d.hp + LORD_REST), lordRested: true };
 }
 
 /**
  * 階を突破して次の階へ（戦って倒した階も、戦わない部屋も）。部屋ごとの状態は消す。
- * 戦う部屋を突破したら、次の階だけの効き目（罠・仲間）は使い終わる。罠の階を倒したら、そのごほうびの賞金を2倍にする
+ * 戦う部屋を突破したら、次の階だけの効き目（罠・仲間）は使い終わる。罠の階を倒したら、そのごほうびの賞金を2倍にする。
+ * 深い迷宮で主を倒したら、最大HPまで全回復し、次の主の手前でもまた休める（50階ぶん持ち越すと、削り切られたときに長い潜りが一度に消えるため）
  */
 export function winFloor(d: Delve, hpLeft: number, asked: string[] = [], streak?: number): Delve {
   const battled = d.room === undefined || BATTLE_ROOMS.includes(d.room);
-  const grow = hasRelic(d, 'hammer') ? HAMMER_HP : 0;
+  const grow = hasRelic(d, 'hammer') ? Math.max(0, Math.min(HAMMER_HP, HAMMER_MAX_HP - delveMaxHp(d))) : 0;
   const maxHp = delveMaxHp(d) + grow;
-  const { doors: _doors, room: _room, rule: _rule, event: _event, shop: _shop, genres: _genres, genre: _genre, doubled: _doubled, halved: _halved, ...rest } = d;
+  const refill = !!d.abyss && isLordFloor(d) && hpLeft > 0;
+  const { doors: _doors, room: _room, rule: _rule, event: _event, shop: _shop, genres: _genres, genre: _genre, doubled: _doubled, halved: _halved, ...kept } = d;
+  const { lordRested: _rested, ...unrested } = kept;
   return {
-    ...rest,
+    ...(refill ? unrested : kept),
     floor: d.floor + 1,
-    hp: Math.max(0, Math.min(maxHp, hpLeft + (hpLeft > 0 ? grow : 0))),
+    hp: refill ? maxHp : Math.max(0, Math.min(maxHp, hpLeft + (hpLeft > 0 ? grow : 0))),
     asked: [...(d.asked ?? []), ...asked],
     ...(grow ? { maxHp } : {}),
     ...(streak !== undefined ? { streak } : {}),
     ...(battled ? { next: undefined, ...(d.next?.trap ? { doubled: true } : {}), ...(d.next?.flaky ? { halved: true } : {}) } : {}),
   };
 }
-/** 10階まで倒しきったか */
-export const delveCleared = (d: Delve) => d.floor > DUNGEON_FLOORS;
+/** いちばん下の階（10階の迷宮は10階、深い迷宮は50階）まで倒しきったか */
+export const delveCleared = (d: Delve) => d.floor > lastFloor(d);
 
 /** 重みつきで1つ選ぶ */
 function weighted<T>(items: T[], weight: (x: T) => number, rng: () => number): T {
@@ -193,11 +223,12 @@ export const SHOP_SELL_PRICE = 20;
 /** この階では、片方の扉に必ず行商人を出す（潜りの途中で一度は会えるように） */
 export const SHOP_FLOOR = 5;
 
-/** 次の部屋の扉を2つ選ぶ（ちがう部屋）。5階は片方が必ず行商人 */
+/** 次の部屋の扉を2つ選ぶ（ちがう部屋）。5階（深い迷宮は区切りごとの5階目）は片方が必ず行商人 */
 export function pickDoors(d: Delve, rng: () => number = Math.random): Room[] {
   const first = weighted(ROOM_IDS, r => ROOMS[r].weight, rng);
   const second = weighted(ROOM_IDS.filter(r => r !== first), r => ROOMS[r].weight, rng);
-  if (d.floor === SHOP_FLOOR && first !== 'shop' && second !== 'shop') return [first, 'shop'];
+  const shopFloor = d.abyss ? d.floor % LORD_EVERY === SHOP_FLOOR : d.floor === SHOP_FLOOR;
+  if (shopFloor && first !== 'shop' && second !== 'shop') return [first, 'shop'];
   return [first, second];
 }
 
@@ -233,7 +264,7 @@ export const DEBT_HP = 0.2;
 
 /** いまの階の戦いの決まり：階の強さに、強敵・技術的負債・本番環境の罠・遺物を足す */
 export function roomConfig(d: Delve): BattleConfig {
-  const base = floorConfig(d.floor);
+  const base = delveConfig(d);
   const elite = d.room === 'elite';
   const hp = base.enemyMaxHp * (elite ? ELITE_HP : 1) * (1 + DEBT_HP * (d.debt ?? 0));
   const relics = {
@@ -330,7 +361,7 @@ export const outageResult = (d: Delve, correct: boolean): Delve => (correct ? { 
 /** フレーキーなテストを隔離する：次に戦う階は、どの問題も制限時間がのびる。そのかわり、その階のごほうびの賞金は半分 */
 export const FLAKY_SECONDS = 5;
 export const quarantine = (d: Delve): Delve => ({ ...d, next: { ...d.next, flaky: true } });
-export const chestTrap = (d: Delve): Delve => hurt(d, floorConfig(d.floor).enemyAttack);
+export const chestTrap = (d: Delve): Delve => hurt(d, delveConfig(d).enemyAttack);
 /** 回帰の部屋で、正解したときの回復と、まちがえたときのダメージ */
 export const REGRESSION_HEAL = 20;
 export const REGRESSION_DAMAGE = 10;
@@ -480,6 +511,6 @@ export function doorsFor(d: Delve, rng: () => number = Math.random): { doors: Ro
   if (d.doors) return { doors: d.doors, ...(d.ahead ? { ahead: d.ahead } : {}) };
   const doors = d.ahead ?? pickDoors(d, rng);
   // 先が見えないときは ahead を消す（前の階で見えていたこの階の扉が残ると、「地下10階の扉は」と無い扉を見せていた）
-  if (!d.mapped || d.floor + 1 >= DUNGEON_FLOORS) return { doors, ahead: undefined };
+  if (!d.mapped || isLordFloor({ ...d, floor: d.floor + 1 })) return { doors, ahead: undefined };
   return { doors, ahead: pickDoors({ ...d, floor: d.floor + 1 }, rng) };
 }

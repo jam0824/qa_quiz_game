@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   createBattle,
+  ASSERTION_MAX,
+  assertionBonus,
   bitingVows,
   answerQuestion,
   timeoutQuestion,
@@ -1323,6 +1325,24 @@ describe('地下迷宮の遺物と、本番環境の罠（戦闘の側の効き�
     expect(a1.lastResult!.damageToEnemy).toBe(plain + 3);
     const a2 = answerCorrectly(withIntent(proceed(a1), 'strike'));
     expect(a2.lastResult!.damageToEnemy).toBe(plain + 4);
+  });
+
+  it('アサーションの上乗せは+20まで（深い迷宮で上限なく増え、深い主ほど早く倒れていた）', () => {
+    expect(ASSERTION_MAX).toBe(20);
+    const plain = answerCorrectly(withIntent(fight(), 'strike')).lastResult!.damageToEnemy;
+    const a1 = answerCorrectly(withIntent(fight({ relics: { assertion: 19 } }), 'strike'));
+    expect(a1.lastResult!.damageToEnemy).toBe(plain + 19);
+    const a2 = answerCorrectly(withIntent(proceed(a1), 'strike'));
+    expect(a2.lastResult!.damageToEnemy).toBe(plain + 20);
+    const a3 = answerCorrectly(withIntent(proceed(a2), 'strike'));
+    expect(a3.lastResult!.damageToEnemy).toBe(plain + 20);
+    expect(a3.lastResult!.assertion).toBe(20);
+  });
+
+  it('いまのアサーションの上乗せ：持っていなければ null、あれば上限までの数', () => {
+    expect(assertionBonus(undefined, 3)).toBeNull();
+    expect(assertionBonus(5, 3)).toBe(8);
+    expect(assertionBonus(40, 3)).toBe(ASSERTION_MAX);
   });
 
   it('隔離したフレーキーなテスト：その戦いのどの問題も、制限時間がのびる', () => {

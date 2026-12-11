@@ -228,6 +228,15 @@ export function readSeconds(q: Question): number {
   return (q.text.length + shown.join('').length + figureText(q.figure).length) / READ_CPS;
 }
 
+/**
+ * 遺物「アサーション」の上乗せの上限。深い迷宮（50階）で上限なく増え、深い主ほど早く倒れていた（試算。scripts/abyss-sim.ts）。
+ * 10階の迷宮ではめったに届かない（試算の踏破は 不慣れ14%→15%、ほかは変わらない）
+ */
+export const ASSERTION_MAX = 20;
+/** いまのアサーションの上乗せ（前の階までの数＋この戦いで正解した数。上限まで）。持っていなければ null */
+export const assertionBonus = (before: number | undefined, correctCount: number): number | null =>
+  before === undefined ? null : Math.min(ASSERTION_MAX, before + correctCount);
+
 export const DEFAULT_CONFIG: BattleConfig = {
   playerMaxHp: 100,
   enemyMaxHp: 60,
@@ -547,8 +556,8 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   const critical = elapsedSec <= state.current.timeLimit * c.criticalRatio;
   const deal = state.lastStand && state.tactic === 'attack' ? LAST_STAND_DEAL : tactic.deal;
   let damageToEnemy = Math.floor((c.baseDamage + bonus) * (critical ? c.criticalMultiplier : 1) * deal * intent.deal);
-  // 遺物「アサーション」：この潜りで正解した数だけ、与えるダメージが増える
-  const assertion = c.relics?.assertion !== undefined ? c.relics.assertion + state.correctCount : 0;
+  // 遺物「アサーション」：手に入れてから正解した数だけ、与えるダメージが増える（上限まで）
+  const assertion = assertionBonus(c.relics?.assertion, state.correctCount) ?? 0;
   damageToEnemy += assertion;
   // 硬いボスは、クリティカルでないと半分しか通らない
   if (rule === 'armor' && !critical) damageToEnemy = Math.floor(damageToEnemy / 2);
