@@ -61,6 +61,8 @@
     <div class="relic-panel card-panel" id="cardPanel" role="dialog" aria-label="道具のカード" hidden></div>
     <!-- 画像を読み終えてタイトルを出すまでは、下の戦闘画面が見えないよう、この幕で隠す -->
     <div class="screen mock" id="screen" data-screen="boot"><p class="m-boot">読み込み中…</p></div>
+    <!-- どの画面でも右上に出す音のオン・オフ（タイトルとギルドは画面の中に自分のボタンがあるので、そのあいだは隠す。絵は main.ts で入れる） -->
+    <button class="m-sound m-sound-corner" id="soundCorner" type="button" aria-label="音" title="音のオン・オフ"></button>
     <div class="curtain" id="curtain" aria-hidden="true"></div>
   </main>
   <script type="module" src="/src/main.ts"></script>

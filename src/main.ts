@@ -111,14 +111,55 @@ addEventListener('keydown', e => {
   if (e.key !== 'Escape' || screen.inert || transition.busy || game.classList.contains('in-battle') || screen.querySelector('.m-cardpop')) return;
   screen.querySelector<HTMLButtonElement>('.m-back')?.click();
 });
-screen.addEventListener('click', e => {
-  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('.m-sound');
-  if (!b) return;
-  setAudioPrefs(toggleAudio(audioPrefs()));
+// 音のオン・オフ：画面の中のボタン（タイトル・ギルド）と、どの画面でも右上に出すボタン（戦闘・迷宮・エンディングなど、ほかの場面でも切れるように。2026-12-12、ユーザー）
+const soundCorner = document.getElementById('soundCorner') as HTMLButtonElement;
+/** 音のボタンの絵と状態を、いまの設定にそろえる（片方で切りかえたら、もう片方もそろえる） */
+const syncSound = () => document.querySelectorAll<HTMLButtonElement>('.m-sound').forEach(b => {
   b.innerHTML = soundIcon();
   b.setAttribute('aria-pressed', String(audioOn()));
-  playSe('select');
 });
+const onSound = (b: HTMLButtonElement, e: MouseEvent) => {
+  setAudioPrefs(toggleAudio(audioPrefs()));
+  syncSound();
+  playSe('select');
+  // 指やマウスで押したあとは焦点を残さない（戦闘で答えを送る Enter が、音の切りかえになってしまうため）。キーボードで押したときは残す
+  if (e.detail > 0) b.blur();
+};
+screen.addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('.m-sound');
+  if (b) onSound(b, e);
+});
+soundCorner.addEventListener('click', e => onSound(soundCorner, e));
+syncSound();
+
+/**
+ * 右上の音のボタンは、ふだんは右上の隅に置き、ほかの部品（ボタン・上の帯・敵のHPバー・戦闘の札・時計・試験の紙）と重なるときだけ、
+ * その下へずらす（場面ごとに決め打ちで下げていたころは、何もないときも下がっていて邪魔だった。2026-12-12、ユーザー）
+ */
+const CORNER_HITS = '#screen button:not(.m-sound), #screen .m-topbar > *, #enemyPlate, .battle-tags > *, #timerBox, #examSheet';
+function placeSoundCorner() {
+  soundCorner.style.top = '';
+  // ずらした先でまた別の部品に重なったら、その下へ（多くても数回）
+  for (let i = 0; i < 4; i++) {
+    const c = soundCorner.getBoundingClientRect();
+    if (!c.width) return;
+    const hit = [...document.querySelectorAll<HTMLElement>(CORNER_HITS)].map(el => el.getBoundingClientRect()).find(r =>
+      r.width > 0 && r.height > 0 && r.left < c.right + 4 && r.right > c.left - 4 && r.top < c.bottom + 4 && r.bottom > c.top - 4);
+    if (!hit) return;
+    soundCorner.style.top = `${hit.bottom - game.getBoundingClientRect().top + 6}px`;
+  }
+}
+// 画面が描きかわる・部品が出たり消えたりする・大きさが変わるたびに置き直す（続けて起きたら1回にまとめる。
+// 描画を待つ requestAnimationFrame は、タブが裏にあると止まるので使わない）
+let placing = 0;
+const placeSoon = () => {
+  if (!placing) placing = window.setTimeout(() => {
+    placing = 0;
+    placeSoundCorner();
+  }, 16);
+};
+new MutationObserver(placeSoon).observe(game, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class'] });
+addEventListener('resize', placeSoon);
 preload().then(() => {
   // 地域・地下迷宮・世界の中心の戦闘の背景と、女神の立ち絵（表情ごとに11枚）は、始めるのを待たせないように、始めたあとで読んでおく
   // （白い空間の最初の立ち絵だけは、飛び込んでくるときに欠けないよう、先に読んである）
