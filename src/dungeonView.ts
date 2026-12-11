@@ -195,10 +195,11 @@ export function abyssLordWon(out: Fought, next: Delve, before: typeof save) {
   const floor = next.floor - 1;
   result(out, {
     head: `地下${floor}階の主を倒した！`,
-    notes: ['HPが全回復した'],
+    // 表は6行までに収める（7行にすると、PCでも下の行が枠からはみ出してスクロールになった）。主の賞金は知らせの欄に書く
+    notes: ['HPが全回復した', `主の賞金 ${gold(lordMoney(next))} を<br>預かりに足した`],
     hp: after.hp,
     maxHp: delveMaxHp(after),
-    more: [['主の賞金（預かり）', `+${gold(lordMoney(next))}`, 'coin'], ['預かりの賞金', gold(after.money), 'coin']],
+    more: [['預かりの賞金', gold(after.money), 'coin']],
     line: dline('abyssLordWon', AL.LORD_WON)(floor),
     buttons: [['next', '先へ', '', () => delveBetween(after, dline('abyssLordWon', AL.LORD_WON)(floor))]],
   });
