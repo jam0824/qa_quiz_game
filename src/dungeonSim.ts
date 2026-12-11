@@ -62,6 +62,10 @@ export type DelveRun = {
   lords: { floor: number; hp: number; max: number; questions: number; won: boolean }[];
   /** この潜りで答えた数（戦い・1問勝負をあわせて。遊ぶ時間の目安） */
   questions: number;
+  /** この潜りの戦いでもらった貢献度 */
+  points: number;
+  /** 預かりの賞金のいちばん多かったとき */
+  peakMoney: number;
 };
 
 function correctResponse(q: QuizQuestion): Response {
@@ -111,7 +115,9 @@ function fight(d: Delve, p: Player, rng: () => number, v: Variant = {}) {
     answers.push({ id: q.id, correct: ok });
     s = proceed(s);
   }
-  return { won: s.phase === 'won', hp: s.playerHp, streak: s.streak, answers };
+  // 貢献度：正解1問につき pointsPerCorrect、勝てば clearBonus（battle.ts の calcRewards と同じ）
+  const points = answers.filter(a => a.correct).length * config.pointsPerCorrect + (s.phase === 'won' ? config.clearBonus : 0);
+  return { won: s.phase === 'won', hp: s.playerHp, streak: s.streak, answers, points };
 }
 
 /** 1問勝負（宝箱・回帰の部屋・休憩所の解き直し）の問題を1つ選んで答える */
@@ -148,15 +154,17 @@ export type Variant = {
 export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): DelveRun {
   let d: Delve = v.abyss ? startAbyss() : startDelve();
   let save = newSave('試算');
-  const run: DelveRun = { fellAt: null, battles: 0, lordHp: null, lordQuestions: null, hpLeft: null, relics: 0, rooms: {}, moneyAt: [], shopOffered: false, lords: [], questions: 0 };
+  const run: DelveRun = { fellAt: null, battles: 0, lordHp: null, lordQuestions: null, hpLeft: null, relics: 0, rooms: {}, moneyAt: [], shopOffered: false, lords: [], questions: 0, points: 0, peakMoney: 0 };
   const battle = (room: Delve): Delve | null => {
     run.battles++;
     const out = fight(room, p, rng, v);
     run.questions += out.answers.length;
+    run.points += out.points;
     if (!out.won) return null;
     return winFloor(noteAnswers(room, out.answers), out.hp, out.answers.map(a => a.id), out.streak);
   };
   while (d.floor <= lastFloor(d)) {
+    run.peakMoney = Math.max(run.peakMoney, d.money);
     // 1階はいきなり戦い、主の階（10階の迷宮は10階、深い迷宮は10階ごと）は主。そのほかは扉を2つから選ぶ
     if (d.floor === 1 || isLordFloor(d)) {
       const lord = isLordFloor(d);
@@ -165,6 +173,7 @@ export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): De
       run.battles++;
       const out = fight(d, p, rng, v);
       run.questions += out.answers.length;
+      run.points += out.points;
       if (lord) run.lordQuestions = out.answers.length;
       if (lord) run.lords.push({ floor: d.floor, ...run.lordHp!, questions: out.answers.length, won: out.won });
       if (!out.won) return { ...run, fellAt: d.floor, relics: d.relics?.length ?? 0 };
@@ -225,7 +234,7 @@ export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): De
       d = winFloor(after, after.hp);
     }
   }
-  return { ...run, hpLeft: d.hp, relics: d.relics?.length ?? 0 };
+  return { ...run, hpLeft: d.hp, relics: d.relics?.length ?? 0, peakMoney: Math.max(run.peakMoney, d.money) };
 
   /** 倒した階のごほうび：HPが7割を切っていれば回復、ほかは賞金 */
   function reward(next: Delve): Delve {
@@ -272,5 +281,7 @@ export function summarize(p: Player, runs: number, seed = 1, v: Variant = {}) {
     /** 倒れた階の中央値（踏破した潜りは Infinity として並べる） */
     medianDepth: median(all.map(r => r.fellAt ?? Infinity)),
     questions: avg(all.map(r => r.questions)),
+    points: avg(all.map(r => r.points)),
+    peakMoney: avg(all.map(r => r.peakMoney)),
   };
 }

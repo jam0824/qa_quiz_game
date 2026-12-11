@@ -10,12 +10,12 @@ const VARIANTS: [string, Variant][] = [
 ];
 for (const [label, v] of VARIANTS) {
   console.log(`\n■ ${label}（${runs}回ずつ）`);
-  console.log('遊び手 | 踏破 | 倒れた階の中央値 | 主にたどり着く（倒す） 10 / 20 / 30 / 40 / 50 | 主の問題数 | 答えた数 | 遺物');
+  console.log('遊び手 | 踏破 | 倒れた階の中央値 | 主にたどり着く（倒す） 10 / 20 / 30 / 40 / 50 | 主の問題数 | 答えた数 | 貢献度 | 預かりの最大 | 遺物');
   for (const p of PLAYERS) {
     const s = summarize(p, runs, 1, v);
     const lords = s.lords.map(l => `${pct(l.reach)}(${pct(l.win)})`).join(' / ');
     const lq = s.lords.map(l => n1(l.questions)).join('/');
     const depth = Number.isFinite(s.medianDepth) ? `${s.medianDepth}階` : '踏破';
-    console.log([s.player, pct(s.clearRate), depth, lords, lq, n1(s.questions), n1(s.relics)].join(' | '));
+    console.log([s.player, pct(s.clearRate), depth, lords, lq, n1(s.questions), Math.round(s.points), `${Math.round(s.peakMoney)}G`, n1(s.relics)].join(' | '));
   }
 }

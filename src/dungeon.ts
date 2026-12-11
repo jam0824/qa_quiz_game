@@ -14,8 +14,11 @@ import type { BattleSave } from './journey';
 export const DUNGEON_FLOORS = 10;
 /** ごほうびのHP回復の量 */
 export const HEAL_REWARD = 25;
-/** ごほうびの賞金：倒した階×10 */
-export const floorMoney = (floor: number) => floor * 10;
+/**
+ * ごほうびの賞金：倒した階×10。10階の値（100）で止める（奈落の大迷宮で増え続けると、1問あたりの稼ぎが10階の迷宮の約2倍になり、
+ * 闘技場の挑戦料などのお金の使い道も軽くなるため。2026-12-11）
+ */
+export const floorMoney = (floor: number) => Math.min(floor, DUNGEON_FLOORS) * 10;
 
 /** 10階の主 */
 export const DUNGEON_LORD = {
@@ -336,7 +339,7 @@ export function retryResult(d: Delve, id: string, correct: boolean): Delve {
 }
 
 /** 技術的負債で、すぐ入る賞金 */
-export const debtMoney = (floor: number) => 30 + floor * 10;
+export const debtMoney = (floor: number) => 30 + floorMoney(floor);
 export const borrowDebt = (d: Delve): Delve => ({ ...d, money: d.money + debtMoney(d.floor), debt: (d.debt ?? 0) + 1, borrowed: (d.borrowed ?? 0) + debtMoney(d.floor) });
 /**
  * 持ち帰る賞金：預かりの賞金から、技術的負債で借りた分を返した残り（足りなければ0）。
@@ -355,7 +358,7 @@ const hurt = (d: Delve, damage: number): Delve => ({ ...d, hp: Math.max(1, d.hp 
 export const REVIEW_HP = 10;
 export const acceptReview = (d: Delve): Delve => ({ ...hurt(d, REVIEW_HP), next: { ...d.next, review: true } });
 /** テスト環境の故障：直すのを手伝う1問。正解なら賞金、まちがえたらHPが減る（倒れない） */
-export const outageMoney = (floor: number) => 30 + floor * 10;
+export const outageMoney = (floor: number) => 30 + floorMoney(floor);
 export const OUTAGE_HP = 10;
 export const outageResult = (d: Delve, correct: boolean): Delve => (correct ? { ...d, money: d.money + outageMoney(d.floor) } : hurt(d, OUTAGE_HP));
 /** フレーキーなテストを隔離する：次に戦う階は、どの問題も制限時間がのびる。そのかわり、その階のごほうびの賞金は半分 */

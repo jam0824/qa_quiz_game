@@ -629,6 +629,16 @@ describe('深い迷宮（50階。10階ごとに主）', () => {
     }
   });
 
+  it('賞金は10階の値で止まる（ごほうび100G・技術的負債と故障は130G）。10階までは今までどおり', () => {
+    expect(floorMoney(9)).toBe(90);
+    expect(floorMoney(37)).toBe(floorMoney(10));
+    expect(rewardMoney(at(38))).toBe(100);
+    expect(rewardMoney(at(38, { doubled: true }))).toBe(200);
+    expect(debtMoney(37)).toBe(debtMoney(10));
+    expect(outageMoney(37)).toBe(outageMoney(10));
+    expect(debtMoney(4)).toBe(70);
+  });
+
   it('次が主の階なら、地図があっても先の扉を見せない', () => {
     expect(doorsFor(at(19, { mapped: true })).ahead).toBeUndefined();
     expect(doorsFor(at(17, { mapped: true })).ahead).toBeDefined();
