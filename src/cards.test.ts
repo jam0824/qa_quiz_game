@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CARDS, CARD_TOTAL, cardOf, vowCard, ownedCards, newCards, noteNewCards, collectionRate, earnCards, cardHint, gotLine, gotMood, lostLine, keptLine } from './cards';
+import { CARDS, CARD_TOTAL, cardOf, vowCard, ownedCards, newCards, noteNewCards, collectionRate, earnCards, cardHint, gotLine, gotMood, lostLine, keptLine, rarityLabel } from './cards';
 import { MOODS } from './goddess';
 import { questionsFor } from './pool';
 import { REGIONS, FINAL_BOSS } from './content';
@@ -35,6 +35,14 @@ describe('カードの一覧', () => {
       expect(cardOf(r.boss.id)!.rarity).toBe(4);
     }
     expect(cardOf(FINAL_BOSS.id)!.rarity).toBe(5);
+  });
+
+  it('レア度の字は、1〜5を C・B・A・S・SS で表す', () => {
+    expect([1, 2, 3, 4, 5].map(rarityLabel)).toEqual(['C', 'B', 'A', 'S', 'SS']);
+  });
+
+  it('どのカードのレア度にも字がある', () => {
+    for (const c of CARDS) expect(rarityLabel(c.rarity)).toMatch(/^(C|B|A|S|SS)$/);
   });
 
   it('名前・言い伝え・教えは空でなく、画面に収まる長さ', () => {

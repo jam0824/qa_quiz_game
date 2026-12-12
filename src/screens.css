@@ -839,6 +839,9 @@
 .r3 { --rare: #dcb04e; }
 .r4 { --rare: #b44bd1; }
 .r5 { --rare: #e04fd0; }
+/* レア度の札（C〜SS の字の絵）：一覧のマスでは、絵の右下の角に重ねる（真ん中だと絵の主役を隠す） */
+.m-slot .m-rarity { position: relative; z-index: 1; justify-self: end; width: auto; height: 1.7em; aspect-ratio: auto; object-fit: contain; border-radius: 0; margin: -1.1em -.1em 0 0; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .5)); }
+.m-cardview-no .m-rarity { height: 1.9em; vertical-align: middle; margin-left: .2em; }
 .m-slot.r3, .m-slot.r4, .m-slot.r5 { box-shadow: 0 0 .5em color-mix(in srgb, var(--rare) 70%, transparent); }
 .m-slot:not(.empty):hover, .m-slot:focus-visible { outline: 3px solid #33d1b0; outline-offset: 1px; }
 .m-card-no { font-size: .55em; -webkit-text-stroke: 2px #3a1c08; }
@@ -858,8 +861,9 @@
 .m-cardview-arrow:hover:not(:disabled), .m-cardview-arrow:focus-visible { filter: brightness(1.2); outline: 2px solid #ffcf6b; outline-offset: 2px; }
 .m-cardview-arrow:disabled { opacity: .3; cursor: default; }
 .m-cardview-count { margin-left: .8em; font-family: inherit; font-size: .85em; color: #8a7a62; }
-.m-cardview { --rare: #a7784a; width: min(92%, 46em); display: grid; grid-template-columns: 17em 1fr; gap: 1.3em; padding: 1.2em 1.4em; text-align: left; }
-.m-cardview-pic { border: .35em solid var(--rare); border-radius: 10px; overflow: hidden; box-shadow: 0 0 1em color-mix(in srgb, var(--rare) 60%, transparent); align-self: start; }
+/* 枠の色の既定（銅）は var() の側に置く（ここで --rare を決めると、前に書いた .r2〜.r5 を打ち消して、どのカードも銅になっていた） */
+.m-cardview { width: min(92%, 46em); display: grid; grid-template-columns: 17em 1fr; gap: 1.3em; padding: 1.2em 1.4em; text-align: left; }
+.m-cardview-pic { border: .35em solid var(--rare, #a7784a); border-radius: 10px; overflow: hidden; box-shadow: 0 0 1em color-mix(in srgb, var(--rare, #a7784a) 60%, transparent); align-self: start; }
 .m-cardview-pic img { display: block; width: 100%; aspect-ratio: 1; }
 .m-cardview-no { font-weight: 900; color: #6b5a44; font-family: Georgia, "Times New Roman", serif; }
 .m-cardview h2 { margin: .1em 0 .4em; font-size: 1.7em; }
@@ -1276,6 +1280,15 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-gotpop-spark.s3 { left: -12%; bottom: -4%; animation-delay: 1.5s; font-size: 1.2em; }
 .m-gotpop-spark.s4 { left: 40%; top: -22%; animation-delay: 1.05s; font-size: 1.1em; }
 .m-gotpop-spark.s5 { left: -26%; top: 46%; animation-delay: .75s; font-size: 1.3em; }
+/* レア度の札：絵の下の縁に大きく重ね、上から押し付けるように出す。S・SS は札も光る */
+.m-gotpop-card .m-rarity {
+  position: absolute; left: 50%; bottom: 0; translate: -50% 50%; z-index: 1; height: 4em;
+  filter: drop-shadow(0 .15em .25em rgba(0, 0, 0, .6)); animation: m-gotpop-stamp .45s .7s cubic-bezier(.2, .9, .3, 1.4) both;
+}
+.m-gotpop.r4 .m-gotpop-card .m-rarity, .m-gotpop.r5 .m-gotpop-card .m-rarity { filter: drop-shadow(0 0 .3em #fff3a0) drop-shadow(0 0 .6em var(--rare)); }
+.m-gotpop.lost .m-gotpop-card .m-rarity { filter: grayscale(1) brightness(.8); }
+.m-gotpop-card:has(.m-rarity) { margin-bottom: 1.9em; }
+@keyframes m-gotpop-stamp { from { transform: scale(2.4); opacity: 0; } }
 .m-gotpop-no { font-weight: 900; color: #ffe9a8; font-family: Georgia, "Times New Roman", serif; animation: m-gotpop-up .4s .35s both; }
 .m-gotpop h2 { margin: 0; color: #fff; font-size: 1.7em; text-shadow: 0 2px 0 rgba(0, 0, 0, .5), 0 0 .6em color-mix(in srgb, var(--rare, #a7784a) 70%, transparent); animation: m-gotpop-up .4s .4s both; }
 .m-gotpop .m-talk { width: 100%; text-align: left; animation: m-gotpop-up .4s .55s both; }

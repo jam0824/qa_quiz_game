@@ -14,7 +14,7 @@ export type Card = {
   /** guild：ギルドカード、hunt：討伐のカード、answer：正解のカード、cond：条件つきのカード */
   kind: 'guild' | 'hunt' | 'answer' | 'cond';
   name: string;
-  /** レア度（★の数、1〜5） */
+  /** レア度（1〜5）。画面では rarityLabel の字で出す */
   rarity: number;
   /** 言い伝え（世界の中で語られている話） */
   lore: string;
@@ -81,6 +81,11 @@ const HUNT: [string, string, string, string][] = [
   ['terms-boss', '言の葉の原典', '書庫の奥に眠る原典。「同じものは同じ名で呼ぶ」という約束が、最初の頁に記されている。', '用語がそろうと、計画やレポートの誤解が減る。話す前に言葉の定義を確かめる。'],
   [FINAL_BOSS.id, 'はじまりの一行', '世界を作った初日、女神が書いた最初の一行。そこにはまだ、「テスト」の三文字が無かった。', 'テストはできるだけ早く始める。早く欠陥を取り除けば、後の故障が減り品質コストも下がる。'],
 ];
+
+/** レア度の字。ギルドのランク（F〜S）と取り違えないよう、一番上は SS にして、札の絵もランクの盾とは変える */
+const RARITY_LABELS = ['C', 'B', 'A', 'S', 'SS'] as const;
+export type RarityLabel = (typeof RARITY_LABELS)[number];
+export const rarityLabel = (rarity: number): RarityLabel => RARITY_LABELS[rarity - 1];
 
 const rarityOf = (id: string) => {
   if (id === FINAL_BOSS.id) return 5;

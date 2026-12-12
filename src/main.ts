@@ -7,7 +7,7 @@ import { BATTLE_IMAGES } from './battleView';
 import { audioOn, audioPrefs, audioPrefsForQuery, installAudioUnlock, playSe, setAudioPrefs, toggleAudio } from './audio';
 import { REGIONS, DUNGEON_BG, DUNGEON_PLACE_BG, FINAL_BG } from './content';
 import { loadSave } from './progress';
-import { FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, STAT_ICONS, UI_ART } from './uiArt';
+import { FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, RARITY_MARKS, STAT_ICONS, UI_ART } from './uiArt';
 import { VOID_TALK } from './goddess';
 import { DIGITS, DIGIT_COLORS, WORD_ART, digitArt } from './wordArt';
 import { QUERY, screen, game } from './app';
@@ -40,7 +40,7 @@ for (const [name, file] of Object.entries(UI_IMAGES)) document.documentElement.s
 // 画像を読み込んでから始める
 function preload() {
   const names = [
-    ...BATTLE_IMAGES, ...Object.values(UI_IMAGES), ...Object.values(UI_ART), ...Object.values(MENU_ICONS), ...Object.values(MARKS), ...Object.values(STAT_ICONS), ...Object.values(FACE_ICONS), GODDESS_STANDS[VOID_TALK[0][1]], 'receptionist_stand.webp', 'informant_stand.webp', 'merchant_stand.webp',
+    ...BATTLE_IMAGES, ...Object.values(UI_IMAGES), ...Object.values(UI_ART), ...Object.values(MENU_ICONS), ...Object.values(MARKS), ...Object.values(RARITY_MARKS), ...Object.values(STAT_ICONS), ...Object.values(FACE_ICONS), GODDESS_STANDS[VOID_TALK[0][1]], 'receptionist_stand.webp', 'informant_stand.webp', 'merchant_stand.webp',
     'bg_office_night.png', 'bg_void.png', 'bg_town.png', mapArt(),
     'ui_route_done.png', 'ui_route_next.png', 'ui_route_todo.png', 'ui_route_boss.png', 'pop_world_center.webp', 'pop_domain.webp', 'pop_ai.webp',
   ];

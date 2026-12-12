@@ -8,7 +8,7 @@ import { cluePrice, buyClue, clueText, clueProgress, cluePosted, onOwnBoard, pos
 import { gold } from './gold';
 import { save, persist, cardPops, screen, FX } from './app';
 import { render, overlay, closeOverlay } from './screen';
-import { dimBg, backBtn, nameplate, rankBadge, mark, btn, NO, rankEmblem, informant, coin } from './parts';
+import { dimBg, backBtn, nameplate, rankBadge, mark, btn, NO, rankEmblem, informant, coin, rarityMark } from './parts';
 import { guild } from './guildView';
 import { showEnding, showTrueEnding } from './endingView';
 import { wantedBoard } from './wantedView';
@@ -62,10 +62,11 @@ export function book() {
   const slot = (no: number) => {
     const c = CARDS[no - 1];
     if (!c || !owned.has(no)) return `<button class="m-slot empty" data-act="hint" data-no="${no}"><b>${NO(no)}</b><span>???</span></button>`;
+    // ギルドカードの絵はランクの紋章なので、レア度の札は付けない（「E」の盾の下に「C」が並んで、どちらがランクか分からなくなる）
     const pic = c.kind === 'guild'
       ? `<span class="m-slot-guild">${rankEmblem(save.rank)}<small>ランク</small></span>`
       : `<img src="${asset(c.image!)}" alt="" loading="lazy">`;
-    return `<button class="m-slot r${c.rarity}${bookFresh.has(no) ? ' new' : ''}" data-act="open" data-no="${no}">${pic}<b>${NO(no)}</b><span>${esc(c.name)}</span></button>`;
+    return `<button class="m-slot r${c.rarity}${bookFresh.has(no) ? ' new' : ''}" data-act="open" data-no="${no}">${pic}${c.kind === 'guild' ? '' : rarityMark(c.rarity)}<b>${NO(no)}</b><span>${esc(c.name)}</span></button>`;
   };
   render('book', `
     ${dimBg('bg_guild.png')}
@@ -86,7 +87,7 @@ export function book() {
 
 /** 持っていないカードの窓の頭：番号・レア度・？？？・種類 */
 const unknownHead = (c: Card) => `
-  <div class="m-cardview-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span></div>
+  <div class="m-cardview-no">${NO(c.no)} ${rarityMark(c.rarity)}</div>
   <h2>？？？</h2>
   <div class="m-license-label">${c.kind === 'hunt' ? '討伐のカード' : c.kind === 'answer' ? '正解のカード' : '条件つきのカード'}</div>`;
 
@@ -215,7 +216,7 @@ function openCard(first: Card) {
         <div class="window m-cardview r${c.rarity}">
           <div class="m-cardview-pic"><img src="${asset(c.image!)}" alt=""></div>
           <div class="m-cardview-text">
-            <div class="m-cardview-no">${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span><span class="m-cardview-count">${i + 1} / ${owned.length}枚</span></div>
+            <div class="m-cardview-no">${NO(c.no)} ${rarityMark(c.rarity)}<span class="m-cardview-count">${i + 1} / ${owned.length}枚</span></div>
             <h2>${esc(c.name)}</h2>
             <p class="m-lore">${esc(c.lore)}</p>
             <div class="m-license-label">教え</div>

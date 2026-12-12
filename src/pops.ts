@@ -8,7 +8,7 @@ import { ITEMS } from './items';
 import { pickLine, qline } from './lines';
 import * as QL from './questLines';
 import { screen, cardPops, type CardPop, game, FX, type NewsPop, type ThingPop, type StonePop, type BadgePop, type ExamPop } from './app';
-import { TIMING_LABEL, rankEmblem, face, NO } from './parts';
+import { TIMING_LABEL, rankEmblem, face, NO, rarityMark } from './parts';
 import { holdClicks, HOLD_MS } from './screen';
 import { keepPops } from './popStore';
 import { TITLES, plate } from './arenaTitles';
@@ -89,6 +89,8 @@ type PopParts = {
   pic: string;
   /** まわりのきらめきを出すか（失ったカードでは出さない） */
   sparkles?: boolean;
+  /** カードのレア度。絵の下の縁に字の札（C〜SS）を大きく出す */
+  rarity?: number;
   /** 見出しの上の小さな字（カードの番号・種類・順位 など。HTML） */
   no?: string;
   /** 見出し（HTML） */
@@ -106,6 +108,7 @@ function gotPop(o: PopParts): Promise<void> {
     `<div class="m-gotpop-card">
         <div class="m-gotpop-rays"></div>
         <div class="m-gotpop-pic">${o.pic}</div>
+        ${o.rarity === undefined ? '' : rarityMark(o.rarity)}
         ${o.sparkles === false ? '' : popSparkles()}
       </div>`,
     ...(o.no === undefined ? [] : [`<div class="m-gotpop-no">${o.no}</div>`]),
@@ -198,7 +201,7 @@ function cardPop({ card: c, mode, picked, say: said }: CardPop, more: boolean): 
   const title = picked ? `「${c.name}」を拾った！` : POP_TITLE[mode](c.name);
   return gotPop({
     cls: `${mode} r${c.rarity}`, label: esc(title), pic: popImg(c.image!), sparkles: mode !== 'lost',
-    no: `${NO(c.no)} <span class="m-stars">${'★'.repeat(c.rarity)}</span>`, title: esc(title),
+    rarity: c.rarity, no: NO(c.no), title: esc(title),
     below: popTalk(say?.[1] ?? (mode === 'got' ? gotMood(c) : mode === 'kept' ? 'smile' : 'worry'), esc(line)), more,
   });
 }

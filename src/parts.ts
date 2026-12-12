@@ -5,9 +5,10 @@ import { audioOn } from './audio';
 import type { Region } from './content';
 import { MAX_HP, type Rank } from './progress';
 import { ITEMS, type ItemId, type ItemTiming } from './items';
-import { CLERK_FACES, CLERK_STANDS, FACE_ICONS, GODDESS_STANDS, MARKS, RANK_EMBLEMS, UI_ART, type ClerkLine, type ClerkMood } from './uiArt';
+import { CLERK_FACES, CLERK_STANDS, FACE_ICONS, GODDESS_STANDS, MARKS, RANK_EMBLEMS, RARITY_MARKS, UI_ART, type ClerkLine, type ClerkMood } from './uiArt';
 import type { Mood } from './goddess';
 import { FX, save } from './app';
+import { rarityLabel } from './cards';
 
 /** 縦持ちのスマホ（CSS の縦持ちの決まりと同じ境目）。横長と縦長の2枚ある絵を選ぶのに使う */
 export const PORTRAIT = '(max-aspect-ratio: 4/5)';
@@ -52,6 +53,8 @@ export const tapNext = () => `<button class="m-tap-next" data-act="next" data-fo
 /** 左上の戻るボタン。スマホの縦持ちでは ◀ だけの四角いボタンにする（行き先は aria-label で読み上げる） */
 export const backBtn = (act: string, label: string) => `<button class="m-back" data-act="${act}" aria-label="${label}"><span aria-hidden="true">◀</span><span class="m-back-label">${label}</span></button>`;
 export const stars = (n: number) => '★'.repeat(n) + '<span class="off">' + '☆'.repeat(4 - n) + '</span>';
+/** カードのレア度の札（C・B・A・S・SS の字の絵） */
+export const rarityMark = (n: number) => `<img class="m-rarity r${n}" src="${asset(RARITY_MARKS[rarityLabel(n)])}" alt="レア度 ${rarityLabel(n)}">`;
 export const dimBg = (img = 'bg_field.png') => `<img class="m-bg dim" src="${asset(img)}" alt=""><div class="m-shade"></div>`;
 /** 真ん中に置く窓。with-clerk は受付の立ち絵の分だけ右に寄せる */
 export const center = (html: string, cls = '') => `<div class="m-center ${cls}">${html}</div>`;
