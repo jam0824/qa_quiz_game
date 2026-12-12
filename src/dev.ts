@@ -7,7 +7,7 @@ import type { GenreId } from './questions';
 import { EXAM, runStages, newSave, applyBattle, MAX_HP, recordAnswers, countAnswers, applyExam, startRun, bankRun, MAIN_REGIONS, type KeyId } from './progress';
 import { CARDS, earnCards, type Card } from './cards';
 import { specialsOpen, takeNews } from './unlock';
-import { startDelve, startAbyss, pauseAbyss, winFloor, ROOM_IDS, relicChoices, ELITE_RELICS, type Delve, type DungeonEvent } from './dungeon';
+import { startDelve, startAbyss, pauseAbyss, winFloor, ROOM_IDS, RELIC_IDS, relicChoices, ELITE_RELICS, type Delve, type DungeonEvent } from './dungeon';
 import { ITEMS, FIRST_AID_HP } from './items';
 import { refillGuildWanted } from './wanted';
 import { heardRouteTalk, seeNotes } from './lessons';
@@ -78,6 +78,8 @@ export const DEV_JUMP: Record<string, () => void> = {
   'abyss-gate': () => abyssGate(), abyss: () => void floorBattle(startAbyss()),
   'abyss-lord': () => delveBetween(winFloor({ ...debugDelve(), abyss: true, floor: 19, hp: 50 }, 50), ['（確認用）', 'explain']),
   'abyss-after': () => delveBetween({ ...debugDelve(), abyss: true, floor: 21, hp: 100 }, ['（確認用）', 'joy']),
+  // 縦持ちでいちばん詰まる階のあいだ：遺物6つ・応急手当あり・中断できる階
+  'abyss-full': () => (persist({ ...save, items: [...save.items, 'firstaid'] }), delveBetween({ ...debugDelve(), abyss: true, floor: 21, hp: 80, relics: RELIC_IDS }, ['（確認用）', 'joy'])),
   'abyss-final': () => delveBetween(winFloor({ ...debugDelve(), abyss: true, floor: 49, hp: 90 }, 90), ['（確認用）', 'explain']),
   // 主を倒した結果（30階の主）と、50階の奈落の王を倒した踏破の結果（そこから奈落の底のイベントへ）
   'abyss-won': () => abyssLordWon(fakeWin(5), { ...debugDelve(), abyss: true, floor: 31, hp: 130, maxHp: 130 }, save),
