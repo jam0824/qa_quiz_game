@@ -63,6 +63,8 @@ export const SOUNDS = {
   critical: { file: 'audio/se/大剣で斬る.mp3', use: 'クリティカル', name: '大剣で斬る', ...LAB_BATTLE, volume: 0.6 },
   damage: { file: 'audio/se/軽いキック2.mp3', use: '敵の攻撃・反撃を食らう', name: '軽いキック2', ...LAB_BATTLE, volume: 0.6 },
   defeat: { file: 'audio/se/聖魔法.mp3', use: '敵を倒す', name: '聖魔法', ...LAB_BATTLE, volume: 0.8 },
+  retortHit: { file: 'audio/se/必殺技ヒット.mp3', use: '言い負かす問題に正解して、指摘が突き刺さる', name: '必殺技ヒット', ...LAB_BATTLE, volume: 0.7 },
+  knockout: { file: 'audio/se/K.O..mp3', use: '言い負かした敵が倒れる（「敵を倒す」の代わり）', name: 'K.O.', ...LAB_BATTLE, volume: 0.7 },
   revive: { file: 'audio/se/ライオンの鳴き声2.mp3', use: 'ボスが起き上がる', name: 'ライオンの鳴き声2', ...LAB, page: 'https://soundeffect-lab.info/sound/animal/', volume: 0.8 },
   item: { file: 'audio/se/item.wav', use: '道具のカードを使う', name: 'spell_01', ...RPG80, volume: 0.55 },
   card: { file: 'audio/se/宝箱を開ける.mp3', use: 'カードを手に入れる', name: '宝箱を開ける', ...LAB_ANIME, volume: 0.8 },

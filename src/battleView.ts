@@ -1463,22 +1463,28 @@ async function playOutcome() {
     // 2. 斬撃を何発か入れる。当たるたびに光らせ、のけぞらせ、粒を散らす
     const attackLine = say(r.finished ? 'あなたの 指摘が 突き刺さった！' : `あなたの ${pick(ATTACK_NAMES)}！`, 22);
     const e = centerOf(enemyImg);
-    const hits = !big ? 1 : r.critical ? 4 : 2;
+    // 言い負かしたときは、クリティカルと同じ大きさで斬り、当たった音は「必殺技ヒット」を1回だけ鳴らして決める（ユーザー、2026-12-12）
+    const heavy = r.critical || !!r.finished;
+    const hits = !big ? 1 : heavy ? 4 : 2;
     const GAP = 110;
-    slash(pops, e.x, e.y, e.width * 0.9, r.critical, hits, GAP);
+    slash(pops, e.x, e.y, e.width * 0.9, heavy, hits, GAP);
     playSe('slash');
     setSprite('hurt');
+    if (r.finished) {
+      playSe('retortHit');
+      screenFlash(game, 'rgba(255, 214, 77, .6)', 320);
+    }
     for (let i = 0; i < hits; i++) {
       await wait(i === 0 ? 140 : GAP);
       const jx = e.x + (Math.random() - 0.5) * e.width * 0.25;
       const jy = e.y + (Math.random() - 0.5) * e.height * 0.2;
-      impact(pops, jx, jy, e.width * (r.critical ? 0.75 : 0.55), r.critical);
-      playSe('hit');
+      impact(pops, jx, jy, e.width * (heavy ? 0.75 : 0.55), heavy);
+      if (!r.finished) playSe('hit');
       enemyImg.classList.add('hit');
       setTimeout(() => enemyImg.classList.remove('hit'), 70);
-      knockback(r.critical ? 9 : 6);
-      particles.burst(jx, jy, ENEMY_COLORS, r.critical ? 30 : 18, r.critical ? 10 : 7);
-      shake(game, r.critical ? 12 : 7, 220);
+      knockback(heavy ? 9 : 6);
+      particles.burst(jx, jy, ENEMY_COLORS, heavy ? 30 : 18, heavy ? 10 : 7);
+      shake(game, heavy ? 12 : 7, 220);
     }
     // 3. ダメージを大きく出す。クリティカルは画面ごと寄せて揺らす
     if (r.critical) {
@@ -1894,7 +1900,8 @@ async function knockOut() {
   enemyDown = true;
   // ルートコーズを倒したときは、倒した音（聖魔法。4秒あって重なる）の代わりに、撃破のファンファーレを鳴らす
   const boss = opts.kind === 'boss' || opts.kind === 'final';
-  playSe(boss ? 'bossDown' : 'defeat');
+  // 言い負かして倒したときは「K.O.」で終わらせる
+  playSe(boss ? 'bossDown' : state.lastResult?.finished ? 'knockout' : 'defeat');
   timerBox.hidden = true;
   enemyPlate.hidden = true;
   intentEl.hidden = true;

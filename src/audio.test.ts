@@ -63,6 +63,15 @@ describe('音の一覧', () => {
     expect(SOUNDS.defeat.license).toBe('効果音ラボの利用規約');
   });
 
+  it('言い負かしたときは、効果音ラボの「必殺技ヒット」と、倒れるときの「K.O.」を、加工しない mp3 のまま使う', () => {
+    expect(SOUNDS.retortHit.file).toBe('audio/se/必殺技ヒット.mp3');
+    expect(SOUNDS.knockout.file).toBe('audio/se/K.O..mp3');
+    for (const s of [SOUNDS.retortHit, SOUNDS.knockout]) {
+      expect(s.license).toBe('効果音ラボの利用規約');
+      expect(s.page).toBe('https://soundeffect-lab.info/sound/battle/');
+    }
+  });
+
   it('コレクションブックを開く音は効果音ラボの「カードを扇状に開く」を、加工しない mp3 のまま使う', () => {
     expect(SOUNDS.book.file).toBe('audio/se/カードを扇状に開く.mp3');
     expect(SOUNDS.book.license).toBe('効果音ラボの利用規約');
