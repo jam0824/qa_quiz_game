@@ -5,12 +5,24 @@ import type { Variant } from './types';
 import { ORDER_MATCH_VARIANTS } from './orderMatch';
 import { TERMS_REVERSE_VARIANTS } from './termsReverse';
 import { FROM_EXPLAIN_VARIANTS } from './fromExplain';
+import { ORDER_MATCH_1 } from './orderMatch1';
+import { ORDER_MATCH_2 } from './orderMatch2';
+import { ORDER_MATCH_3 } from './orderMatch3';
+import { ORDER_MATCH_4 } from './orderMatch4';
+import { MULTI_PICK_1 } from './multiPick1';
+import { MULTI_PICK_2 } from './multiPick2';
+import { FROM_EXPLAIN_1 } from './fromExplain1';
+import { FROM_EXPLAIN_2 } from './fromExplain2';
+import { TERMS_REVERSE_1 } from './termsReverse1';
+import { TERMS_REVERSE_2 } from './termsReverse2';
 
 const GROUPS: [string, Variant[]][] = [
-  ['並べ替え・組み合わせから', ORDER_MATCH_VARIANTS],
-  ['用語の逆引き', TERMS_REVERSE_VARIANTS],
-  ['解説の誤答から', FROM_EXPLAIN_VARIANTS],
+  ['並べ替え・組み合わせから', [...ORDER_MATCH_VARIANTS, ...ORDER_MATCH_1, ...ORDER_MATCH_2, ...ORDER_MATCH_3, ...ORDER_MATCH_4]],
+  ['2つ選ぶ問題から', [...MULTI_PICK_1, ...MULTI_PICK_2]],
+  ['用語の逆引き', [...TERMS_REVERSE_VARIANTS, ...TERMS_REVERSE_1, ...TERMS_REVERSE_2]],
+  ['解説の誤答から', [...FROM_EXPLAIN_VARIANTS, ...FROM_EXPLAIN_1, ...FROM_EXPLAIN_2]],
 ];
+const REVERSE = GROUPS.find(([name]) => name === '用語の逆引き')![1];
 const ALL = GROUPS.flatMap(([, v]) => v);
 const byId = new Map(ALL_QUESTIONS.map(q => [q.id, q] as const));
 
@@ -84,7 +96,7 @@ describe('闘技場の新しい4択', () => {
   });
 
   it('逆引きの選択肢に、問う用語そのものを入れない', () => {
-    for (const v of TERMS_REVERSE_VARIANTS) for (const t of v.terms ?? []) for (const c of v.choices) expect(c.includes(t), `${v.id} ${c}`).toBe(false);
+    for (const v of REVERSE) for (const t of v.terms ?? []) for (const c of v.choices) expect(c.includes(t), `${v.id} ${c}`).toBe(false);
   });
 
   // いまの問題（src/questions.test.ts の「答えが言い回しで透けない」）と同じ決まり

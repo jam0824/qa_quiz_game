@@ -38,7 +38,7 @@ export const GLOSSARY_QUESTIONS: GlossaryQuestion[] = [
     source: `${GL} 原因結果グラフ（cause-effect graph）`, sourceUrl: `${GL_URL}cause-effect-graph`,
   },
   {
-    id: 'arena-gl-6', genre: 'terms', shelf: 'design', type: 'choice', terms: ['テストラン'],
+    id: 'arena-gl-6', genre: 'terms', shelf: 'design', type: 'choice', terms: ['テストラン'], group: 'test-run-units',
     text: 'テストスイートを、テスト対象のある版に対して流すことを何という？',
     choices: ['テストセッション', 'テストプロシジャー', 'テストサイクル', 'テストラン'], answer: 3,
     explain: 'テストランは、特定の版のテスト対象でテストスイートを実行すること。テストサイクルは、あるリリースに対してテストプロセス全体を回すことで、スイートを流すことより広い。',

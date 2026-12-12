@@ -375,7 +375,7 @@ const tellsWrongs = (a: QuizQuestion, b: QuizQuestion) => {
 };
 /**
  * 闘技場の大会で、同じ大会に入れない組：近すぎる問題（related）に加えて、
- * 闘技場だけの問題の、もとの問題・同じもとから作った問題・同じ group（言い分けの問題どうし）と、
+ * 闘技場だけの問題の、もとの問題・同じもとから作った問題・同じ group（言い分けの問題どうし）・apart に書いた相手と、
  * 片方の問題文か解説がもう片方の誤答を2つ以上言っている組（用語集の問題のレビューで多かった。2026-12-12）
  */
 export function tooClose(a: QuizQuestion, b: QuizQuestion): boolean {
@@ -383,6 +383,7 @@ export function tooClose(a: QuizQuestion, b: QuizQuestion): boolean {
   const x = a as ArenaOnlyQuestion, y = b as ArenaOnlyQuestion;
   if (x.base === b.id || y.base === a.id || (!!x.base && x.base === y.base)) return true;
   if (x.group && x.group === y.group) return true;
+  if (x.apart?.includes(b.id) || y.apart?.includes(a.id)) return true;
   return tellsWrongs(a, b) || tellsWrongs(b, a);
 }
 /** list から、選んだものと近すぎない問題を n 問まで足す */

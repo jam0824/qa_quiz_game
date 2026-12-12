@@ -54,7 +54,7 @@ export const GLOSSARY_MANAGEMENT: GlossaryQuestion[] = [
     source: `${GL} リスク選好`, sourceUrl: `${GL_URL}-78`,
   },
   {
-    id: 'arena-gm-11', genre: 'terms', shelf: 'mgmt', type: 'choice', terms: ['製造ベースの品質'],
+    id: 'arena-gm-11', genre: 'terms', shelf: 'mgmt', type: 'choice', terms: ['製造ベースの品質'], group: 'quality-views',
     text: '設計や要件にどれだけ合っているかを、使ったプロセスに照らしてはかる品質の見方は？',
     choices: ['製造ベースの品質', 'プロダクトベースの品質', '超越的品質', 'バリューベースの品質'], answer: 0,
     explain: '製造ベースの品質は、プロセスにもとづき、意図した設計や要件への適合の度合いを見る。プロダクトベースの品質は、厳密に定義した品質特性をどれだけ満たすかを見る。',

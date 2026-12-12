@@ -51,6 +51,7 @@ export const ABBREVIATIONS: Record<string, string> = {
   SME: '有識者',
   DoD: '完了の定義',
   WIP: '仕掛り',
+  CMMI: '能力成熟度モデル統合',
   // 技術・性能（CTAL-TTA・CT-PT・CTAL-TA・MBT）
   BPMN: 'ビジネスプロセスモデリング記法',
   MTBF: '平均故障間隔',
@@ -69,6 +70,7 @@ export const ABBREVIATIONS: Record<string, string> = {
   // 自動車（CT-AuT）
   ASIL: '自動車用安全度水準',
   QM: '品質マネジメント',
+  UDS: '統合診断サービス',
   HiL: 'ハードウェアインザループ',
   MiL: 'モデルインザループ',
   SiL: 'ソフトウェアインザループ',

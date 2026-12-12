@@ -86,6 +86,13 @@ describe('近すぎる問題の見分け方（闘技場だけの問題で足し�
     expect(tooClose(q('a', { group: 'g1' } as Partial<ArenaOnlyQuestion>), q('b', { group: 'g2' } as Partial<ArenaOnlyQuestion>))).toBe(false);
   });
 
+  // 本編の問題とは group を分け合えないので、並べない相手の id を書いておく（2回目の束のレビュー。2026-12-12）
+  it('apart に書いた相手（片方にだけ書けばよい）', () => {
+    expect(tooClose(q('a', { apart: ['b'] } as Partial<ArenaOnlyQuestion>), q('b', {}))).toBe(true);
+    expect(tooClose(q('b', {}), q('a', { apart: ['b'] } as Partial<ArenaOnlyQuestion>))).toBe(true);
+    expect(tooClose(q('a', { apart: ['c'] } as Partial<ArenaOnlyQuestion>), q('b', {}))).toBe(false);
+  });
+
   // 片方の解説が、もう片方の誤答を2つ説明すると、残りが二択になる（用語集の問題のレビューで多かった）
   it('片方の問題文か解説が、もう片方の誤答を2つ以上言っている', () => {
     const target = q('t', {});
@@ -95,6 +102,32 @@ describe('近すぎる問題の見分け方（闘技場だけの問題で足し�
     // 括弧の中の略語で言っていても数える（「Webサイト解析と測定一覧表（WAMMI）」と解説の「WAMMI」）
     const abbr = q('u', { choices: ['正解u', 'Webサイト解析と測定一覧表（WAMMI）', 'ソフトウェア使用性測定一覧表（SUMI）', '誤答u丙'] });
     expect(tooClose(q('s', { explain: 'WAMMI と SUMI は〜。' }), abbr)).toBe(true);
+  });
+});
+
+describe('レビューで見つけた、同じ大会に並べない組', () => {
+  // 片方の解説・問題文がもう片方の答えを言う、同じ区別を聞く、などの組（2回目の束のレビュー。2026-12-12）
+  const PAIRS: [string, string][] = [
+    ['arena-gb-1', 'arena-gm-11'], ['arena-gb-1', 'arena-gr-15'],
+    ['arena-gt-1', 'arena-om-2'], ['arena-gt-1', 'arena-gc-5'],
+    ['arena-gc-7', 'arena-gl-6'], ['arena-gc-7', 'arena-gr-4'],
+    ['arena-tr-106', 'etm-100'], ['arena-tr-207', 'genai-32'], ['arena-tr-208', 'arena-om-22'],
+    ['arena-om-302', 'arena-ex-205'], ['arena-om-307', 'att-m1'], ['arena-om-321', 'cai-m11'], ['arena-om-323', 'term-ai-12'],
+    ['arena-om-210', 'tm-m8'], ['arena-ex-105', 'etm-60'], ['arena-mp-12', 'arena-ex-108'],
+    ['arena-ge-3', 'ta-19'], ['arena-ge-5', 'ta-19'],
+    ['arena-om-215', 'etm-61'], ['arena-tr-107', 'tm-40'], ['arena-tr-203', 'term-agile-4'], ['arena-om-408', 'aut-m1'],
+    ['arena-gc-10', 'arena-tr-7'], ['arena-gr-7', 'ta-23'], ['arena-gr-16', 'tas-57'], ['arena-gr-5', 'arena-om-111'], ['arena-om-409', 'aut-14'],
+    ['arena-tr-106', 'etm-m9'], ['arena-tr-208', 'aut-38'], ['arena-tr-208', 'aut-m5'], ['arena-mp-117', 'aut-40'], ['arena-tr-204', 'cai-m7'], ['arena-tr-204', 'cai-56'],
+    ['arena-tr-102', 'cai-113'], ['arena-ex-101', 'arena-mp-7'], ['arena-ex-101', 'etm-m8'], ['arena-ex-216', 'game-21'],
+  ];
+  it.each(PAIRS)('%s と %s', (a, b) => {
+    expect(tooClose(arenaQuestionOf(a), arenaQuestionOf(b))).toBe(true);
+  });
+
+  it('apart・base に書いた id は、どれも実在する問題（消した問題の id が残っていない）', () => {
+    const ids = new Set([...ALL_QUESTIONS, ...ARENA_ONLY_QUESTIONS].map(q => q.id));
+    const bad = ARENA_ONLY_QUESTIONS.flatMap(q => [...(q.apart ?? []), ...(q.base ? [q.base] : [])].filter(id => !ids.has(id)).map(id => `${q.id} → ${id}`));
+    expect(bad).toEqual([]);
   });
 });
 
