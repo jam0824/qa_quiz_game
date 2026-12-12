@@ -181,6 +181,22 @@ export const GUILD_COMPLETE: readonly ClerkLine[] = [
 ];
 
 /** 真のエンディングを見て初めてギルドに戻ったときに、一度だけ言う（まだ遊べるものを自分で探さないと分からなかった。34回目のプレイテスト） */
+/**
+ * 真のエンディングの前の S ランクに混ぜる、S の上（隠しの SS）のほのめかし。何も言わないと、気づかない人が多いため（2026-12-12）。
+ * 中身は決まりに合わせる：SS の試験は、カードを全部そろえて真のエンディングを見たあとに受けられる
+ */
+export const GUILD_S_HINT: readonly ClerkLine[] = [
+  ['Sランクの上……？ いえ、ギルドの古い帳面に、そんな欄があった気がして。', 'shy'],
+  ['古い言い伝えでは、この世界のすべてを見届けた冒険者だけが、Sの先へ進めたそうです。', 'smile'],
+  ['コレクションブックが全部埋まったら……いえ、なんでもありません。今のは聞かなかったことに。', 'shy'],
+];
+/** S に上がったときの受付のひと言。ここでも S の上をほのめかす */
+export const RANK_UP_S: ClerkLine = ['Sランク……！ ギルドの歴史に名前が残りますよ。……その上を見た人は、まだいませんけど。', 'surprise'];
+/** 真のエンディングのあと、SSランクの昇格試験が開いたときの受付の知らせ */
+export const SS_REVEAL_LINE: ClerkLine = ['……実は、Sランクの上に、もうひとつだけ試験があるんです。この世界のすべてを見届けた人だけの、SSランクの昇格試験です。', 'surprise'];
+/** SS に上がったときの受付のひと言 */
+export const RANK_UP_SS: ClerkLine = ['SSランク……！ 帳面のいちばん上の欄に、初めて名前が入りました。', 'joy'];
+
 export const COMPLETE_LINE: ClerkLine = ['カード、全部そろったんですね……！ これからは闘技場や地下迷宮で、腕をみがいてくださいね。', 'joy'];
 
 /** 一度言った知らせ（昇格の条件など）を、ギルドに戻ったときにもう一度言う割合 */
@@ -200,6 +216,8 @@ export function chooseGuildLine(o: {
   library?: boolean;
   hero?: boolean;
   complete?: boolean;
+  /** 真のエンディングの前の S ランク：S の上をほのめかす台詞も混ぜる */
+  hint?: boolean;
   told: readonly string[];
   rng: () => number;
   pick: (list: readonly ClerkLine[]) => ClerkLine;
@@ -210,7 +228,8 @@ export function chooseGuildLine(o: {
   }
   if (o.complete && !o.told.includes('complete')) return { line: COMPLETE_LINE, tell: 'complete' };
   if (o.library && !o.told.includes('library')) return { line: LIBRARY_LINE, tell: 'library' };
-  return { line: o.pick(o.complete ? [...GUILD_COMPLETE, ...GUILD_HERO, ...GUILD_IDLE] : o.hero ? [...GUILD_HERO, ...GUILD_IDLE] : GUILD_IDLE) };
+  const hint = o.hint && !o.complete ? GUILD_S_HINT : [];
+  return { line: o.pick(o.complete ? [...GUILD_COMPLETE, ...GUILD_HERO, ...GUILD_IDLE] : o.hero ? [...hint, ...GUILD_HERO, ...GUILD_IDLE] : [...hint, ...GUILD_IDLE]) };
 }
 
 /** 特別依頼を受ける画面の、受付のひと言（place は行けるようになる地域）。決まり（HPは満タン・1体だけ）は窓の表で分かるので言わない */

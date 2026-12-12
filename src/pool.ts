@@ -198,11 +198,11 @@ export type DifficultyMix = { hard: number; normal: number };
 export const advancedSource = (q: QuizQuestion) => /Advanced Level|Expert Level/.test(q.source);
 
 /**
- * 昇格試験に出してよい問題の重さ。A・S へ上がる試験は、Advanced・Expert のシラバスの問題か「難しい」問題だけにする。
+ * 昇格試験に出してよい問題の重さ。A・S・SS へ上がる試験は、Advanced・Expert のシラバスの問題か「難しい」問題だけにする。
  * 37回目のプレイテストで、A の試験の7問中4問が Foundation 系（CT-PT・CT-MAT の○×・CT-AuT など）で、A の重みが無かった。
  * テストの基礎・AI・分野別は Foundation 系のシラバスしか無いので、その分野からは「難しい」問題だけが出る
  */
-export const examLevelOk = (next: string) => (q: QuizQuestion) => !(next === 'A' || next === 'S') || advancedSource(q) || difficulty(q.id) === 'hard';
+export const examLevelOk = (next: string) => (q: QuizQuestion) => !(next === 'A' || next === 'S' || next === 'SS') || advancedSource(q) || difficulty(q.id) === 'hard';
 
 /** シラバスの節（出典からページを除いたもの）。同じ節の問題は、1回の試験に1問までにする */
 const sectionOf = (q: QuizQuestion) => q.source.replace(/（p\.[^）]*）$/, '');

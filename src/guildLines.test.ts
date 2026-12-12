@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { chooseGuildLine, COMPLETE_LINE, GUILD_COMPLETE, GUILD_HERO, GUILD_IDLE, LIBRARY_LINE, RANK_UP, SPECIAL_ACCEPT } from './guildLines';
+import { chooseGuildLine, COMPLETE_LINE, GUILD_COMPLETE, GUILD_S_HINT, SS_REVEAL_LINE, GUILD_HERO, GUILD_IDLE, LIBRARY_LINE, RANK_UP, SPECIAL_ACCEPT } from './guildLines';
 import type { ClerkLine } from './uiArt';
 
 const first = (list: readonly ClerkLine[]) => list[0];
@@ -45,6 +45,17 @@ describe('ギルドに戻ったときの受付のひと言の選び方（28回�
     let offered: readonly ClerkLine[] = [];
     chooseGuildLine({ hero: true, complete: true, told: ['complete'], rng: () => 0.9, pick: list => (offered = list)[0] });
     expect(offered).toEqual([...GUILD_COMPLETE, ...GUILD_HERO, ...GUILD_IDLE]);
+  });
+
+  it('真のエンディングの前のSランクには、S の上（隠しの SS）をほのめかす台詞も混ぜる', () => {
+    let offered: readonly ClerkLine[] = [];
+    chooseGuildLine({ hero: true, hint: true, told: [], rng: () => 0.9, pick: list => (offered = list)[0] });
+    expect(offered).toEqual([...GUILD_S_HINT, ...GUILD_HERO, ...GUILD_IDLE]);
+    expect(GUILD_S_HINT.length).toBeGreaterThan(0);
+  });
+
+  it('SSランクの試験が開いたときの受付の知らせは、S の上の試験があることを話す', () => {
+    expect(SS_REVEAL_LINE[0]).toContain('SSランク');
   });
 
   it('書庫の案内は、地図の書庫の場所と合う言い方にする（書庫は地図のまん中より右。まん中は最後のルートコーズ）', () => {

@@ -1,4 +1,4 @@
-// 闘技場の称号（33個。docs/decisions.md の「闘技場」）。名前は QA の言葉で、字面がかっこいいものにする。
+// 闘技場の称号（36個。docs/decisions.md の「闘技場」）。名前は QA の言葉で、字面がかっこいいものにする。
 // 期限は付けず、一度取れば無くならない。最終防衛線（総合組の現役の王者）だけ、総合組で優勝を逃すと外れる
 import type { ArenaRecord, LeagueId, Outcome } from './arena';
 import { ROOT_IDS } from './arena';
@@ -83,6 +83,8 @@ const RAW = {
   mukan: { name: '無冠の帝王', how: '準優勝を5回', tier: 'rainbow', group: 'hidden', hidden: true, check: r => r.runnerUps >= 5 },
   dr: { name: 'ディザスタリカバリ', how: '予選の最初の3問をまちがえてから優勝する', tier: 'rainbow', group: 'hidden', hidden: true, check: (_, o) => won(o) && o!.earlyMiss },
   shinsoku: { name: '神速', how: '全問正解で、しかも全問でいちばん速く正解して優勝する', tier: 'rainbow', group: 'hidden', hidden: true, check: (_, o) => won(o) && o!.perfect && o!.allFastest },
+  // 隠しランク SS の試験に受かると渡す（examView。大会では取れない）。名前を見て SS と分かるように「SS級」を付ける（2026-12-12、ユーザー）
+  'ss-oracle': { name: 'SS級テストオラクル', how: 'SSランクの昇格試験に合格する', tier: 'rainbow', group: 'hidden', hidden: true, check: () => false },
 } satisfies Record<string, Title>;
 
 export type TitleId = keyof typeof RAW;

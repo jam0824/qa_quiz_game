@@ -1,10 +1,10 @@
 // 記録の置き場（docs/backend.md）に送る記録の形と、その確かめ。ゲームと Worker の両方で使う。
 // Worker に問題の本文などを持ちこまないよう、ゲームのモジュールは読み込まず、要る値をここに写す（ずれは wiring.test.ts で確かめる）
 
-export const RANK_IDS = ['F', 'E', 'D', 'C', 'B', 'A', 'S'] as const;
+export const RANK_IDS = ['F', 'E', 'D', 'C', 'B', 'A', 'S', 'SS'] as const;
 export type RankId = (typeof RANK_IDS)[number];
 /** そのランクにいるのに要る貢献度の下限：前のランクの昇格試験に要る貢献度（src/progress.ts の EXAM_POINTS） */
-export const RANK_MIN_POINTS: Record<RankId, number> = { F: 0, E: 100, D: 1000, C: 2500, B: 3200, A: 3800, S: 4500 };
+export const RANK_MIN_POINTS: Record<RankId, number> = { F: 0, E: 100, D: 1000, C: 2500, B: 3200, A: 3800, S: 4500, SS: 4500 };
 export const GENRE_IDS = ['basic', 'mgmt', 'design', 'tech', 'auto', 'agile', 'ai', 'domain', 'terms'] as const;
 export type GenreKey = (typeof GENRE_IDS)[number];
 export const LEAGUE_KEYS = ['unit', 'integration', 'system'] as const;
@@ -16,7 +16,7 @@ export const TITLE_KEYS = [
   'unit-final', 'unit-second', 'unit-win', 'integration-final', 'integration-second', 'integration-win', 'system-final', 'system-second', 'system-win',
   'guardian', 'first-win', 'streak3', 'streak5', 'streak10', 'perfect', 'boundary', 'root-all', 'entries10', 'entries50', 'entries100', 'shift-left',
   'sage-basic', 'sage-mgmt', 'sage-design', 'sage-tech', 'sage-auto', 'sage-agile', 'sage-ai', 'sage-domain', 'sage-terms', 'mukan', 'dr', 'shinsoku',
-  'vow-master', 'abyss-king',
+  'vow-master', 'abyss-king', 'ss-oracle',
 ] as const;
 /** コレクションのカードの総数（src/cards.ts の CARD_TOTAL） */
 export const CARD_COUNT = 119;
@@ -137,6 +137,8 @@ export function checkUpload(raw: unknown): Check {
   const len = [...u.name].length;
   if (len < 1 || len > NAME_MAX) return fail('name');
   if (u.points < RANK_MIN_POINTS[u.rank]) return fail('rank');
+  // SS は真のエンディング（カードが全部そろう）のあとにしか受けられない
+  if (u.rank === 'SS' && u.cards < CARD_COUNT) return fail('rank');
   const stats = Object.values(u.stats);
   if (stats.some(([a, c]) => c > a)) return fail('stats');
   const answered = stats.reduce((s, [a]) => s + a, 0);

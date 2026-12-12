@@ -7,16 +7,16 @@ import { EXAM_POINTS, examNeeds, examBossMarks, nextRank, canTakeExam, finalUnlo
 import { CARD_TOTAL, collectionRate } from './cards';
 import { regionOpen, specialsOpen, arenaOpen, takeNews } from './unlock';
 import { refillGuildWanted } from './wanted';
-import { seeNotes } from './lessons';
+import { seeNotes, unseenNotes } from './lessons';
 import { HOWTO, howtoOpen } from './coach';
 import { MENU_ICONS, type ClerkLine } from './uiArt';
 import { pickLine } from './lines';
-import { chooseGuildLine } from './guildLines';
+import { chooseGuildLine, SS_REVEAL_LINE } from './guildLines';
 import { gold } from './gold';
 import { refreshBoard, syncRecord } from './online';
 import { arenaEntry } from './arenaView';
 import { arenaOf, LEAGUES } from './arena';
-import { save, persist, toasts, screen } from './app';
+import { save, persist, toasts, screen, cardPops } from './app';
 import { render } from './screen';
 import { mark, soundBtn, nameplate, rankBadge, coin, clerkSay, clerkStand, clerk, dimBg, backBtn } from './parts';
 import { openReview } from './reviewView';
@@ -65,7 +65,8 @@ function bossCrowns(s: Save): string {
 function playerPlate(s: Save) {
   const next = nextRank(s.rank);
   const need = EXAM_POINTS[s.rank];
-  const note = !next || need === null
+  // 真のエンディングの前の S も「最高ランク」と出す（SS は隠しランク）
+  const note = !next || !examNeeds(s)
     ? '最高ランクに到達！'
     : canTakeExam(s)
     ? `${next}ランクの昇格試験を受けられる！`
@@ -87,7 +88,7 @@ function guildLine(): ClerkLine {
   const needs = examNeeds(save);
   // いまの知らせ：昇格の条件がそろった・貢献度は届いてボスが残っている・最後のボスが現れた。key が変われば新しい知らせ
   const state: { key: string; line: ClerkLine } | undefined =
-    canTakeExam(save) && next ? { key: `exam:${next}`, line: [`昇格の条件がそろいましたね。${next}ランクの昇格試験を受けられますよ。`, 'joy'] }
+    canTakeExam(save) && next ? { key: `exam:${next}`, line: next === 'SS' ? SS_REVEAL_LINE : [`昇格の条件がそろいましたね。${next}ランクの昇格試験を受けられますよ。`, 'joy'] }
     : next && needs && !needs.points && needs.bosses ? { key: `bosses:${next}:${needs.bosses}`, line: [`貢献度は届いていますね。あとは${bossesToBeat(save)}を倒せば、${next}ランクの昇格試験を受けられますよ。`, 'smile'] }
     : next && needs && !needs.points && needs.final ? { key: `final-need:${next}`, line: [`貢献度は届いていますね。あとは最後のルートコーズを倒せば、${next}ランクの昇格試験を受けられますよ。`, 'smile'] }
     : !save.finalDefeated && finalUnlocked(save) ? { key: 'final-open', line: ['世界の中心に、最後のルートコーズが現れました。地図から向かえます。どうか、ご無事で。', 'worry'] }
@@ -98,6 +99,7 @@ function guildLine(): ClerkLine {
     library: !save.stats.terms.answered && save.clearedQuests.length > 0,
     hero: save.finalDefeated,
     complete: save.trueEnding,
+    hint: save.rank === 'S',
     pick: list => pickLine(save.trueEnding ? 'guild.complete' : save.finalDefeated ? 'guild.hero' : 'guild.idle', list),
   });
   if (tell) persist(seeNotes(save, [`guild:${tell}`]));
@@ -112,6 +114,11 @@ const menuBtn = (act: keyof typeof MENU_ICONS, label: string, info = '', cls = '
 export function guild(said?: string | ClerkLine, calm = false) {
   // 全部そろったら、真のエンディングへ（一度だけ）
   if (!save.trueEnding && collectionRate(save).owned >= CARD_TOTAL) return showTrueEnding();
+  // 真のエンディングのあと初めてギルドに来たら、隠しの SS の試験が開いたことを大きなポップアップで明かす（一度だけ）
+  if (save.rank === 'S' && canTakeExam(save) && unseenNotes(save, ['exam-ss']).length) {
+    cardPops.push({ exam: 'SS', points: save.points, complete: true });
+    persist(seeNotes(save, ['exam-ss']));
+  }
   // ギルドの手配書は、討伐されて減った分をギルドに来るたびに貼り直す
   persist(refillGuildWanted(save));
   // 新しく開いた地域・特別依頼・地下迷宮を知らせる（受付のひと言と、画面の上のお知らせ）

@@ -50,6 +50,9 @@ describe('送られた記録の確かめ', () => {
   it('ランクに要る貢献度に届いていなければはじく', () => {
     expect(reason(good({ rank: 'S', points: 4499 }))).toBe('rank');
     expect(reason(good({ rank: 'S', points: 4500 }))).toBe('ok');
+    // SS は真のエンディング（カードが全部そろう）のあと
+    expect(reason(good({ rank: 'SS', points: 6000, cards: 119 }))).toBe('ok');
+    expect(reason(good({ rank: 'SS', points: 6000, cards: 118 }))).toBe('rank');
   });
   it('正解数が答えた数より多いジャンルをはじく', () => {
     expect(reason(good({ stats: { ...good().stats, ai: [10, 11] } }))).toBe('stats');

@@ -32,10 +32,10 @@ export const UI_ART = {
 
 /**
  * ランクの紋章（英字も絵の中に描いてある）。上のランクほど素材が豪華になる：
- * 木・鉄・銅・銀・金・白金（翼と青い宝石）・虹色に照る白い水晶（夜空の色の盾と王冠）
+ * 木・鉄・銅・銀・金・白金（翼と青い宝石）・虹色に照る白い水晶（夜空の色の盾と王冠）・隠しの SS は虹に照る桃色の水晶（コレクションの SS の札と同じ色）
  */
 export const RANK_EMBLEMS: Record<Rank, string> = {
-  F: 'rank_F.webp', E: 'rank_E.webp', D: 'rank_D.webp', C: 'rank_C.webp', B: 'rank_B.webp', A: 'rank_A.webp', S: 'rank_S.webp',
+  F: 'rank_F.webp', E: 'rank_E.webp', D: 'rank_D.webp', C: 'rank_C.webp', B: 'rank_B.webp', A: 'rank_A.webp', S: 'rank_S.webp', SS: 'rank_SS.webp',
 };
 
 /** カードのレア度の札（字だけの絵。ランクの紋章と取り違えないよう盾には載せない）。上ほど豪華：銅・銀・金・紫の水晶・虹に照る桃色の水晶 */

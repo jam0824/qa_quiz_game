@@ -182,13 +182,14 @@ function badgePop({ badge }: BadgePop, more: boolean): Promise<void> {
 }
 
 /** 昇格試験を受けられるようになったポップアップ。次のランクの紋章を光の中から大きく打ち出し、ファンファーレで祝う */
-function examPop({ exam, points, bosses, final }: ExamPop, more: boolean): Promise<void> {
+function examPop({ exam, points, bosses, final, complete }: ExamPop, more: boolean): Promise<void> {
   playSe('examReady');
   return gotPop({
     cls: 'exam', label: `${exam}ランクの昇格試験を受けられるようになった！`, pic: rankEmblem(exam),
-    no: final ? `貢献度 ${points.toLocaleString()}・最後のルートコーズの条件がそろった！` : bosses ? `貢献度 ${points.toLocaleString()}・ボス ${bosses}体の条件がそろった！` : `貢献度が ${points.toLocaleString()} に届いた！`,
+    no: complete ? 'この世界のすべてを見届けた者だけの試験' : final ? `貢献度 ${points.toLocaleString()}・最後のルートコーズの条件がそろった！` : bosses ? `貢献度 ${points.toLocaleString()}・ボス ${bosses}体の条件がそろった！` : `貢献度が ${points.toLocaleString()} に届いた！`,
     title: `${exam}ランクの昇格試験を<br>受けられるようになった！`,
-    below: popTalk('joy', pickLine('quest.examReady', QL.EXAM_READY)(exam)), more,
+    // 隠しの SS が開いたときは、女神も初めて知る
+    below: complete ? popTalk('sly', 'Sの上があったなんて……！ ギルドの人たち、ワタシにも内緒にしてたな？') : popTalk('joy', pickLine('quest.examReady', QL.EXAM_READY)(exam)), more,
   });
 }
 

@@ -82,7 +82,7 @@ const HUNT: [string, string, string, string][] = [
   [FINAL_BOSS.id, 'はじまりの一行', '世界を作った初日、女神が書いた最初の一行。そこにはまだ、「テスト」の三文字が無かった。', 'テストはできるだけ早く始める。早く欠陥を取り除けば、後の故障が減り品質コストも下がる。'],
 ];
 
-/** レア度の字。ギルドのランク（F〜S）と取り違えないよう、一番上は SS にして、札の絵もランクの盾とは変える */
+/** レア度の字。ランクと同じく S が上から2番目・SS が一番上（ランクの SS は隠し）。札の絵はランクの盾とは変えて、取り違えないようにする */
 const RARITY_LABELS = ['C', 'B', 'A', 'S', 'SS'] as const;
 export type RarityLabel = (typeof RARITY_LABELS)[number];
 export const rarityLabel = (rarity: number): RarityLabel => RARITY_LABELS[rarity - 1];

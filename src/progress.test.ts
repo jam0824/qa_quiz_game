@@ -30,6 +30,10 @@ import {
   examNeeds,
   examBossMarks,
   EXAM,
+  EXAM_SS,
+  examOf,
+  visibleRanks,
+  examTitles,
   EXAM_MIX,
   tallyBattle,
   regionCards,
@@ -380,14 +384,15 @@ describe('答えた問題の記録（同じ問題ばかり出さないため）'
 });
 
 describe('昇格試験とランク', () => {
-  it('ランクはF→E→D→C→B→A→Sの順に上がる', () => {
+  it('ランクはF→E→D→C→B→A→Sの順に上がり、その上に隠しの SS がある', () => {
     expect(nextRank('F')).toBe('E');
     expect(nextRank('A')).toBe('S');
-    expect(nextRank('S')).toBeNull();
+    expect(nextRank('S')).toBe('SS');
+    expect(nextRank('SS')).toBeNull();
   });
 
   it('昇格試験のめやすは、周回しない人が本筋の区切り（2地域・4地域・技術・6地域・最後のルートコーズ）と少しの寄り道で届く値', () => {
-    expect(EXAM_POINTS).toEqual({ F: 100, E: 1000, D: 2500, C: 3200, B: 3800, A: 4500, S: null });
+    expect(EXAM_POINTS).toEqual({ F: 100, E: 1000, D: 2500, C: 3200, B: 3800, A: 4500, S: 4500, SS: null });
   });
 
   it('貢献度が次のランクのめやすに届くと、昇格試験を受けられる', () => {
@@ -397,7 +402,7 @@ describe('昇格試験とランク', () => {
   });
 
   it('昇格試験は、上のランクの試験ほど「難しい」問題が多い（同じなら「ふつう」が多い）', () => {
-    const next = ['E', 'D', 'C', 'B', 'A', 'S'] as const;
+    const next = ['E', 'D', 'C', 'B', 'A', 'S', 'SS'] as const;
     for (let i = 1; i < next.length; i++) {
       const [lo, hi] = [EXAM_MIX[next[i - 1]], EXAM_MIX[next[i]]];
       expect(hi.hard * 100 + hi.normal, next[i]).toBeGreaterThan(lo.hard * 100 + lo.normal);
@@ -405,15 +410,15 @@ describe('昇格試験とランク', () => {
   });
 
   it('Cランクから上の昇格試験は、半分以上が「ふつう」か「難しい」問題。どの試験も問題数を超えない', () => {
-    for (const r of ['C', 'B', 'A', 'S'] as const) expect(EXAM_MIX[r].hard + EXAM_MIX[r].normal, r).toBeGreaterThanOrEqual(EXAM.questions / 2);
-    for (const r of ['E', 'D', 'C', 'B', 'A', 'S'] as const) expect(EXAM_MIX[r].hard + EXAM_MIX[r].normal, r).toBeLessThanOrEqual(EXAM.questions);
+    for (const r of ['C', 'B', 'A', 'S', 'SS'] as const) expect(EXAM_MIX[r].hard + EXAM_MIX[r].normal, r).toBeGreaterThanOrEqual(examOf(r).questions / 2);
+    for (const r of ['E', 'D', 'C', 'B', 'A', 'S', 'SS'] as const) expect(EXAM_MIX[r].hard + EXAM_MIX[r].normal, r).toBeLessThanOrEqual(examOf(r).questions);
   });
 
   it('貢献度がめやすに届いて、昇格試験を受けられるようになった瞬間だけ、次のランクを返す（大きなポップアップで知らせる）', () => {
     const s = newSave('a');
     const before = { ...s, points: EXAM_POINTS.F! - 10 };
     expect(examUnlocked(before, { ...s, points: EXAM_POINTS.F! })).toBe('E');
-    // まだ届いていない・前から受けられた・Sランク（試験がない）は知らせない
+    // まだ届いていない・前から受けられた・真のエンディングを見ていないSランク（試験がない）は知らせない
     expect(examUnlocked(before, { ...s, points: EXAM_POINTS.F! - 1 })).toBeNull();
     expect(examUnlocked({ ...s, points: EXAM_POINTS.F! }, { ...s, points: EXAM_POINTS.F! + 50 })).toBeNull();
     expect(examUnlocked({ ...s, rank: 'S', points: 0 }, { ...s, rank: 'S', points: 999999 })).toBeNull();
@@ -432,7 +437,7 @@ describe('昇格試験とランク', () => {
     });
 
     it('本筋の地域のボスの数で決める：D→C は4体、C→B は5体、B→A は6体。港町・水晶の森・書庫のボスは数えない', () => {
-      expect(EXAM_BOSSES).toEqual({ F: 0, E: 2, D: 4, C: 5, B: 6, A: 6, S: 0 });
+      expect(EXAM_BOSSES).toEqual({ F: 0, E: 2, D: 4, C: 5, B: 6, A: 6, S: 0, SS: 0 });
       expect(canTakeExam(at('D', 5000, ['basic', 'agile', 'design', 'domain', 'ai', 'terms']))).toBe(false);
       expect(canTakeExam(at('D', 5000, ['basic', 'agile', 'design', 'mgmt']))).toBe(true);
       expect(canTakeExam(at('C', 5000, ['basic', 'agile', 'design', 'mgmt', 'auto']))).toBe(true);
@@ -448,10 +453,11 @@ describe('昇格試験とランク', () => {
       expect(canTakeExam(at('F', EXAM_POINTS.F!))).toBe(true);
     });
 
-    it('足りないもの（貢献度・ボスの数・最後のルートコーズ）を返す。Sランクは null', () => {
+    it('足りないもの（貢献度・ボスの数・最後のルートコーズ）を返す。真のエンディングを見ていないSランクと、SSランクは null', () => {
       expect(examNeeds(at('E', 700, ['basic']))).toEqual({ points: EXAM_POINTS.E! - 700, bosses: 1, final: false });
       expect(examNeeds(at('A', 9999, ['basic', 'agile', 'design', 'mgmt', 'tech', 'auto']))).toEqual({ points: 0, bosses: 0, final: true });
       expect(examNeeds(at('S', 0))).toBeNull();
+      expect(examNeeds({ ...at('SS', 9999), trueEnding: true })).toBeNull();
     });
 
     it('名札の王冠：条件のボスの数と、そのうち倒した数（前のランクで倒したぶんも数える。本筋でない地域のボスは数えない）', () => {
@@ -484,8 +490,47 @@ describe('昇格試験とランク', () => {
     });
   });
 
-  it('Sランクには昇格試験がない', () => {
+  it('真のエンディングを見ていないSランクには、昇格試験がない（SS は隠しランク）', () => {
     expect(canTakeExam({ ...newSave('a'), rank: 'S', points: 999999 })).toBe(false);
+  });
+
+  describe('隠しランク SS', () => {
+    const s = (trueEnding: boolean): Save => ({ ...newSave('a'), rank: 'S', points: 6000, finalDefeated: true, trueEnding });
+
+    it('真のエンディングを見たSランクだけが、SSランクの昇格試験を受けられ、合格すると SS になる', () => {
+      expect(canTakeExam(s(true))).toBe(true);
+      expect(applyExam(s(true), true).rank).toBe('SS');
+      expect(applyExam(s(false), true).rank).toBe('S');
+    });
+
+    it('SSランクには、もう昇格試験がない', () => {
+      expect(canTakeExam({ ...s(true), rank: 'SS' })).toBe(false);
+    });
+
+    it('SSランクの試験は15問で12問正解。ほかのランクは10問で7問', () => {
+      expect(examOf('SS')).toEqual(EXAM_SS);
+      expect(EXAM_SS).toEqual({ questions: 15, pass: 12 });
+      expect(examOf('S')).toEqual(EXAM);
+    });
+
+    it('SSランクの試験は、難しい10問・ふつう5問', () => {
+      expect(EXAM_MIX.SS).toEqual({ hard: 10, normal: 5 });
+    });
+
+    it('SSランクの試験は、遊んだジャンルに関わらず、全部の分野（言の葉の書庫も）から出す', () => {
+      expect(examGenres(s(true), 'SS')).toEqual(['basic', 'mgmt', 'design', 'tech', 'auto', 'agile', 'ai', 'domain', 'terms']);
+      expect(examGenres(s(true), 'S')).toEqual(['basic']);
+    });
+
+    it('SSランクの試験に受かると、闘技場の称号「SS級テストオラクル」をもらう。ほかのランクではもらわない', () => {
+      expect(examTitles('SS')).toEqual(['ss-oracle']);
+      expect(examTitles('S')).toEqual([]);
+    });
+
+    it('SS になるまでは、昇格の画面のランクの並びに SS を出さない', () => {
+      expect(visibleRanks('S')).toEqual(['F', 'E', 'D', 'C', 'B', 'A', 'S']);
+      expect(visibleRanks('SS')).toEqual(['F', 'E', 'D', 'C', 'B', 'A', 'S', 'SS']);
+    });
   });
 
   it('合格するとランクが1つ上がる。貢献度は減らない', () => {

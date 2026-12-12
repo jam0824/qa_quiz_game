@@ -6,26 +6,35 @@ import type { ItemId } from './items';
 import { bitingVows, type VowId } from './battle';
 import type { ArenaRecord } from './arena';
 import type { Delve } from './dungeon';
+import type { TitleId } from './arenaTitles';
 import { writesFrozen } from './stale';
 
-// 階級はギルドのランク（F→S）。貢献度を貯めて昇格試験に受かると上がる。下がらない
-export const RANKS = ['F', 'E', 'D', 'C', 'B', 'A', 'S'] as const;
+// 階級はギルドのランク（F→S）。貢献度を貯めて昇格試験に受かると上がる。下がらない。
+// S の上に隠しの SS がある：真のエンディングを見た S ランクだけが試験を受けられる（それまでは名札にも昇格の画面にも出さない）
+export const RANKS = ['F', 'E', 'D', 'C', 'B', 'A', 'S', 'SS'] as const;
 export type Rank = (typeof RANKS)[number];
 
 /**
  * そのランクから次の昇格試験を受けるのに要る貢献度。周回しない人（1地域で約500）が、本筋と少しの寄り道で届く値：
  * E は2戦目、D ははじめの2地域（＋特別依頼）、C は D で開く2地域（＋港町・水晶の森）、B は技術・非機能、A は自動化（6地域）、
- * S は最後のルートコーズのあと（18回目のプレイテストの実測から）
+ * S は最後のルートコーズのあと（18回目のプレイテストの実測から）。S→SS は貢献度ではなく真のエンディングで決めるので、S に上がったときの値のまま
  */
-export const EXAM_POINTS: Record<Rank, number | null> = { F: 100, E: 1000, D: 2500, C: 3200, B: 3800, A: 4500, S: null };
+export const EXAM_POINTS: Record<Rank, number | null> = { F: 100, E: 1000, D: 2500, C: 3200, B: 3800, A: 4500, S: 4500, SS: null };
 /**
  * そのランクから次の昇格試験を受けるのに、倒しておく本筋の地域（MAIN_REGIONS）のボスの数。A→S は、さらに最後のルートコーズ。
  * E→D ははじめの2地域、D→C は D で開く2地域まで、C→B は C で開く地域のどちらか、B→A は6地域すべて。
  * ボスの前で帰って周回する人は貢献度が早く貯まり、地域を追い越して昇格していたため、貢献度と合わせて地域の進み方でも決める（19回目のプレイテスト）
  */
-export const EXAM_BOSSES: Record<Rank, number> = { F: 0, E: 2, D: 4, C: 5, B: 6, A: 6, S: 0 };
+export const EXAM_BOSSES: Record<Rank, number> = { F: 0, E: 2, D: 4, C: 5, B: 6, A: 6, S: 0, SS: 0 };
 /** 昇格試験の問題数と合格ライン（仮の値） */
 export const EXAM = { questions: 10, pass: 7 };
+/**
+ * SSランクの試験の問題数と合格ライン。真のエンディングまで来た人はほとんどの問題を一度は答えているので、
+ * S の試験を難しくしただけにせず、問題を増やして合格ラインも上げる（2026-12-12）
+ */
+export const EXAM_SS = { questions: 15, pass: 12 };
+/** 上がる先のランクの試験の問題数と合格ライン */
+export const examOf = (next: Rank) => (next === 'SS' ? EXAM_SS : EXAM);
 /**
  * 昇格試験の難しさの内訳（上がる先のランクごと）：少なくとも入れる「難しい」「ふつう」の問題の数。残りは難しさを問わない。
  * 何もしなければ8割近くが常識で解ける「易しい」問題になり、試験が易しすぎたため（仮の値）
@@ -38,6 +47,7 @@ export const EXAM_MIX: Record<Rank, DifficultyMix> = {
   B: { hard: 3, normal: 4 },
   A: { hard: 4, normal: 4 },
   S: { hard: 5, normal: 5 },
+  SS: { hard: 10, normal: 5 },
 };
 
 /** プレイヤーのHPの最大。HPは地域の連戦のあいだだけ持ち越し、ギルドに戻ると満タンに戻る */
@@ -183,14 +193,19 @@ export function newSave(name: string): Save {
 }
 
 export const nextRank = (rank: Rank): Rank | null => RANKS[RANKS.indexOf(rank) + 1] ?? null;
+/** 昇格試験に受かったときにもらう闘技場の称号：SS だけ「SS級テストオラクル」 */
+export const examTitles = (next: Rank): TitleId[] => (next === 'SS' ? ['ss-oracle'] : []);
+/** 昇格の画面に並べるランク：SS になるまでは SS を出さない（隠しランク） */
+export const visibleRanks = (rank: Rank): Rank[] => RANKS.filter(r => r !== 'SS' || rank === 'SS');
 
 /**
- * 昇格試験を受けるまでに足りないもの：貢献度・本筋の地域のボスの数・最後のルートコーズ（A→S だけ）。Sランクは null。
+ * 昇格試験を受けるまでに足りないもの：貢献度・本筋の地域のボスの数・最後のルートコーズ（A→S だけ）。
+ * 真のエンディングを見ていない S ランクと、SS ランクは null（試験は無い。SS の試験は隠しなので、足りないものも出さない）。
  * 全部 0／false なら受けられる
  */
 export function examNeeds(s: Save): { points: number; bosses: number; final: boolean } | null {
   const need = EXAM_POINTS[s.rank];
-  if (need === null) return null;
+  if (need === null || (s.rank === 'S' && !s.trueEnding)) return null;
   const beaten = MAIN_REGIONS.filter(g => s.bosses.includes(g)).length;
   return { points: Math.max(0, need - s.points), bosses: Math.max(0, EXAM_BOSSES[s.rank] - beaten), final: s.rank === 'A' && !s.finalDefeated };
 }
@@ -418,8 +433,12 @@ export const isCleared = (s: Save, questId: string) => s.clearedQuests.includes(
 
 export const finalUnlocked = (s: Save) => MAIN_REGIONS.every(g => s.bosses.includes(g));
 
-/** 昇格試験の出題に使うジャンル：遊んだことのある地域のジャンル（書庫の用語は出さない）。まだ無ければテストの基礎 */
-export function examGenres(s: Save): GenreId[] {
+/**
+ * 昇格試験の出題に使うジャンル：遊んだことのある地域のジャンル（書庫の用語は出さない）。まだ無ければテストの基礎。
+ * SS ランクの試験は、全部の分野（言の葉の書庫も）から出す
+ */
+export function examGenres(s: Save, next?: Rank): GenreId[] {
+  if (next === 'SS') return ALL_GENRES;
   const played = GENRES.filter(g => s.stats[g].answered > 0);
   return played.length ? played : ['basic'];
 }

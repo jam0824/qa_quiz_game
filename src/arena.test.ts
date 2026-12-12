@@ -492,9 +492,14 @@ describe('戦績', () => {
 });
 
 describe('称号', () => {
-  it('35個あり、名前がかぶらない', () => {
-    expect(TITLE_IDS).toHaveLength(35);
-    expect(new Set(TITLE_IDS.map(id => TITLES[id].name)).size).toBe(35);
+  it('36個あり、名前がかぶらない', () => {
+    expect(TITLE_IDS).toHaveLength(36);
+    expect(new Set(TITLE_IDS.map(id => TITLES[id].name)).size).toBe(36);
+  });
+
+  it('SSランクの称号：SS級テストオラクル（虹・隠し）。名前で SS と分かる。大会では取れない', () => {
+    expect(TITLES['ss-oracle']).toMatchObject({ name: 'SS級テストオラクル', tier: 'rainbow', group: 'hidden', hidden: true });
+    expect(finish(newArena(), 'unit', 'win').earned).not.toEqual(expect.arrayContaining(['ss-oracle']));
   });
 
   it('迷宮の称号：誓約の覇者（金）と五十階の覇者（虹）。大会では取れない', () => {
@@ -517,8 +522,8 @@ describe('称号', () => {
     expect(arenaOf(twice.save).titles).toEqual(['vow-master']);
   });
 
-  it('隠しの称号は3つ', () => {
-    expect(TITLE_IDS.filter(id => TITLES[id].hidden)).toHaveLength(3);
+  it('隠しの称号は4つ（大会の3つと、SSランクの試験の1つ）', () => {
+    expect(TITLE_IDS.filter(id => TITLES[id].hidden)).toHaveLength(4);
   });
 
   it('組×順位：単体組で優勝すると、精鋭・双璧・覇者とファーストリリース（双璧は2位以内。優勝で組が上がると、もう取れなくなるため）', () => {

@@ -82,8 +82,8 @@ describe('昇格試験を受ける画面の、受付のひと言', () => {
     expect(offered).toEqual([...EXAM_CHEER.map(line => line('C')), ...EXAM_CHEER_BY_RANK.C]);
   });
 
-  it('昇格試験のある E〜S のランクに、それぞれ8本ずつ、ほかのランクと重ならない台詞がある（同じランクで落ちて受け直しても、20本を出し切るまで同じ台詞が出ない）', () => {
-    expect(Object.keys(EXAM_CHEER_BY_RANK)).toEqual(['E', 'D', 'C', 'B', 'A', 'S']);
+  it('昇格試験のある E〜SS のランクに、それぞれ8本ずつ、ほかのランクと重ならない台詞がある（同じランクで落ちて受け直しても、20本を出し切るまで同じ台詞が出ない）', () => {
+    expect(Object.keys(EXAM_CHEER_BY_RANK)).toEqual(['E', 'D', 'C', 'B', 'A', 'S', 'SS']);
     const all = texts(Object.values(EXAM_CHEER_BY_RANK).flat());
     for (const lines of Object.values(EXAM_CHEER_BY_RANK)) expect(lines.length).toBeGreaterThanOrEqual(8);
     expect(new Set(all).size).toBe(all.length);

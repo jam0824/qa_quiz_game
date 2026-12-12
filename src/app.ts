@@ -28,7 +28,8 @@ export type NewsPop = { news: string; image: string };
  * 昇格試験を受けられるようになった（とてもめでたいので、次のランクの紋章を大きく出して祝う）。points：届いた貢献度。
  * bosses：条件にした本筋のボスの数。final：最後のルートコーズも条件（A→S）
  */
-export type ExamPop = { exam: Rank; points: number; bosses?: number; final?: boolean };
+/** complete：真のエンディングを見て、隠しの SS の試験が開いた */
+export type ExamPop = { exam: Rank; points: number; bosses?: number; final?: boolean; complete?: boolean };
 /** 地下迷宮で拾った道具のカード・手に入れた遺物。絵と名前と効き目を出す（拾ったことが台詞1行だけで、気づきにくかった） */
 export type ThingPop = { got: 'item'; id: ItemId; title: string } | { got: 'relic'; id: RelicId; title: string };
 /** 踏破者の石碑の記録が塗りかわった（stone は新しい順位、was は前の順位。はじめて刻まれたなら無い。abyss は奈落の石碑） */
