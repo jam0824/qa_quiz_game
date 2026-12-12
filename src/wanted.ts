@@ -2,7 +2,7 @@
 // 賞金は、敵を倒すと少し入る（毎回の基本の収入）。手配書の問題に正解して討伐しても入る
 // 手配書は2種類：自分がまちがえた問題（賞金は控えめ）と、ギルドが貼る「まだ答えていない難しい問題」（賞金は高い）
 import type { Save } from './progress';
-import { ALL_QUESTIONS, questionOf } from './pool';
+import { ALL_QUESTIONS, isArenaOnly, questionOf } from './pool';
 import { difficulty } from './difficulty';
 import { openToPlayer } from './forms';
 
@@ -27,10 +27,10 @@ export function defeatBounty(kind: 'quest' | 'boss' | 'final', stars = 1, vows =
 /** 手配書にする問題：「ふつう」「難しい」の問題（常識だけでは解けない問題）。言の葉の書庫の用語は除く */
 export const HARD_QUESTIONS: string[] = ALL_QUESTIONS.filter(q => q.genre !== 'terms' && difficulty(q.id) !== 'easy').map(q => q.id);
 
-/** 自分の手配書：最後に答えたときまちがえた問題。新しくまちがえた順 */
+/** 自分の手配書：最後に答えたときまちがえた問題。新しくまちがえた順。闘技場だけの問題は除く（手配書は本編の戦いで出す） */
 export function ownWanted(s: Save): string[] {
   return Object.entries(s.seen)
-    .filter(([, v]) => !v.ok)
+    .filter(([id, v]) => !v.ok && !isArenaOnly(id))
     .sort((a, b) => b[1].n - a[1].n)
     .map(([id]) => id);
 }

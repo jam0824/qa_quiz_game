@@ -1,0 +1,96 @@
+import { describe, it, expect } from 'vitest';
+import { ALL_QUESTIONS } from '../pool';
+import { syllabusPdf } from '../syllabusPdf';
+import type { Variant } from './types';
+import { ORDER_MATCH_VARIANTS } from './orderMatch';
+import { TERMS_REVERSE_VARIANTS } from './termsReverse';
+import { FROM_EXPLAIN_VARIANTS } from './fromExplain';
+
+const GROUPS: [string, Variant[]][] = [
+  ['並べ替え・組み合わせから', ORDER_MATCH_VARIANTS],
+  ['用語の逆引き', TERMS_REVERSE_VARIANTS],
+  ['解説の誤答から', FROM_EXPLAIN_VARIANTS],
+];
+const ALL = GROUPS.flatMap(([, v]) => v);
+const byId = new Map(ALL_QUESTIONS.map(q => [q.id, q] as const));
+
+describe('闘技場の新しい4択', () => {
+  it('id がほかの新問ともいまの問題とも重ならない', () => {
+    const ids = ALL.map(v => v.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.filter(id => byId.has(id))).toEqual([]);
+  });
+
+  it('もとの問題があり、ジャンルがもとの問題と同じ（逆引きは書庫の同じ棚）', () => {
+    for (const v of ALL) {
+      const b = byId.get(v.base);
+      expect(b, `${v.id} の base ${v.base}`).toBeDefined();
+      expect(v.genre, v.id).toBe(b!.genre);
+      if (v.genre === 'terms') {
+        expect(v.shelf, v.id).toBe(b!.shelf);
+        expect(v.terms?.length, v.id).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('同じ作り方の中で、1つのもとの問題から作るのは1問だけ', () => {
+    for (const [name, list] of GROUPS) {
+      const bases = list.map(v => v.base);
+      expect(bases.filter((b, i) => bases.indexOf(b) !== i), name).toEqual([]);
+    }
+  });
+
+  it('4択で、選択肢に重複がなく、正解が範囲内', () => {
+    for (const v of ALL) {
+      expect(v.type, v.id).toBe('choice');
+      expect(v.choices.length, v.id).toBe(4);
+      expect(new Set(v.choices).size, v.id).toBe(4);
+      expect(Number.isInteger(v.answer) && v.answer >= 0 && v.answer < 4, v.id).toBe(true);
+    }
+  });
+
+  it('問題文120字・選択肢30字・解説140字まで', () => {
+    for (const v of ALL) {
+      expect(v.text.length, v.id).toBeLessThanOrEqual(120);
+      expect(v.explain.length, v.id).toBeLessThanOrEqual(140);
+      for (const c of v.choices) expect(c.length, `${v.id} ${c}`).toBeLessThanOrEqual(30);
+    }
+  });
+
+  it('出典は知っているシラバスで、節とページが入っている', () => {
+    for (const v of ALL) {
+      expect(syllabusPdf(v.source), `${v.id} ${v.source}`).toBeDefined();
+      expect(v.source, v.id).toMatch(/\s\d+(\.\d+)*\s.+（p\.\d+(?:〜\d+)?）$/);
+    }
+  });
+
+  it('いまの問題と同じ問題文を使わない', () => {
+    const texts = new Set(ALL_QUESTIONS.map(q => q.text));
+    expect(ALL.filter(v => texts.has(v.text)).map(v => v.id)).toEqual([]);
+  });
+
+  it('逆引きの選択肢に、問う用語そのものを入れない', () => {
+    for (const v of TERMS_REVERSE_VARIANTS) for (const t of v.terms ?? []) for (const c of v.choices) expect(c.includes(t), `${v.id} ${c}`).toBe(false);
+  });
+
+  // いまの問題（src/questions.test.ts の「答えが言い回しで透けない」）と同じ決まり
+  const EXTREME = /だけ|のみ|要らな|いらな|不要|必要(が)?な|しなくて|しない|しなかった|せず|一度きり|一切|絶対|決して|すべて|全部|全く|まったく|どれでも|何でも|なんでも|気にしな|考えな|任せ|後回し|あとで|省(く|略)|やめ|無視|しか/;
+  it('正解にない極端な言い方が、誤答の2つ以上に入っていない', () => {
+    const bad = ALL.filter(v => {
+      const right = v.choices[v.answer];
+      const wrong = v.choices.filter((_, i) => i !== v.answer);
+      return !EXTREME.test(right) && wrong.filter(w => EXTREME.test(w)).length >= 2;
+    }).map(v => v.id);
+    expect(bad).toEqual([]);
+  });
+
+  it('正解だけが、誤答より飛び抜けて長くない', () => {
+    const bad = ALL.filter(v => {
+      const right = v.choices[v.answer];
+      const wrong = v.choices.filter((_, i) => i !== v.answer);
+      const avg = wrong.reduce((n, w) => n + w.length, 0) / wrong.length;
+      return right.length >= avg * 1.6 && right.length - avg >= 8;
+    }).map(v => v.id);
+    expect(bad).toEqual([]);
+  });
+});

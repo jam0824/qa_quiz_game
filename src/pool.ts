@@ -10,6 +10,7 @@ import { AI_QUESTIONS } from './questions-ai';
 import { DOMAIN_QUESTIONS } from './questions-domain';
 import { TERM_QUESTIONS } from './terms';
 import { MULTI_QUESTIONS } from './multi';
+import { ARENA_ONLY_QUESTIONS } from './variants';
 import { difficulty, type Difficulty } from './difficulty';
 import { shuffle } from './shared/rng';
 
@@ -26,9 +27,13 @@ export const ALL_QUESTIONS: QuizQuestion[] = [
   ...MULTI_QUESTIONS,
 ];
 
-const BY_ID = new Map(ALL_QUESTIONS.map(q => [q.id, q]));
+/** 闘技場だけの問題（src/variants）も ID で引けるようにする（大会・見直し・結果の画面で使う）。問題の山には入れない */
+const BY_ID = new Map<string, QuizQuestion>([...ALL_QUESTIONS, ...ARENA_ONLY_QUESTIONS].map(q => [q.id, q]));
 /** ID から問題を探す（無ければ undefined。問題を消したあとの古い記録に残った ID など） */
 export const questionOf = (id: string) => BY_ID.get(id);
+const ARENA_ONLY_IDS = new Set(ARENA_ONLY_QUESTIONS.map(q => q.id));
+/** 闘技場だけに出す問題か（本編の手配書などには使わない） */
+export const isArenaOnly = (id: string) => ARENA_ONLY_IDS.has(id);
 
 export const questionsFor = (genre: GenreId) => ALL_QUESTIONS.filter(q => q.genre === genre);
 

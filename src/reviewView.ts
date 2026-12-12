@@ -4,7 +4,7 @@ import { figureHtml } from './battleView';
 import { playSe } from './audio';
 import { GLOSSARY } from './glossary';
 import { withTerms } from './termTip';
-import { syllabusPdf } from './syllabusPdf';
+import { sourceUrlOf } from './syllabusPdf';
 import type { QuizQuestion } from './questions';
 import { correctAnswer, isReportOpen, reportButton, wireReport } from './reportView';
 import { screen } from './app';
@@ -17,7 +17,8 @@ import { btn } from './parts';
  */
 export function openReview(items: { question: QuizQuestion; ok: boolean }[], heading: string) {
   const rows = items.map(({ question: q, ok }) => {
-    const url = syllabusPdf(q.source);
+    // 闘技場の用語集の問題は、ISTQB 用語集のその用語のページへ
+    const url = sourceUrlOf(q);
     const source = url ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${esc(q.source)}</a>` : esc(q.source);
     return `<details class="m-review-item ${ok ? 'ok' : 'ng'}">
       <summary><span class="m-review-mark" role="img" aria-label="${ok ? '正解' : '不正解'}">${ok ? '✓' : '✗'}</span><span class="m-review-q">${withTerms(q.text, GLOSSARY)}</span></summary>

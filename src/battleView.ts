@@ -5,7 +5,7 @@ import { ITEMS, FIRST_AID_HP, usableInBattle, type ItemId } from './items';
 import { RELICS, type RelicId } from './dungeon';
 import { enemyArt, type Pose } from './enemyArt';
 import { UI_ART } from './uiArt';
-import { syllabusPdf } from './syllabusPdf';
+import { sourceUrlOf } from './syllabusPdf';
 import { reportButton, wireReport } from './reportView';
 import { difficulty } from './difficulty';
 import { abbrNotes, askedOf, withoutAnswerOnly } from './abbr';
@@ -1721,10 +1721,11 @@ function willEnd() {
   return next === 'won' || next === 'lost';
 }
 
-/** 出典：シラバスのPDFが分かれば、別のタブで開くリンクにする */
-function sourceLink(source: string) {
-  const url = syllabusPdf(source);
-  return url ? `<a href="${url}" target="_blank" rel="noopener noreferrer" title="シラバスのPDFを別のタブで開く">${esc(source)}</a>` : esc(source);
+/** 出典：シラバスのPDF（闘技場の用語集の問題は、ISTQB 用語集のその用語のページ）が分かれば、別のタブで開くリンクにする */
+function sourceLink(q: { source: string; sourceUrl?: string }) {
+  const url = sourceUrlOf(q);
+  const title = q.sourceUrl ? 'ISTQB 用語集のページを別のタブで開く' : 'シラバスのPDFを別のタブで開く';
+  return url ? `<a href="${url}" target="_blank" rel="noopener noreferrer" title="${title}">${esc(q.source)}</a>` : esc(q.source);
 }
 
 function showFeedback() {
@@ -1739,7 +1740,7 @@ function showFeedback() {
   const held = r.heldOn ? '<span class="verdict held">背水で踏みとどまった！</span>' : '';
   setMessage(`<div class="answer-line">${verdict}${held}${answerLines()}</div>
     <div class="explain">${withTerms(q.explain, termsFor(q as QuizQuestion, true))}</div>${abbrLine(q as QuizQuestion, q.explain, true)}
-    <div class="source">出典：${sourceLink(q.source)}${reportButton(q.id)}</div>`);
+    <div class="source">出典：${sourceLink(q)}${reportButton(q.id)}</div>`);
   wireReport(messageEl, () => q as QuizQuestion);
   // 正解のときは解説が目の前に出ているので、吹き出しで言い直さない
   showHint(opts.kind === 'check' && !r.correct ? 'まちがえても大丈夫。解説で覚えよう' : null);

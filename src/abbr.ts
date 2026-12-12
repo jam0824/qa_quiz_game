@@ -68,6 +68,7 @@ export const ABBREVIATIONS: Record<string, string> = {
   OCR: '光学文字認識',
   // 自動車（CT-AuT）
   ASIL: '自動車用安全度水準',
+  QM: '品質マネジメント',
   HiL: 'ハードウェアインザループ',
   MiL: 'モデルインザループ',
   SiL: 'ソフトウェアインザループ',
@@ -116,6 +117,17 @@ export const ABBREVIATIONS: Record<string, string> = {
   TN: '真陰性',
   FP: '偽陽性',
   FN: '偽陰性',
+  // セキュリティ（ISTQB 用語集。訳は用語集の見出し）
+  CVE: '共通脆弱性識別子',
+  CWE: '共通脆弱性タイプ一覧',
+  CVSS: '共通脆弱性評価システム',
+  CAPEC: '一般的な攻撃パターンの列挙と分類',
+  // 使用性・分野別（ISTQB 用語集。訳は用語集の見出し。WCAG はゲームのシラバス CTAL-TA の書き方）
+  SUS: 'システム使用性尺度',
+  SUMI: 'ソフトウェア使用性測定一覧表',
+  WAMMI: 'Webサイト解析と測定一覧表',
+  WCAG: 'ウェブコンテンツのアクセシビリティガイドライン',
+  ITL: '独立テストラボ',
   // Web
   W3C: 'World Wide Web Consortium（Web の標準を決める団体）',
 };
