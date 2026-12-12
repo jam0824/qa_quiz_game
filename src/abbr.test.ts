@@ -63,6 +63,13 @@ describe('略語の一覧（問題文の下に出す）', () => {
     const q = { text: '故障したテストを調べると、SUTの実際の結果は期待結果と一致していた。故障の原因として考えられるのは？', choices: ['TASの欠陥か、目に見えない不一致', 'SUTに残っている未知の欠陥'], answer: 0 };
     expect(withoutAnswerOnly(notes, q)).toEqual(notes);
   });
+  // 50回目のプレイテスト：「IDEAL モデルで『診断』の次に来る段階は？」の注「IDEAL＝開始・診断・確立・行動・学習」に、答えの順番がそのまま書いてあった
+  it('注の正式名に正解の言葉が入っていれば、答える前は伏せる', () => {
+    const notes: [string, string][] = [['IDEAL', '開始・診断・確立・行動・学習']];
+    const q = { text: 'テストプロセス改善の IDEAL モデルで、「診断」の次に来る段階は？', choices: ['行動', '学習', '確立', '開始'], answer: 2 };
+    expect(withoutAnswerOnly(notes, q)).toEqual([]);
+  });
+
   it('斜線で並べた略語（LLM/SLM）も説明し、MSE・XP にも注がある', () => {
     expect(abbrNotes('LLM/SLM を評価するベンチマーク', 'ai').map(n => n[0])).toEqual(['LLM', 'SLM']);
     expect(abbrNotes('CI/CD のパイプライン', 'auto').map(n => n[0])).toEqual(['CI/CD']);

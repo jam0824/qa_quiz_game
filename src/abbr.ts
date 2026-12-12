@@ -196,7 +196,10 @@ export function withoutAnswerOnly(notes: [string, string][], q: { text: string; 
   // （どの答えでも伏せていたころは、DoD・CoP に注が無く、不慣れの人が読めなかった。30回目のプレイテスト）
   // 正解が文（ひらがなを含む）なら、略語の注は用語を言い当てるヒントにならないので伏せない
   // （「TASの欠陥か、目に見えない不一致」「少ない種類のMRで…」に注が無く、答える前に読めなかった。33回目のプレイテスト）
-  if (/\p{Script=Hiragana}/u.test(q.choices[q.answer] ?? '')) return notes;
+  const answer = q.choices[q.answer] ?? '';
+  if (/\p{Script=Hiragana}/u.test(answer)) return notes;
+  // 正式名に正解の言葉そのものが入っている注は伏せる（「IDEAL＝開始・診断・確立・行動・学習」で「診断の次」が読めた。50回目のプレイテスト）
+  if (answer.length >= 2) notes = notes.filter(([, full]) => !full.includes(answer));
   if (!notes.some(n => answerOnly(n) && echoes(n[1], q.text))) return notes;
   // 正解の略語だけを伏せると、注の無い選択肢が答えだと分かる（HiL・SiL に注があり、正解の MiL にだけ無かった。26回目）。
   // そのときは、選択肢にしか出てこない略語をそろって伏せ、問題文に出てくる略語だけ説明する

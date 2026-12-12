@@ -135,9 +135,10 @@ syncSound();
 /**
  * 右上の音のボタンは、ふだんは右上の隅に置き、ほかの部品（ボタン・上の帯・敵のHPバー・戦闘の札・時計・試験の紙）と重なるときだけ、
  * その下へずらす（場面ごとに決め打ちで下げていたころは、何もないときも下がっていて邪魔だった。2026-12-12、ユーザー）。
- * 戦闘の「N COMBO」の札も避ける（ずらした先が札に重なっていた。47回目のプレイテスト）
+ * 戦闘の「N COMBO」の札も避ける（ずらした先が札に重なっていた。47回目のプレイテスト）。
+ * 闘技場の席も避ける（右上の席の点と名前を毎問隠していた。50回目のプレイテスト）
  */
-const CORNER_HITS = '#screen button:not(.m-sound), #screen .m-topbar > *, #enemyPlate, .battle-tags > *, #combo, #timerBox, #examSheet';
+const CORNER_HITS = '#screen button:not(.m-sound), #screen .m-topbar > *, #enemyPlate, .battle-tags > *, #combo, #timerBox, #examSheet, .a-seat';
 /** 上から下まで続く縦長の窓（地下迷宮の階のあいだ・部屋・行商人の店）。下へずらすと窓の外まで行くので、窓の見出しの右に入れる */
 const CORNER_WINDOW = '.m-center.m-tall > .window';
 const overlaps = (r: DOMRect, c: DOMRect) => r.width > 0 && r.height > 0 && r.left < c.right + 4 && r.right > c.left - 4 && r.top < c.bottom + 4 && r.bottom > c.top - 4;
@@ -152,6 +153,21 @@ function placeSoundCorner() {
     const bar = win.offsetWidth - win.clientWidth;
     soundCorner.style.top = `${w.top - g.top + 8}px`;
     soundCorner.style.right = `${g.right - w.right + bar + 8}px`;
+  }
+  // 闘技場の縦持ちは、時計の輪の下・席の左の空きに入れる（右上の席の点と名前を毎問隠していた。席の下へずらすと、
+  // 右に寄せた実況の吹き出しの端に重なった。50回目のプレイテスト）。下は「第N問」の札まで使える。
+  // 横持ち（PC）は時計の下に札があり、札が場面で上下するので、席の下へずらす
+  const seats = document.querySelector('.a-seat-row')?.getBoundingClientRect();
+  const timer = document.getElementById('timerBox')?.getBoundingClientRect();
+  if (seats?.width && timer?.width && matchMedia('(max-aspect-ratio: 4/5)').matches) {
+    const c = soundCorner.getBoundingClientRect();
+    const sheet = document.querySelector('.m-arena-sheet')?.getBoundingClientRect();
+    const floor = sheet?.height ? sheet.top : seats.bottom;
+    if (seats.left - g.left >= c.width + 12 && floor - timer.bottom >= c.height) {
+      soundCorner.style.top = `${(timer.bottom + floor - c.height) / 2 - g.top}px`;
+      soundCorner.style.right = `${g.right - seats.left + 6}px`;
+      return;
+    }
   }
   // ずらした先でまた別の部品に重なったら、その下へ（多くても数回）
   for (let i = 0; i < 4; i++) {

@@ -109,6 +109,9 @@
   position: absolute; inset: 0; z-index: 6; pointer-events: none; box-sizing: border-box;
   display: flex; flex-direction: column; align-items: center; padding: 3.5% 1.5% 0 11%;
 }
+/* 戦場は、席の段・「第N問」の札・実況の吹き出しが入る高さより縮めない（--arena-floor は src/arenaView.ts の seatsOverlay が測る）。
+   横持ちでも、答えたあとに解説の窓が戦場を縮め、吹き出しの下半分が窓に隠れていた（PC 1280×720。50回目のプレイテスト） */
+.game:has(.a-seats) { --battle-floor: var(--arena-floor, 0px); }
 .a-seat-row { width: 100%; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: .4em; }
 .a-seat-row.n4 { width: 50%; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .a-seat {
@@ -334,8 +337,8 @@
   .a-seat-rank { display: none; }
   /* 「第N問 / 8」の札は、席の段のすぐ下の左に置き、戦場はそこまで縮めない（--arena-floor は src/arenaView.ts の seatsOverlay が測る）。
      答えの欄の高い問題（2つ選ぶ・5組の組み合わせ）で戦場が 49〜70px まで縮み、札が時計の輪を覆って残り秒数が読めず、
-     2段目の席（決勝では自分の席）が問題の窓の下に消えた。少し縮んだだけでも、2段目の席が左下の札に重なった（41回目のプレイテスト） */
-  .game:has(.a-seats) { --battle-floor: var(--arena-floor, 0px); }
+     2段目の席（決勝では自分の席）が問題の窓の下に消えた。少し縮んだだけでも、2段目の席が左下の札に重なった（41回目のプレイテスト）。
+     戦場の下限（--battle-floor）は横持ちでも使う（上の .a-seats のところ） */
   .field:has(> .a-seats) .m-arena-sheet { top: calc(var(--seats-bottom, 13%) + .3em); bottom: auto; }
   /* 札に重ならないよう、右に寄せる */
   .a-callout { margin-top: .35em; max-width: 68%; align-self: flex-end; }
