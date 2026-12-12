@@ -403,7 +403,11 @@ export function relicChoices(d: Delve, rng: () => number = Math.random, n = 2): 
  * どちらも「2つから1つ」だったころは、1問で済む宝箱のほうが得だった（21回目のプレイテスト）
  */
 export const ELITE_RELICS = 3;
-export const chestRelic = (d: Delve, rng: () => number = Math.random): RelicId | undefined => relicChoices(d, rng, 1)[0];
+export const chestRelic = (d: Delve, rng: () => number = Math.random): RelicId | undefined => {
+  // 宝箱は選べないので、呪いの遺物は出さない（断れないまま損を背負った。49回目のプレイテスト）
+  const left = RELIC_IDS.filter(r => !hasRelic(d, r) && !RELICS[r].curse);
+  return left.length ? left[Math.floor(rng() * left.length)] : undefined;
+};
 /**
  * 宝箱の鍵の問題：まだ出ていない問題から、○×でなく、難しさが「ふつう」か「難しい」の1問。
  * ○×は当てずっぽうで半分当たる。易しい問題も混ぜていたころは、1問でほぼ確実に遺物が取れ、扉が「宝箱があれば宝箱」で決まっていた（22回目のプレイテスト）

@@ -532,9 +532,7 @@ export function isCorrect(question: Question, response: Response): boolean {
 function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapsedSec: number): BattleState {
   const c = state.config;
   // この問題で効いているボスのルール（第2形態は問題ごとに替わる）
-  const rule = state.current.rule ?? c.rule;
-  const tactic = TACTICS[state.tactic];
-  const intent = INTENTS[state.current.intent];
+  const rule = ruleOf(state);
   const shown = state.current.shownIntent;
   const lied = shown !== 'unknown' && shown !== state.current.intent;
   if (!correct) {
@@ -559,23 +557,8 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
     };
   }
   const combo = state.combo + 1;
-  const bonus = Math.min((combo - 1) * c.comboBonus, c.comboBonusMax);
   const critical = elapsedSec <= state.current.timeLimit * c.criticalRatio;
-  const deal = state.lastStand && state.tactic === 'attack' ? LAST_STAND_DEAL : tactic.deal;
-  let damageToEnemy = Math.floor((c.baseDamage + bonus) * (critical ? c.criticalMultiplier : 1) * deal * intent.deal);
-  // 遺物「スモークテスト」：その戦いの最初の正解は2倍。「エラーバジェット」：HPが半分以下のあいだ1.5倍
-  if (c.relics?.smoke && state.correctCount === 0) damageToEnemy *= SMOKE_DEAL;
-  if (c.relics?.budget && state.playerHp <= c.playerMaxHp / 2) damageToEnemy = Math.floor(damageToEnemy * BUDGET_DEAL);
-  // 呪いの遺物「デスマーチ」：与えるダメージ1.5倍（そのかわり制限時間8割）
-  if (c.relics?.deathmarch) damageToEnemy = Math.floor(damageToEnemy * DEATHMARCH_DEAL);
-  // 遺物「アサーション」：手に入れてから正解した数だけ、与えるダメージが増える（上限まで）
-  const assertion = assertionBonus(c.relics?.assertion, state.correctCount) ?? 0;
-  damageToEnemy += assertion;
-  // 硬いボスは、クリティカルでないと半分しか通らない
-  if (rule === 'armor' && !critical) damageToEnemy = Math.floor(damageToEnemy / 2);
-  // 2問続けて正解しないと通らないボス
-  const blocked = rule === 'streak' && combo < 2;
-  if (blocked) damageToEnemy = 0;
+  const { damage: damageToEnemy, assertion, blocked } = hitOf(state, state.tactic, state.current.intent, critical);
   let enemyHp = Math.max(0, state.enemyHp - damageToEnemy);
   // 一度だけ起き上がるボス
   const revived = rule === 'revive' && enemyHp <= 0 && !state.revived;
@@ -683,6 +666,35 @@ export const DEATHMARCH_TIME = 0.8;
 export const MOCK_TAKE = 0.8;
 const mocked = (c: BattleConfig, miss: number) => (c.relics?.mock ? Math.round(miss * MOCK_TAKE) : miss);
 
+/** この問題で効いているボスのルール（第2形態は問題ごとに替わる） */
+const ruleOf = (state: BattleState) => state.current.rule ?? state.config.rule;
+
+/**
+ * 正解したときに与えるダメージ（答えたときと、作戦の印の見込みで同じ式を使う）。
+ * assertion はアサーションで足したぶん、blocked は「2問続けて正解でダメージ」で通らなかったか
+ */
+function hitOf(state: BattleState, tactic: Tactic, intentId: IntentId, critical: boolean): { damage: number; assertion: number; blocked: boolean } {
+  const c = state.config;
+  const rule = ruleOf(state);
+  const combo = state.combo + 1;
+  const bonus = Math.min((combo - 1) * c.comboBonus, c.comboBonusMax);
+  const deal = state.lastStand && tactic === 'attack' ? LAST_STAND_DEAL : TACTICS[tactic].deal;
+  let damage = Math.floor((c.baseDamage + bonus) * (critical ? c.criticalMultiplier : 1) * deal * INTENTS[intentId].deal);
+  // 遺物「スモークテスト」：その戦いの最初の正解は2倍。「エラーバジェット」：HPが半分以下のあいだ1.5倍
+  if (c.relics?.smoke && state.correctCount === 0) damage *= SMOKE_DEAL;
+  if (c.relics?.budget && state.playerHp <= c.playerMaxHp / 2) damage = Math.floor(damage * BUDGET_DEAL);
+  // 呪いの遺物「デスマーチ」：与えるダメージ1.5倍（そのかわり制限時間8割）
+  if (c.relics?.deathmarch) damage = Math.floor(damage * DEATHMARCH_DEAL);
+  // 遺物「アサーション」：手に入れてから正解した数だけ、与えるダメージが増える（上限まで）
+  const assertion = assertionBonus(c.relics?.assertion, state.correctCount) ?? 0;
+  damage += assertion;
+  // 硬いボスは、クリティカルでないと半分しか通らない
+  if (rule === 'armor' && !critical) damage = Math.floor(damage / 2);
+  // 2問続けて正解しないと通らないボス
+  const blocked = rule === 'streak' && combo < 2;
+  return { damage: blocked ? 0 : damage, assertion, blocked };
+}
+
 /**
  * その作戦を選ぶと、そのまま倒れる見込みか：正解しても反撃で倒れる（counter）・まちがえると倒れる（miss）。予告が見えなければ null。
  * 難問の回復は反撃より先なので数に入れる。missSafe は、まちがいを答え直せるとき（リトライ・レビューのお礼）。
@@ -692,7 +704,10 @@ export function dangerOf(state: BattleState, tactic: Tactic, missSafe = false): 
   const f = forecast(state, tactic);
   if (!f || state.lastStand) return null;
   const heal = state.current.ramped ? RAMP_HEAL : 0;
-  if (f.counter > 0 && f.counter >= state.playerHp + heal) return 'counter';
+  // クリティカルでなくても倒しきれるなら、反撃は来ない（起き上がるボスも、起き上がるときは反撃しない）
+  // （とどめを刺せる作戦にも「正解しても力尽きる」を出していた。49回目のプレイテスト）
+  const finishes = hitOf(state, tactic, state.current.shownIntent === 'unknown' ? state.current.intent : state.current.shownIntent, false).damage >= state.enemyHp;
+  if (f.counter > 0 && !finishes && f.counter >= state.playerHp + heal) return 'counter';
   if (!missSafe && f.miss >= state.playerHp) return 'miss';
   return null;
 }

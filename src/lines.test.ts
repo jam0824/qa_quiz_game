@@ -64,7 +64,7 @@ describe('地下迷宮の女神の台詞', () => {
     // 店を出るときは、どちらでも言える台詞と合わせて選ぶので、合わせて15本以上
     rules.push(...at(7, DL.SHOP_LEAVE_TRADED, DL.SHOP_LEAVE_BROWSED));
     // 持ち物や選び方で分ける、出る回数の少ない場面
-    rules.push(...at(6, DL.TRAP_LAMP_TEXT, DL.TRAP_LAMP_TAKEN, DL.FLAKY_LEFT));
+    rules.push(...at(6, DL.TRAP_LAMP_TEXT, DL.TRAP_LAMP_TAKEN, DL.FLAKY_LEFT, DL.RELIC_SKIP));
     // 遺物を選ぶ画面：初めての1回だけの台詞・並んだ遺物ごと・組み合わせ・HPや主の近さ・女神のおしゃべり（混ぜて選ぶので、合わせて多い）
     rules.push(...at(1, DL.RELIC_FIRST), ...at(3, ...Object.values(DL.RELIC_TALK)), ...at(6, DL.RELIC_PAIRS), ...at(5, DL.RELIC_LOW_HP, DL.RELIC_DEEP), ...at(10, DL.RELIC_CHAT));
     for (const [l, n] of rules) expect(l.length).toBeGreaterThanOrEqual(n);

@@ -934,3 +934,15 @@ describe('呪いの遺物（デスマーチ・全数テスト）', () => {
     expect(gainRelic(got, 'exhaustive')).toBe(got);
   });
 });
+
+// 49回目のプレイテスト：遺物の残りが呪いの遺物1つだと、それしか並ばず断れなかった（宝箱は選べないので、そもそも出さない）
+describe('呪いの遺物は断れる', () => {
+  it('宝箱からは呪いの遺物が出ない（残りが呪いの遺物だけなら空）', () => {
+    const allButCursed = RELIC_IDS.filter(r => !RELICS[r].curse);
+    expect(chestRelic({ floor: 5, hp: 100, money: 0, relics: allButCursed }, () => 0)).toBeUndefined();
+    for (let i = 0; i < 20; i++) {
+      const r = chestRelic({ floor: 5, hp: 100, money: 0 }, () => i / 20);
+      expect(r && RELICS[r].curse).toBeFalsy();
+    }
+  });
+});

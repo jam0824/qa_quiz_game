@@ -623,6 +623,13 @@ export function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward
       else delveBetween(restBeforeLord(got), [line, 'joy']);
     };
   });
+  // どれも取らずに進める（呪いの遺物しか並ばないと、断れずに拾うしかなかった。49回目のプレイテスト）。
+  // 強敵のあとなら、遺物を全部持っているときと同じく、かわりに HP を回復する
+  handlers.skip = () => {
+    if (reward) rewardScreen(eliteSpare(d), dline('relicSkip', DL.RELIC_SKIP));
+    else if (then === 'start') void floorBattle(d);
+    else delveBetween(restBeforeLord(d), dline('relicSkip', DL.RELIC_SKIP));
+  };
   // 遺物の決まり（この潜りのあいだだけ効く）は、初めて選ぶときだけ言う（選ぶたびに出していた。2026-12-08）
   const first = unseenNotes(save, ['relic']).length > 0;
   persist(seeNotes(save, ['relic']));
@@ -641,6 +648,7 @@ export function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward
       <h2>遺物を1つ選ぶ</h2>
       ${first ? '<p class="m-note">遺物は、この潜りのあいだだけ効く</p>' : ''}
       <div class="m-relic-choices">${offers.map((r, i) => `<button class="m-relic-choice${RELICS[r].curse ? ' cursed' : ''}" data-act="relic${i}"${i === 0 ? ' data-focus' : ''}><img src="${asset(RELICS[r].image)}" alt=""><b>${RELICS[r].name}</b><small>${RELICS[r].effect}</small>${curseNote(RELICS[r].curse)}</button>`).join('')}</div>
+      <div class="m-accept-buttons">${btn('skip', reward ? `取らない（かわりに HP +${ELITE_SPARE_HP}）` : '取らない', 'big-button sub')}</div>
       ${relicList(d)}
     </div>`, 'm-tall')}
     ${talk(...chat)}`, handlers);

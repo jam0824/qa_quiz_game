@@ -1480,3 +1480,23 @@ describe('呪いの遺物デスマーチの、戦いの側の効き目', () => {
     expect(marched.current.timeLimit).toBeGreaterThanOrEqual(Math.floor(plain.current.timeLimit * 0.75));
   });
 });
+
+// 49回目のプレイテスト：50階の王の残り23.9%・自分のHP 7で、3つとも「正解しても力尽きる」と出たが、攻めて正解したら倒して踏破できた
+describe('とどめを刺せる作戦には「正解しても力尽きる」を出さない（倒せば反撃は来ない）', () => {
+  const fight = () => withIntent(start([choiceQ('1'), choiceQ('2')], { enemyMaxHp: 999, intents: true, enemyAttack: 40, comboBonus: 0 }), 'heavy');
+
+  it('クリティカルでなくても倒しきれる作戦は印なし、倒しきれない作戦は印あり', () => {
+    const s = { ...fight(), playerHp: 1, enemyHp: 15 };
+    // ふつう（10）では倒せず、攻める（2倍＝20）なら倒せる
+    // 攻めるは「正解しても力尽きる」ではなく、まちがえたときだけ倒れる
+    expect(dangerOf(s, 'attack')).toBe('miss');
+    expect(dangerOf(s, 'normal')).toBe('counter');
+  });
+
+  it('実際に攻めて正解すると、反撃は来ずに倒せる', () => {
+    const s = chooseTactic({ ...fight(), playerHp: 1, enemyHp: 15 }, 'attack');
+    const r = answerCorrectly(s);
+    expect(r.enemyHp).toBe(0);
+    expect(r.playerHp).toBe(1);
+  });
+});
