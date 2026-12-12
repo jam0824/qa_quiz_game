@@ -21,6 +21,7 @@ import { ParticleLayer, impact, popText, reducedMotion, screenFlash, setText, sh
 import { artPieces, digitColorFor } from './wordArt';
 import { asset, esc } from './html';
 import { pick } from './lines';
+import { curseNote } from './parts';
 import { $, figureEl, field, enemyImg, ruleTag, messageEl, hintEl, sheet, timerBox, answersEl, pops, relicPanel, intentEl, handEl, cardPanel, game, enemyWrap, comboEl, speech, enemyPlate, vowTag, placeTag, bgImg } from './battleDom';
 import { placeFigure, makeRoomForText, placeHint, centerOf, fitMatchText, fitChoices } from './battleLayout';
 
@@ -814,7 +815,7 @@ function toggleRelicPanel(open = relicPanel.hidden) {
   relicPanel.hidden = !open || !(opts?.relics?.length);
   if (relicPanel.hidden) return;
   relicPanel.innerHTML = `<p class="relic-panel-head">持っている遺物<small>この潜りのあいだだけ効く</small></p>` + (opts?.relics ?? []).map(r =>
-    `<div class="relic-panel-row"><img src="${asset(RELICS[r].image)}" alt=""><span><b>${RELICS[r].name}</b><small>${RELICS[r].effect}</small><em>${relicNow(r)}</em></span></div>`).join('');
+    `<div class="relic-panel-row"><img src="${asset(RELICS[r].image)}" alt=""><span><b>${RELICS[r].name}</b><small>${RELICS[r].effect}</small>${curseNote(RELICS[r].curse)}<em>${relicNow(r)}</em></span></div>`).join('');
   const b = handEl.querySelector<HTMLElement>('[data-relics]')?.getBoundingClientRect();
   const g = game.getBoundingClientRect();
   if (b) {

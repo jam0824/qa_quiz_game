@@ -85,9 +85,9 @@ export const ROOM_IDS = Object.keys(ROOMS) as Room[];
 /** 戦う部屋（倒したあとに、ごほうびか遺物を選ぶ） */
 export const BATTLE_ROOMS: readonly Room[] = ['enemy', 'elite', 'genre'];
 
-export type RelicId = 'harness' | 'assertion' | 'hammer' | 'log' | 'lamp' | 'toggle' | 'profiler' | 'mock' | 'smoke' | 'budget';
-/** 遺物：その潜りのあいだだけ効く（地上へは持ち帰れない） */
-export const RELICS: Record<RelicId, { name: string; effect: string; image: string }> = {
+export type RelicId = 'harness' | 'assertion' | 'hammer' | 'log' | 'lamp' | 'toggle' | 'profiler' | 'mock' | 'smoke' | 'budget' | 'deathmarch' | 'exhaustive';
+/** 遺物：その潜りのあいだだけ効く（地上へは持ち帰れない）。curse は呪いの遺物の損（得と損がセット） */
+export const RELICS: Record<RelicId, { name: string; effect: string; image: string; curse?: string }> = {
   harness: { name: 'テストハーネス', effect: '各階の最初の1問は、正解したあとの反撃を受けない', image: 'dungeon/relic_harness.webp' },
   assertion: { name: 'アサーション', effect: `手に入れてから正解するたびに、与えるダメージが1ずつ増える（+${ASSERTION_MAX}まで）`, image: 'dungeon/relic_assertion.webp' },
   hammer: { name: 'リファクタリングの槌', effect: '階を突破するたびに、最大HPとHPが5ふえる（最大HP200まで）', image: 'dungeon/relic_hammer.webp' },
@@ -99,7 +99,12 @@ export const RELICS: Record<RelicId, { name: string; effect: string; image: stri
   mock: { name: 'モックオブジェクト', effect: 'まちがえたときに受けるダメージが2割へる', image: 'dungeon/relic_mock.webp' },
   smoke: { name: 'スモークテスト', effect: '各階の最初の正解は、与えるダメージが2倍', image: 'dungeon/relic_smoke.webp' },
   budget: { name: 'エラーバジェット', effect: 'HPが半分以下のあいだ、与えるダメージが1.5倍', image: 'dungeon/relic_budget.webp' },
+  // 呪いの遺物：得と損がセット（Ring of Pain の呪いの装備にならった。遺物は得しか無く、そろうほど楽になって迷わなかった。2026-12-12、ユーザー）
+  deathmarch: { name: 'デスマーチ', effect: '与えるダメージが1.5倍', curse: '制限時間がいつもの8割', image: 'dungeon/relic_deathmarch.webp' },
+  exhaustive: { name: '全数テスト', effect: '手に入れると、最大HPとHPが50ふえる', curse: 'クリティカルが出なくなる', image: 'dungeon/relic_exhaustive.webp' },
 };
+/** 呪いの遺物「全数テスト」で増える最大HP */
+export const EXHAUSTIVE_HP = 50;
 export const RELIC_IDS = Object.keys(RELICS) as RelicId[];
 
 export type DungeonEvent = 'debt' | 'trap' | 'regression' | 'pair' | 'review' | 'outage' | 'flaky';
@@ -132,6 +137,8 @@ export type Delve = {
   doors?: Room[];
   room?: Room;
   rule?: BossRule;
+  /** 扉に強敵の部屋があるとき、その強敵のルール（扉のカードに見せる。入るとこの rule になる） */
+  eliteRule?: BossRule;
   event?: DungeonEvent;
   /** traded は、この店で買うか売るかした（店を出るときの台詞を分けるため） */
   shop?: { items: ItemId[]; relic?: RelicId; sold: number[]; traded?: boolean };
@@ -262,7 +269,7 @@ export function winFloor(d: Delve, hpLeft: number, asked: string[] = [], streak?
   const grow = hasRelic(d, 'hammer') ? Math.max(0, Math.min(HAMMER_HP, HAMMER_MAX_HP - delveMaxHp(d))) : 0;
   const maxHp = delveMaxHp(d) + grow;
   const refill = !!d.abyss && isLordFloor(d) && hpLeft > 0;
-  const { doors: _doors, room: _room, rule: _rule, event: _event, shop: _shop, genres: _genres, genre: _genre, doubled: _doubled, halved: _halved, ...kept } = d;
+  const { doors: _doors, eliteRule: _eliteRule, room: _room, rule: _rule, event: _event, shop: _shop, genres: _genres, genre: _genre, doubled: _doubled, halved: _halved, ...kept } = d;
   const { lordRested: _rested, ...unrested } = kept;
   return {
     ...(refill ? unrested : kept),
@@ -324,14 +331,19 @@ export const eliteSpare = (d: Delve): Delve => ({ ...d, hp: Math.min(delveMaxHp(
 /** 強敵のHPの倍率 */
 export const ELITE_HP = 1.4;
 
+/**
+ * 強敵のルールを選ぶ。奈落では、その区切りの主の決まりを強敵に付けない
+ * （30階の主と29階の強敵が同じ「クリティカルでないと半減」で、主の手応えが無かった。48回目のプレイテスト）
+ */
+export function eliteRuleFor(d: Pick<Delve, 'abyss' | 'floor'>, rng: () => number = Math.random): BossRule {
+  const rules = d.abyss ? ELITE_RULES.filter(r => r !== lordOf(d).rule) : ELITE_RULES;
+  return rules[Math.floor(rng() * rules.length)];
+}
+
 /** 部屋に入る：強敵ならルール、イベントなら何が起きるか、商人なら品を決める（読み込み直しても変わらないよう、ここで決めて残す） */
 export function enterRoom(d: Delve, room: Room, rng: () => number = Math.random): Delve {
   const base = { ...d, room, doors: undefined };
-  if (room === 'elite') {
-    // 奈落では、その区切りの主の決まりを強敵に付けない（30階の主と29階の強敵が同じ「クリティカルでないと半減」で、主の手応えが無かった。48回目のプレイテスト）
-    const rules = d.abyss ? ELITE_RULES.filter(r => r !== lordOf(d).rule) : ELITE_RULES;
-    return { ...base, rule: rules[Math.floor(rng() * rules.length)] };
-  }
+  if (room === 'elite') return { ...base, rule: d.eliteRule ?? eliteRuleFor(d, rng), eliteRule: undefined };
   if (room === 'event') {
     // この潜りでまだ起きていないイベントから選ぶ（同じイベントが4回続いた。22回目のプレイテスト）。全部起きたら、また全部から
     const all = eventsFor(d);
@@ -360,12 +372,14 @@ export function roomConfig(d: Delve): BattleConfig {
     ...(hasRelic(d, 'mock') ? { mock: true } : {}),
     ...(hasRelic(d, 'smoke') ? { smoke: true } : {}),
     ...(hasRelic(d, 'budget') ? { budget: true } : {}),
+    ...(hasRelic(d, 'deathmarch') ? { deathmarch: true } : {}),
   };
   return {
     ...base,
     enemyMaxHp: Math.round(hp),
     playerMaxHp: delveMaxHp(d),
-    ...(hasRelic(d, 'profiler') ? { criticalRatio: base.criticalRatio + PROFILER_RATIO } : {}),
+    // 呪いの遺物「全数テスト」はクリティカルが出ない（プロファイラより強い）
+    ...(hasRelic(d, 'exhaustive') ? { criticalRatio: 0 } : hasRelic(d, 'profiler') ? { criticalRatio: base.criticalRatio + PROFILER_RATIO } : {}),
     ...(elite && d.rule ? { rule: d.rule } : {}),
     ...(d.abyss && isLordFloor(d) && lordOf(d).rule ? { rule: lordOf(d).rule } : {}),
     ...(d.next?.trap ? { trap: true } : {}),
@@ -458,7 +472,11 @@ export function delveQuestions<T extends QuizQuestion>(d: Delve, main: readonly 
  * （それまでの正解をさかのぼって数えていたころは、遅く買うほど得で、9階で買うとその場で+25になっていた。23回目のプレイテスト）
  */
 export const gainRelic = (d: Delve, r: RelicId): Delve =>
-  hasRelic(d, r) ? d : { ...d, relics: [...(d.relics ?? []), r], ...(r === 'assertion' ? { assertionFrom: d.hits ?? 0 } : {}) };
+  hasRelic(d, r) ? d : {
+    ...d, relics: [...(d.relics ?? []), r],
+    ...(r === 'assertion' ? { assertionFrom: d.hits ?? 0 } : {}),
+    ...(r === 'exhaustive' ? { maxHp: delveMaxHp(d) + EXHAUSTIVE_HP, hp: d.hp + EXHAUSTIVE_HP } : {}),
+  };
 
 /** 戦いの答えを覚える：まちがえた問題（回帰の部屋・休憩所の解き直し）と、正解した数（アサーション）。答えた数ともらった貢献度（points）も数える（踏破の画面） */
 export function noteAnswers(d: Delve, answers: readonly { id: string; correct: boolean }[], points = 0): Delve {
@@ -664,11 +682,13 @@ export function prepareDelve(s: Save, vowPick: VowId[], preps: PrepId[], abyss =
  * 階のあいだに出す扉。迷宮の地図を持っていれば、次の階の扉（ahead）も決めておき、次の階ではそれをそのまま出す。
  * 次が迷宮の主の階なら、次の扉は無い
  */
-export function doorsFor(d: Delve, rng: () => number = Math.random): { doors: Room[]; ahead?: Room[] } {
-  // この階の扉がもう決まっていれば（読み込み直し・応急手当で描き直し）、見えている次の扉もそのまま
-  if (d.doors) return { doors: d.doors, ...(d.ahead ? { ahead: d.ahead } : {}) };
+export function doorsFor(d: Delve, rng: () => number = Math.random): { doors: Room[]; ahead?: Room[]; eliteRule?: BossRule } {
+  // この階の扉がもう決まっていれば（読み込み直し・応急手当で描き直し）、見えている次の扉と強敵のルールもそのまま
+  if (d.doors) return { doors: d.doors, ...(d.ahead ? { ahead: d.ahead } : {}), ...(d.eliteRule ? { eliteRule: d.eliteRule } : {}) };
   const doors = d.ahead ?? pickDoors(d, rng);
+  // 強敵の部屋があれば、ルールをここで決めて扉のカードに見せる（Ring of Pain の、進む前に相手が見える。2026-12-12、ユーザー）
+  const elite = doors.includes('elite') ? { eliteRule: eliteRuleFor(d, rng) } : { eliteRule: undefined };
   // 先が見えないときは ahead を消す（前の階で見えていたこの階の扉が残ると、「地下10階の扉は」と無い扉を見せていた）
-  if (!d.mapped || isLordFloor({ ...d, floor: d.floor + 1 })) return { doors, ahead: undefined };
-  return { doors, ahead: pickDoors({ ...d, floor: d.floor + 1 }, rng) };
+  if (!d.mapped || isLordFloor({ ...d, floor: d.floor + 1 })) return { doors, ahead: undefined, ...elite };
+  return { doors, ahead: pickDoors({ ...d, floor: d.floor + 1 }, rng), ...elite };
 }

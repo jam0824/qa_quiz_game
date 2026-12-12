@@ -1502,6 +1502,8 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-door span { display: grid; gap: .15em; flex: 1; align-content: start; padding: .35em .45em .5em; background: linear-gradient(#fff6dc, #f1e1b8); border-top: 3px solid var(--door); }
 .m-door b { font-size: 1.05em; font-weight: 900; }
 .m-door small { font-size: .72em; font-weight: 700; color: #6b5a44; line-height: 1.3; }
+/* 強敵の扉のルール（進む前に、どんな相手か分かるように） */
+.m-door-rule { font-style: normal; font-size: max(12px, .78em); font-weight: 900; color: #fff; background: #6a3a9a; border-radius: 4px; padding: .05em .4em; line-height: 1.35; justify-self: center; }
 /* 持っている遺物（押すと開いて、名前と効き目） */
 .m-relics { margin: .4em 0; text-align: left; }
 .m-relics summary { cursor: pointer; font-weight: 900; color: #3d2a6b; display: flex; flex-wrap: wrap; align-items: center; gap: .3em .4em; }
@@ -1540,6 +1542,9 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-relic-choice img { width: 4em; height: 4em; }
 .m-relic-choice b { font-weight: 900; }
 .m-relic-choice small { font-size: .8em; font-weight: 700; color: #5a4630; line-height: 1.4; }
+/* 呪いの遺物（得と損がセット）：紫の枠と、損の説明を赤で */
+.m-relic-choice.cursed { background: #f1e6fa; border-color: #6a3a9a; box-shadow: 0 3px 0 #3a1a5a, 0 0 .8em rgba(120, 60, 170, .45); }
+small.relic-curse, .m-relic-choice small.relic-curse { display: block; color: #b3261e; font-weight: 900; }
 /* 行商人の店：品を1行ずつ（絵・名前と効き目・値段のボタン） */
 /* 行商人は背が低い（絵は体の部分だけ）。横持ちでは窓の左、会話の窓の上に立たせる */
 .m-merchant-stand { z-index: 1; left: 0; top: 16%; height: 74%; }

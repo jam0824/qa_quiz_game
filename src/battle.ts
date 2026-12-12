@@ -108,7 +108,7 @@ export type BattleConfig = {
   /** 誓約：出発前にプレイヤーが自分で足した危険 */
   vows?: VowId[];
   /** 地下迷宮の遺物（その潜りのあいだだけ効く）。assertion は前の階までに正解した数 */
-  relics?: { harness?: boolean; assertion?: number; log?: boolean; lamp?: boolean; mock?: boolean; smoke?: boolean; budget?: boolean };
+  relics?: { harness?: boolean; assertion?: number; log?: boolean; lamp?: boolean; mock?: boolean; smoke?: boolean; budget?: boolean; deathmarch?: boolean };
   /** 地下迷宮のイベント「本番環境の罠」：敵の予告が見えない（そのかわり、その階の賞金が2倍） */
   trap?: boolean;
   /** どの問題も制限時間をこの秒数のばす（地下迷宮のイベント「フレーキーなテスト」を隔離した階） */
@@ -392,7 +392,8 @@ function present(question: Question, config: BattleConfig, rng: () => number, en
   const rule = phaseRule ?? config.rule;
   const { intent, shownIntent, revealed } = decideIntent(config, enemyHp, rng, question, rule);
   // 制限時間は読む時間＋考える時間。せかす・急ぐボス・時間の誓約で縮めるのは考える時間だけで、重なっても強いほうだけかける
-  const ratio = Math.min(INTENTS[intent].time, rule === 'hurry' ? HURRY_RATIO : 1, hasVow(config, 'quick') ? QUICK_RATIO : 1);
+  // 呪いの遺物「デスマーチ」は、それとは別にいつも8割にする（遺物の損なので、ほかの縮みとも重ねる）
+  const ratio = Math.min(INTENTS[intent].time, rule === 'hurry' ? HURRY_RATIO : 1, hasVow(config, 'quick') ? QUICK_RATIO : 1) * (config.relics?.deathmarch ? DEATHMARCH_TIME : 1);
   // 作戦は問題文の前に選び、時計は問題文が出てから動くので、作戦を選ぶ時間は足さない
   const paceLimit = Math.ceil(readSeconds(question) + thinkSeconds(question, config) * ratio);
   const timeLimit = Math.ceil(paceLimit * GRACE_RATIO) + (config.extraTime ?? 0);
@@ -565,6 +566,8 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   // 遺物「スモークテスト」：その戦いの最初の正解は2倍。「エラーバジェット」：HPが半分以下のあいだ1.5倍
   if (c.relics?.smoke && state.correctCount === 0) damageToEnemy *= SMOKE_DEAL;
   if (c.relics?.budget && state.playerHp <= c.playerMaxHp / 2) damageToEnemy = Math.floor(damageToEnemy * BUDGET_DEAL);
+  // 呪いの遺物「デスマーチ」：与えるダメージ1.5倍（そのかわり制限時間8割）
+  if (c.relics?.deathmarch) damageToEnemy = Math.floor(damageToEnemy * DEATHMARCH_DEAL);
   // 遺物「アサーション」：手に入れてから正解した数だけ、与えるダメージが増える（上限まで）
   const assertion = assertionBonus(c.relics?.assertion, state.correctCount) ?? 0;
   damageToEnemy += assertion;
@@ -673,6 +676,9 @@ export function forecast(state: BattleState, tactic: Tactic): { counter: number;
 export const SMOKE_DEAL = 2;
 /** 遺物「エラーバジェット」の、HPが半分以下のあいだの倍率 */
 export const BUDGET_DEAL = 1.5;
+/** 呪いの遺物「デスマーチ」：与えるダメージの倍率と、考える時間に掛ける割合 */
+export const DEATHMARCH_DEAL = 1.5;
+export const DEATHMARCH_TIME = 0.8;
 /** 遺物「モックオブジェクト」で、まちがえたときに受けるダメージに掛ける割合 */
 export const MOCK_TAKE = 0.8;
 const mocked = (c: BattleConfig, miss: number) => (c.relics?.mock ? Math.round(miss * MOCK_TAKE) : miss);

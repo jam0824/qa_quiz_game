@@ -1,5 +1,5 @@
 // 地下迷宮：入口（準備・誓約・石碑）・階の戦い・階のあいだ・ごほうびと遺物選び。部屋の中は dungeonRoomsView.ts
-import { VOWS, VOW_IDS, isExhausted, type VowId } from './battle';
+import { VOWS, VOW_IDS, BOSS_RULES, isExhausted, type VowId } from './battle';
 import { asset, esc } from './html';
 import { battleMusic, playSe } from './audio';
 import { REGIONS, DUNGEON_PLACE, ABYSS_PLACE, delvePlace } from './content';
@@ -17,7 +17,7 @@ import { gold } from './gold';
 import { rosterTop, type Member } from './roster';
 import { save, fresh, persist, cardPops, FX, screen, game } from './app';
 import { fight, render, holdClicks, type Handlers, type Fought } from './screen';
-import { dimBg, center, btn, talk, nameOf, toggled, vowList } from './parts';
+import { dimBg, center, btn, talk, nameOf, toggled, vowList, curseNote } from './parts';
 import { healPop } from './pops';
 import { guild, BACK_HURT } from './guildView';
 import { worldMap } from './mapView';
@@ -476,7 +476,7 @@ function relicList(d: Delve): string {
   // 名前は閉じたままでも並べる（開かないと何を持っているか分からなかったため。21回目のプレイテスト）。効き目は開いて読む
   const chips = d.relics.map(r => `<span class="m-relic-chip"><img src="${asset(RELICS[r].image)}" alt="">${RELICS[r].name}</span>`).join('');
   return `<details class="m-relics"><summary><b>遺物</b>${chips}<small>効き目</small></summary>${d.relics.map(r =>
-    `<div class="m-relic"><img src="${asset(RELICS[r].image)}" alt=""><span><b>${RELICS[r].name}</b><small>${RELICS[r].effect}</small></span></div>`).join('')}</details>`;
+    `<div class="m-relic"><img src="${asset(RELICS[r].image)}" alt=""><span><b>${RELICS[r].name}</b><small>${RELICS[r].effect}</small>${curseNote(RELICS[r].curse)}</span></div>`).join('')}</details>`;
 }
 
 /** 次に戦う階だけの効き目と、技術的負債（階のあいだに出す） */
@@ -530,7 +530,9 @@ export function delveBetween(d: Delve, line: GoddessLine) {
   // 扉は、開いた扉の向こうに部屋の中身が見える絵のカードにする（小さな印と文字だけでは、選ぶ楽しさが無かった）
   // 奈落は、主を倒したすぐあと（区切りのはじめ）だけ中断できる（1〜2時間の潜りのあいだ、ほかの場所で遊べるように）
   const canPause = !!here.abyss && here.floor > 1 && (here.floor - 1) % LORD_EVERY === 0;
-  const door = (r: Room, i: number) => `<button class="m-door" data-act="door${i}" data-room="${r}"><img class="m-door-art" src="${asset(doorArt(here, r))}" alt=""><span><b>${ROOMS[r].name}</b>${fresh.includes(`room:${r}`) ? `<small>${ROOMS[r].note}</small>` : ''}</span></button>`;
+  // 強敵の扉には、その強敵のルールを出す（進む前に相手が見える。2026-12-12、ユーザー）
+  const rule = (r: Room) => (r === 'elite' && here.eliteRule ? `<em class="m-door-rule">${BOSS_RULES[here.eliteRule].tag}</em>` : '');
+  const door = (r: Room, i: number) => `<button class="m-door" data-act="door${i}" data-room="${r}"><img class="m-door-art" src="${asset(doorArt(here, r))}" alt=""><span><b>${ROOMS[r].name}</b>${rule(r)}${fresh.includes(`room:${r}`) ? `<small>${ROOMS[r].note}</small>` : ''}</span></button>`;
   render('delve', `
     ${dimBg(lordNext ? place.at.rest : place.bg)}
     ${center(`<div class="window m-card m-result-card m-delve">
@@ -638,7 +640,7 @@ export function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward
     ${center(`<div class="window m-card m-result-card m-relic-pick">
       <h2>遺物を1つ選ぶ</h2>
       ${first ? '<p class="m-note">遺物は、この潜りのあいだだけ効く</p>' : ''}
-      <div class="m-relic-choices">${offers.map((r, i) => `<button class="m-relic-choice" data-act="relic${i}"${i === 0 ? ' data-focus' : ''}><img src="${asset(RELICS[r].image)}" alt=""><b>${RELICS[r].name}</b><small>${RELICS[r].effect}</small></button>`).join('')}</div>
+      <div class="m-relic-choices">${offers.map((r, i) => `<button class="m-relic-choice${RELICS[r].curse ? ' cursed' : ''}" data-act="relic${i}"${i === 0 ? ' data-focus' : ''}><img src="${asset(RELICS[r].image)}" alt=""><b>${RELICS[r].name}</b><small>${RELICS[r].effect}</small>${curseNote(RELICS[r].curse)}</button>`).join('')}</div>
       ${relicList(d)}
     </div>`, 'm-tall')}
     ${talk(...chat)}`, handlers);

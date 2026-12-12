@@ -17,7 +17,7 @@ import * as DL from './dungeonLines';
 import { gold } from './gold';
 import { save, persist, fresh, cardPops } from './app';
 import { type Handlers, render, fight, holdClicks } from './screen';
-import { dimBg, center, btn, talk, coin, merchant, goddessStand } from './parts';
+import { dimBg, center, btn, talk, coin, merchant, goddessStand, curseNote } from './parts';
 import { type Choice, actHandlers, choiceRow, statList } from './resultView';
 import { floorBattle, delveBetween } from './dungeonView';
 
@@ -208,7 +208,7 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO), selling?: number) {
       storeJourney({ kind: 'dungeon', step: 'room', delve: got });
       shopRoom(got, `${RELICS[r].name}に目をつけるとは、おぬし、なかなか分かっとるのう！ 毎度あり！`);
     };
-    rows.push(`<div class="m-dshop-row relic${sold ? ' sold' : ''}"><img src="${asset(RELICS[r].image)}" alt=""><span><b>遺物：${RELICS[r].name}</b><small>${RELICS[r].effect}</small></span>${btn('relic', sold ? '売り切れ' : `${gold(SHOP_RELIC_PRICE)}`, 'm-tool-btn', sold || d.money < SHOP_RELIC_PRICE ? 'disabled' : '')}</div>`);
+    rows.push(`<div class="m-dshop-row relic${sold ? ' sold' : ''}"><img src="${asset(RELICS[r].image)}" alt=""><span><b>遺物：${RELICS[r].name}</b><small>${RELICS[r].effect}</small>${curseNote(RELICS[r].curse)}</span>${btn('relic', sold ? '売り切れ' : `${gold(SHOP_RELIC_PRICE)}`, 'm-tool-btn', sold || d.money < SHOP_RELIC_PRICE ? 'disabled' : '')}</div>`);
   }
   // 持っている道具のカードを売れる（預かりの賞金に入るので、倒れるとなくなる）。持ち枠が埋まって買えないときも、売れば空く。
   // 1回目の押しで「もう一度押すと売る」にし、2回目で売る（1回押すと確かめなしで売れ、元に戻せなかった。47・48回目のプレイテスト）

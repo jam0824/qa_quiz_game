@@ -1468,3 +1468,15 @@ describe('新しい遺物（モックオブジェクト・スモークテスト�
     expect(answerCorrectly({ ...fight({ relics: { budget: true } }), playerHp: config.playerMaxHp / 2 + 1 }).lastResult!.damageToEnemy).toBe(plain);
   });
 });
+
+describe('呪いの遺物デスマーチの、戦いの側の効き目', () => {
+  const fight = (over: Partial<BattleConfig> = {}) => start([choiceQ('1'), choiceQ('2')], { enemyMaxHp: 999, comboBonus: 0, ...over });
+
+  it('与えるダメージが1.5倍で、制限時間がいつもの8割', () => {
+    const plain = fight();
+    const marched = fight({ relics: { deathmarch: true } });
+    expect(answerCorrectly(marched).lastResult!.damageToEnemy).toBe(Math.floor(answerCorrectly(plain).lastResult!.damageToEnemy * 1.5));
+    expect(marched.current.timeLimit).toBeLessThan(plain.current.timeLimit);
+    expect(marched.current.timeLimit).toBeGreaterThanOrEqual(Math.floor(plain.current.timeLimit * 0.75));
+  });
+});

@@ -159,7 +159,7 @@ const items = page('アイテム一覧', 'items', '', `
   </ul>
   <h2>地下迷宮の遺物（${RELIC_IDS.length}種類）</h2><p>忘れられた地下迷宮と奈落の大迷宮で手に入る。その潜りのあいだだけ効き、地上へは持ち帰れない。同じ遺物は2つ持てない</p>
   <table class="items"><thead><tr><th>絵</th><th>名前</th><th>効き目</th></tr></thead><tbody>
-  ${RELIC_IDS.map(id => `<tr><td class="pic">${img(RELICS[id].image)}</td><td class="name"><b>${RELICS[id].name}</b></td><td>${esc(RELICS[id].effect)}</td></tr>`).join('')}
+  ${RELIC_IDS.map(id => `<tr><td class="pic">${img(RELICS[id].image)}</td><td class="name"><b>${RELICS[id].name}</b></td><td>${esc(RELICS[id].effect)}${RELICS[id].curse ? `<br><b style="color:#b3261e">呪い：${esc(RELICS[id].curse!)}</b>` : ''}</td></tr>`).join('')}
   </tbody></table>
   <ul class="plain">
     <li>強敵を倒すと、まだ持っていない遺物から${ELITE_RELICS}つ並び、1つ選ぶ。全部持っていたら、かわりに HP +${ELITE_SPARE_HP}（最大HPまで）</li>

@@ -102,4 +102,6 @@ export const NO = (no: number) => `No.${String(no).padStart(3, '0')}`;
 // 音のオン・オフのボタン（タイトルの隅とギルドの名札にある）。スピーカーの絵だけの丸いボタンで、いまの状態は絵と aria-pressed で示す。
 // どの画面でも同じ動きなので、押したときの処理は main.ts でまとめて受ける
 export const soundIcon = () => mark(audioOn() ? 'soundOn' : 'soundOff');
+/** 呪いの遺物の損（得の説明の下に赤で出す）。呪いでなければ空 */
+export const curseNote = (curse?: string) => (curse ? `<small class="relic-curse">呪い：${curse}</small>` : '');
 export const soundBtn = () => `<button class="m-sound" type="button" aria-label="音" title="音のオン・オフ" aria-pressed="${audioOn()}">${soundIcon()}</button>`;

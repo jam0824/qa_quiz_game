@@ -16,7 +16,7 @@ import {
   acceptReview, REVIEW_HP, outageResult, outageMoney, quarantine, FLAKY_SECONDS,
   ABYSS_FLOORS, LORD_EVERY, startAbyss, lastFloor, isLordFloor, abyssConfig, delveConfig,
   noteDepth, abyssOpen, pauseAbyss, spaceOut, SPACE_GAP, delveQuestions, blend, ABYSS_MIX_FLOOR, ABYSS_MIX_SHARE, DELVE_ITEMS, eliteSpare, ELITE_SPARE_HP, resumeAbyss, leavePause, lordOf, ABYSS_LORDS, DUNGEON_LORD, clearTitles,
-  type Delve, type RelicId,
+  eliteRuleFor, EXHAUSTIVE_HP, type Delve, type RelicId, type Room,
 } from './dungeon';
 
 describe('地下迷宮の階', () => {
@@ -113,9 +113,9 @@ const at = (over: Partial<ReturnType<typeof startDelve>> = {}) => ({ ...startDel
 const seq = (...v: number[]) => { let i = 0; return () => v[i++ % v.length]; };
 
 describe('地下迷宮の分かれ道', () => {
-  it('部屋は7種類、遺物は10種類。どれにも名前・説明・絵がある', () => {
+  it('部屋は7種類、遺物は12種類。どれにも名前・説明・絵がある', () => {
     expect(ROOM_IDS).toHaveLength(7);
-    expect(RELIC_IDS).toHaveLength(10);
+    expect(RELIC_IDS).toHaveLength(12);
     for (const r of ROOM_IDS) expect(ROOMS[r].image, r).toBe(`dungeon/room_${r}.webp`);
     for (const r of RELIC_IDS) expect(RELICS[r].image, r).toBe(`dungeon/relic_${r}.webp`);
   });
@@ -867,8 +867,8 @@ describe('奈落では、主の決まりを同じ区切りの強敵に付けな�
 });
 
 describe('新しい遺物4つ（48回目のプレイテストのあと。遺物が29階でそろっていた）', () => {
-  it('遺物は10種類', () => {
-    expect(RELIC_IDS).toHaveLength(10);
+  it('遺物は12種類（呪いの遺物2つを含む）', () => {
+    expect(RELIC_IDS).toHaveLength(12);
     for (const r of ['profiler', 'mock', 'smoke', 'budget'] as const) expect(RELICS[r]).toBeDefined();
   });
 
@@ -881,5 +881,56 @@ describe('新しい遺物4つ（48回目のプレイテストのあと。遺物�
   it('モックオブジェクト・スモークテスト・エラーバジェットは、戦いの決まりに渡す', () => {
     const d = ['mock', 'smoke', 'budget'].reduce((x, r) => gainRelic(x, r as RelicId), { floor: 5, hp: 100, money: 0 } as Delve);
     expect(roomConfig(d).relics).toMatchObject({ mock: true, smoke: true, budget: true });
+  });
+});
+
+// Ring of Pain の「進む前に相手が見える」にならって、強敵のルールを扉を出すときに決め、扉のカードに見せる（47回目の不慣れ：扉の段階では強敵のルールが分からない）
+describe('強敵のルールは扉を出すときに決める', () => {
+  const at = (floor: number) => ({ floor, hp: 100, money: 0, abyss: true as const });
+
+  it('扉に強敵の部屋があれば、そのルールを決めて残す。部屋に入ると同じルールになる', () => {
+    let d: Delve | null = null;
+    for (let i = 0; i < 50 && !d; i++) {
+      const got = { ...at(23), ...doorsFor(at(23)) };
+      if (got.doors.includes('elite')) d = got;
+    }
+    expect(d!.eliteRule).toBeDefined();
+    expect(enterRoom(d!, 'elite', () => 0.99).rule).toBe(d!.eliteRule);
+  });
+
+  it('扉に強敵が無ければ決めない。階を進むと前の階のルールは消える', () => {
+    const plain = { ...at(23), doors: ['enemy', 'rest'] as Room[] };
+    expect(doorsFor(plain).eliteRule).toBeUndefined();
+    expect(winFloor({ ...at(23), doors: ['elite', 'rest'] as Room[], eliteRule: 'armor', room: 'elite' }, 80).eliteRule).toBeUndefined();
+  });
+
+  it('扉で決めるルールにも、その区切りの主の決まりは付けない', () => {
+    const lordRule = lordOf(at(30)).rule;
+    for (let i = 0; i < 40; i++) expect(eliteRuleFor(at(25), () => i / 40)).not.toBe(lordRule);
+  });
+});
+
+// Ring of Pain の呪いの装備にならって、得と損がセットの遺物を足した（2026-12-12、ユーザー。遺物は得しか無く、そろうほど楽になっていた）
+describe('呪いの遺物（デスマーチ・全数テスト）', () => {
+  const d = { floor: 25, hp: 80, money: 0, abyss: true as const };
+
+  it('遺物は12種類で、呪いの遺物には損の説明がある', () => {
+    expect(RELIC_IDS).toHaveLength(12);
+    expect(RELICS.deathmarch.curse).toBeTruthy();
+    expect(RELICS.exhaustive.curse).toBeTruthy();
+    expect(RELICS.harness.curse).toBeUndefined();
+  });
+
+  it('デスマーチは戦いの決まりに渡す', () => {
+    expect(roomConfig(gainRelic(d, 'deathmarch')).relics).toMatchObject({ deathmarch: true });
+  });
+
+  it('全数テスト：手に入れると最大HPとHPが50ふえ、クリティカルが出なくなる', () => {
+    const got = gainRelic(d, 'exhaustive');
+    expect(delveMaxHp(got)).toBe(MAX_HP + EXHAUSTIVE_HP);
+    expect(got.hp).toBe(80 + EXHAUSTIVE_HP);
+    expect(roomConfig(got).criticalRatio).toBe(0);
+    // 2回は効かない
+    expect(gainRelic(got, 'exhaustive')).toBe(got);
   });
 });
