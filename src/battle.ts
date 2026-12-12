@@ -113,7 +113,15 @@ export type BattleConfig = {
   trap?: boolean;
   /** どの問題も制限時間をこの秒数のばす（地下迷宮のイベント「フレーキーなテスト」を隔離した階） */
   extraTime?: number;
+  /**
+   * 決着の一問（言い負かす問題）。あれば、HPが0になる一撃を受けても敵は言い張って HP1 で踏みとどまり、
+   * 次にこの問題を順に1つ出す。正解すると倒れ、まちがえると敵は FINISHER_REGAIN だけ戻ってふつうの問題に戻る（2026-12-12）
+   */
+  finisher?: Question[];
 };
+
+/** 言い負かす問題をまちがえたときに、敵が言い張って戻すHP（最大HPに対する割合） */
+export const FINISHER_REGAIN = 0.2;
 
 /** 遺物「ログ」：まちがえた次の問題で、のばす制限時間（秒） */
 export const LOG_EXTRA_SECONDS = 5;
@@ -276,6 +284,8 @@ export type PresentedQuestion = {
   revealed?: boolean;
   /** 第2形態で、この問題に使っているルール（無ければ config.rule） */
   rule?: BossRule;
+  /** 決着の一問（言い負かす問題）。作戦は選ばず、予告はふつうの攻撃 */
+  finisher?: boolean;
 };
 
 export type AnswerResult = {
@@ -311,6 +321,12 @@ export type AnswerResult = {
   harnessed?: boolean;
   /** 遺物「アサーション」で増えたダメージ */
   assertion?: number;
+  /** HPが0になる一撃だったが、敵が言い張って HP1 で踏みとどまった（次は言い負かす問題） */
+  stood?: boolean;
+  /** 言い負かす問題に正解して、敵を倒した */
+  finished?: boolean;
+  /** 言い負かす問題をまちがえたので、敵が言い張って戻したHP */
+  insisted?: number;
 };
 
 export type BattlePhase = 'question' | 'feedback' | 'won' | 'lost';
@@ -348,6 +364,8 @@ export type BattleState = {
   revived: boolean;
   /** 第2形態になったときの答えた数（第2形態でなければ無い）。ルールの順はここから数える */
   awakenAt?: number;
+  /** これまでに出した言い負かす問題の数（次に出すのは config.finisher のこの番目。使い切ったら最初から） */
+  finishers?: number;
   rng: () => number;
 };
 
@@ -546,21 +564,25 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
     const echo = rule === 'echo';
     const q = state.current.question;
     const rest = state.queue.length ? state.queue : shuffle(state.pool.filter(x => x.id !== q.id), state.rng);
+    // 言い負かす問題をまちがえた：敵は言い張って少し戻り、ふつうの問題に戻る（すぐ次の言い負かす問題を出すと、いま読んだ解説が答えになるため）
+    const insisted = state.current.finisher ? Math.min(Math.round(c.enemyMaxHp * FINISHER_REGAIN), c.enemyMaxHp - state.enemyHp) : 0;
     return {
       ...state,
       ...(echo ? { queue: [...rest.slice(0, 1), q, ...rest.slice(1)] } : {}),
       phase: 'feedback',
       playerHp: Math.max(0, state.playerHp - damageToPlayer),
-      enemyHp: state.enemyHp + regen,
+      enemyHp: state.enemyHp + regen + insisted,
       combo: 0,
       streak: 0,
       answeredCount: state.answeredCount + 1,
-      lastResult: { correct: false, timedOut, critical: false, combo: 0, streak: 0, damageToEnemy: 0, damageToPlayer, ...(regen ? { regen } : {}), ...(lied ? { lied } : {}), ...(echo ? { echo } : {}), ...(heldOn ? { heldOn } : {}) },
+      lastResult: { correct: false, timedOut, critical: false, combo: 0, streak: 0, damageToEnemy: 0, damageToPlayer, ...(regen ? { regen } : {}), ...(lied ? { lied } : {}), ...(echo ? { echo } : {}), ...(heldOn ? { heldOn } : {}), ...(insisted ? { insisted } : {}) },
     };
   }
   const combo = state.combo + 1;
-  const critical = elapsedSec <= state.current.timeLimit * c.criticalRatio;
-  const { damage: damageToEnemy, assertion, blocked } = hitOf(state, state.tactic, state.current.intent, critical);
+  // 言い負かす問題に正解したら、残りの HP1 を削って倒す（クリティカルやアサーションは数えない）
+  const finished = !!state.current.finisher;
+  const critical = !finished && elapsedSec <= state.current.timeLimit * c.criticalRatio;
+  const { damage: damageToEnemy, assertion, blocked } = finished ? { damage: state.enemyHp, assertion: 0, blocked: false } : hitOf(state, state.tactic, state.current.intent, critical);
   let enemyHp = Math.max(0, state.enemyHp - damageToEnemy);
   // 一度だけ起き上がるボス
   const revived = rule === 'revive' && enemyHp <= 0 && !state.revived;
@@ -569,10 +591,13 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   const awakened = !!c.phase2 && enemyHp <= 0 && state.awakenAt === undefined;
   const config = awakened ? { ...c, enemyMaxHp: c.phase2!.hp, enemyAttack: c.phase2!.attack ?? c.enemyAttack } : c;
   if (awakened) enemyHp = c.phase2!.hp;
-  // 敵は予告どおりに動く：倒しきれなければ反撃が来る（起き上がったときは来ない）。
+  // 言い負かす問題のある敵は、HPが0になる一撃でも言い張って HP1 で踏みとどまる（次に言い負かす問題を出す）
+  const stood = !finished && !!c.finisher?.length && enemyHp <= 0 && !revived && !awakened;
+  if (stood) enemyHp = 1;
+  // 敵は予告どおりに動く：倒しきれなければ反撃が来る（起き上がったとき・言い張って踏みとどまったときは来ない）。
   // 正解したターンの反撃でHPが尽きたら「力尽きた」。まちがい・時間切れで倒れたのとは区別する（連戦では持ち帰れる）
   // 遺物「テストハーネス」：その戦いの最初の1問は反撃を受けない
-  const wouldCounter = c.intents && enemyHp > 0 && !revived && !awakened ? damageOf(state, state.tactic, state.current.intent).counter : 0;
+  const wouldCounter = c.intents && enemyHp > 0 && !revived && !awakened && !stood ? damageOf(state, state.tactic, state.current.intent).counter : 0;
   const harnessed = !!c.relics?.harness && state.answeredCount === 0 && wouldCounter > 0;
   const counter = harnessed ? 0 : wouldCounter;
   // 難問に正解したら、反撃より先に回復する（回復したぶんで反撃に耐えられることがある）。
@@ -606,6 +631,7 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
       correct: true, timedOut: false, critical, combo, streak: state.streak + 1, damageToEnemy, damageToPlayer,
       ...(blocked ? { blocked } : {}), ...(revived ? { revived } : {}), ...(awakened ? { awakened, awakeHeal } : {}), ...(lied ? { lied } : {}), ...(exhausted ? { exhausted } : {}), ...(heldOn ? { heldOn } : {}),
       ...(healed > 0 ? { healed } : {}), ...(harnessed ? { harnessed } : {}), ...(assertion > 0 && !blocked ? { assertion } : {}),
+      ...(stood ? { stood } : {}), ...(finished ? { finished } : {}),
     },
   };
 }
@@ -735,7 +761,8 @@ export const RAMP_HEAL = 10;
 
 /** 作戦を選ぶ。問題が出ているあいだだけ選べる */
 export function chooseTactic(state: BattleState, tactic: Tactic): BattleState {
-  if (state.phase !== 'question') return state;
+  // 言い負かす問題では作戦を選ばない（正解すれば倒れて反撃が来ないので、選べると「守る」が損のない一択になる）
+  if (state.phase !== 'question' || state.current.finisher) return state;
   return { ...state, tactic };
 }
 
@@ -784,6 +811,7 @@ export function proceed(state: BattleState): BattleState {
 }
 
 function nextQuestion(state: BattleState): BattleState {
+  if (state.lastResult?.stood) return nextFinisher(state);
   const { question, queue, ramped } = drawNext(state.pool, state.queue, state.current.question.id, state.rng, state.streak, { difficultyOf: state.difficultyOf, solved: state.solved, asked: state.asked, window: state.rampWindow });
   const p2 = state.config.phase2;
   const phaseRule = p2 && state.awakenAt !== undefined ? p2.rules[(state.answeredCount - state.awakenAt) % p2.rules.length] : undefined;
@@ -792,6 +820,15 @@ function nextQuestion(state: BattleState): BattleState {
   const logged = !!state.config.relics?.log && !!state.lastResult && !state.lastResult.correct;
   const current = { ...presented, ...(logged ? { timeLimit: presented.timeLimit + LOG_EXTRA_SECONDS, extended: true } : {}), ...(ramped ? { ramped } : {}) };
   return { ...state, phase: 'question', queue, current, lastResult: null, tactic: 'normal', lastStand: false };
+}
+
+/** 敵が言い張って踏みとどまった：言い負かす問題を順に1つ出す（ふつうの問題の山はそのまま）。予告はふつうの攻撃で、難問にはしない */
+function nextFinisher(state: BattleState): BattleState {
+  const list = state.config.finisher!;
+  const n = state.finishers ?? 0;
+  // 予告を使わない設定で出すと、予告はふつうの攻撃になり、「せかす」で制限時間が縮むこともない
+  const current: PresentedQuestion = { ...present(list[n % list.length], { ...state.config, intents: false }, state.rng, state.enemyHp), finisher: true };
+  return { ...state, phase: 'question', current, finishers: n + 1, lastResult: null, tactic: 'normal', lastStand: false };
 }
 
 export function calcRewards(state: BattleState) {
@@ -831,7 +868,8 @@ export function restoreBattle(
 ): BattleState | null {
   if (!snap || !Array.isArray(snap.pool) || !Array.isArray(snap.queue) || typeof snap.current?.question !== 'string' || !snap.config) return null;
   const look = (ids: string[]) => ids.map(find).filter((q): q is Question => !!q);
-  const question = find(snap.current.question);
+  // 言い負かす問題は問題の山に無いので、設定の中から探す
+  const question = find(snap.current.question) ?? snap.config.finisher?.find(q => q.id === snap.current.question);
   const pool = look(snap.pool);
   if (!question || !pool.length) return null;
   return {

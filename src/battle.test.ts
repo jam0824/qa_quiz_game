@@ -1529,3 +1529,97 @@ describe('迷宮（rampWindow あり）では「難しい」問題だけを難�
     expect(s.current.question.id).toBe('n2');
   });
 });
+
+// 決着の一問（2026-12-12、Codex の案）：敵の口ぐせを、知識で言い負かして倒す。
+// HPが0になる一撃を受けても、敵は言い張って HP1 で踏みとどまる。そこで出る「言い負かす問題」に正解すると倒れる
+describe('決着の一問（言い負かす問題）', () => {
+  const fin = (id: string) => choiceQ(id);
+  const fight = (overrides: Partial<BattleConfig> = {}) =>
+    start([choiceQ('1'), choiceQ('2'), choiceQ('3')], { enemyMaxHp: 10, intents: true, finisher: [fin('f1'), fin('f2')], ...overrides });
+
+  it('HPが0になる一撃を受けても、HP1で言い張って踏みとどまり、反撃はしてこない', () => {
+    const s = answerCorrectly(withIntent(fight(), 'heavy'));
+    expect(s.enemyHp).toBe(1);
+    expect(s.lastResult!.stood).toBe(true);
+    expect(s.lastResult!.damageToPlayer).toBe(0);
+    expect(s.playerHp).toBe(100);
+  });
+
+  it('踏みとどまったら、次は言い負かす問題が出て、ふつうの問題の山は減らない', () => {
+    const s = answerCorrectly(fight());
+    const next = proceed(s);
+    expect(next.phase).toBe('question');
+    expect(next.current.question.id).toBe('f1');
+    expect(next.current.finisher).toBe(true);
+    expect(next.queue.map(q => q.id)).toEqual(s.queue.map(q => q.id));
+  });
+
+  it('言い負かす問題の予告は、ふつうの攻撃（難問にもならない）', () => {
+    const next = proceed(answerCorrectly(fight()));
+    expect(next.current.intent).toBe('strike');
+    expect(next.current.shownIntent).toBe('strike');
+    expect(next.current.ramped).toBeFalsy();
+  });
+
+  it('言い負かす問題に正解すると倒れる', () => {
+    const s = answerCorrectly(proceed(answerCorrectly(fight())));
+    expect(s.enemyHp).toBe(0);
+    expect(s.lastResult!.finished).toBe(true);
+    expect(s.lastResult!.damageToEnemy).toBe(1);
+    expect(s.lastResult!.damageToPlayer).toBe(0);
+    expect(proceed(s).phase).toBe('won');
+  });
+
+  it('言い負かす問題では、作戦を選んでも「ふつう」のまま', () => {
+    const q = proceed(answerCorrectly(fight()));
+    expect(chooseTactic(q, 'attack').tactic).toBe('normal');
+    expect(chooseTactic(q, 'guard').tactic).toBe('normal');
+  });
+
+  it('まちがえると、ふつうのダメージを受け、敵は最大HPの2割だけ言い張って戻り、次はふつうの問題に戻る', () => {
+    const t = answerWrongly(proceed(answerCorrectly(fight())));
+    expect(t.lastResult!.correct).toBe(false);
+    expect(t.lastResult!.damageToPlayer).toBe(25);
+    expect(t.lastResult!.insisted).toBe(2);
+    expect(t.enemyHp).toBe(3);
+    const next = proceed(t);
+    expect(next.current.finisher).toBeFalsy();
+    expect(['1', '2', '3']).toContain(next.current.question.id);
+  });
+
+  it('時間切れも、まちがえたのと同じ', () => {
+    const t = timeoutQuestion(proceed(answerCorrectly(fight())));
+    expect(t.lastResult!.insisted).toBe(2);
+    expect(t.enemyHp).toBe(3);
+  });
+
+  it('もう一度HPを0まで削ると、次の言い負かす問題が出る。使い切ったら最初の問題に戻る', () => {
+    let s = fight();
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      s = proceed(answerCorrectly(s));
+      ids.push(s.current.question.id);
+      s = proceed(answerWrongly(s));
+      // 戻ったHP（3）を削りきる
+      s = answerCorrectly(s);
+      expect(s.lastResult!.stood).toBe(true);
+    }
+    expect(ids).toEqual(['f1', 'f2', 'f1']);
+  });
+
+  it('保存して戻すと、言い負かす問題の続きから（ふつうの問題の山に無いIDでも戻せる）', () => {
+    const qs = [choiceQ('1'), choiceQ('2'), choiceQ('3')];
+    const s = proceed(answerCorrectly(createBattle(qs, { ...config, enemyMaxHp: 10, finisher: [fin('f1'), fin('f2')] }, fixedRng())));
+    const back = restoreBattle(JSON.parse(JSON.stringify(snapshotBattle(s))), id => qs.find(q => q.id === id))!;
+    expect(back.current.question.id).toBe('f1');
+    expect(back.current.finisher).toBe(true);
+    expect(answerCorrectly(back).lastResult!.finished).toBe(true);
+  });
+
+  it('言い負かす問題が無い戦いは、今までどおりHP0で倒れる', () => {
+    const s = answerCorrectly(start([choiceQ('1')], { enemyMaxHp: 10 }));
+    expect(s.enemyHp).toBe(0);
+    expect(s.lastResult!.stood).toBeFalsy();
+    expect(proceed(s).phase).toBe('won');
+  });
+});
