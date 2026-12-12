@@ -42,8 +42,9 @@ export const MUSIC = {
   dungeonBattle: { file: 'audio/bgm/dungeon_battle.mp3', use: '地下迷宮の戦闘（ふつうの階）', name: 'Battle Theme', author: 'Wolfgang_', license: 'CC0', page: `${OGA}battle-theme-0`, volume: 0.4, loop: true },
   dungeon: { file: 'audio/bgm/dungeon.mp3', use: '地下迷宮', name: 'Dark Shrine Loop', author: 'qubodup', license: 'CC0', page: `${OGA}dark-shrine-loop`, volume: 0.45, loop: true },
   ending: { file: 'audio/bgm/ending.mp3', use: 'エンディング・スタッフロール', name: 'Next to You', author: 'Joth', license: 'CC0', page: `${OGA}next-to-you`, volume: 0.45, loop: true },
-  // 闘技場。予選と決勝の曲は元の音が大きい（ほかの曲より7dBほど）ので、volume を下げてそろえる
-  arenaLobby: { file: 'audio/bgm/arena_lobby.mp3', use: '闘技場の入口・説明・記録', name: "Medieval: King's Feast（Loop）", author: RANDOM_MIND, license: 'CC0', page: `${OGA}medieval-kings-feast`, volume: 0.45, loop: true },
+  // 闘技場。入口・予選・決勝の曲は元の音が大きい（ほかの曲より7dBほど）ので、volume を下げてそろえる
+  // 入口は、宴の曲（King's Feast）から戦いを前にした熱い曲にした（2026-12-12）。ver 2 を、終わりの残響を282.5秒までに縮めて（最後の1.5秒は小さくしていく）使う
+  arenaLobby: { file: 'audio/bgm/arena_lobby.mp3', use: '闘技場の入口・説明・記録', name: 'War Theme（ver 2）', author: 'Spring Spring', license: 'CC0', page: `${OGA}war-theme`, volume: 0.18, loop: true },
   arenaPrelim: { file: 'audio/bgm/arena_prelim.mp3', use: '闘技場の入場・予選・予選の結果', name: "A Knight's Challenge", author: 'Umplix', license: 'CC0', page: `${OGA}a-knights-challenge`, volume: 0.2, loop: true },
   arenaFinal: { file: 'audio/bgm/arena_final.mp3', use: '闘技場の決勝', name: 'Determined Pursuit (epic orchestra loop)', author: 'Emma_MA', license: 'CC0', page: `${OGA}determined-pursuit-epic-orchestra-loop`, volume: 0.2, loop: true },
   victory: { file: 'audio/bgm/victory.mp3', use: '勝って結果を見るとき（1回だけ流す）', name: 'Medieval: Victory Theme', author: RANDOM_MIND, license: 'CC0', page: `${OGA}medieval-victory-theme`, volume: 0.45, loop: false },
