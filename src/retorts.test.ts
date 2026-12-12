@@ -62,6 +62,20 @@ describe('まだ言い負かしていない問題があるあいだだけ言い�
   });
 });
 
+// とどめの1問が増えたぶん戦いが長くなるので、言い負かす問題が残っている敵は、ふつうの正解1回ぶん HP を減らしておく（ユーザー、2026-12-12）
+describe('言い負かす問題が残っている敵は、HPを一撃ぶん減らす', () => {
+  const c = battleConfigFor('quest', 1, '入門');
+
+  it('最大HPを、ふつうの正解1回ぶん（baseDamage）減らす', () => {
+    expect(withRetort('basic-1', c, {}).enemyMaxHp).toBe(c.enemyMaxHp - c.baseDamage);
+  });
+
+  it('全部言い負かした敵は、HPも今までどおり', () => {
+    const done = Object.fromEntries(RETORTS['basic-1'].questions.map((q, i) => [q.id, { n: i, ok: true }]));
+    expect(withRetort('basic-1', c, done).enemyMaxHp).toBe(c.enemyMaxHp);
+  });
+});
+
 describe('言い負かす問題を戦いの設定につなぐ（統合テスト）', () => {
   it('言い負かす問題のある敵は、戦いの設定に問題が入り、戦いでHP0の一撃を受けると言い張る', () => {
     const c = withRetort('basic-1', battleConfigFor('quest', 1, '入門'), {});

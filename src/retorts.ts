@@ -134,12 +134,14 @@ export const RETORT_QUESTIONS: QuizQuestion[] = Object.values(RETORTS).flatMap(r
 /**
  * 敵の戦いの設定に、まだ言い負かしていない問題を足す（まだ答えていない問題 → まちがえた問題の順）。
  * 全部言い負かした敵と、言い負かす問題の無い敵は、設定をそのまま返す（言い張らずに倒れる）。
+ * 言い負かす問題が残っている敵は、HP を一撃ぶん減らす（とどめの1問と相殺して、倒すまでの問題数を今までと同じくらいにする）。
  * 言い負かす場面が楽しいのは初めての問題のときで、同じ問題を毎回出すと周回で作業になったため（51回目のプレイテスト）
  */
 export function withRetort(questId: string, c: BattleConfig, seen: Seen): BattleConfig {
   const qs = RETORTS[questId]?.questions ?? [];
   const left = [...qs.filter(q => !seen[q.id]), ...qs.filter(q => seen[q.id] && !seen[q.id].ok)];
-  return left.length ? { ...c, finisher: left } : c;
+  // とどめの1問が増えるぶん戦いが長くならないよう、HP をふつうの正解1回ぶん減らしておく（ユーザー、2026-12-12）
+  return left.length ? { ...c, finisher: left, enemyMaxHp: Math.max(1, c.enemyMaxHp - c.baseDamage) } : c;
 }
 
 /**
