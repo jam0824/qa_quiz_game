@@ -148,10 +148,12 @@ function thingPop(p: ThingPop, more: boolean): Promise<void> {
   playSe('card');
   const item = p.got === 'item' ? ITEMS[p.id] : null;
   const it = p.got === 'item' ? ITEMS[p.id] : RELICS[p.id];
+  // 呪いの遺物は、損の側も出す（得の側だけ出していて、持っているうちに呪いを忘れた。49回目のプレイテスト）
+  const curse = p.got === 'relic' ? RELICS[p.id].curse : undefined;
   return gotPop({
-    cls: `thing ${p.got}`, label: esc(p.title), pic: popImg(it.image),
-    no: item ? `道具のカード・${TIMING_LABEL[item.timing]}` : '遺物・この潜りのあいだだけ効く',
-    title: esc(p.title), below: `<p class="m-gotpop-effect">${esc(it.effect)}</p>`, more,
+    cls: `thing ${p.got}${curse ? ' cursed' : ''}`, label: esc(p.title), pic: popImg(it.image),
+    no: item ? `道具のカード・${TIMING_LABEL[item.timing]}` : curse ? '呪いの遺物・この潜りのあいだだけ効く' : '遺物・この潜りのあいだだけ効く',
+    title: esc(p.title), below: `<p class="m-gotpop-effect">${esc(it.effect)}</p>${curse ? `<p class="m-gotpop-effect curse">呪い：${esc(curse)}</p>` : ''}`, more,
   });
 }
 

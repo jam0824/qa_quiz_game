@@ -16,7 +16,7 @@ import {
   acceptReview, REVIEW_HP, outageResult, outageMoney, quarantine, FLAKY_SECONDS,
   ABYSS_FLOORS, LORD_EVERY, startAbyss, lastFloor, isLordFloor, abyssConfig, delveConfig,
   noteDepth, abyssOpen, pauseAbyss, spaceOut, SPACE_GAP, delveQuestions, blend, ABYSS_MIX_FLOOR, ABYSS_MIX_SHARE, DELVE_ITEMS, eliteSpare, ELITE_SPARE_HP, resumeAbyss, leavePause, lordOf, ABYSS_LORDS, DUNGEON_LORD, clearTitles,
-  eliteRuleFor, EXHAUSTIVE_HP, type Delve, type RelicId, type Room,
+  eliteRuleFor, EXHAUSTIVE_HP, roomQuizConfig, type Delve, type RelicId, type Room,
 } from './dungeon';
 
 describe('地下迷宮の階', () => {
@@ -775,7 +775,7 @@ describe('1回の潜りで、近すぎる問題の間を空ける（46回目の�
   });
 
   it('並べた先頭どうしも、間 SPACE_GAP のあいだは近くならない（近くない問題が残っているあいだ）', () => {
-    expect(SPACE_GAP).toBe(20);
+    expect(SPACE_GAP).toBe(40);
     const out = spaceOut(ALL_QUESTIONS, []);
     const head = out.slice(0, 30);
     for (let i = 0; i < head.length; i++) for (let j = Math.max(0, i - SPACE_GAP); j < i; j++) expect(related(head[j], head[i]), `${head[j].id} と ${head[i].id}`).toBe(false);
@@ -944,5 +944,18 @@ describe('呪いの遺物は断れる', () => {
       const r = chestRelic({ floor: 5, hp: 100, money: 0 }, () => i / 20);
       expect(r && RELICS[r].curse).toBeFalsy();
     }
+  });
+});
+
+// 49回目のプレイテスト：全数テスト（クリティカルが出ない）を持っていても、宝箱・休憩所・回帰の部屋の問題では「クリティカル！」と出た
+describe('部屋の1問勝負にも、クリティカルと時間の遺物が効く', () => {
+  const d = { floor: 5, hp: 100, money: 0 };
+  it('ふだんは1問勝負の決まりのまま', () => {
+    expect(roomQuizConfig(d)).toMatchObject({ oneShot: true, enemyAttack: 0, criticalRatio: 0.4 });
+  });
+  it('全数テストならクリティカルが出ず、プロファイラなら5割、デスマーチなら時間が縮む', () => {
+    expect(roomQuizConfig(gainRelic(d, 'exhaustive')).criticalRatio).toBe(0);
+    expect(roomQuizConfig(gainRelic(d, 'profiler')).criticalRatio).toBe(0.5);
+    expect(roomQuizConfig(gainRelic(d, 'deathmarch')).relics).toMatchObject({ deathmarch: true });
   });
 });

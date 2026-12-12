@@ -1500,3 +1500,32 @@ describe('とどめを刺せる作戦には「正解しても力尽きる」を�
     expect(r.playerHp).toBe(1);
   });
 });
+
+// 49回目のプレイテスト：背水を使うと、作戦のボタンから数字と倒れる印が消えた（「ふつう」のミス −52 で倒れるのに）
+describe('背水を使っても、倒れる見込みを出す', () => {
+  const fight = () => withIntent(start([choiceQ('1'), choiceQ('2')], { enemyMaxHp: 999, intents: true, enemyAttack: 40 }), 'heavy');
+
+  it('背水で守るなら倒れない（HP1で踏みとどまる）。ふつう・攻めるは、まちがえると倒れる', () => {
+    const s = useLastStand({ ...fight(), playerHp: 20 });
+    expect(s.lastStand).toBe(true);
+    expect(dangerOf(s, 'guard')).toBeNull();
+    expect(dangerOf(s, 'normal')).not.toBeNull();
+    expect(dangerOf(s, 'attack')).not.toBeNull();
+  });
+});
+
+// 49回目のプレイテスト：迷宮では探す範囲に「難しい」が無いと「ふつう」を難問として出し、CTFL の基礎問題に「難問」の札が付いた
+describe('迷宮（rampWindow あり）では「難しい」問題だけを難問にする', () => {
+  const difficultyOf = (id: string): Difficulty => (id.startsWith('h') ? 'hard' : id.startsWith('n') ? 'normal' : 'easy');
+  const qs = ['e1', 'n2', 'e3'].map(id => choiceQ(id));
+  it('範囲に「難しい」が無ければ、難問は出さない（「ふつう」を難問にしない）', () => {
+    const s = createBattle(qs, { ...config, enemyMaxHp: 999 }, fixedRng(), { keepOrder: true, difficultyOf, streak: 3, rampWindow: 3 });
+    expect(s.current.ramped).toBeFalsy();
+    expect(s.current.question.id).toBe('e1');
+  });
+  it('rampWindow が無い戦い（地域の連戦）は、これまでどおり「ふつう」も難問にする', () => {
+    const s = createBattle(qs, { ...config, enemyMaxHp: 999 }, fixedRng(), { keepOrder: true, difficultyOf, streak: 3 });
+    expect(s.current.ramped).toBe(true);
+    expect(s.current.question.id).toBe('n2');
+  });
+});

@@ -226,6 +226,8 @@ let resumeAsked: number | null = null;
 let tacticChosen = false;
 /** レビューの答え直しを、この戦いでまだ使っていないか */
 let reviewArmed = false;
+/** 答え直しの吹き出し（「もう一度答えられる」）を出しているか */
+let againHint = false;
 /** フィーチャートグルを、この戦いでまだ使っていないか */
 let toggleLeft = false;
 /** この戦いで、モニタリングの灯の一言をもう出した */
@@ -655,11 +657,12 @@ function tacticDanger(id: Tactic): string {
 }
 
 function tacticNote(id: Tactic): string {
-  // 予告が見えていれば、受けるダメージを数字で出す（38回目のプレイテストで、「反撃4倍」の言葉だけでは、攻めて正解して80受けることが読めなかった）
-  const f = state && !state.lastStand ? forecast(state, id) : null;
+  // 予告が見えていれば、受けるダメージを数字で出す（38回目のプレイテストで、「反撃4倍」の言葉だけでは、攻めて正解して80受けることが読めなかった）。
+  // 背水のときも、守る（踏みとどまる）のほかは数字を出す（背水を使うと数字が消え、ふつうのミスで倒れるのが分からなかった。49回目）
+  const f = state && !(state.lastStand && id === 'guard') ? forecast(state, id) : null;
   if (f) {
-    const deal = id === 'guard' ? '攻撃3/4・' : id === 'attack' ? `攻撃${TACTICS.attack.deal}倍・` : '';
-    return `${deal}反撃${f.counter ? ` −${f.counter}` : 'なし'}・ミス −${f.miss}`;
+    const deal = id === 'guard' ? '攻撃3/4・' : id === 'attack' ? `攻撃${state?.lastStand ? LAST_STAND_DEAL : TACTICS.attack.deal}倍・` : '';
+    return `${state?.lastStand && id === 'attack' ? '背水：' : ''}${deal}反撃${f.counter ? ` −${f.counter}` : 'なし'}・ミス −${f.miss}`;
   }
   // 最後のルートコーズの第2形態では、攻めると正解しても反撃が重い
   const heavier = state?.config.phase2?.attackCounter;
@@ -739,7 +742,12 @@ function renderHand() {
 function toggleChips(): string {
   if (!state || !toggleLeft || state.phase !== 'question' || tacticPick || !usesTactics()) return '';
   const others = TACTIC_IDS.filter(t => t !== state!.tactic);
-  return `<span class="hand-toggle"><small>トグル</small>${others.map(t => `<button class="t-${t}" data-toggle="${t}">${TACTICS[t].name}</button>`).join('')}</span>`;
+  // 切り替えた先で倒れるなら印を出す（作戦の画面には印があるのに、トグルで攻めるにすると警告なしで倒れる圏に入れた。49回目）
+  const mark = (t: Tactic) => {
+    const d = dangerOf(state!, t, retryArmed || reviewArmed);
+    return d ? `<em class="toggle-danger">${d === 'counter' ? '正解でも力尽きる' : 'ミスで倒れる'}</em>` : '';
+  };
+  return `<span class="hand-toggle"><small>トグル</small>${others.map(t => `<button class="t-${t}" data-toggle="${t}">${TACTICS[t].name}${mark(t)}</button>`).join('')}</span>`;
 }
 
 function flipTactic(t: Tactic) {
@@ -954,6 +962,7 @@ function playItem(index: number) {
     answersEl.querySelectorAll<HTMLElement>('[data-tactic]').forEach(b => {
       b.querySelector('small')!.textContent = tacticNote(b.dataset.tactic as Tactic);
       b.querySelector('.tactic-danger')?.remove();
+      b.querySelector('small')!.insertAdjacentHTML('afterend', tacticDanger(b.dataset.tactic as Tactic));
     });
   }
   renderHand();
@@ -1250,6 +1259,9 @@ async function submit(response: Response, chosen: HTMLButtonElement | null) {
     const c = centerOf(field);
     playSe('guard');
     popText(pops, `${by}！ ダメージなし`, c.left + c.width * 0.2, c.top + c.height * 0.45, 'item-pop');
+    // 浮かぶ字はすぐ消えるので、吹き出しにも残す（選んだ答えが薄くなるだけで、まちがえたのか、まだ答えられるのか分からなかった。49回目）
+    showHint(`${by}で、ダメージなし。<b>もう一度答えられる</b>（時間は進んでいるよ）`, true);
+    againHint = true;
     if (chosen) {
       chosen.disabled = true;
       chosen.classList.add('wrong');
@@ -1267,6 +1279,11 @@ async function submit(response: Response, chosen: HTMLButtonElement | null) {
     return;
   }
   busy = true;
+  // 答え直しの吹き出しは、答え直したら消す
+  if (againHint) {
+    againHint = false;
+    showHint(null);
+  }
   const elapsed = stopTimer();
   lastResponse = response;
   state = answerQuestion(state, response, elapsed);

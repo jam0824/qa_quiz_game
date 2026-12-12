@@ -389,6 +389,17 @@ export function roomConfig(d: Delve): BattleConfig {
   };
 }
 
+/**
+ * 部屋の1問勝負（宝箱・回帰の部屋・休憩所の解き直し）の決まり。ダメージは無いが、クリティカルと時間の遺物は効かせる
+ * （全数テストを持っていても「クリティカル！」と出て、呪いが効いていないように見えた。49回目のプレイテスト）
+ */
+export function roomQuizConfig(d: Delve): BattleConfig {
+  const room = roomConfig(d);
+  return {
+    ...DEFAULT_CONFIG, oneShot: true, enemyMaxHp: 1, enemyAttack: 0, clearBonus: 0, criticalRatio: room.criticalRatio,
+    ...(room.relics?.deathmarch ? { relics: { deathmarch: true } } : {}),
+  };
+}
 /** 遺物「プロファイラ」で、クリティカルになる時間の割合に足す分（4割 → 5割） */
 export const PROFILER_RATIO = 0.1;
 /** 選べる遺物：まだ持っていないものから n つまで */
@@ -415,15 +426,15 @@ export const chestRelic = (d: Delve, rng: () => number = Math.random): RelicId |
 export const keyQuestion = (order: readonly QuizQuestion[], asked: readonly string[]): QuizQuestion | undefined =>
   spaceOut(askedLast(order.filter(q => !isOxQuestion(q) && difficulty(q.id) !== 'easy'), asked), asked, SPACE_GAP, 1)[0];
 
-/** 1回の潜りで、近すぎる問題のあいだに空ける問題の数 */
-export const SPACE_GAP = 20;
+/** 1回の潜りで、近すぎる問題のあいだに空ける問題の数（20問では、38問あとに前の解説が答えになる問題が出た。49回目のプレイテストで40に） */
+export const SPACE_GAP = 40;
 /**
  * 1回の潜りの問題の並び：直近 gap 問に出た問題と近すぎる問題（同じ節・片方の答えがもう片方の問題文や解説に出る・同じ話題。
  * 闘技場の大会と同じ arena.ts の tooClose。闘技場だけの問題の、もとの問題・同じ仲間・apart の相手と、片方が誤答を2つ以上言っている組も）を後ろへ回す。並べた先頭どうしも同じく間を空ける。近くない問題が尽きたら、元の並びのまま出す。
  * 長い潜りで同じ論点が何度も出て、前の解説が次の答えになっていた（46回目のプレイテスト：CT-GenAI の LLM の基礎が5回、シミュレーターの解説の直後に宝箱で同じ問題）。
  * 並べ直すのは先頭の head 問だけ（1つの戦いで使うのは多くて十数問）
  */
-export function spaceOut<T extends QuizQuestion>(order: readonly T[], asked: readonly string[], gap = SPACE_GAP, head = 40): T[] {
+export function spaceOut<T extends QuizQuestion>(order: readonly T[], asked: readonly string[], gap = SPACE_GAP, head = SPACE_GAP + 20): T[] {
   return spaceLanes(order, [], 0, asked, gap, head);
 }
 /**
@@ -469,7 +480,7 @@ export function blend<T>(main: readonly T[], extra: readonly T[], share: number)
 export function delveQuestions<T extends QuizQuestion>(d: Delve, main: readonly T[], arenaOnly: readonly T[]): T[] {
   const asked = d.asked ?? [];
   const mix = !!d.abyss && d.floor >= ABYSS_MIX_FLOOR;
-  return spaceLanes(askedLast(main, asked), mix ? askedLast(arenaOnly, asked) : [], mix ? ABYSS_MIX_SHARE : 0, asked, SPACE_GAP, 40);
+  return spaceLanes(askedLast(main, asked), mix ? askedLast(arenaOnly, asked) : [], mix ? ABYSS_MIX_SHARE : 0, asked, SPACE_GAP, SPACE_GAP + 20);
 }
 /**
  * 遺物を手に入れる。アサーションは、手に入れたときの正解の数を覚えておき、そこから先の正解だけ数える

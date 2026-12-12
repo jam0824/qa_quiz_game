@@ -348,7 +348,8 @@ button { font: inherit; color: inherit; }
 .answers.window.ox { grid-template-rows: minmax(0, 1fr); }
 
 /* 作戦：問題文の前に選ぶ。問題文の窓に次の問題の札、答えの欄に作戦のボタンを出す（戦場の敵と予告は隠さない） */
-.answers.window.tactics { grid-template-columns: 1fr; grid-auto-rows: minmax(0, 1fr); grid-template-rows: auto; gap: .45em; }
+/* 作戦の行は中身より低くしない（「攻める」だけ3行になり、中身が上下に3px はみ出した。49回目のプレイテスト） */
+.answers.window.tactics { grid-template-columns: 1fr; grid-auto-rows: minmax(min-content, 1fr); grid-template-rows: auto; gap: .45em; }
 /* 敵の予告の説明があるときは、見出しと説明の2行を中身の高さにし、残りを作戦の3つで分ける */
 .answers.window.tactics:has(.tactic-intent) { grid-template-rows: auto auto; }
 .tactic-head { margin: 0; font-weight: 900; color: #5a3418; line-height: 1.3; }
@@ -366,6 +367,8 @@ button { font: inherit; color: inherit; }
 .tactic b { font-size: 1.15em; }
 /* そのまま倒れる作戦の印（48回目のプレイテスト：引き算しないと、正解しても倒れることが分からなかった） */
 .tactic-danger { font-style: normal; font-weight: 900; font-size: max(12px, .8em); color: #fff; background: #b3261e; border-radius: 4px; padding: 0 .4em; }
+/* 赤い「攻める」の上では、白地に赤にする（赤の上の赤で、札の形が見えなかった。49回目） */
+.tactic.t-attack .tactic-danger { background: #fff; color: #b3261e; }
 .tactic > span:last-child { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: .9em; }
 .tactic small { font-weight: 700; font-size: .85em; color: #e6dcc6; }
 .tactic.t-guard { background: #2c5d9c; }
@@ -676,10 +679,14 @@ button { font: inherit; color: inherit; }
   .order-picked .undo { min-height: 44px; font-size: max(12px, .85em); }
   /* 略語の注は 12px 以上（10.1px で読めなかった。48回目のプレイテスト） */
   .message .window-body p.abbr-note { font-size: max(12px, .78em); }
+  /* 戦闘の上の帯（作戦・階・HP・遺物）も 12px 以上（317幅で 9.1〜11px だった。49回目） */
+  .hand-tactic, .hand-tactic small, .place-tag, .rule-tag, .hand-relics, .status #hpText { font-size: max(12px, .8em); }
 }
 .hand-toggle .t-guard { background: #2f5fa8; }
 .hand-toggle .t-normal { background: #4a4f5c; }
 .hand-toggle .t-attack { background: #a3322a; }
+/* 切り替えた先で倒れるときの印（白地に赤で、赤いボタンの上でも見える） */
+.toggle-danger { display: block; font-style: normal; font-size: max(12px, .8em); font-weight: 900; color: #b3261e; background: #fff; border-radius: 4px; padding: 0 .3em; margin-top: .1em; line-height: 1.3; }
 .pop-text.item-pop { font-size: 2em; color: #9ff0ff; -webkit-text-stroke: 4px #123a4a; }
 /* 作戦・予告・ボスのルールの表示 */
 .pop-text.tactic-pop { font-size: 2.4em; -webkit-text-stroke: 4px #2b2236; }

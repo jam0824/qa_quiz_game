@@ -1305,6 +1305,8 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-gotpop.thing.relic .m-gotpop-rays { background: repeating-conic-gradient(from 0deg, rgba(150, 235, 255, .75) 0 7deg, transparent 7deg 22deg); }
 .m-gotpop.thing .m-gotpop-no { font-family: inherit; }
 .m-gotpop-effect { margin: 0; max-width: 26em; color: #f3ead2; line-height: 1.5; animation: m-gotpop-up .4s .5s both; }
+/* 呪いの遺物の損（暗い地の上なので、明るい赤で） */
+.m-gotpop-effect.curse { color: #ff8a80; font-weight: 900; }
 /* 石碑の記録が塗りかわった：石碑の板の絵を、枠なしで横長に出す */
 .m-gotpop.stone .m-gotpop-card { width: min(18em, 90%); aspect-ratio: 1.4; }
 .m-gotpop.stone .m-gotpop-pic { border: 0; border-radius: 0; box-shadow: none; overflow: visible; filter: drop-shadow(0 0 1.2em rgba(255, 220, 140, .7)); }
@@ -1639,6 +1641,8 @@ small.relic-curse, .m-relic-choice small.relic-curse { display: block; color: #b
 .m-sell-card img { width: 1.6em; height: 1.6em; object-fit: contain; }
 .m-sell-card b { color: #8a5a10; }
 .m-sell-card:hover { filter: brightness(1.05); }
+/* 売ろうとして1回押したカードの確かめ（札の外に出して、札を動かさない） */
+.m-sell-confirm { margin: .3em 0 0; font-size: max(12px, .85em); font-weight: 900; color: #b3261e; }
 /* 売ろうとして1回押したカード（もう一度押すと売る） */
 .m-sell-card.selling { background: #ffe2b0; border-color: #c0621a; box-shadow: 0 0 0 2px #c0621a; }
 .m-sell-card:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
@@ -1745,6 +1749,8 @@ small.relic-curse, .m-relic-choice small.relic-curse { display: block; color: #b
   /* 行商人の「売る」：高さ22pxで間3pxだった */
   .m-shop-sell-list { gap: max(8px, .5em); }
   .m-sell-card { min-height: 44px; font-size: max(.82em, 12px); }
+  /* 遺物の効き目・遺物を選ぶ画面の説明・行商人の品の説明と「売る」の説明も 12px 以上（317幅で 9.1〜10.4px だった。49回目） */
+  .m-relic small, .m-relic-choice small, .m-dshop-row small, .m-shop-sell-head small { font-size: max(12px, .78em); }
   /* 名簿：タブが5つになって窓からはみ出し、「奈落」の「地下34階」が2行に折れ、見出しの「カード」がはみ出していた */
   .m-roster-tabs { gap: .15em; }
   .m-roster-tabs button { min-width: 0; min-height: 44px; padding: .4em .1em; white-space: nowrap; font-size: max(.85em, 12px); }

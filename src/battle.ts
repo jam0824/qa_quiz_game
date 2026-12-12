@@ -442,8 +442,10 @@ function rampUp(queue: Question[], streak: number, { difficultyOf, solved, asked
   if (!difficultyOf || !rampDue(streak)) return { queue, ramped: false };
   // 迷宮は、近すぎる問題の間を空けて並べた先頭（window 問）からだけ探す（山の奥から前へ出すと、並べた間が崩れ、同じ節の2問が続いた。48回目のプレイテスト）
   const reach = window ?? queue.length;
+  // 迷宮では「難しい」だけを難問にする（範囲に無いと「ふつう」に難問の札を付け、CTFL の基礎問題が難問に見えた。49回目のプレイテスト）
+  const order = window ? (['hard'] as const) : RAMP_ORDER;
   for (const done of [false, true]) {
-    for (const d of RAMP_ORDER) {
+    for (const d of order) {
       const i = queue.slice(0, reach).findIndex(q => difficultyOf(q.id) === d && !!solved?.(q.id) === done && !isOxQuestion(q) && !asked.includes(q.id));
       if (i >= 0) return { queue: [queue[i], ...queue.slice(0, i), ...queue.slice(i + 1)], ramped: true };
     }
@@ -702,7 +704,9 @@ function hitOf(state: BattleState, tactic: Tactic, intentId: IntentId, critical:
  */
 export function dangerOf(state: BattleState, tactic: Tactic, missSafe = false): 'counter' | 'miss' | null {
   const f = forecast(state, tactic);
-  if (!f || state.lastStand) return null;
+  if (!f) return null;
+  // 背水で守るなら、反撃でもミスでも HP1 で踏みとどまる（背水のときに見込みを丸ごと出さず、ふつうのミスで倒れるのも分からなかった。49回目）
+  if (state.lastStand && tactic === 'guard') return null;
   const heal = state.current.ramped ? RAMP_HEAL : 0;
   // クリティカルでなくても倒しきれるなら、反撃は来ない（起き上がるボスも、起き上がるときは反撃しない）
   // （とどめを刺せる作戦にも「正解しても力尽きる」を出していた。49回目のプレイテスト）

@@ -1,5 +1,4 @@
 // 地下迷宮の部屋：分野の扉・休憩所・宝箱・行商人・イベント と、部屋の1問勝負
-import { DEFAULT_CONFIG } from './battle';
 import { asset } from './html';
 import { wantedArtId } from './enemyArt';
 import { playSe } from './audio';
@@ -8,7 +7,7 @@ import { ALL_QUESTIONS, questionOf } from './pool';
 import type { QuizQuestion } from './questions';
 import { countAnswers } from './progress';
 import { regionOpen } from './unlock';
-import { floorMoney, winFloor, noteDepth, RELICS, DEBT_HP, REST_HEAL, RETRY_HEAL, REGRESSION_HEAL, REGRESSION_DAMAGE, SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, enterRoom, restBeforeLord, gainRelic, noteAnswers, delveMaxHp, restHeal, retryResult, borrowDebt, debtMoney, chestRelic, keyQuestion, retryQuestion, sellShopItem, SHOP_SELL_PRICE, RETRY_MISS_HEAL, enterTrap, hirePair, acceptReview, REVIEW_HP, outageResult, outageMoney, OUTAGE_HP, quarantine, FLAKY_SECONDS, chestTrap, regressionResult, buyShopItem, buyShopRelic, genreChoices, type Delve, type Room, type DungeonEvent, hasRelic } from './dungeon';
+import { roomQuizConfig, floorMoney, winFloor, noteDepth, RELICS, DEBT_HP, REST_HEAL, RETRY_HEAL, REGRESSION_HEAL, REGRESSION_DAMAGE, SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, enterRoom, restBeforeLord, gainRelic, noteAnswers, delveMaxHp, restHeal, retryResult, borrowDebt, debtMoney, chestRelic, keyQuestion, retryQuestion, sellShopItem, SHOP_SELL_PRICE, RETRY_MISS_HEAL, enterTrap, hirePair, acceptReview, REVIEW_HP, outageResult, outageMoney, OUTAGE_HP, quarantine, FLAKY_SECONDS, chestTrap, regressionResult, buyShopItem, buyShopRelic, genreChoices, type Delve, type Room, type DungeonEvent, hasRelic } from './dungeon';
 import { storeJourney, type BattleSave } from './journey';
 import { ITEMS } from './items';
 import type { GoddessLine, Mood } from './goddess';
@@ -83,7 +82,7 @@ export async function roomQuiz(d: Delve, q: QuizQuestion, o: { enemy: string; ar
   const out = await fight({
     resume, onCheckpoint: keep,
     kind: 'wanted', questions: [q], inOrder: true,
-    config: { ...DEFAULT_CONFIG, oneShot: true, enemyMaxHp: 1, enemyAttack: 0, clearBonus: 0 },
+    config: roomQuizConfig(d),
     enemy: o.enemy, art: o.art, taunts: [], bg: placeBg(d), bgFilter: `brightness(${(1 - d.floor * 0.04).toFixed(2)})`,
     roomQuiz: { found: o.found, won: o.won, miss: o.miss },
   });
@@ -229,7 +228,9 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO), selling?: number) {
     };
   });
   const sells = save.items.length
-    ? `<div class="m-shop-sell"><div class="m-shop-sell-list"><span class="m-shop-sell-head">カードを売る<small>1枚 ${gold(SHOP_SELL_PRICE)}・預かりの賞金に入る${full ? '。持ち枠が埋まっていて買えないので、売ると空く' : ''}</small></span>${save.items.map((id, i) => `<button class="m-sell-card${selling === i ? ' selling' : ''}" data-act="sell${i}" title="${ITEMS[id].effect}"><img src="${asset(ITEMS[id].image)}" alt=""><span>${ITEMS[id].name}</span><b>${selling === i ? `もう一度押すと売る（+${gold(SHOP_SELL_PRICE)}）` : `+${gold(SHOP_SELL_PRICE)}`}</b></button>`).join('')}</div></div>`
+    ? `<div class="m-shop-sell"><div class="m-shop-sell-list"><span class="m-shop-sell-head">カードを売る<small>1枚 ${gold(SHOP_SELL_PRICE)}・預かりの賞金に入る${full ? '。持ち枠が埋まっていて買えないので、売ると空く' : ''}</small></span>${save.items.map((id, i) => `<button class="m-sell-card${selling === i ? ' selling' : ''}" data-act="sell${i}" title="${ITEMS[id].effect}"><img src="${asset(ITEMS[id].image)}" alt=""><span>${ITEMS[id].name}</span><b>+${gold(SHOP_SELL_PRICE)}</b></button>`).join('')}</div>${
+    // 確かめの一言は札の外に出す（札の文を長くすると札が次の行へ動き、2回目の押しが空振りした。49回目のプレイテスト）
+    selling !== undefined && save.items[selling] ? `<p class="m-sell-confirm">${ITEMS[save.items[selling]].name}を売る？ もう一度押すと ${gold(SHOP_SELL_PRICE)} で売る</p>` : ''}</div>`
     : '';
   render('shop-dungeon', `
     ${dimBg(placeBg(d))}
