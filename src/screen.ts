@@ -69,7 +69,9 @@ export function render(id: string, html: string, handlers: Handlers = {}, onShow
     screen.querySelectorAll<HTMLElement>('[data-act]').forEach(el =>
       el.addEventListener('click', () => {
         const fn = handlers[el.dataset.act!];
-        if (fn && !(el as HTMLButtonElement).disabled && !transition.busy && !isHeld(el.dataset.act!)) {
+        // 入れかわって消えた画面のボタンは何もしない（「地上へ帰る？」の「帰る」を続けて2回押すと、ギルドに入れかわったあとの2回目でも
+        // 預かりの賞金を受け取り、所持金に2回入った。48回目のプレイテスト）
+        if (fn && el.isConnected && !(el as HTMLButtonElement).disabled && !transition.busy && !isHeld(el.dataset.act!)) {
           playSe('select');
           fn(el);
         }
