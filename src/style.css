@@ -589,7 +589,8 @@ button { font: inherit; color: inherit; }
   /* 問題文の窓は高さを決めておき、入りきらない分（--room）だけ伸ばす。そのぶん戦場が縮むので、答えの欄の広さは変わらない */
   .message .window-body { max-height: calc(9.5em + var(--room)); }
   .panel-row:has(.answers.feedback) .message .window-body { max-height: none; }
-  .answers.window { grid-template-columns: 1fr; gap: .5em; }
+  /* ボタンの間は 8px 以上（字を縮めると .5em では 6px になった。48回目のプレイテスト） */
+  .answers.window { grid-template-columns: 1fr; gap: max(8px, .5em); }
   .choice { font-size: 1.05em; padding: .35em .7em; }
   /* ○×は縦持ちでも左右に並べる */
   .answers.window.ox { grid-template-columns: repeat(2, minmax(0, 1fr)); }

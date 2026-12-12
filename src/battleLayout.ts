@@ -68,10 +68,20 @@ function fitTags() {
  * 折り返しは画面の大きさで変わるので、文字数では決めず、出してから測る。縮める限度は style.css の --battle-min
  */
 export function makeRoomForText() {
+  // 選択肢の字を縮めたあとに測ると「文は入っている」と数え、戦場を縮めずに字だけ小さいままになる
+  // （手札のフィーチャートグルの段が出て測り直すと、縦持ちの4択が高さ20px・字11px に潰れた。48回目のプレイテスト）。
+  // 元の大きさに戻して測り、戦場を縮めてから、まだ入らなければ字を縮め直す
+  const shrunk = choiceButtons().some(b => b.style.fontSize);
+  if (shrunk) choiceButtons().forEach(b => { b.style.fontSize = ''; b.style.lineHeight = ''; });
   game.style.setProperty('--room', '0px');
   const lack = Math.max(0, messageEl.scrollHeight - messageEl.clientHeight) + answersLack();
   if (lack > 1) game.style.setProperty('--room', `${lack + 2}px`);
+  if (shrunk) fitChoices(answersEl);
 }
+
+/** 縦持ちの4択のボタンの、指で押せる高さ（docs/game_uiux.md の 44px） */
+const TAP_PX = 44;
+const portrait = () => matchMedia('(max-aspect-ratio: 4/5)').matches;
 
 /** 答えのボタンの文（.choice の最後の子）と、それを入れるのに要るボタンの中の高さ */
 const choiceButtons = () => [...answersEl.querySelectorAll<HTMLElement>('.choice:not(.ox):not(.decide)')].filter(b => b.lastElementChild);
@@ -92,10 +102,12 @@ function answersLack(): number {
   const match = answersEl.classList.contains('match');
   const btns = match ? [...answersEl.querySelectorAll<HTMLElement>('.match-item')] : choiceButtons();
   const rows = match ? Math.max(0, ...[...answersEl.querySelectorAll('.match-col')].map(c => c.querySelectorAll('.match-item').length)) : btns.length;
+  // 縦持ちの4択（1列に4つ並ぶ）は、文が入るだけでなく、指で押せる高さも要る。2つ選べ（5つと「決める」）は、入る高さに合わせて縮める決まりのまま
+  const tap = !match && portrait() && !answersEl.classList.contains('multi') && !answersEl.classList.contains('order') ? TAP_PX : 0;
   let worst = 0;
   for (const btn of btns) {
     const cs = getComputedStyle(btn);
-    const need = (btn.lastElementChild as HTMLElement).offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    const need = Math.max(tap, (btn.lastElementChild as HTMLElement).offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom));
     worst = Math.max(worst, need - btn.clientHeight);
   }
   return worst > 1 ? Math.ceil(worst * rows) : 0;
