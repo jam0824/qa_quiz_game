@@ -654,7 +654,9 @@
   .m-back { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; padding: 0; font-size: 1.1em; }
   .m-back-label { display: none; }
   .m-topbar .m-progress { margin-left: auto; white-space: nowrap; }
-  .m-heading { font-size: 1.2em; min-width: 0; text-wrap: balance; line-height: 1.25; }
+  /* 317px ほどの細い画面では字を少し縮める（「コレクションブック」が 5px 足りず、最後の「ク」だけ2行目に落ちていた）。折れるときは .m-keep の切れ目（<wbr>）で折る */
+  .m-heading { font-size: min(1.2em, 4.7vw); min-width: 0; text-wrap: balance; line-height: 1.25; }
+  .m-heading .m-keep { word-break: keep-all; }
 
   /* 地図は縦に詰めて、ピンを小さくする */
   .m-pin { padding: .2em .4em; font-size: .78em; }

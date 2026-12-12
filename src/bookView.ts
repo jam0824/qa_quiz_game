@@ -70,7 +70,7 @@ export function book() {
   };
   render('book', `
     ${dimBg('bg_guild.png')}
-    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">コレクションブック</div><span class="m-progress">${n >= total ? `${mark('trophy')}<span class="m-pill-word">コンプリート！ </span>` : ''}<span class="m-pill-word">収集率 </span>${n} / ${total}<span class="m-pct">（${Math.round((n / total) * 100)}%）</span></span></div>
+    <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading"><span class="m-keep">コレクション<wbr>ブック</span></div><span class="m-progress">${n >= total ? `${mark('trophy')}<span class="m-pill-word">コンプリート！ </span>` : ''}<span class="m-pill-word">収集率 </span>${n} / ${total}<span class="m-pct">（${Math.round((n / total) * 100)}%）</span></span></div>
     <div class="window m-book"><div class="m-book-grid">${Array.from({ length: total }, (_, i) => slot(i + 1)).join('')}</div></div>`, {
     back: () => {
       bookFresh.clear();
