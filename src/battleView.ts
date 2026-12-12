@@ -137,6 +137,8 @@ export type BattleOptions = {
   onCheckpoint?: (b: BattleSave) => void;
   /** 闘技場の大会（kind が 'arena' のとき） */
   arena?: ArenaHooks;
+  /** 言い負かす問題（config.finisher）のある敵の台詞：言い張る・まちがえたときに勝ち誇る・言い負かされて倒れる */
+  retort?: { insist: string; gloat: string; beaten: string };
 };
 
 export type BattleOutcome = {
@@ -266,7 +268,8 @@ let tacticPick: ((t: Tactic | null) => void) | null = null;
 /** 敵のいない戦い（昇格試験・適性検査・闘技場の大会）。HPは減らず、決まった数の問題に答える */
 const isTest = () => opts?.kind === 'exam' || opts?.kind === 'check' || opts?.kind === 'arena';
 /** 作戦を選ぶ戦闘か。敵が予告どおりに動く戦闘でだけ選ぶ（試験・適性検査・手配書の1問勝負・最初の依頼では選ばない） */
-const usesTactics = () => !isTest() && opts?.kind !== 'wanted' && !!state?.config.intents;
+// 言い負かす問題では作戦を選ばない（正解すれば倒れて反撃が来ないので、選べると「守る」が損のない一択になる）
+const usesTactics = () => !isTest() && opts?.kind !== 'wanted' && !!state?.config.intents && !state.current.finisher;
 
 // ===== 表示の更新 =====
 function setBar(fillId: string, lagId: string | null, ratio: number, instant = false) {
@@ -460,6 +463,11 @@ async function showQuestion() {
     playSe('hard');
     popText(pops, `${state!.streak}問連続正解！ 難問！`, c.x, c.top + c.height * 0.42, 'rule-pop streak');
   }
+  // 言い負かす問題：作戦は選ばず、すぐ問題文を出す
+  if (p.finisher) {
+    const c = centerOf(field);
+    popText(pops, '言い負かす一問！', c.x, c.top + c.height * 0.42, 'rule-pop');
+  }
   // 読み込み直す前に問題文がもう出ていたら、作戦は選び直させず（保存した作戦のまま）、残り時間から続ける
   const already = resumeAsked;
   resumeAsked = null;
@@ -497,7 +505,9 @@ async function askQuestion(p: PresentedQuestion, already = 0) {
   const q = p.question as QuizQuestion;
   // 前にまちがえた問題は、問題文の上にも「リベンジ」の札を付ける（作戦を選ばない戦いでも分かるように）
   showFigure(q.figure);
-  await say(q.text, 18, revenge ? 'リベンジ' : '', abbrLine(q));
+  // 言い負かす問題は、作戦を選ばないことを札で出したままにする（作戦のつもりで押した数字のキーが答えになった。51回目のプレイテスト）
+  const tag = p.finisher ? `言い負かす一問・作戦なし${revenge ? '・リベンジ' : ''}` : revenge ? 'リベンジ' : '';
+  await say(q.text, 18, tag, abbrLine(q));
   $('messageText').innerHTML = withTerms(q.text, termsFor(q, false));
   renderAnswers();
   const items = resumeItems;
@@ -1451,7 +1461,7 @@ async function playOutcome() {
     const verdictDone = slamCorrect(big);
     await wait(big ? 520 : 200);
     // 2. 斬撃を何発か入れる。当たるたびに光らせ、のけぞらせ、粒を散らす
-    const attackLine = say(`あなたの ${pick(ATTACK_NAMES)}！`, 22);
+    const attackLine = say(r.finished ? 'あなたの 指摘が 突き刺さった！' : `あなたの ${pick(ATTACK_NAMES)}！`, 22);
     const e = centerOf(enemyImg);
     const hits = !big ? 1 : r.critical ? 4 : 2;
     const GAP = 110;
@@ -1480,7 +1490,9 @@ async function playOutcome() {
       const label = slamText(pops, 'CRITICAL!!', e.x, e.y - e.height * 0.34, 'slam-critical', big ? 300 : 160);
       void label.landed.then(() => big && particles.burst(e.x, e.y - e.height * 0.34, ['#ffb347', '#ff6b3d', '#fff3a8', '#ffffff'], 26, 9));
     }
-    popText(pops, String(r.damageToEnemy), e.x + e.width * 0.14, e.y - e.height * 0.1, `damage big${r.critical ? ' critical' : ''}`);
+    // 言い負かす問題は、残りの HP1 を削るだけなので、ダメージの数ではなく「言い負かした！」を出す
+    if (r.finished) popText(pops, '言い負かした！', e.x, e.y - e.height * 0.1, 'rule-pop');
+    else popText(pops, String(r.damageToEnemy), e.x + e.width * 0.14, e.y - e.height * 0.1, `damage big${r.critical ? ' critical' : ''}`);
     if (r.assertion) fireRelic('assertion', `ダメージ+${r.assertion}`);
     if (r.blocked) {
       playSe('guard');
@@ -1510,10 +1522,26 @@ async function playOutcome() {
       await Promise.all([attackLine, verdictDone, wait(big ? 500 : 250)]);
       return;
     }
-    // とどめの一撃なら、解説を待たずにその場で倒れる
+    // とどめの一撃なら、解説を待たずにその場で倒れる。言い負かしたときは、倒れる前に負け惜しみを言わせる
     if (state.enemyHp <= 0) {
       await Promise.all([attackLine, wait(big ? 420 : 200)]);
+      if (r.finished && opts.retort) {
+        // 図（仕様書の表など）が敵の絵を隠しているので、負け惜しみと倒れるところが見えるように片づける
+        showFigure();
+        // 細い画面では COMBO の札が吹き出しの後ろ4割を隠していたので、せりふのあいだは引っこめる（51回目のプレイテスト）
+        comboEl.hidden = true;
+        speech.textContent = opts.retort.beaten;
+        speech.hidden = false;
+        await wait(big ? 1400 : 700);
+        speech.hidden = true;
+      }
       await knockOut();
+      return;
+    }
+    // HPが0になる一撃だったが、敵が言い張って HP1 で踏みとどまった（反撃は来ない。次は言い負かす問題）
+    if (r.stood) {
+      await Promise.all([attackLine, verdictDone, wait(big ? 500 : 250)]);
+      await standFirm();
       return;
     }
     await Promise.all([attackLine, verdictDone, wait(big ? 560 : 300)]);
@@ -1540,9 +1568,11 @@ async function playOutcome() {
     await wait(400);
     return;
   }
-  speech.textContent = pick(opts.taunts);
+  // 言い負かす問題をまちがえた：敵は勝ち誇って、言い張ったぶん HP を戻す
+  speech.textContent = r.insisted && opts.retort ? opts.retort.gloat : pick(opts.taunts);
   speech.hidden = false;
-  await enemyStrike(r.damageToPlayer, `${quoted(opts.enemy)}の 開き直り！`, r.regen);
+  if (r.insisted) await enemyStrike(r.damageToPlayer, `${quoted(opts.enemy)}の 言い張り！`, r.insisted, '言い張った');
+  else await enemyStrike(r.damageToPlayer, `${quoted(opts.enemy)}の 開き直り！`, r.regen);
   speech.hidden = true;
   // 聞き返すボス：まちがえた問題が、少しあとにもう一度出る
   if (r.echo) {
@@ -1553,7 +1583,7 @@ async function playOutcome() {
 }
 
 /** 敵が飛びかかってきて、HPが減る（まちがえたときの攻撃と、正解したあとの反撃） */
-async function enemyStrike(damage: number, line: string, regen = 0) {
+async function enemyStrike(damage: number, line: string, regen = 0, regenLabel = '自動で修復') {
   setSprite('attack');
   const lunge = reducedMotion()
     ? Promise.resolve()
@@ -1581,7 +1611,7 @@ async function enemyStrike(damage: number, line: string, regen = 0) {
   if (regen) {
     const plate = centerOf(enemyPlate);
     playSe('heal');
-    popText(pops, `+${regen} 自動で修復`, plate.x, plate.y + plate.height * 0.8, 'heal-pop');
+    popText(pops, `+${regen} ${regenLabel}`, plate.x, plate.y + plate.height * 0.8, 'heal-pop');
   }
   updateBars();
   await Promise.all([lunge, said, wait(700)]);
@@ -1700,6 +1730,26 @@ async function reviveBoss() {
   setSprite('idle');
 }
 
+/** 言い負かす問題のある敵が、HP1 で言い張って踏みとどまる */
+async function standFirm() {
+  if (!opts) return;
+  playSe('guard');
+  setSprite('attack');
+  // 細い画面では COMBO の札が吹き出しの後ろ4割を隠していたので、言い張るあいだは引っこめる（51回目のプレイテスト）
+  comboEl.hidden = true;
+  speech.textContent = opts.retort?.insist ?? pick(opts.taunts);
+  speech.hidden = false;
+  enemyImg.classList.add('glitch');
+  shake(game, 8, 300);
+  const plate = centerOf(enemyPlate);
+  popText(pops, '言い張っている！', plate.x, plate.y + plate.height * 1.6, 'rule-pop');
+  await say(`${quoted(opts.enemy)}が 言い張っている！ 言い負かせば たおせる！`, 22);
+  enemyImg.classList.remove('glitch');
+  await wait(500);
+  speech.hidden = true;
+  setSprite('idle');
+}
+
 /** 連続正解の数を出す（前の戦いから持ちこした分も含む。難問の札の「N問連続正解」と同じ数） */
 function showCombo(streak: number) {
   if (streak < 2) {
@@ -1772,7 +1822,12 @@ function showFeedback() {
     : `<span class="verdict bad">${r.timedOut ? '時間切れ…' : '不正解…'}</span>`;
   // 背水で守って、HPが尽きるところを踏みとどまった（演出の文字はすぐ消えるので、解説の行にも残す）
   const held = r.heldOn ? '<span class="verdict held">背水で踏みとどまった！</span>' : '';
-  setMessage(`<div class="answer-line">${verdict}${held}${answerLines()}</div>
+  // 言い負かす問題：言い張って踏みとどまった・言い負かした・まちがえて言い張られた（演出の文字はすぐ消えるので、解説の行にも残す）
+  // 言い張られたときは、敵の HP が戻ったことを数で出す（バーでしか分からなかった。51回目のプレイテスト）
+  const retort = r.stood ? '<span class="verdict held">言い張っている！ 次の作戦なしの一問で言い負かせ！</span>'
+    : r.finished ? '<span class="verdict held">言い負かした！</span>'
+    : r.insisted ? `<span class="verdict held">言い張られた…… 敵のHP +${r.insisted}</span>` : '';
+  setMessage(`<div class="answer-line">${verdict}${held}${retort}${answerLines()}</div>
     <div class="explain">${withTerms(q.explain, termsFor(q as QuizQuestion, true))}</div>${abbrLine(q as QuizQuestion, q.explain, true)}
     <div class="source">出典：${sourceLink(q)}${reportButton(q.id)}</div>`);
   wireReport(messageEl, () => q as QuizQuestion);

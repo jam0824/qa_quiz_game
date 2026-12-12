@@ -26,6 +26,7 @@ import { SHELF_IDS, worldMap, mapArt } from './mapView';
 import { battleResult, popExamReady, result, routePath, type Tool, type Choice } from './resultView';
 import { firstEnding } from './endingView';
 import { toSaved } from './popStore';
+import { RETORTS, withRetort, deferNear, pendingNear } from './retorts';
 
 // ===== 10 地域（連戦の道のり） =====
 // 地域の連戦：クエスト1→2→3→4→ルートコーズの順に戦う。倒すたびに、持ち帰るか進むかを選ぶ
@@ -170,10 +171,15 @@ async function questBattle(r: Region, run: Run, first = false, resume?: BattleSa
   const order = runOrder(r, run, q.focus, q.sources);
   const out = await fight({
     resume, onCheckpoint: b => keepRun(run, first, b),
-    kind: 'quest', questions: order.questions, fixedFirst: order.fixedFirst, inOrder: true,
+    // 言い負かす問題が残っていれば、その答えを先に教えてしまう問題を後ろへ回す
+    kind: 'quest', questions: deferNear(order.questions, q.id, save.seen, order.fixedFirst), fixedFirst: order.fixedFirst, inOrder: true,
     // 最初の依頼は、予告も作戦も反撃もない基本だけの戦い
-    config: first ? firstQuestConfig(battleConfigFor('quest', q.stars, r.level)) : { ...battleConfigFor('quest', q.stars, r.level), vows: run.vows },
-    enemy: q.enemy, art: q.id, taunts: q.taunts, bg: r.bg, hints: first, startHp: run.hp, streak: run.streak, asked: run.asked,
+    // まだ言い負かしていない問題のある敵は、HPが0になる一撃を受けても言い張り、言い負かす問題に正解すると倒れる
+    config: withRetort(q.id, first ? firstQuestConfig(battleConfigFor('quest', q.stars, r.level)) : { ...battleConfigFor('quest', q.stars, r.level), vows: run.vows }, save.seen),
+    retort: RETORTS[q.id],
+    enemy: q.enemy, art: q.id, taunts: q.taunts, bg: r.bg, hints: first, startHp: run.hp, streak: run.streak,
+    // 言い負かす問題の答えを先に教える問題は、連続正解の難問としても前へ出さない
+    asked: [...(run.asked ?? []), ...pendingNear(q.id, save.seen)],
   });
   persist(applyBattle(save, battleResult(out, r.genre)));
   if (!out.won && isExhausted(out.state)) {

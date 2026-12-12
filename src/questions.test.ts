@@ -1,10 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { FL_QUESTIONS } from './questions-fl';
-import { ALL_QUESTIONS as QUESTIONS } from './pool';
+import { ALL_QUESTIONS } from './pool';
+import { RETORT_QUESTIONS } from './retorts';
 import { SYLLABUS_LOS } from './syllabus-los';
 import { createBattle, DEFAULT_CONFIG } from './battle';
 import { MULTI_BASIC } from './multi/basic';
 import type { GenreId } from './questions';
+
+// 敵の言い負かす問題（src/retorts.ts）は問題の山に入れないが、同じ決まりで確かめる
+const QUESTIONS = [...ALL_QUESTIONS, ...RETORT_QUESTIONS];
 
 describe('問題データ', () => {
   it('問題のIDが重複していない', () => {

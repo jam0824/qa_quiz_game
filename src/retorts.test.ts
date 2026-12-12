@@ -1,0 +1,120 @@
+import { describe, it, expect } from 'vitest';
+import { RETORTS, RETORT_QUESTIONS, withRetort, deferNear, pendingNear } from './retorts';
+import { REGIONS, battleConfigFor } from './content';
+import { createBattle, answerQuestion, proceed } from './battle';
+import { ALL_QUESTIONS, questionOf } from './pool';
+
+describe('言い負かす問題のデータ', () => {
+  const quests = REGIONS.flatMap(r => r.quests);
+
+  it('草原のふつうの敵4体すべてにあり、どれも地域のクエストの敵', () => {
+    const grass = REGIONS.find(r => r.genre === 'basic')!.quests.map(q => q.id);
+    expect(Object.keys(RETORTS).sort()).toEqual([...grass].sort());
+    for (const id of Object.keys(RETORTS)) expect(quests.some(q => q.id === id), id).toBe(true);
+  });
+
+  it('1体に2問以上ある（まちがえたあと、同じ問題を続けて出さないため）', () => {
+    for (const [id, r] of Object.entries(RETORTS)) expect(r.questions.length, id).toBeGreaterThanOrEqual(2);
+  });
+
+  it('台詞がそろっている', () => {
+    for (const [id, r] of Object.entries(RETORTS)) {
+      for (const line of [r.insist, r.gloat, r.beaten]) expect(line.length, id).toBeGreaterThan(0);
+    }
+  });
+
+  it('その敵の地域のジャンルの問題になっている', () => {
+    for (const [id, r] of Object.entries(RETORTS)) {
+      const genre = REGIONS.find(g => g.quests.some(q => q.id === id))!.genre;
+      for (const q of r.questions) expect(q.genre, q.id).toBe(genre);
+    }
+  });
+
+  it('問題の山には入らず、ID では引ける（見直しの窓・答えの記録のため）', () => {
+    for (const q of RETORT_QUESTIONS) {
+      expect(ALL_QUESTIONS.some(x => x.id === q.id), q.id).toBe(false);
+      expect(questionOf(q.id), q.id).toBe(q);
+    }
+  });
+});
+
+// 51回目のプレイテスト：正解し続けると毎回同じ1問目が出て、2周目から「読まずに押す儀式」になった。
+// 言い負かす場面が楽しいのは初めての問題のときなので、まだ言い負かしていない問題があるあいだだけ言い張る
+describe('まだ言い負かしていない問題があるあいだだけ言い張る', () => {
+  const c = battleConfigFor('quest', 1, '入門');
+  const [a, b] = RETORTS['basic-1'].questions.map(q => q.id);
+
+  it('まだ答えていない問題を、まちがえた問題より先に出す', () => {
+    expect(withRetort('basic-1', c, { [a]: { n: 1, ok: false } }).finisher?.map(q => q.id)).toEqual([b, a]);
+  });
+
+  it('正解した問題は出さない', () => {
+    expect(withRetort('basic-1', c, { [a]: { n: 1, ok: true } }).finisher?.map(q => q.id)).toEqual([b]);
+  });
+
+  it('全部言い負かした敵は、言い張らずに今までどおり倒れる（設定を変えない）', () => {
+    const all = { [a]: { n: 1, ok: true }, [b]: { n: 2, ok: true } };
+    expect(withRetort('basic-1', c, all)).toBe(c);
+  });
+
+  it('前にまちがえた問題は、言い負かすまで出る', () => {
+    expect(withRetort('basic-1', c, { [a]: { n: 1, ok: true }, [b]: { n: 2, ok: false } }).finisher?.map(q => q.id)).toEqual([b]);
+  });
+});
+
+describe('言い負かす問題を戦いの設定につなぐ（統合テスト）', () => {
+  it('言い負かす問題のある敵は、戦いの設定に問題が入り、戦いでHP0の一撃を受けると言い張る', () => {
+    const c = withRetort('basic-1', battleConfigFor('quest', 1, '入門'), {});
+    expect(c.finisher?.map(q => q.id)).toEqual(RETORTS['basic-1'].questions.map(q => q.id));
+    let s = createBattle([questionOf('fl-1')!], { ...c, enemyMaxHp: 1 }, () => 0.5);
+    const q = s.current.question;
+    s = answerQuestion(s, { type: 'choice', index: q.type === 'choice' ? q.answer : 0 }, 99);
+    expect(s.lastResult!.stood).toBe(true);
+    expect(proceed(s).current.question.id).toBe('rt-basic-1a');
+  });
+
+  it('言い負かす問題の無い敵は、設定を変えない', () => {
+    const c = battleConfigFor('quest', 1, '上級');
+    expect(withRetort('mgmt-1', c, {})).toBe(c);
+  });
+});
+
+// 51回目のプレイテスト：「ついでに直しました」で確認テスト→リグレッションテストの問題（その敵の focus）のすぐあとに、
+// 言い負かす問題でまたリグレッションテストが答えになった。言い負かす問題が残っているあいだは、答えを先に教える問題を後ろへ回す
+describe('言い負かす問題の答えを先に教える問題は、その戦いの後ろへ回す', () => {
+  const qs = ['fl-8', 'fl-1', 'fl-9', 'fl-2'].map(id => ({ id }));
+
+  it('言い負かす問題が残っていれば、かぶる問題を後ろへ回す（ほかの順は変えない）', () => {
+    expect(deferNear(qs, 'basic-3', {}).map(q => q.id)).toEqual(['fl-1', 'fl-2', 'fl-8', 'fl-9']);
+  });
+
+  it('1問目を決めて出す戦い（草原の1周目の新しい答え方）では、1問目は動かさない', () => {
+    expect(deferNear(qs, 'basic-3', {}, true).map(q => q.id)).toEqual(['fl-8', 'fl-1', 'fl-2', 'fl-9']);
+  });
+
+  it('全部言い負かした敵・言い負かす問題の無い敵は、順を変えない', () => {
+    const done = Object.fromEntries(RETORTS['basic-3'].questions.map((q, i) => [q.id, { n: i, ok: true }]));
+    expect(deferNear(qs, 'basic-3', done)).toEqual(qs);
+    expect(deferNear(qs, 'mgmt-1', {})).toEqual(qs);
+  });
+
+  it('かぶる問題として挙げたIDは、どれも実在する問題', () => {
+    for (const r of Object.values(RETORTS)) for (const id of r.near) expect(questionOf(id), id).toBeTruthy();
+  });
+});
+
+describe('かぶる問題は、連続正解の難問としても前へ出さない', () => {
+  it('言い負かす問題が残っていれば、かぶる問題のIDを返す。全部言い負かしたら空', () => {
+    expect(pendingNear('basic-3', {})).toEqual(RETORTS['basic-3'].near);
+    const done = Object.fromEntries(RETORTS['basic-3'].questions.map((q, i) => [q.id, { n: i, ok: true }]));
+    expect(pendingNear('basic-3', done)).toEqual([]);
+    expect(pendingNear('mgmt-1', {})).toEqual([]);
+  });
+
+  it('戦いに渡すと、難問を前へ出すときにかぶる問題を選ばない（統合テスト）', () => {
+    const qs = ['fl-1', 'fl-2', 'fl-8'].map(id => questionOf(id)!);
+    const difficultyOf = (id: string) => (id === 'fl-8' ? 'hard' as const : 'easy' as const);
+    const s = createBattle(qs, battleConfigFor('quest', 1, '入門'), () => 0.5, { keepOrder: true, streak: 3, difficultyOf, asked: pendingNear('basic-3', {}) });
+    expect(s.current.question.id).not.toBe('fl-8');
+  });
+});
