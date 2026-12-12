@@ -11,6 +11,7 @@ import { newTitles, TITLES, type TitleId } from './arenaTitles';
 import type { GhostData, Known } from './shared/record';
 import { seededRng, shuffle } from './shared/rng';
 import { ABBREVIATIONS } from './abbr';
+import { ARENA_ONLY_QUESTIONS, type ArenaOnlyQuestion } from './variants';
 
 // ===== 組 =====
 export type LeagueId = 'unit' | 'integration' | 'system';
@@ -215,7 +216,7 @@ function hash(s: string): number {
 }
 
 // ===== 問題と点 =====
-/** 大会に出した問題を ID から引く（大会の問題は ALL_QUESTIONS から選ぶので、必ずある） */
+/** 大会に出した問題を ID から引く（大会の問題は ALL_QUESTIONS と闘技場だけの問題から選び、どちらも引けるので、必ずある） */
 export const questionOf = (id: string): QuizQuestion => findQuestion(id)!;
 
 /** 制限時間（秒）。戦闘と同じ決め方（読む時間＋考える時間の1.5倍） */
@@ -337,8 +338,10 @@ const relatedInfo = (q: QuizQuestion) => {
   }
   return v;
 };
-/** 出典のシラバス（「ゲームテスト（CT-GaMe）v1.0.1」）。節の番号の前まで */
-export const bookOf = (source: string) => /^(.*?)\s\d/.exec(source)?.[1] ?? source;
+/** 用語集を出典にした問題の出典の頭（「ISTQB用語集 v4.8.2 スタブ（stub）」） */
+const GLOSSARY_BOOK = 'ISTQB用語集';
+/** 出典のシラバス（「ゲームテスト（CT-GaMe）v1.0.1」）。節の番号の前まで。用語集の問題は、まとめて1冊の「ISTQB用語集」 */
+export const bookOf = (source: string) => (source.startsWith(GLOSSARY_BOOK) ? GLOSSARY_BOOK : /^(.*?)\s\d/.exec(source)?.[1] ?? source);
 /** 1つの大会に入れる、同じシラバスの問題の数の上限（総合組で CT-AI が4問まとまった。32回目のプレイテスト） */
 const PER_BOOK = 2;
 /**
@@ -356,6 +359,33 @@ export function related(a: QuizQuestion, b: QuizQuestion): boolean {
   // シラバスがちがっても、問題文が同じ珍しい言葉を話題にしている（「国際化」の2問で、予選の解説から決勝の誤答が外せた。32回目）
   return x.topics.some(w => y.topics.includes(w));
 }
+/** 誤答の言葉（括弧の補足を除いたものと、括弧の中の略語。3字以上）。○×・並べ替え・組み合わせは比べない */
+function wrongWords(q: QuizQuestion): string[][] {
+  const wrong = q.type === 'choice' && q.choices[0] !== '○' ? q.choices.filter((_, i) => i !== q.answer)
+    : q.type === 'multi' ? q.choices.filter((_, i) => !q.answers.includes(i)) : [];
+  return wrong.map(raw => {
+    const inner = [...raw.matchAll(/[（(]([^）)]*)[）)]/g)].map(m => m[1].trim());
+    return [raw.replace(/[（(][^）)]*[）)]/g, '').trim(), ...inner].filter(w => [...w].length >= 3);
+  });
+}
+/** a の問題文か解説が、b の誤答を2つ以上言っている（先に a が出ると、b が二択以下になる） */
+const tellsWrongs = (a: QuizQuestion, b: QuizQuestion) => {
+  const hay = relatedInfo(a).hay;
+  return wrongWords(b).filter(ws => ws.some(w => hay.includes(w))).length >= 2;
+};
+/**
+ * 闘技場の大会で、同じ大会に入れない組：近すぎる問題（related）に加えて、
+ * 闘技場だけの問題の、もとの問題・同じもとから作った問題・同じ group（言い分けの問題どうし）・apart に書いた相手と、
+ * 片方の問題文か解説がもう片方の誤答を2つ以上言っている組（用語集の問題のレビューで多かった。2026-12-12）
+ */
+export function tooClose(a: QuizQuestion, b: QuizQuestion): boolean {
+  if (related(a, b)) return true;
+  const x = a as ArenaOnlyQuestion, y = b as ArenaOnlyQuestion;
+  if (x.base === b.id || y.base === a.id || (!!x.base && x.base === y.base)) return true;
+  if (x.group && x.group === y.group) return true;
+  if (x.apart?.includes(b.id) || y.apart?.includes(a.id)) return true;
+  return tellsWrongs(a, b) || tellsWrongs(b, a);
+}
 /** list から、選んだものと近すぎない問題を n 問まで足す */
 function pickApart(list: QuizQuestion[], n: number, chosen: QuizQuestion[]): QuizQuestion[] {
   const out: QuizQuestion[] = [];
@@ -363,7 +393,7 @@ function pickApart(list: QuizQuestion[], n: number, chosen: QuizQuestion[]): Qui
     if (out.length >= n) break;
     if (chosen.includes(q) || out.includes(q)) continue;
     const picked = [...chosen, ...out];
-    if (picked.some(c => related(c, q))) continue;
+    if (picked.some(c => tooClose(c, q))) continue;
     if (picked.filter(c => bookOf(c.source) === bookOf(q.source)).length >= PER_BOOK) continue;
     out.push(q);
   }
@@ -382,7 +412,8 @@ export function startTournament(league: LeagueId, seed: number, seen: Seen, allo
   const at = Math.floor(rng() * SEATS);
   const seats = [...others.slice(0, at), PLAYER, ...others.slice(at)];
   const total = PRELIM_QUESTIONS + FINAL_QUESTIONS;
-  const pool = ALL_QUESTIONS.filter(q => L.forms.includes(formOf(q)) && allow(q) && (L.mix.hard > 0 || difficulty(q.id) !== 'hard'));
+  // 闘技場だけの問題（src/variants）も候補に入れる。まだ答えていない問題を先に出すので、本編を答え尽くした人にも新しい問題が出る
+  const pool = [...ALL_QUESTIONS, ...ARENA_ONLY_QUESTIONS].filter(q => L.forms.includes(formOf(q)) && allow(q) && (L.mix.hard > 0 || difficulty(q.id) !== 'hard'));
   const order = freshOrder(pool, seen, rng);
   const of = (d: Difficulty) => order.filter(q => difficulty(q.id) === d);
   // 近すぎる問題（片方の解説や問題文がもう片方の答えになる・同じ出典の節）は同じ大会に入れない

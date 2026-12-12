@@ -27,3 +27,6 @@ export function syllabusPdf(source: string): string | undefined {
   const name = Object.keys(PDFS).find(n => source.startsWith(`${n} `));
   return name && BASE + PDFS[name];
 }
+
+/** 出典のリンク先：問題が出典のページ（ISTQB 用語集の用語のページ）を持っていればそれ、無ければシラバスの PDF */
+export const sourceUrlOf = (q: { source: string; sourceUrl?: string }): string | undefined => q.sourceUrl ?? syllabusPdf(q.source);
