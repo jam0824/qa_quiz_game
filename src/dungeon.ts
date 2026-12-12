@@ -4,10 +4,11 @@
 // 強敵と宝箱からは、その潜りのあいだだけ効く「遺物」が手に入る（地上へは持ち帰れない）。
 // 賞金は帰るまで預かりで、倒れるとなくなる。毎回1階から（スナップショットは使えない）
 import { ASSERTION_MAX, BOSS_RULES, DEFAULT_CONFIG, VOWS, isOxQuestion, type BattleConfig, type BossRule, type VowId } from './battle';
-import { askedLast } from './pool';
+import { askedLast, questionOf } from './pool';
+import { related } from './arena';
 import { difficulty } from './difficulty';
 import { MAX_HP, type Save } from './progress';
-import { drawItem, ITEMS, ITEM_IDS, type ItemId } from './items';
+import { ITEMS, ITEM_IDS, type ItemId } from './items';
 import type { GenreId, QuizQuestion } from './questions';
 import type { BattleSave } from './journey';
 import type { TitleId } from './arenaTitles';
@@ -21,8 +22,8 @@ export const HEAL_REWARD = 25;
  */
 export const floorMoney = (floor: number) => Math.min(floor, DUNGEON_FLOORS) * 10;
 
-/** 主の名前・あおり文句・絵（public/assets/enemies/<art>.webp） */
-export type Lord = { name: string; taunts: string[]; art: string };
+/** 主の名前・あおり文句・絵（public/assets/enemies/<art>.webp）・ボスのルール（奈落の主だけ） */
+export type Lord = { name: string; taunts: string[]; art: string; rule?: BossRule };
 /** 10階の主 */
 export const DUNGEON_LORD: Lord = {
   name: '迷宮の主「本番で確かめれば十分」',
@@ -160,11 +161,13 @@ export const isLordFloor = (d: Pick<Delve, 'abyss' | 'floor'>) => (d.abyss ? d.f
  * 50階の奈落の王は、首がたがいに責任を押しつけ合う多頭の竜（2026-12-11）
  */
 export const ABYSS_LORDS: Lord[] = [
-  { name: '奈落の番人「テストは最後にまとめて」', taunts: ['テストは最後にまとめてやればいい！', 'リリース前の一週間で全部見る！'], art: 'abyss-lord-1' },
-  { name: '奈落の亡霊「再現しないので仕様です」', taunts: ['再現しないなら、仕様です！', 'こちらの環境では動いています！'], art: 'abyss-lord-2' },
-  { name: '奈落の古機「動いているから触るな」', taunts: ['動いているなら触るな！', '中身は誰も知らない。だが動く！'], art: 'abyss-lord-3' },
-  { name: '奈落の騎士「レビューは時間の無駄」', taunts: ['レビューなど時間の無駄！', '見なくても分かる。承認だ！'], art: 'abyss-lord-4' },
-  { name: '奈落の王「品質は誰かが見てくれる」', taunts: ['品質？ 誰かが見てくれる！', '責任は、ほかの首にある！'], art: 'abyss-lord-5' },
+  // ボスのルールは名前に合わせる（主に決まりが無く、強敵より楽だった。46回目のプレイテスト）：
+  // 後回しにした分が最後にまとめて来る・再現しないと言い張ってウソの予告・硬くて手が出せない・急かして中身を見せない・「直りました！」と言うが誰も確かめていない
+  { name: '奈落の番人「テストは最後にまとめて」', taunts: ['テストは最後にまとめてやればいい！', 'リリース前の一週間で全部見る！'], art: 'abyss-lord-1', rule: 'enrage' },
+  { name: '奈落の亡霊「再現しないので仕様です」', taunts: ['再現しないなら、仕様です！', 'こちらの環境では動いています！'], art: 'abyss-lord-2', rule: 'liar' },
+  { name: '奈落の古機「動いているから触るな」', taunts: ['動いているなら触るな！', '中身は誰も知らない。だが動く！'], art: 'abyss-lord-3', rule: 'armor' },
+  { name: '奈落の騎士「レビューは時間の無駄」', taunts: ['レビューなど時間の無駄！', '見なくても分かる。承認だ！'], art: 'abyss-lord-4', rule: 'hurry' },
+  { name: '奈落の王「品質は誰かが見てくれる」', taunts: ['品質？ 誰かが見てくれる！', '責任は、ほかの首にある！'], art: 'abyss-lord-5', rule: 'revive' },
 ];
 /** その主の階の主（主の階でなければ、その区切りの主） */
 export const lordOf = (d: Pick<Delve, 'abyss' | 'floor'>): Lord => (d.abyss ? ABYSS_LORDS[Math.min(ABYSS_LORDS.length, Math.ceil(d.floor / LORD_EVERY)) - 1] : DUNGEON_LORD);
@@ -291,6 +294,12 @@ export const eventsFor = (d: Delve): DungeonEvent[] => [
 
 /** 強敵に付けるボスのルール（1問ずつの戦いで効くもの） */
 const ELITE_RULES: BossRule[] = (['armor', 'streak', 'regen', 'liar', 'hurry', 'echo', 'enrage'] as BossRule[]).filter(r => r in BOSS_RULES);
+/**
+ * 遺物を全部持っているときの、強敵のごほうび（遺物のかわり）：HP がこれだけ回復する（最大HPまで）。
+ * 遺物がそろうと、強敵はいちばんきついのに見返りの無い部屋になっていた（46回目のプレイテスト）。深い階では賞金に使い道が無いので HP にした
+ */
+export const ELITE_SPARE_HP = 50;
+export const eliteSpare = (d: Delve): Delve => ({ ...d, hp: Math.min(delveMaxHp(d), d.hp + ELITE_SPARE_HP) });
 /** 強敵のHPの倍率 */
 export const ELITE_HP = 1.4;
 
@@ -329,6 +338,7 @@ export function roomConfig(d: Delve): BattleConfig {
     enemyMaxHp: Math.round(hp),
     playerMaxHp: delveMaxHp(d),
     ...(elite && d.rule ? { rule: d.rule } : {}),
+    ...(d.abyss && isLordFloor(d) && lordOf(d).rule ? { rule: lordOf(d).rule } : {}),
     ...(d.next?.trap ? { trap: true } : {}),
     ...(d.next?.flaky ? { extraTime: FLAKY_SECONDS } : {}),
     ...(Object.keys(relics).length ? { relics } : {}),
@@ -354,7 +364,29 @@ export const chestRelic = (d: Delve, rng: () => number = Math.random): RelicId |
  * ○×は当てずっぽうで半分当たる。易しい問題も混ぜていたころは、1問でほぼ確実に遺物が取れ、扉が「宝箱があれば宝箱」で決まっていた（22回目のプレイテスト）
  */
 export const keyQuestion = (order: readonly QuizQuestion[], asked: readonly string[]): QuizQuestion | undefined =>
-  askedLast(order.filter(q => !isOxQuestion(q) && difficulty(q.id) !== 'easy'), asked)[0];
+  spaceOut(askedLast(order.filter(q => !isOxQuestion(q) && difficulty(q.id) !== 'easy'), asked), asked, SPACE_GAP, 1)[0];
+
+/** 1回の潜りで、近すぎる問題のあいだに空ける問題の数 */
+export const SPACE_GAP = 20;
+/**
+ * 1回の潜りの問題の並び：直近 gap 問に出た問題と近すぎる問題（同じ節・片方の答えがもう片方の問題文や解説に出る・同じ話題。
+ * 闘技場の大会と同じ arena.ts の related）を後ろへ回す。並べた先頭どうしも同じく間を空ける。近くない問題が尽きたら、元の並びのまま出す。
+ * 長い潜りで同じ論点が何度も出て、前の解説が次の答えになっていた（46回目のプレイテスト：CT-GenAI の LLM の基礎が5回、シミュレーターの解説の直後に宝箱で同じ問題）。
+ * 並べ直すのは先頭の head 問だけ（1つの戦いで使うのは多くて十数問）
+ */
+export function spaceOut<T extends QuizQuestion>(order: readonly T[], asked: readonly string[], gap = SPACE_GAP, head = 40): T[] {
+  const recent: QuizQuestion[] = asked.slice(-gap).flatMap(id => questionOf(id) ?? []);
+  const rest = [...order];
+  const out: T[] = [];
+  while (out.length < head && rest.length) {
+    const i = rest.findIndex(q => !recent.some(r => related(r, q)));
+    const [q] = rest.splice(Math.max(0, i), 1);
+    out.push(q);
+    recent.push(q);
+    if (recent.length > gap) recent.shift();
+  }
+  return [...out, ...rest];
+}
 /**
  * 遺物を手に入れる。アサーションは、手に入れたときの正解の数を覚えておき、そこから先の正解だけ数える
  * （それまでの正解をさかのぼって数えていたころは、遅く買うほど得で、9階で買うとその場で+25になっていた。23回目のプレイテスト）
@@ -422,10 +454,15 @@ export function regressionResult(d: Delve, id: string, correct: boolean): Delve 
 }
 
 /** 商人の品：道具のカード3枚と、まだ持っていない遺物1つ */
+/**
+ * 迷宮の中で出す道具のカード（行商人の品・階のごほうび）：連戦でしか効かない保険とスナップショットは出さない
+ * （預かりの賞金で効かない物を買わせていた。46回目のプレイテスト）
+ */
+export const DELVE_ITEMS: ItemId[] = ITEM_IDS.filter(id => id !== 'insurance' && id !== 'snapshot');
 export function shopOffers(d: Delve, rng: () => number = Math.random): NonNullable<Delve['shop']> {
   // 3枚ともちがうカードにする（出やすさの重みは束と同じ。同じカードが2枠・3枠並んでいた。21回目のプレイテスト）
   const items: ItemId[] = [];
-  while (items.length < 3) items.push(weighted(ITEM_IDS.filter(id => !items.includes(id)), id => ITEMS[id].weight, rng));
+  while (items.length < 3) items.push(weighted(DELVE_ITEMS.filter(id => !items.includes(id)), id => ITEMS[id].weight, rng));
   const relic = relicChoices(d, rng)[0];
   return { items, ...(relic ? { relic } : {}), sold: [] };
 }
@@ -491,7 +528,7 @@ export function takeReward(s: Save, d: Delve, r: Reward, rng: () => number = Mat
   if (r === 'heal') return { save: s, delve: { ...rest, hp: Math.min(delveMaxHp(d), d.hp + HEAL_REWARD) } };
   if (r === 'money') return { save: s, delve: { ...rest, money: d.money + rewardMoney(d) } };
   if (s.items.length >= s.slots) return { save: s, delve: rest };
-  const item = drawItem(rng);
+  const item = weighted(DELVE_ITEMS, id => ITEMS[id].weight, rng);
   return { save: { ...s, items: [...s.items, item] }, delve: rest, item };
 }
 

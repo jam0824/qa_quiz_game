@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { newSave, MAX_HP } from './progress';
 import { ALL_QUESTIONS } from './pool';
+import { related } from './arena';
 import { difficulty } from './difficulty';
 import type { ItemId } from './items';
 import {
@@ -13,7 +14,7 @@ import {
   sectionOf, retryQuestion, PREPS, FOOD_HP, VOW_STAKE, prepareDelve, doorsFor, noteClear,
   acceptReview, REVIEW_HP, outageResult, outageMoney, quarantine, FLAKY_SECONDS,
   ABYSS_FLOORS, LORD_EVERY, startAbyss, lastFloor, isLordFloor, abyssConfig, delveConfig,
-  noteDepth, abyssOpen, pauseAbyss, resumeAbyss, leavePause, lordOf, ABYSS_LORDS, DUNGEON_LORD, clearTitles,
+  noteDepth, abyssOpen, pauseAbyss, spaceOut, SPACE_GAP, DELVE_ITEMS, eliteSpare, ELITE_SPARE_HP, resumeAbyss, leavePause, lordOf, ABYSS_LORDS, DUNGEON_LORD, clearTitles,
 } from './dungeon';
 
 describe('地下迷宮の階', () => {
@@ -713,5 +714,69 @@ describe('奈落の大迷宮：開く条件・記録・中断・主・称号', (
     expect(clearTitles({ ...startDelve([...all]), floor: 11 })).toEqual(['vow-master']);
     expect(clearTitles({ ...startDelve(['pain']), floor: 11 })).toEqual([]);
     expect(clearTitles({ ...startDelve([...all]), floor: 10 })).toEqual([]);
+  });
+});
+describe('46回目のプレイテストの中：迷宮で効かないカード・遺物がそろったあとの強敵', () => {
+  const seq = (seed: number) => { let x = seed; return () => (x = (x * 9301 + 49297) % 233280) / 233280; };
+
+  it('迷宮の行商人とごほうびには、連戦でしか効かない保険とスナップショットを出さない', () => {
+    expect(DELVE_ITEMS).not.toContain('insurance');
+    expect(DELVE_ITEMS).not.toContain('snapshot');
+    for (let i = 0; i < 200; i++) {
+      for (const id of shopOffers({ floor: 3, hp: 80, money: 100 }, seq(i)).items) expect(DELVE_ITEMS).toContain(id);
+      const got = takeReward(newSave('a'), { floor: 3, hp: 80, money: 0 }, 'item', seq(i + 1000));
+      expect(DELVE_ITEMS).toContain(got.item);
+    }
+  });
+
+  it('遺物を全部持っていたら、強敵のごほうびは遺物のかわりに HP +50（最大HPまで）', () => {
+    expect(ELITE_SPARE_HP).toBe(50);
+    const all = [...RELIC_IDS];
+    expect(eliteSpare({ floor: 22, hp: 60, money: 0, relics: all, maxHp: 200 }).hp).toBe(110);
+    expect(eliteSpare({ floor: 22, hp: 180, money: 0, relics: all, maxHp: 200 }).hp).toBe(200);
+  });
+});
+describe('1回の潜りで、近すぎる問題の間を空ける（46回目のプレイテストの中）', () => {
+  // related：同じ節・片方の答えがもう片方の問題文や解説に出る・同じ話題（闘技場の大会と同じ決まり）
+  const pool = ALL_QUESTIONS.filter(q => q.genre === 'ai');
+
+  it('直近に出た問題と近い問題は、後ろへ回す', () => {
+    const recent = pool.slice(0, 5);
+    const out = spaceOut(pool.slice(5), recent.map(q => q.id));
+    const firstFar = out.findIndex(q => recent.some(r => related(r, q)));
+    const anyFar = pool.slice(5).some(q => !recent.some(r => related(r, q)));
+    if (anyFar) expect(firstFar === -1 || out.slice(0, firstFar).every(q => !recent.some(r => related(r, q)))).toBe(true);
+    expect(recent.some(r => related(r, out[0]))).toBe(false);
+  });
+
+  it('並べた先頭どうしも、間 SPACE_GAP のあいだは近くならない（近くない問題が残っているあいだ）', () => {
+    expect(SPACE_GAP).toBe(20);
+    const out = spaceOut(ALL_QUESTIONS, []);
+    const head = out.slice(0, 30);
+    for (let i = 0; i < head.length; i++) for (let j = Math.max(0, i - SPACE_GAP); j < i; j++) expect(related(head[j], head[i]), `${head[j].id} と ${head[i].id}`).toBe(false);
+  });
+
+  it('近くない問題が無くなったら、元の並びのまま出す（問題が尽きない）', () => {
+    const one = pool.slice(0, 3);
+    expect(spaceOut(one, one.map(q => q.id)).map(q => q.id).sort()).toEqual(one.map(q => q.id).sort());
+  });
+
+  it('宝箱の鍵の問題も、直近の問題と近いものは選ばない', () => {
+    const recent = ALL_QUESTIONS.slice(0, 10);
+    const key = keyQuestion(ALL_QUESTIONS, recent.map(q => q.id))!;
+    expect(recent.some(r => related(r, key))).toBe(false);
+  });
+});
+describe('奈落の主のボスのルール（46回目のプレイテストの中：主が弱い）', () => {
+  const at = (floor: number) => ({ ...startAbyss(), floor });
+
+  it('奈落の主は、名前に合ったボスのルールを1つずつ持ち、主の戦いに渡す', () => {
+    expect(ABYSS_LORDS.map(l => l.rule)).toEqual(['enrage', 'liar', 'armor', 'hurry', 'revive']);
+    for (const f of [10, 20, 30, 40, 50]) expect(roomConfig(at(f)).rule).toBe(lordOf(at(f)).rule);
+  });
+
+  it('ふつうの階と、10階の迷宮の主にはルールを付けない', () => {
+    expect(roomConfig(at(19)).rule).toBeUndefined();
+    expect(roomConfig({ ...startDelve(), floor: 10 }).rule).toBeUndefined();
   });
 });

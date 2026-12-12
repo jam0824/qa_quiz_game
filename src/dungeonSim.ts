@@ -7,7 +7,7 @@ import {
   delveMaxHp, delveConfig, isLordFloor, lastFloor, startAbyss, startDelve, enterRoom, gainRelic, noteAnswers, pickDoors, relicChoices, restHeal, retryResult, roomConfig, winFloor, restBeforeLord,
   chestRelic, keyQuestion, ELITE_RELICS, SHOP_RELIC_PRICE, retryQuestion,
   borrowDebt, enterTrap, hirePair, acceptReview, outageResult, chestTrap, regressionResult, buyShopRelic, takeReward,
-  BATTLE_ROOMS, type Delve, type Room,
+  BATTLE_ROOMS, spaceOut, eliteSpare, type Delve, type Room,
 } from './dungeon';
 import { ALL_QUESTIONS, askedLast, questionOf } from './pool';
 import { difficulty, type Difficulty } from './difficulty';
@@ -95,7 +95,7 @@ function fight(d: Delve, p: Player, rng: () => number, v: Variant = {}) {
   const base = swap ? { ...room, enemyMaxHp: Math.round(swap.hp * (room.enemyMaxHp / delveConfig(d).enemyMaxHp)), enemyAttack: swap.attack } : room;
   const attacked = v.attack && !isLordFloor(d) ? { ...base, enemyAttack: v.attack(d.floor) } : base;
   const config = v.vows?.length ? { ...attacked, vows: v.vows } : attacked;
-  let s = createBattle(askedLast(shuffle(ALL_QUESTIONS, rng), d.asked ?? []), config, rng, {
+  let s = createBattle(spaceOut(askedLast(shuffle(ALL_QUESTIONS, rng), d.asked ?? []), d.asked ?? []), config, rng, {
     keepOrder: true, playerHp: d.hp, streak: d.streak ?? 0, difficultyOf: difficulty, asked: d.asked,
   });
   const answers: { id: string; correct: boolean }[] = [];
@@ -192,7 +192,8 @@ export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): De
       if (!next) return { ...run, fellAt: d.floor, relics: d.relics?.length ?? 0 };
       // 強敵は遺物（3つから1つ）と、ふつうのごほうびの両方
       const offers = room === 'elite' ? relicChoices(next, rng, ELITE_RELICS) : [];
-      d = reward(offers.length ? gainRelic(next, offers[0]) : next);
+      // 遺物を全部持っていたら、強敵は遺物のかわりに HP を回復する（ゲームと同じ）
+      d = reward(offers.length ? gainRelic(next, offers[0]) : room === 'elite' ? eliteSpare(next) : next);
     } else if (room === 'rest') {
       // 確かめるのは、その問題が6割以上解けそうなら選ぶ（正解+40・まちがい+15。休むのは+30）
       // 確かめる問題は、まちがえた問題と同じ節の別の問題（本番と同じ選び方）

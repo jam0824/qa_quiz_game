@@ -5,7 +5,7 @@ import { battleMusic, playSe } from './audio';
 import { REGIONS, DUNGEON_PLACE, ABYSS_PLACE, delvePlace } from './content';
 import { ALL_QUESTIONS, askedLast } from './pool';
 import { MAX_HP, countAnswers } from './progress';
-import { abyssOpen, isLordFloor, lordOf, lastFloor, LORD_EVERY, ABYSS_FLOORS, pauseAbyss, resumeAbyss, leavePause, clearTitles, HEAL_REWARD, winFloor, rewardOptions, takeReward, noteDepth, bankDelve, ROOMS, RELICS, DEBT_HP, HAMMER_HP, HAMMER_MAX_HP, LORD_REST, roomConfig, restBeforeLord, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, delvePayout, ELITE_RELICS, PREPS, PREP_IDS, VOW_STAKE, gateCost, prepareDelve, doorsFor, noteClear, FLAKY_SECONDS, rewardMoney, type Delve, type Reward, type Room, type RelicId, type PrepId, hasRelic } from './dungeon';
+import { spaceOut, eliteSpare, ELITE_SPARE_HP, abyssOpen, isLordFloor, lordOf, lastFloor, LORD_EVERY, ABYSS_FLOORS, pauseAbyss, resumeAbyss, leavePause, clearTitles, HEAL_REWARD, winFloor, rewardOptions, takeReward, noteDepth, bankDelve, ROOMS, RELICS, DEBT_HP, HAMMER_HP, HAMMER_MAX_HP, LORD_REST, roomConfig, restBeforeLord, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, delvePayout, ELITE_RELICS, PREPS, PREP_IDS, VOW_STAKE, gateCost, prepareDelve, doorsFor, noteClear, FLAKY_SECONDS, rewardMoney, type Delve, type Reward, type Room, type RelicId, type PrepId, hasRelic } from './dungeon';
 import { storeJourney, clearJourney, type BattleSave } from './journey';
 import { ITEMS, FIRST_AID_HP, useItem } from './items';
 import { seeNotes, unseenNotes } from './lessons';
@@ -52,7 +52,7 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
   const before = save;
   const out = await fight({
     resume: resume?.battle, onCheckpoint: battle => storeJourney({ kind: 'dungeon', step: 'battle', delve: d, enemy: q.id, battle }),
-    kind: lord ? 'boss' : 'quest', questions: askedLast(fresh(pool), d.asked ?? []), inOrder: true, config: roomConfig(d),
+    kind: lord ? 'boss' : 'quest', questions: spaceOut(askedLast(fresh(pool), d.asked ?? []), d.asked ?? []), inOrder: true, config: roomConfig(d),
     enemy: lord ? boss.name : elite ? `強敵 ${q.enemy}` : q.enemy, taunts: lord ? boss.taunts : q.taunts,
     art: lord ? boss.art : q.id, tint: lord || elite ? BOSS_GLOW : undefined, music: battleMusic(lord || elite ? 'boss' : 'quest', true),
     // 降りるほど暗くする
@@ -156,17 +156,19 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
     });
     return;
   }
+  // 遺物を全部持っていたら、強敵は遺物のかわりに HP を回復して、そう知らせる（何ももらえず、理由も出なかった。46回目のプレイテスト）
+  const spare = elite ? eliteSpare(next) : next;
   // ごほうびを1つ選ぶ
-  storeJourney({ kind: 'dungeon', step: 'reward', delve: next });
+  storeJourney({ kind: 'dungeon', step: 'reward', delve: spare });
   result(out, {
-    head: `地下${d.floor}階 突破！`,
-    notes: rewardOptions(save).includes('item') ? [] : [FULL_SLOTS],
-    hp: next.hp,
-    maxHp: delveMaxHp(next),
-    more: [['預かりの賞金', gold(next.money), 'coin']],
+    head: elite ? '強敵を倒した！' : `地下${d.floor}階 突破！`,
+    notes: [...(elite ? [`遺物はもう全部持っているので、<br>かわりに HP +${ELITE_SPARE_HP}`] : []), ...(rewardOptions(save).includes('item') ? [] : [FULL_SLOTS])],
+    hp: spare.hp,
+    maxHp: delveMaxHp(spare),
+    more: [['預かりの賞金', gold(spare.money), 'coin']],
     // 罠とフレーキーなテストが重なったら、2倍と半分で打ち消し合うので、ふつうの台詞
     line: next.doubled && !next.halved ? dline('reward2', DL.REWARD_INTRO_DOUBLED) : next.halved && !next.doubled ? dline('rewardHalf', DL.REWARD_INTRO_HALVED) : dline('reward', DL.REWARD_INTRO),
-    buttons: rewardButtons(next),
+    buttons: rewardButtons(spare),
   });
 }
 
@@ -187,6 +189,14 @@ function abyssStonePop(d: Delve) {
   cardPops.push({ stone: mine.no, ...(was !== undefined ? { was } : {}), record: abyssRecord(mine.member), abyss: true });
 }
 
+/** 奈落の潜りを中断してギルドへ。続きは地図の入口から。石碑の記録が塗りかわっていたらここで知らせ、次の知らせはここからの差で出す */
+function pauseDelve(d: Delve) {
+  abyssStonePop(d);
+  persist(pauseAbyss(save, { ...d, from: save.tally.abyssBest, fromAt: save.tally.abyssAt }));
+  clearJourney();
+  guild(AL.PAUSED_GUILD(d.floor));
+}
+
 /** 奈落の10〜40階の主を倒したとき：HPは全回復（winFloor）。主の賞金を預かりに足し、次の区切りへ（階のあいだで中断もできる） */
 export function abyssLordWon(out: Fought, next: Delve, before: typeof save) {
   const after = { ...next, money: next.money + lordMoney(next) };
@@ -201,7 +211,11 @@ export function abyssLordWon(out: Fought, next: Delve, before: typeof save) {
     maxHp: delveMaxHp(after),
     more: [['預かりの賞金', gold(after.money), 'coin']],
     line: dline('abyssLordWon', AL.LORD_WON)(floor),
-    buttons: [['next', '先へ', '', () => delveBetween(after, dline('abyssLordWon', AL.LORD_WON)(floor))]],
+    // 女神が「先へ進むか、いったん帰るか」と言うので、中断もこの画面で選べるようにする（「先へ」の次の画面にしか無かった。46回目のプレイテスト）
+    buttons: [
+      ['pause', '中断してギルドへ', 'pause', () => pauseDelve(after)],
+      ['next', '先へ', '', () => delveBetween(after, dline('abyssLordWon', AL.LORD_WON)(floor))],
+    ],
   });
 }
 
@@ -429,7 +443,7 @@ function openStone(abyss: boolean) {
       <h2>${abyss ? '奈落の石碑' : '踏破者の石碑'}</h2>
       <p class="m-stonepop-rule">${abyss ? '深く降りた人ほど上。同じ階なら、先に着いた人が上' : '誓約が多いほど上。同じなら、迷宮の主を早く倒した人が上'}</p>
       <ol>${view.top.map(row).join('')}${view.me ? `${view.gap ? '<li class="gap" aria-hidden="true">⋮</li>' : ''}${row(view.me)}` : ''}</ol>
-      ${(abyss ? save.tally.abyssBest : save.tally.dungeonLordQ) ? '' : `<p class="m-stonepop-note">${abyss ? '1階でも倒すと' : '踏破すると'}、ここにキミの名前が刻まれる</p>`}
+      ${(abyss ? save.tally.abyssBest : save.tally.dungeonLordQ) ? '' : `<p class="m-stonepop-note">${abyss ? '1階でも突破すると' : '踏破すると'}、ここにキミの名前が刻まれる</p>`}
       <button class="big-button" data-stone="close">閉じる</button>
     </div>`;
   const back = document.activeElement as HTMLElement | null;
@@ -542,12 +556,7 @@ export function delveBetween(d: Delve, line: GoddessLine) {
       void healPop(here.hp, hp);
     },
     // 中断：続きは地図の入口から。石碑の記録が塗りかわっていたら、ここで知らせ、次の知らせはここからの差で出す
-    pause: () => {
-      abyssStonePop(here);
-      persist(pauseAbyss(save, { ...here, from: save.tally.abyssBest, fromAt: save.tally.abyssAt }));
-      clearJourney();
-      guild(AL.PAUSED_GUILD(here.floor));
-    },
+    pause: () => pauseDelve(here),
     home: () => confirmHome(here, line, canPause),
     down: () => void floorBattle(here),
     door0: () => goRoom(openRoom(here, doors[0])),

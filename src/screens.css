@@ -1707,3 +1707,23 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
   font: inherit; font-size: .8em; font-weight: 800; color: #3a1c08; background: #fffaf0; border: 2px solid #c99a3a; border-radius: 999px; box-shadow: 0 2px 6px rgba(0, 0, 0, .35); cursor: pointer;
 }
 .m-howto-open img { width: 1.6em; height: 1.6em; object-fit: contain; }
+/* 縦持ちで小さすぎた字・押しにくかった所（46回目のプレイテスト、UI/UX 317×625）：字は12px・押す所は44px 以上にそろえる */
+@media (max-aspect-ratio: 4/5) {
+  /* 迷宮の入口の準備：3列に詰めると説明が 9px になり、選ぶと見出しが3行に割れたので、1行に1つの横長の札にする */
+  .m-preps .m-vow-list { grid-template-columns: minmax(0, 1fr); }
+  .m-preps .m-vow { min-height: 44px; text-align: left; }
+  .m-vow b { font-size: max(.9em, 13px); }
+  .m-vow small { font-size: max(.7em, 12px); }
+  /* 扉のカードの説明・遺物の「効き目」・階のあいだの注意書き */
+  .m-door small { font-size: max(.72em, 12px); }
+  .m-relics summary small { font-size: max(.75em, 12px); }
+  .m-delve-note, .m-delve-act .m-delve-note { font-size: max(.78em, 12px); }
+  /* 行商人の「売る」：高さ22pxで間3pxだった */
+  .m-shop-sell-list { gap: .5em; }
+  .m-sell-card { min-height: 44px; font-size: max(.82em, 12px); }
+  /* 名簿：タブが5つになって窓からはみ出し、「奈落」の「地下34階」が2行に折れ、見出しの「カード」がはみ出していた */
+  .m-roster-tabs { gap: .15em; }
+  .m-roster-tabs button { min-width: 0; min-height: 44px; padding: .4em .1em; white-space: nowrap; font-size: max(.85em, 12px); }
+  .m-roster-head, .m-roster-row { grid-template-columns: 1.6em minmax(0, 1fr) 2.6em 4.6em 3.2em; }
+  .m-roster-row > span:nth-child(4) { white-space: nowrap; }
+}

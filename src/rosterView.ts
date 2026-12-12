@@ -60,7 +60,7 @@ export function roster(tab: RosterTab = 'points') {
   // 迷宮：踏破した人だけ。自分がまだなら、載る条件を下に出す
   const dungeonNote = me.dungeon ? '' : '<div class="m-roster-empty">地下迷宮を踏破すると載る。誓約が多いほど、迷宮の主を早く倒すほど上</div>';
   // 列が狭いので、誓約の数と迷宮の主を倒した問題数を「4／5問」と短く出す（石碑では長く書く）
-  const abyssNote = me.abyss ? '' : '<div class="m-roster-empty">奈落の大迷宮で1階でも倒すと載る。深く降りるほど上</div>';
+  const abyssNote = me.abyss ? '' : '<div class="m-roster-empty">奈落の大迷宮で1階でも突破すると載る。深く降りるほど上</div>';
   const body = tab === 'dungeon' ? table('誓約／主', x => (x.dungeon ? `${x.dungeon.vows}／${x.dungeon.lordQ}問` : '')) + dungeonNote
     : tab === 'abyss' ? table('最深', abyssRecord) + abyssNote
     : tab === 'fame' ? table('貢献度', x => x.points.toLocaleString()) + (rows.length ? '' : fameEmpty)
