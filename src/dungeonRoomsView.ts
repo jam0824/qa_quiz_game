@@ -260,9 +260,9 @@ function eventRoom(d: Delve) {
     trap: {
       title: '本番環境の罠', mood: lamp ? 'sly' : 'panic',
       // モニタリングの灯を持っていれば予告は見える（「何をしてくるか分からない」と言うと、画面と食い違う。24回目のプレイテスト）
-      text: () => (lamp ? dline('trapLamp', DL.TRAP_LAMP_TEXT)[0] : dline('trap', DL.EVENT_TEXT.trap)()),
+      text: () => (lamp ? dline('trapLamp', DL.TRAP_LAMP_TEXT)[0] : dline(d.abyss ? 'abyssTrap' : 'trap', DL.trapText(!!d.abyss))()),
       yes: lamp ? '入る（次に戦う階：灯で予告は見える・賞金2倍）' : '入る（次に戦う階：予告が見えない・賞金2倍）', no: '避ける',
-      take: () => leaveRoom(enterTrap(d), lamp ? dline('trapLampTaken', DL.TRAP_LAMP_TAKEN) : dline('trapTaken', DL.EVENT_TAKEN.trap)),
+      take: () => leaveRoom(enterTrap(d), lamp ? dline('trapLampTaken', DL.TRAP_LAMP_TAKEN) : dline(d.abyss ? 'abyssTrapTaken' : 'trapTaken', DL.trapTaken(!!d.abyss))),
     },
     pair: {
       title: 'ペアテストの仲間', mood: 'joy',

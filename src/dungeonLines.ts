@@ -1196,6 +1196,14 @@ export const EVENT_TAKEN: Record<'debt' | 'trap' | 'pair' | 'review' | 'flaky', 
   ],
 };
 
+// 本番環境の罠の台詞には、10階の迷宮の主（「本番で確かめれば十分」）の口ぐせのネタがある。
+// 奈落の主は別の5体なので、奈落ではそのネタを選ばない（呼ぶ側は pickLine の key も奈落用に分ける。番号で覚えているため）
+const mentionsDungeonLord = (text: string) => text.includes('迷宮の主');
+/** 本番環境の罠の説明（abyss は奈落の大迷宮か） */
+export const trapText = (abyss: boolean) => (abyss ? EVENT_TEXT.trap.filter(f => !mentionsDungeonLord(f())) : EVENT_TEXT.trap);
+/** 本番環境の罠に入ったあと（abyss は奈落の大迷宮か） */
+export const trapTaken = (abyss: boolean) => (abyss ? EVENT_TAKEN.trap.filter(([t]) => !mentionsDungeonLord(t)) : EVENT_TAKEN.trap);
+
 /** 本番環境の罠：モニタリングの灯を持っているとき（灯で予告は見えるので、賞金2倍だけが残る） */
 export const TRAP_LAMP_TEXT: readonly Line[] = [
   ['この先、本番環境とつながってる……！ ふつうは予告が見えなくなるけど、モニタリングの灯があれば見えるよ。賞金2倍、もらっちゃう？', 'sly'],
@@ -1657,16 +1665,16 @@ export const RELIC_LOW_HP: readonly Line[] = [
   ['遺物を選ぶ前に、キミの手当てをしたくなっちゃうよ。', 'worry'],
 ];
 
-/** 迷宮の主が近いとき（8階から） */
+/** 主が近いとき（10階ごとの区切りで8階から。奈落でも出るので「迷宮の主」とは呼ばない） */
 export const RELIC_DEEP: readonly Line[] = [
-  ['迷宮の主はもうすぐそこ。最後に頼れるのはどれかな。', 'point'],
+  ['主はもうすぐそこ。最後に頼れるのはどれかな。', 'point'],
   ['ここまで来たら、主との戦いで効く遺物を選びたいね。', 'explain'],
   ['主の気配がする……。この遺物が勝負を分けるかも。', 'worry'],
   ['もう深いところまで来たね。キミならきっと主まで届くよ！', 'joy'],
   ['ここで選ぶ遺物、主の前でも頼りになるといいね。', 'smile'],
   // 2026-12-12 に足した
-  ['迷宮の主に会う前に、どんな手を用意しときたい？', 'point'],
-  ['迷宮の主が嫌がりそうな遺物、キミには分かるかな？', 'sly'],
+  ['主に会う前に、どんな手を用意しときたい？', 'point'],
+  ['主が嫌がりそうな遺物、キミには分かるかな？', 'sly'],
   ['主の顔がちらついて、なかなか決められないよね。', 'worry'],
   ['ここまで来たよ！ 主にも見せびらかしたいねえ！', 'joy'],
   ['主のそばまで来ると、遺物を選ぶ目も真剣になるね。', 'smile'],

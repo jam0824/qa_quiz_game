@@ -262,3 +262,17 @@ describe('ギルドに戻ったときの受付（ミーナ）のひと言', () =
     expect(GUILD_HERO.filter(([text]) => idle.includes(text))).toEqual([]);
   });
 });
+
+describe('奈落でも出る地下迷宮の台詞は、10階の迷宮の主の話をしない（奈落の主は別の5体。2026-12-12）', () => {
+  it('本番環境の罠の台詞は、奈落では「迷宮の主」の口ぐせのネタを選ばない（地下迷宮では選ぶ）', () => {
+    expect(DL.trapText(true).map(f => f()).filter(t => t.includes('迷宮の主'))).toEqual([]);
+    expect(DL.trapTaken(true).filter(([t]) => t.includes('迷宮の主'))).toEqual([]);
+    expect(DL.trapText(false)).toEqual(DL.EVENT_TEXT.trap);
+    expect(DL.trapTaken(false)).toEqual(DL.EVENT_TAKEN.trap);
+    expect(DL.trapText(true).length).toBeLessThan(DL.EVENT_TEXT.trap.length);
+  });
+
+  it('主が近いときの遺物の話は、奈落でも合うように「主」と呼ぶ（奈落の画面も「主」）', () => {
+    expect(DL.RELIC_DEEP.filter(([t]) => t.includes('迷宮の主'))).toEqual([]);
+  });
+});
