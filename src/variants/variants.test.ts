@@ -14,6 +14,16 @@ const GROUPS: [string, Variant[]][] = [
 const ALL = GROUPS.flatMap(([, v]) => v);
 const byId = new Map(ALL_QUESTIONS.map(q => [q.id, q] as const));
 
+/** 同じもとの問題から作り、正解の選択肢が同じ組（同じ知識を言い回しだけ変えて聞いている） */
+function sameAnswerSiblings(list: Variant[]): [string, string][] {
+  const correct = (v: Variant) => (v.choices[v.answer as number] ?? '').trim();
+  const out: [string, string][] = [];
+  list.forEach((a, i) => list.slice(i + 1).forEach(b => {
+    if (a.base === b.base && correct(a) === correct(b)) out.push([a.id, b.id]);
+  }));
+  return out;
+}
+
 describe('闘技場の新しい4択', () => {
   it('id がほかの新問ともいまの問題とも重ならない', () => {
     const ids = ALL.map(v => v.id);
@@ -33,11 +43,15 @@ describe('闘技場の新しい4択', () => {
     }
   });
 
-  it('同じ作り方の中で、1つのもとの問題から作るのは1問だけ', () => {
-    for (const [name, list] of GROUPS) {
-      const bases = list.map(v => v.base);
-      expect(bases.filter((b, i) => bases.indexOf(b) !== i), name).toEqual([]);
-    }
+  it('1つのもとの問題から何問作ってもよいが、正解（問う知識）はそれぞれ違う', () => {
+    expect(sameAnswerSiblings(ALL)).toEqual([]);
+  });
+
+  it('同じもとの問題から作って正解が同じ組を見つける', () => {
+    const v = (id: string, base: string, answer: string) =>
+      ({ id, base, choices: [answer, 'x', 'y', 'z'], answer: 0 }) as unknown as Variant;
+    expect(sameAnswerSiblings([v('a', 'b1', '計画'), v('b', 'b1', '計画 '), v('c', 'b1', '分析'), v('d', 'b2', '計画')]))
+      .toEqual([['a', 'b']]);
   });
 
   it('4択で、選択肢に重複がなく、正解が範囲内', () => {
