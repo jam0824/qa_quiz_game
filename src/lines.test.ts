@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { pickLine } from './lines';
 import * as DL from './dungeonLines';
 import * as QL from './questLines';
-import { GUILD_HERO, GUILD_IDLE } from './guildLines';
+import { GUILD_COMPLETE, GUILD_HERO, GUILD_IDLE } from './guildLines';
 import { CLERK_MOODS } from './uiArt';
 
 const memoryStore = () => {
@@ -235,6 +235,25 @@ describe('ギルドに戻ったときの受付（ミーナ）のひと言', () =
     expect(new Set(GUILD_IDLE.map(([text]) => text)).size).toBe(GUILD_IDLE.length);
     // 案内ばかりの笑顔にせず、話に合わせて表情を変える
     expect(new Set(GUILD_IDLE.map(([, mood]) => mood)).size).toBe(CLERK_MOODS.length);
+  });
+
+  it('依頼のたびに戻るので一周しにくいよう100本以上にする（30本では早く一周した。2026-12-12）', () => {
+    expect(GUILD_IDLE.length).toBeGreaterThanOrEqual(100);
+  });
+
+  it('ふだんのひと言は始めたばかりの人にも出るので、あとで開く闘技場・地下迷宮の話をしない', () => {
+    expect(GUILD_IDLE.filter(([text]) => /闘技場|迷宮/.test(text))).toEqual([]);
+  });
+
+  it('会話の窓に収まるよう、どのひと言も60字まで', () => {
+    expect([...GUILD_IDLE, ...GUILD_HERO, ...GUILD_COMPLETE].filter(([text]) => text.length > 60)).toEqual([]);
+  });
+
+  it('最後のルートコーズを倒したあと・真のエンディングのあとの台詞も、混ぜたときに一周しにくい本数にし、ほかと重ならない', () => {
+    expect(GUILD_HERO.length).toBeGreaterThanOrEqual(20);
+    expect(GUILD_COMPLETE.length).toBeGreaterThanOrEqual(15);
+    const all = [...GUILD_IDLE, ...GUILD_HERO, ...GUILD_COMPLETE].map(([text]) => text);
+    expect(new Set(all).size).toBe(all.length);
   });
 
   it('最後のルートコーズを倒したあとは、英雄への台詞をふだんの台詞に混ぜる（英雄への台詞は何本かあり、ふだんの台詞と重ならない）', () => {

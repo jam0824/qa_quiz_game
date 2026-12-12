@@ -54,8 +54,9 @@ describe('ギルドに戻ったときの受付のひと言の選び方（28回�
 
 describe('節目のミーナの台詞（1本の型のままだった。28回目）', () => {
   it('昇格のお祝いと、特別依頼を受ける前のひと言は、何本かから選ぶ。お祝いはそのランクの名前で言う', () => {
-    expect(RANK_UP.length).toBeGreaterThanOrEqual(6);
-    expect(SPECIAL_ACCEPT.length).toBeGreaterThanOrEqual(6);
+    expect(RANK_UP.length).toBeGreaterThanOrEqual(12);
+    expect(SPECIAL_ACCEPT.length).toBeGreaterThanOrEqual(12);
+    for (const f of [...RANK_UP.map(l => l('C')), ...SPECIAL_ACCEPT.map(l => l('PLACE'))]) expect(f[0].length).toBeLessThanOrEqual(60);
     expect(RANK_UP.some(f => f('C')[0].includes('Cランク'))).toBe(true);
     for (const f of SPECIAL_ACCEPT) expect(f('PLACE')[0]).not.toMatch(/HPは満タン/);
   });

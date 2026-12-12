@@ -82,12 +82,14 @@ describe('昇格試験を受ける画面の、受付のひと言', () => {
     expect(offered).toEqual([...EXAM_CHEER.map(line => line('C')), ...EXAM_CHEER_BY_RANK.C]);
   });
 
-  it('昇格試験のある E〜S のランクに、それぞれ4本ずつ、ほかのランクと重ならない台詞がある（同じランクで落ちて受け直しても、10本を出し切るまで同じ台詞が出ない）', () => {
+  it('昇格試験のある E〜S のランクに、それぞれ8本ずつ、ほかのランクと重ならない台詞がある（同じランクで落ちて受け直しても、20本を出し切るまで同じ台詞が出ない）', () => {
     expect(Object.keys(EXAM_CHEER_BY_RANK)).toEqual(['E', 'D', 'C', 'B', 'A', 'S']);
     const all = texts(Object.values(EXAM_CHEER_BY_RANK).flat());
-    for (const lines of Object.values(EXAM_CHEER_BY_RANK)) expect(lines.length).toBeGreaterThanOrEqual(4);
+    for (const lines of Object.values(EXAM_CHEER_BY_RANK)) expect(lines.length).toBeGreaterThanOrEqual(8);
     expect(new Set(all).size).toBe(all.length);
-    expect(EXAM_CHEER.length).toBeGreaterThanOrEqual(6);
+    expect(EXAM_CHEER.length).toBeGreaterThanOrEqual(12);
+    // 同じランクで何度か落ちても一周しにくいよう、共通12本＋ランク別8本（2026-12-12。前は共通6本＋4本）
+    for (const text of [...texts(EXAM_CHEER.map(l => l('C'))), ...all]) expect(text.length).toBeLessThanOrEqual(60);
   });
 
   it('励ましの台詞は、落ちたときの決まりを言わない', () => {
