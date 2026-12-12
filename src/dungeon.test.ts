@@ -11,7 +11,7 @@ import {
   SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, eventsFor, genreChoices, ELITE_HP, DEBT_HP, HAMMER_HP, HAMMER_MAX_HP, LORD_REST, restBeforeLord,
   dungeonVowsOpen, rewardMoney, lordMoney,
   SHOP_FLOOR, SHOP_SELL_PRICE, sellShopItem, ELITE_RELICS, chestRelic, retryResult, RETRY_HEAL, RETRY_MISS_HEAL, keyQuestion,
-  sectionOf, retryQuestion, PREPS, FOOD_HP, VOW_STAKE, prepareDelve, doorsFor, noteClear,
+  sectionOf, retryQuestion, PREPS, FOOD_HP, hammerFrom, VOW_STAKE, prepareDelve, doorsFor, noteClear,
   acceptReview, REVIEW_HP, outageResult, outageMoney, quarantine, FLAKY_SECONDS,
   ABYSS_FLOORS, LORD_EVERY, startAbyss, lastFloor, isLordFloor, abyssConfig, delveConfig,
   noteDepth, abyssOpen, pauseAbyss, spaceOut, SPACE_GAP, DELVE_ITEMS, eliteSpare, ELITE_SPARE_HP, resumeAbyss, leavePause, lordOf, ABYSS_LORDS, DUNGEON_LORD, clearTitles,
@@ -287,6 +287,18 @@ describe('地下迷宮の遺物', () => {
     const d = winFloor(gainRelic(at({ hp: 60 }), 'hammer'), 60);
     expect(delveMaxHp(d)).toBe(MAX_HP + HAMMER_HP);
     expect(d.hp).toBe(60 + HAMMER_HP);
+  });
+
+  it('リファクタリングの槌の効き目は、槌で増えた分だけ数える（携帯食の +10 まで槌の効き目に見えていた。22回目から）', () => {
+    const fed = { ...at({ hp: MAX_HP + FOOD_HP, maxHp: MAX_HP + FOOD_HP }) };
+    const once = winFloor(gainRelic(fed, 'hammer'), 100);
+    const twice = winFloor(once, 100);
+    expect(delveMaxHp(twice)).toBe(MAX_HP + FOOD_HP + HAMMER_HP * 2);
+    expect(hammerFrom(twice)).toBe(MAX_HP + FOOD_HP);
+    // 槌を持つ前の階は数えない。上限で増えなかった階も数えない
+    expect(hammerFrom(gainRelic(at(), 'hammer'))).toBe(MAX_HP);
+    const top = winFloor(winFloor(gainRelic(at({ hp: 150, maxHp: 198 }), 'hammer'), 150), 152);
+    expect(hammerFrom(top)).toBe(198);
   });
 
   it('リファクタリングの槌で増える最大HPは200まで（深い迷宮で50階ぶん増え続けていた）', () => {

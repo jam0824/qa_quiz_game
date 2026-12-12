@@ -168,7 +168,13 @@
 .mock > .m-sound { top: calc(3% + env(safe-area-inset-top)); right: 2%; z-index: 3; }
 /* どの画面でも右上に出す音のボタン（画面の上、知らせの窓の下）。画面の中に自分の音のボタンがあるタイトルとギルドでは隠す。
    ほかの部品と重なるときだけ、main.ts の placeSoundCorner がその下へずらす */
-.m-sound-corner { position: absolute; top: calc(1.5% + env(safe-area-inset-top)); right: 1.5%; z-index: 45; width: 2.2em; height: 2.2em; }
+.m-sound-corner { position: absolute; top: calc(1.5% + env(safe-area-inset-top)); right: 1.5%; z-index: 45; width: max(2.2em, 36px); height: max(2.2em, 36px); }
+/* 小さい画面でも絵の丸を 36px より小さくしない（317幅で 25px だった。47回目のプレイテスト） */
+.m-sound-corner .m-mark { height: max(1.45em, 22px); }
+/* 縦長の窓（階のあいだ・部屋・行商人の店）では、音のボタンが見出しの右に入るので、見出しの両側を空けておく。
+   縦持ちでは見出しを少し小さくして、空けても「地下20階 → 地下21階」が1行に収まるようにする */
+.m-center.m-tall > .window > h2:first-child { padding-inline: 28px; }
+@media (max-aspect-ratio: 1/1) { .m-center.m-tall > .window > h2:first-child { font-size: 1.35em; } }
 .game:has(#screen .m-sound) > .m-sound-corner { display: none; }
 /* 上の帯（戻るボタン・見出し・数）は、右上の音のボタンのぶんを空ける（縦持ちの地図で「ボス撃破 9 / 9」に重なっていた） */
 .mock .m-topbar { right: calc(1.5% + 2.8em); }

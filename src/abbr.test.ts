@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { abbrNotes, ABBREVIATIONS, withoutAnswerOnly, askedOf } from './abbr';
 import { ALL_QUESTIONS } from './pool';
+import { GLOSSARY } from './glossary';
 
 describe('略語の一覧（問題文の下に出す）', () => {
   it('画面に出ている略語の、正式名を返す', () => {
@@ -25,6 +26,21 @@ describe('略語の一覧（問題文の下に出す）', () => {
     expect(abbrNotes(text, 'terms', false, asked)).toEqual([['TAE', 'テスト自動化エンジニア']]);
     // 選択肢や問う用語に入っている略語は、答えを教えてしまうので出さない
     expect(abbrNotes('TAF を使う人は？', 'terms', false, ['テスト自動化フレームワーク（TAF）'])).toEqual([]);
+  });
+
+  // 47回目のプレイテスト：書庫で、問題文の SUT・選択肢の文の中の TAS・ASIL・MISRA-C・LLM まで伏せていて、読めなかった
+  it('書庫で答える前に伏せるのは、用語の選択肢がその略語そのもののときと、一部の用語の選択肢にだけ出るときだけ', () => {
+    // 選択肢が文なら、その中の略語は説明する
+    const sut = { text: 'SUTの「テスト可能性」とは？', choices: ['テストケースが多いこと', 'テストを支えるインターフェースをSUTが備えていること'], terms: ['テスト可能性'] };
+    expect(abbrNotes(`${sut.text} / ${sut.choices.join(' / ')}`, 'terms', false, askedOf({ type: 'choice', ...sut }), sut.text)).toEqual([['SUT', 'テスト対象システム']]);
+    const table = { text: 'ISO 26262 に出てくる「手法テーブル」とは？', choices: ['ASILごとの推奨手法を示す表', 'MISRA-Cのルールを集めた表'], terms: ['手法テーブル'] };
+    expect(abbrNotes(`${table.text} / ${table.choices.join(' / ')}`, 'terms', false, askedOf({ type: 'choice', ...table }), table.text).map(([a]) => a)).toEqual(['ASIL', 'MISRA-C']);
+    // 問題文にも出てくる略語は、用語の選択肢の一部に入っていても説明する（LLM＝大規模言語モデル は、どれが答えかを教えない）
+    const llm = { text: 'テスト担当者が LLM とじかにやりとりできる会話型のインターフェースは？', choices: ['LLM 搭載エージェント', 'RAG', 'AI チャットボット'], terms: ['AI チャットボット'] };
+    expect(abbrNotes(`${llm.text} / ${llm.choices.join(' / ')}`, 'terms', false, askedOf({ type: 'choice', ...llm }), llm.text)).toEqual([['LLM', '大規模言語モデル']]);
+    // 用語の選択肢の一部にだけ出る略語（MBT モデル）は、どれが答えかの手がかりになるので伏せる
+    const mbt = { text: 'テストケースを導き出すために作る作業成果物は？', choices: ['MBT モデル', 'テストチャーター'], terms: ['MBT モデル'] };
+    expect(abbrNotes(`${mbt.text} / ${mbt.choices.join(' / ')}`, 'terms', false, askedOf({ type: 'choice', ...mbt }), mbt.text)).toEqual([]);
   });
 
   it('答える前は、正解の選択肢にしか出てこない略語は説明しない（「MC/DC＝改良条件判定カバレッジ」が答えのヒントになっていた）', () => {
@@ -117,5 +133,43 @@ describe('略語の一覧（問題文の下に出す）', () => {
       expect(ABBREVIATIONS[abbr], abbr).toBeTruthy();
       expect(auto.some(q => abbrNotes(q.text, q.genre).some(([a]) => a === abbr)), abbr).toBe(true);
     }
+  });
+});
+
+// 47回目のプレイテスト：MISRA-C・CTEL-TM など、一覧に無い略語が説明なしで出ていた
+describe('問題に出てくる略語', () => {
+  /**
+   * 一覧に入れない語：ふだんの IT で通じる略語、製品・団体・規格の名前、問題の中で文字ごとに説明する語呂合わせ、コードの名前
+   */
+  const EXEMPT = new Set([
+    'AI', 'API', 'UI', 'UX', 'UI/UX', 'OS', 'GUI', 'CPU', 'GPU', 'RAM', 'ID', 'PC', 'IT', 'URL', 'HTML', 'CSS', 'HTTP', 'HTTPS', 'XML', 'PDF', 'IP', 'IoT', 'GPS', 'SMS', 'BGM', 'EC', 'B2B', 'EU', 'UTF', 'SaaS', 'DevOps', 'JavaScript', 'XPath', 'JUnit', 'TensorFlow', 'PyTorch', 'NVIDIA', 'ImageNet', 'BERT', 'GPT', 'COVID-19', 'FaceID', 'MLCommons', 'DAWNBench', 'DeepXplore', 'VFX', 'UV',
+    'ON', 'OFF', 'AND', 'OR', 'IF', 'IN', 'OUT', 'NEXT', 'MUST', 'SHOULD', 'CASE', 'ToDo',
+    'ISO', 'IEC', 'IEEE', 'ISO/IEC', 'ISO/IEC/IEEE', 'ISTQB', 'JSTQB', 'TC-12', 'MCD-3', 'SOVD', 'SPICE',
+    // 通信のプロトコルの名前（性能テストで、使うプロトコルを並べる問題）
+    'REST', 'RESTful', 'SOAP', 'SMTP', 'IMAP', 'FTP', 'LDAP', 'ODBC', 'JDBC', 'ICA', 'OSI',
+    'IDEAL', 'INVEST', 'SMART', 'FIRST', 'SOLID', 'SFiDPOT', 'SLICED', 'UP', 'FUN',
+    'CreateUser', 'InsertUserRecord', 'PostUserRequest', 'SubmitUserForm',
+  ]);
+  const TOKEN = /(?<![A-Za-z\-])[A-Z][A-Za-z0-9]*[A-Z][A-Za-z0-9/\-]*(?![A-Za-z])/g;
+  const shown = (q: (typeof ALL_QUESTIONS)[number]) => [q.text, ...(q.type === 'order' ? q.items : q.type === 'match' ? q.pairs.flat() : q.choices), q.explain].join(' / ');
+  /** 問題の中で正式名を添えてある：「因果ループ図（CLD）」「PDCA（計画・実行・評価・改善）」 */
+  const spelled = (t: string, s: string) => [`（${t}`, `(${t}`, `${t}（`, `${t}(`, `${t} (`].some(x => s.includes(x));
+
+  it('一覧か用語の辞書にあるか、問題の中で正式名を添えてあるか、ふだん使いの語や名前として外してある', () => {
+    const missing = new Set<string>();
+    for (const q of ALL_QUESTIONS) {
+      const s = shown(q);
+      for (const m of s.matchAll(TOKEN)) {
+        const whole = m[0].replace(/[-/]+$/, '');
+        const parts = whole in ABBREVIATIONS || EXEMPT.has(whole) ? [whole] : whole.split('/');
+        for (const p of parts) {
+          // 番号つき（BP4）は番号を外して見る
+          const t = p in ABBREVIATIONS || EXEMPT.has(p) ? p : p.replace(/-?\d+$/, '');
+          if (t.length < 2 || t in ABBREVIATIONS || t in GLOSSARY || EXEMPT.has(t) || spelled(t, s)) continue;
+          missing.add(`${t}（${q.id}）`);
+        }
+      }
+    }
+    expect([...missing]).toEqual([]);
   });
 });

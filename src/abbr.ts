@@ -16,6 +16,8 @@ export const ABBREVIATIONS: Record<string, string> = {
   SUT: 'テスト対象システム',
   'CI/CD': '継続的インテグレーション／継続的デリバリー',
   CI: '継続的インテグレーション',
+  CD: '継続的デリバリー',
+  OSS: 'オープンソースソフトウェア',
   ROI: '投資対効果',
   IDE: '統合開発環境',
   MVP: '実用最小限の製品',
@@ -40,6 +42,18 @@ export const ABBREVIATIONS: Record<string, string> = {
   DDP: '欠陥検出率',
   DRE: '欠陥除去効率',
   PCE: 'フェーズ内封じ込め有効性',
+  RCA: '根本原因分析',
+  UML: '統一モデリング言語',
+  ER: 'エンティティ・リレーションシップ（データのつながりを表す図）',
+  FURPS: '機能性・使用性・信頼性・性能・保守のしやすさ（品質の分け方）',
+  SUMI: 'Software Usability Measurement Inventory（使用性のアンケート）',
+  WAMMI: 'Website Analysis and Measurement Inventory（Web サイトのアンケート）',
+  // 資格のシラバス
+  'CTAL-TA': 'テストアナリスト（Advanced Level の資格）',
+  'CTAL-ATT': 'アジャイルテクニカルテスター（Advanced Level の資格）',
+  'CT-ATLaS': '大規模アジャイルテストのリーダーシップ（資格）',
+  'CT-MBT': 'モデルベースドテスト担当者（資格）',
+  'CTEL-TM': 'テストマネジメント（エキスパートレベルの資格）',
   // マネジメント（CTAL-TM・CTEL-TM）・アジャイル
   XP: 'エクストリームプログラミング',
   CTFL: 'Foundation Level（テストの基礎の資格）',
@@ -51,6 +65,20 @@ export const ABBREVIATIONS: Record<string, string> = {
   SME: '有識者',
   DoD: '完了の定義',
   WIP: '仕掛り',
+  PM: 'プロジェクトマネージャー',
+  QA: '品質保証',
+  QC: '品質コントロール',
+  OJT: '職場で仕事をしながらの訓練',
+  KPI: '重要業績評価指標',
+  PDCA: '計画・実行・評価・改善',
+  MBTI: 'マイヤーズ=ブリッグス・タイプ指標',
+  PRISMA: 'プロダクトリスクマネジメント',
+  PRAM: 'プラグマティックリスク分析マネジメント',
+  CMMI: '能力成熟度モデル統合',
+  TPI: 'テストプロセス改善',
+  CLD: '因果ループ図',
+  PI: 'プログラムインクリメント',
+  SBTM: 'セッションベースのテストマネジメント',
   // 技術・性能（CTAL-TTA・CT-PT・CTAL-TA・MBT）
   BPMN: 'ビジネスプロセスモデリング記法',
   MTBF: '平均故障間隔',
@@ -60,6 +88,9 @@ export const ABBREVIATIONS: Record<string, string> = {
   OLAP: 'オンライン分析処理',
   SIL: '安全度水準',
   PTP: '性能テスト計画書',
+  DB: 'データベース',
+  HW: 'ハードウェア',
+  SW: 'ソフトウェア',
   // モバイル（CT-MAT）
   ADB: 'Android Debug Bridge',
   AVD: 'Android Virtual Device',
@@ -68,10 +99,19 @@ export const ABBREVIATIONS: Record<string, string> = {
   OCR: '光学文字認識',
   // 自動車（CT-AuT）
   ASIL: '自動車用安全度水準',
+  'MISRA-C': 'MISRA（自動車業界の団体）の C 言語のプログラミングガイドライン',
   HiL: 'ハードウェアインザループ',
   MiL: 'モデルインザループ',
   SiL: 'ソフトウェアインザループ',
   ECU: '電子制御ユニット',
+  AUTOSAR: '自動車のソフトウェアの標準アーキテクチャ',
+  QM: '品質マネジメント（ASIL の付かない要求）',
+  ABS: 'アンチロック・ブレーキ・システム',
+  XCP: '汎用的測定およびキャリブレーションプロトコル',
+  UDS: '統合診断サービス',
+  ASAM: '自動車の計測と自動化の標準化団体',
+  PA: 'プロセス属性',
+  BP: '基本プラクティス',
   'SW-C': 'AUTOSAR のソフトウェアコンポーネント',
   BSW: 'AUTOSAR の基盤ソフトウェア',
   RTE: 'AUTOSAR のランタイム環境',
@@ -111,6 +151,10 @@ export const ABBREVIATIONS: Record<string, string> = {
   GDPR: 'EU の一般データ保護規則',
   NIST: '米国国立標準技術研究所',
   MR: 'メタモルフィック関係',
+  LIME: 'Local Interpretable Model-Agnostic Explanations（説明可能性の手法）',
+  NN: 'ニューラルネットワーク',
+  XAI: '説明可能な AI',
+  DL: 'ディープラーニング',
   SVM: 'サポートベクターマシン',
   TP: '真陽性',
   TN: '真陰性',
@@ -168,14 +212,18 @@ export function askedOf(q: { type: string; terms?: readonly string[]; choices?: 
 
 /**
  * 画面に出ている文（問題文・選択肢など）に出てくる略語と、その正式名。出てくる順。
- * - 言の葉の書庫では、答える前は、選択肢や問う用語（asked）に入っている略語は出さない（略語の意味そのものを問う場所なので）。
- *   それ以外の略語（問題文に出てくる TAE など）は出す。asked を渡さなければ、答える前は何も出さない。answered（答えたあとの解説）なら出す
+ * - 言の葉の書庫では、答える前は、用語の選択肢や問う用語（asked のうち文でないもの）がその略語そのもの（TAF・テスト自動化フレームワーク（TAF））なら出さない。
+ *   問題文（text）に無く、用語の選択肢の一部にだけ出る略語（MBT モデル）も、どれが答えかの手がかりになるので出さない。
+ *   それ以外（問題文の SUT、文の選択肢の中の ASIL、どの選択肢にもある ML）は出す（47回目のプレイテスト：伏せすぎて読めなかった）。
+ *   asked を渡さなければ、答える前は何も出さない。answered（答えたあとの解説）なら出す
  * - 正式名がすでに出ているときは出さない（括弧で説明済みか、正式名が選択肢＝答えになっている）
  * - 英語の語の一部や、長い略語の一部（gTAA の TAA、CI/CD の CI、CT-TA の TA）は数えない
  */
-export function abbrNotes(shown: string, genre: GenreId, answered = false, asked?: readonly string[]): [string, string][] {
+export function abbrNotes(shown: string, genre: GenreId, answered = false, asked?: readonly string[], text = ''): [string, string][] {
   const hideAsked = genre === 'terms' && !answered;
   if (hideAsked && !asked) return [];
+  // 文の選択肢（ひらがなを含む）は、略語を言い当てる用語ではない
+  const termLike = (asked ?? []).filter(a => !/\p{Script=Hiragana}/u.test(a));
   const hits: { at: number; end: number; abbr: string; full: string }[] = [];
   for (const [abbr, full] of Object.entries(ABBREVIATIONS)) {
     // 「LLM/SLM」のように斜線で並べた略語も、それぞれ数える（CI/CD のように斜線ごと一覧にあるものは、下で長いほうを残す。33回目）
@@ -185,7 +233,12 @@ export function abbrNotes(shown: string, genre: GenreId, answered = false, asked
     const longer = Object.values(ABBREVIATIONS).filter(f => f !== full && f.includes(full));
     const rest = longer.reduce((t, f) => t.split(f).join(''), shown);
     const names = [full, ...(ALIASES[abbr] ?? [])];
-    if (hideAsked && asked?.some(a => a.includes(abbr) || a.includes(full))) continue;
+    if (hideAsked) {
+      const has = (s: string) => new RegExp(`(?<![A-Za-z\\-])${escape(abbr)}(?![A-Za-z\\-])`).test(s);
+      const itself = termLike.some(a => a === abbr || names.some(n => a.includes(n)) || a.includes(`（${abbr}）`) || a.includes(`(${abbr})`));
+      const some = termLike.some(has) && !termLike.every(has) && !has(text);
+      if (itself || some) continue;
+    }
     if (!names.some(n => rest.includes(n))) hits.push({ at: m.index, end: m.index + abbr.length, abbr, full });
   }
   // 別の略語の中に入っているもの（CI/CD の中の CI）は外す

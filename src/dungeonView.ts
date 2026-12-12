@@ -4,8 +4,8 @@ import { asset, esc } from './html';
 import { battleMusic, playSe } from './audio';
 import { REGIONS, DUNGEON_PLACE, ABYSS_PLACE, delvePlace } from './content';
 import { ALL_QUESTIONS, askedLast } from './pool';
-import { MAX_HP, countAnswers } from './progress';
-import { spaceOut, eliteSpare, ELITE_SPARE_HP, abyssOpen, isLordFloor, lordOf, lastFloor, LORD_EVERY, ABYSS_FLOORS, pauseAbyss, resumeAbyss, leavePause, clearTitles, HEAL_REWARD, winFloor, rewardOptions, takeReward, noteDepth, bankDelve, ROOMS, RELICS, DEBT_HP, HAMMER_HP, HAMMER_MAX_HP, LORD_REST, roomConfig, restBeforeLord, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, delvePayout, ELITE_RELICS, PREPS, PREP_IDS, VOW_STAKE, gateCost, prepareDelve, doorsFor, noteClear, FLAKY_SECONDS, rewardMoney, type Delve, type Reward, type Room, type RelicId, type PrepId, hasRelic } from './dungeon';
+import { countAnswers } from './progress';
+import { spaceOut, eliteSpare, ELITE_SPARE_HP, abyssOpen, isLordFloor, lordOf, lastFloor, LORD_EVERY, ABYSS_FLOORS, pauseAbyss, resumeAbyss, leavePause, clearTitles, HEAL_REWARD, winFloor, rewardOptions, takeReward, noteDepth, bankDelve, ROOMS, RELICS, DEBT_HP, HAMMER_HP, HAMMER_MAX_HP, LORD_REST, roomConfig, restBeforeLord, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, hammerFrom, delvePayout, ELITE_RELICS, PREPS, PREP_IDS, VOW_STAKE, gateCost, prepareDelve, doorsFor, noteClear, FLAKY_SECONDS, rewardMoney, type Delve, type Reward, type Room, type RelicId, type PrepId, hasRelic } from './dungeon';
 import { storeJourney, clearJourney, type BattleSave } from './journey';
 import { ITEMS, FIRST_AID_HP, useItem } from './items';
 import { seeNotes, unseenNotes } from './lessons';
@@ -485,7 +485,7 @@ function delveNotes(d: Delve): string {
     ...(d.next?.pair ? ['ペアテストの仲間：次に戦う階で、選択肢を1つ消してくれる'] : []),
     ...(d.next?.review ? ['レビューのお礼：次に戦う階で、最初のまちがいを1回だけダメージなしで答え直せる'] : []),
     ...(d.next?.flaky ? [`フレーキーなテストを隔離：次に戦う階は、どの問題も制限時間+${FLAKY_SECONDS}秒（その階の賞金は半分）`] : []),
-    ...(d.relics?.includes('hammer') ? [`リファクタリングの槌：最大HP ${MAX_HP} → ${delveMaxHp(d)}（${delveMaxHp(d) >= HAMMER_MAX_HP ? 'ここが上限' : `階を突破するたびに+${HAMMER_HP}`}）`] : []),
+    ...(d.relics?.includes('hammer') ? [`リファクタリングの槌：最大HP ${hammerFrom(d)} → ${delveMaxHp(d)}（${delveMaxHp(d) >= HAMMER_MAX_HP ? 'ここが上限' : `階を突破するたびに+${HAMMER_HP}`}）`] : []),
     ...(vowed.length ? [`誓約 ${vowed.map(v => VOWS[v].short).join('・')}：どの階にも効く。賭け金 ${gold(d.stake ?? 0)} は、踏破すれば倍で返る`] : []),
     ...(d.debt ? [`技術的負債 ${d.debt}：この先の敵のHPが${Math.round(DEBT_HP * d.debt * 100)}%多い。借りた ${gold(d.borrowed ?? 0)} は、帰るときに預かりの賞金から返す`] : []),
   ];

@@ -170,7 +170,7 @@ const SEE = `(() => {
     ? [coach, ...coach.querySelectorAll('button')].filter(vis)
     : [...document.querySelectorAll('button, [data-act]')].filter(b => vis(b) && !b.disabled && !b.closest('[inert]'));
   // 「2つ選べ」で選んでいる選択肢は光って見えるので、文字でも分かるようにする
-  const list = btns.map((b, i) => { b.dataset.pt = i + 1; return '[' + (i + 1) + '] ' + (b === coach ? '（女神の案内。押すと次へ）' + (coach.querySelector('.coach-body p')?.innerText || '').replace(/\\s+/g, ' ').trim() : '') + (b.getAttribute('aria-pressed') === 'true' ? '（選んでいる）' : '') + (b === coach ? '' : b.innerText.replace(/\\s+/g, ' ').trim()); });
+  const list = btns.map((b, i) => { b.dataset.pt = i + 1; return '[' + (i + 1) + '] ' + (b === coach ? '（女神の案内。押すと次へ）' + (coach.querySelector('.coach-body p')?.innerText || '').replace(/\\s+/g, ' ').trim() : '') + (b.getAttribute('aria-pressed') === 'true' ? '（選んでいる）' : '') + (b === coach ? '' : (b.innerText.replace(/\\s+/g, ' ').trim() || b.getAttribute('aria-label') || '')); });
   const dis = [...document.querySelectorAll('button:disabled')].filter(vis).map(b => '(押せない) ' + b.innerText.replace(/\\s+/g, ' ').trim());
   const inputs = [...document.querySelectorAll('input')].filter(vis).map(i => '(入力欄) ' + (i.placeholder || i.name) + ' = ' + i.value);
   // ドラッグで動かすカード（d番号）と、置ける場所（t番号）

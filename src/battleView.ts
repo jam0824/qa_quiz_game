@@ -347,7 +347,7 @@ function shownText(q: QuizQuestion): string {
  */
 function abbrLine(q: QuizQuestion, extra = '', answered = false): string {
   // 書庫の問題は、答える前は選択肢と問う用語に入っている略語だけ伏せる（答えを教えないように）。問題文のほかの略語は説明する
-  const all = abbrNotes(`${shownText(q)} / ${extra}`, q.genre, answered, askedOf(q));
+  const all = abbrNotes(`${shownText(q)} / ${extra}`, q.genre, answered, askedOf(q), q.text);
   // 答える前は、正解の選択肢にしか出てこない略語は説明しない（答えのヒントになるため）
   const notes = !answered && q.type === 'choice' ? withoutAnswerOnly(all, q) : all;
   // 長い注は折り返してよい印を付ける（短い注は途中で折らず、1かたまりで並べる）

@@ -104,6 +104,8 @@ export type Delve = {
   streak?: number;
   relics?: RelicId[];
   maxHp?: number;
+  /** リファクタリングの槌で増えた最大HP（効き目の表示用。携帯食の分と分けるため） */
+  hammered?: number;
   hits?: number;
   missed?: string[];
   debt?: number;
@@ -219,6 +221,8 @@ export const hasRelic = (d: Delve, r: RelicId) => !!d.relics?.includes(r);
 export const HAMMER_HP = 5;
 /** リファクタリングの槌で増える最大HPの上限（深い迷宮で50階ぶん増え続け、深い階が崩れていた。10階の迷宮ではここまで届かない） */
 export const HAMMER_MAX_HP = 200;
+/** 槌を手に入れたときの最大HP（いまの最大HPから、槌で増えた分を引く） */
+export const hammerFrom = (d: Delve) => delveMaxHp(d) - (d.hammered ?? 0);
 /** 迷宮の主の手前の休憩所で回復するHP（主の階の手前の画面で、いつも1回） */
 export const LORD_REST = 30;
 /**
@@ -248,7 +252,7 @@ export function winFloor(d: Delve, hpLeft: number, asked: string[] = [], streak?
     floor: d.floor + 1,
     hp: refill ? maxHp : Math.max(0, Math.min(maxHp, hpLeft + (hpLeft > 0 ? grow : 0))),
     asked: [...(d.asked ?? []), ...asked],
-    ...(grow ? { maxHp } : {}),
+    ...(grow ? { maxHp, hammered: (d.hammered ?? 0) + grow } : {}),
     ...(streak !== undefined ? { streak } : {}),
     ...(battled ? { next: undefined, ...(d.next?.trap ? { doubled: true } : {}), ...(d.next?.flaky ? { halved: true } : {}) } : {}),
   };

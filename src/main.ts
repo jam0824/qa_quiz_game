@@ -134,19 +134,32 @@ syncSound();
 
 /**
  * 右上の音のボタンは、ふだんは右上の隅に置き、ほかの部品（ボタン・上の帯・敵のHPバー・戦闘の札・時計・試験の紙）と重なるときだけ、
- * その下へずらす（場面ごとに決め打ちで下げていたころは、何もないときも下がっていて邪魔だった。2026-12-12、ユーザー）
+ * その下へずらす（場面ごとに決め打ちで下げていたころは、何もないときも下がっていて邪魔だった。2026-12-12、ユーザー）。
+ * 戦闘の「N COMBO」の札も避ける（ずらした先が札に重なっていた。47回目のプレイテスト）
  */
-const CORNER_HITS = '#screen button:not(.m-sound), #screen .m-topbar > *, #enemyPlate, .battle-tags > *, #timerBox, #examSheet';
+const CORNER_HITS = '#screen button:not(.m-sound), #screen .m-topbar > *, #enemyPlate, .battle-tags > *, #combo, #timerBox, #examSheet';
+/** 上から下まで続く縦長の窓（地下迷宮の階のあいだ・部屋・行商人の店）。下へずらすと窓の外まで行くので、窓の見出しの右に入れる */
+const CORNER_WINDOW = '.m-center.m-tall > .window';
+const overlaps = (r: DOMRect, c: DOMRect) => r.width > 0 && r.height > 0 && r.left < c.right + 4 && r.right > c.left - 4 && r.top < c.bottom + 4 && r.bottom > c.top - 4;
 function placeSoundCorner() {
   soundCorner.style.top = '';
+  soundCorner.style.right = '';
+  const g = game.getBoundingClientRect();
+  // 縦長の窓の右上の角と、窓のスクロールバーに重なっていた（47回目のプレイテスト）：窓の枠とスクロールバーの内側へ
+  const win = document.querySelector<HTMLElement>(CORNER_WINDOW);
+  const w = win?.getBoundingClientRect();
+  if (win && w && overlaps(w, soundCorner.getBoundingClientRect())) {
+    const bar = win.offsetWidth - win.clientWidth;
+    soundCorner.style.top = `${w.top - g.top + 8}px`;
+    soundCorner.style.right = `${g.right - w.right + bar + 8}px`;
+  }
   // ずらした先でまた別の部品に重なったら、その下へ（多くても数回）
   for (let i = 0; i < 4; i++) {
     const c = soundCorner.getBoundingClientRect();
     if (!c.width) return;
-    const hit = [...document.querySelectorAll<HTMLElement>(CORNER_HITS)].map(el => el.getBoundingClientRect()).find(r =>
-      r.width > 0 && r.height > 0 && r.left < c.right + 4 && r.right > c.left - 4 && r.top < c.bottom + 4 && r.bottom > c.top - 4);
+    const hit = [...document.querySelectorAll<HTMLElement>(CORNER_HITS)].map(el => el.getBoundingClientRect()).find(r => overlaps(r, c));
     if (!hit) return;
-    soundCorner.style.top = `${hit.bottom - game.getBoundingClientRect().top + 6}px`;
+    soundCorner.style.top = `${hit.bottom - g.top + 6}px`;
   }
 }
 // 画面が描きかわる・部品が出たり消えたりする・大きさが変わるたびに置き直す（続けて起きたら1回にまとめる。
