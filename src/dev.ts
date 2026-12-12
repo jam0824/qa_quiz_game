@@ -85,6 +85,8 @@ export const DEV_JUMP: Record<string, () => void> = {
   'abyss-won': () => abyssLordWon(fakeWin(5), { ...debugDelve(), abyss: true, floor: 31, hp: 130, maxHp: 130 }, save),
   'abyss-clear': () => abyssCleared(fakeWin(7), { ...debugDelve(), abyss: true, floor: 51, hp: 90, hits: 120, answered: 131, earned: 2400, from: 34 }, save),
   'abyss-paused': () => (persist(pauseAbyss(save, { ...debugDelve(), abyss: true, floor: 31, hp: 120, maxHp: 130, money: 460 })), abyssGate()),
+  // 20階の主を倒して中断したところ（闘技場だけの問題が混ざる21階から試す。プレイテスト用）
+  'abyss-paused21': () => (persist(pauseAbyss(save, { floor: 21, hp: 100, money: 420, abyss: true, relics: ['harness', 'assertion', 'log'], assertionFrom: 40, hits: 58, answered: 64, earned: 1150 })), abyssGate()),
   // 迷宮の主の手前（9階を突破して、休憩所で回復したところ）
   lord: () => delveBetween(winFloor({ ...debugDelve(), floor: 9, hp: 50 }, 50), ['次はいよいよ迷宮の主だよ！', 'explain']),
   special: () => specialAccept(specialsOpen(save)[0] ?? SPECIALS_FALLBACK()), trueending: () => showTrueEnding(true), license: () => license(),

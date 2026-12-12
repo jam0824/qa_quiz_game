@@ -3,9 +3,10 @@ import { VOWS, VOW_IDS, isExhausted, type VowId } from './battle';
 import { asset, esc } from './html';
 import { battleMusic, playSe } from './audio';
 import { REGIONS, DUNGEON_PLACE, ABYSS_PLACE, delvePlace } from './content';
-import { ALL_QUESTIONS, askedLast } from './pool';
+import { ALL_QUESTIONS } from './pool';
+import { ARENA_ONLY_QUESTIONS } from './variants';
 import { countAnswers } from './progress';
-import { spaceOut, eliteSpare, ELITE_SPARE_HP, abyssOpen, isLordFloor, lordOf, lastFloor, LORD_EVERY, ABYSS_FLOORS, pauseAbyss, resumeAbyss, leavePause, clearTitles, HEAL_REWARD, winFloor, rewardOptions, takeReward, noteDepth, bankDelve, ROOMS, RELICS, DEBT_HP, HAMMER_HP, HAMMER_MAX_HP, LORD_REST, roomConfig, restBeforeLord, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, hammerFrom, delvePayout, ELITE_RELICS, PREPS, PREP_IDS, VOW_STAKE, gateCost, prepareDelve, doorsFor, noteClear, FLAKY_SECONDS, rewardMoney, type Delve, type Reward, type Room, type RelicId, type PrepId, hasRelic } from './dungeon';
+import { delveQuestions, eliteSpare, ELITE_SPARE_HP, abyssOpen, isLordFloor, lordOf, lastFloor, LORD_EVERY, ABYSS_FLOORS, pauseAbyss, resumeAbyss, leavePause, clearTitles, HEAL_REWARD, winFloor, rewardOptions, takeReward, noteDepth, bankDelve, ROOMS, RELICS, DEBT_HP, HAMMER_HP, HAMMER_MAX_HP, LORD_REST, roomConfig, restBeforeLord, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, hammerFrom, delvePayout, ELITE_RELICS, PREPS, PREP_IDS, VOW_STAKE, gateCost, prepareDelve, doorsFor, noteClear, FLAKY_SECONDS, rewardMoney, type Delve, type Reward, type Room, type RelicId, type PrepId, hasRelic } from './dungeon';
 import { storeJourney, clearJourney, type BattleSave } from './journey';
 import { ITEMS, FIRST_AID_HP, useItem } from './items';
 import { seeNotes, unseenNotes } from './lessons';
@@ -47,12 +48,13 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
   const elite = !lord && d.room === 'elite';
   // 続きから戦うときは、読み込み直す前と同じ敵
   const { q } = (resume && ALL_ENEMIES.find(e => e.q.id === resume.enemy)) || pick(ALL_ENEMIES);
-  // 分野の扉を通ったら、その分野の問題だけ
+  // 分野の扉を通ったら、その分野の問題だけ。奈落の21階からは、闘技場だけの問題も3割混ぜる（delveQuestions）
   const pool = d.genre ? ALL_QUESTIONS.filter(x => x.genre === d.genre) : ALL_QUESTIONS;
+  const arenaOnly = d.genre ? ARENA_ONLY_QUESTIONS.filter(x => x.genre === d.genre) : ARENA_ONLY_QUESTIONS;
   const before = save;
   const out = await fight({
     resume: resume?.battle, onCheckpoint: battle => storeJourney({ kind: 'dungeon', step: 'battle', delve: d, enemy: q.id, battle }),
-    kind: lord ? 'boss' : 'quest', questions: spaceOut(askedLast(fresh(pool), d.asked ?? []), d.asked ?? []), inOrder: true, config: roomConfig(d),
+    kind: lord ? 'boss' : 'quest', questions: delveQuestions(d, fresh(pool), fresh(arenaOnly)), inOrder: true, config: roomConfig(d),
     enemy: lord ? boss.name : elite ? `強敵 ${q.enemy}` : q.enemy, taunts: lord ? boss.taunts : q.taunts,
     art: lord ? boss.art : q.id, tint: lord || elite ? BOSS_GLOW : undefined, music: battleMusic(lord || elite ? 'boss' : 'quest', true),
     // 降りるほど暗くする

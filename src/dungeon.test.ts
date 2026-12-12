@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { newSave, MAX_HP } from './progress';
-import { ALL_QUESTIONS } from './pool';
-import { related } from './arena';
+import { ALL_QUESTIONS, questionOf } from './pool';
+import { related, tooClose } from './arena';
+import { ARENA_ONLY_QUESTIONS } from './variants';
 import { difficulty } from './difficulty';
 import type { ItemId } from './items';
 import {
@@ -14,7 +15,7 @@ import {
   sectionOf, retryQuestion, PREPS, FOOD_HP, hammerFrom, VOW_STAKE, prepareDelve, doorsFor, noteClear,
   acceptReview, REVIEW_HP, outageResult, outageMoney, quarantine, FLAKY_SECONDS,
   ABYSS_FLOORS, LORD_EVERY, startAbyss, lastFloor, isLordFloor, abyssConfig, delveConfig,
-  noteDepth, abyssOpen, pauseAbyss, spaceOut, SPACE_GAP, DELVE_ITEMS, eliteSpare, ELITE_SPARE_HP, resumeAbyss, leavePause, lordOf, ABYSS_LORDS, DUNGEON_LORD, clearTitles,
+  noteDepth, abyssOpen, pauseAbyss, spaceOut, SPACE_GAP, delveQuestions, blend, ABYSS_MIX_FLOOR, ABYSS_MIX_SHARE, DELVE_ITEMS, eliteSpare, ELITE_SPARE_HP, resumeAbyss, leavePause, lordOf, ABYSS_LORDS, DUNGEON_LORD, clearTitles,
 } from './dungeon';
 
 describe('地下迷宮の階', () => {
@@ -773,6 +774,16 @@ describe('1回の潜りで、近すぎる問題の間を空ける（46回目の�
     expect(spaceOut(one, one.map(q => q.id)).map(q => q.id).sort()).toEqual(one.map(q => q.id).sort());
   });
 
+  it('闘技場だけの問題の、もとの問題とは間を空ける（もとの問題の解説で、作りかえた問題の答えが分かる）', () => {
+    // 節も言葉も重ならず、related だけでは近いと分からない組
+    const variant = ARENA_ONLY_QUESTIONS.find(q => q.base && questionOf(q.base) && !related(questionOf(q.base)!, q))!;
+    const base = questionOf(variant.base!)!;
+    expect(tooClose(base, variant)).toBe(true);
+    const others = ALL_QUESTIONS.filter(q => !tooClose(q, base) && !tooClose(q, variant)).slice(0, 5);
+    const out = spaceOut([variant, ...others], [base.id]);
+    expect(out[0].id).not.toBe(variant.id);
+  });
+
   it('宝箱の鍵の問題も、直近の問題と近いものは選ばない', () => {
     const recent = ALL_QUESTIONS.slice(0, 10);
     const key = keyQuestion(ALL_QUESTIONS, recent.map(q => q.id))!;
@@ -790,5 +801,39 @@ describe('奈落の主のボスのルール（46回目のプレイテストの�
   it('ふつうの階と、10階の迷宮の主にはルールを付けない', () => {
     expect(roomConfig(at(19)).rule).toBeUndefined();
     expect(roomConfig({ ...startDelve(), floor: 10 }).rule).toBeUndefined();
+  });
+});
+
+// 2026-12-12、ユーザー：奈落の深いところでは、闘技場に足した問題（闘技場だけの問題）も出す
+describe('奈落の深いところで、闘技場だけの問題も混ぜる', () => {
+  const at = (floor: number, abyss = true) => ({ floor, hp: 100, money: 0, ...(abyss ? { abyss: true as const } : {}) });
+  const only = new Set(ARENA_ONLY_QUESTIONS.map(q => q.id));
+  const share = (qs: readonly { id: string }[]) => qs.filter(q => only.has(q.id)).length;
+
+  it('2体目の主を倒したあとの21階から、3割を混ぜる', () => {
+    expect(ABYSS_MIX_FLOOR).toBe(21);
+    expect(ABYSS_MIX_SHARE).toBe(0.3);
+    const head = delveQuestions(at(21), ALL_QUESTIONS, ARENA_ONLY_QUESTIONS).slice(0, 20);
+    expect(share(head)).toBeGreaterThanOrEqual(4);
+    expect(share(head)).toBeLessThanOrEqual(8);
+  });
+
+  it('20階まで・10階の迷宮では混ぜない', () => {
+    expect(share(delveQuestions(at(20), ALL_QUESTIONS, ARENA_ONLY_QUESTIONS))).toBe(0);
+    expect(share(delveQuestions(at(9, false), ALL_QUESTIONS, ARENA_ONLY_QUESTIONS))).toBe(0);
+  });
+
+  it('混ぜ方：はじめから終わりまで、どこで切っても割合どおりに散らす（片方が尽きたら残りをそのまま）', () => {
+    const out = blend(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'], ['X', 'Y', 'Z', 'W'], 0.3);
+    expect(out.slice(0, 10).filter(x => x === x.toUpperCase()).length).toBe(3);
+    expect(out.slice(0, 4).filter(x => x === x.toUpperCase()).length).toBe(1);
+    expect(out.length).toBe(14);
+    expect(blend(['a'], ['X', 'Y'], 0.3)).toEqual(['a', 'X', 'Y']);
+  });
+
+  it('潜りで出た問題は、闘技場だけの問題でも後ろへ回す', () => {
+    const first = delveQuestions(at(21), ALL_QUESTIONS, ARENA_ONLY_QUESTIONS).find(q => only.has(q.id))!;
+    const again = delveQuestions({ ...at(22), asked: [first.id] }, ALL_QUESTIONS, ARENA_ONLY_QUESTIONS);
+    expect(again.slice(0, 40).map(q => q.id)).not.toContain(first.id);
   });
 });

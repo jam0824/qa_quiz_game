@@ -5,7 +5,7 @@
 // 賞金は帰るまで預かりで、倒れるとなくなる。毎回1階から（スナップショットは使えない）
 import { ASSERTION_MAX, BOSS_RULES, DEFAULT_CONFIG, VOWS, isOxQuestion, type BattleConfig, type BossRule, type VowId } from './battle';
 import { askedLast, questionOf } from './pool';
-import { related } from './arena';
+import { tooClose } from './arena';
 import { difficulty } from './difficulty';
 import { MAX_HP, type Save } from './progress';
 import { ITEMS, ITEM_IDS, type ItemId } from './items';
@@ -374,22 +374,57 @@ export const keyQuestion = (order: readonly QuizQuestion[], asked: readonly stri
 export const SPACE_GAP = 20;
 /**
  * 1回の潜りの問題の並び：直近 gap 問に出た問題と近すぎる問題（同じ節・片方の答えがもう片方の問題文や解説に出る・同じ話題。
- * 闘技場の大会と同じ arena.ts の related）を後ろへ回す。並べた先頭どうしも同じく間を空ける。近くない問題が尽きたら、元の並びのまま出す。
+ * 闘技場の大会と同じ arena.ts の tooClose。闘技場だけの問題の、もとの問題・同じ仲間・apart の相手と、片方が誤答を2つ以上言っている組も）を後ろへ回す。並べた先頭どうしも同じく間を空ける。近くない問題が尽きたら、元の並びのまま出す。
  * 長い潜りで同じ論点が何度も出て、前の解説が次の答えになっていた（46回目のプレイテスト：CT-GenAI の LLM の基礎が5回、シミュレーターの解説の直後に宝箱で同じ問題）。
  * 並べ直すのは先頭の head 問だけ（1つの戦いで使うのは多くて十数問）
  */
 export function spaceOut<T extends QuizQuestion>(order: readonly T[], asked: readonly string[], gap = SPACE_GAP, head = 40): T[] {
+  return spaceLanes(order, [], 0, asked, gap, head);
+}
+/**
+ * spaceOut を2つの並び（main と extra）でする：どこで切っても extra が share の割合になるよう、順番にどちらから取るかを決め、
+ * その並びの中で近すぎない問題を選ぶ（1つにまぜてから間を空けると、後ろへ回るのが本編の問題に寄り、闘技場だけの問題が前に集まった）
+ */
+function spaceLanes<T extends QuizQuestion>(main: readonly T[], extra: readonly T[], share: number, asked: readonly string[], gap: number, head: number): T[] {
   const recent: QuizQuestion[] = asked.slice(-gap).flatMap(id => questionOf(id) ?? []);
-  const rest = [...order];
+  const lanes = [[...main], [...extra]];
   const out: T[] = [];
-  while (out.length < head && rest.length) {
-    const i = rest.findIndex(q => !recent.some(r => related(r, q)));
+  let taken = 0;
+  while (out.length < head && (lanes[0].length || lanes[1].length)) {
+    const fromExtra = (Math.floor((out.length + 1) * share) > taken && lanes[1].length > 0) || !lanes[0].length;
+    const rest = lanes[fromExtra ? 1 : 0];
+    const i = rest.findIndex(q => !recent.some(r => tooClose(r, q)));
     const [q] = rest.splice(Math.max(0, i), 1);
+    if (fromExtra) taken++;
     out.push(q);
     recent.push(q);
     if (recent.length > gap) recent.shift();
   }
-  return [...out, ...rest];
+  return [...out, ...blend(lanes[0], lanes[1], share)];
+}
+/** 奈落でこの階から、闘技場だけの問題（src/variants）も混ぜる。2体目の主を倒したあと（2026-12-12、ユーザー。深い階で同じ論点がくり返し出て、新しさが無かった。47回目のプレイテスト） */
+export const ABYSS_MIX_FLOOR = 21;
+/** 混ぜる割合（闘技場だけの問題は、本編を答え尽くした人が闘技場で出会う新しい問題でもあるので、混ぜすぎない） */
+export const ABYSS_MIX_SHARE = 0.3;
+/** main の並びに extra を、どこで切っても share の割合になるよう散らして差しこむ。片方が尽きたら、残りをそのまま後ろへ */
+export function blend<T>(main: readonly T[], extra: readonly T[], share: number): T[] {
+  const out: T[] = [];
+  let i = 0, j = 0;
+  while (i < main.length || j < extra.length) {
+    const want = Math.floor((out.length + 1) * share) > j;
+    if ((want && j < extra.length) || i >= main.length) out.push(extra[j++]);
+    else out.push(main[i++]);
+  }
+  return out;
+}
+/**
+ * 階の戦いの問題の並び：奈落の21階からは闘技場だけの問題を3割混ぜ、この潜りで出た問題は後ろへ回し、近すぎる問題の間を空ける。
+ * main・arenaOnly は、まだ答えていない問題が先になるよう並べたもの（分野の扉なら、その分野だけ）
+ */
+export function delveQuestions<T extends QuizQuestion>(d: Delve, main: readonly T[], arenaOnly: readonly T[]): T[] {
+  const asked = d.asked ?? [];
+  const mix = !!d.abyss && d.floor >= ABYSS_MIX_FLOOR;
+  return spaceLanes(askedLast(main, asked), mix ? askedLast(arenaOnly, asked) : [], mix ? ABYSS_MIX_SHARE : 0, asked, SPACE_GAP, 40);
 }
 /**
  * 遺物を手に入れる。アサーションは、手に入れたときの正解の数を覚えておき、そこから先の正解だけ数える
