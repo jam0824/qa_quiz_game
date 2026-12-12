@@ -458,7 +458,19 @@ describe('戦績', () => {
     const t = played(startTournament('unit', 5, {}), Array.from({ length: PRELIM_QUESTIONS + FINAL_QUESTIONS }, () => ok(0.1)));
     const rec = settle(newArena(), t).record;
     const total = Object.values(rec.genre).reduce((a, b) => a + (b ?? 0), 0);
-    expect(total).toBe(PRELIM_QUESTIONS + FINAL_QUESTIONS);
+    const shelved = t.questions.filter(id => { const q = questionOf(id); return q.genre === 'terms' && !!q.shelf; }).length;
+    expect(total).toBe(PRELIM_QUESTIONS + FINAL_QUESTIONS + shelved);
+  });
+
+  // 50回目のプレイテスト：CT-AI の用語の問題（term-ai-*）を15問以上正解しても「AIの賢者」が 0/20 のままだった。
+  // 問題の画面には分野が出ないので、プレイヤーには AI の問題に見える
+  it('書庫の用語の問題は、言の葉とその棚の分野の両方に数える', () => {
+    const t0 = startTournament('unit', 5, {});
+    const id = ALL_QUESTIONS.find(q => q.genre === 'terms' && q.shelf === 'ai')!.id;
+    const t = played({ ...t0, questions: [id, ...t0.questions.slice(1)] }, Array.from({ length: PRELIM_QUESTIONS }, (_, i) => (i ? ng() : ok(0.1))));
+    const rec = settle(newArena(), t).record;
+    expect(rec.genre.terms).toBe(1);
+    expect(rec.genre.ai).toBe(1);
   });
 
   it('答えた速さを、制限時間に対する割合で答え方ごとに残す（本物の転生者のゴーストに使う）', () => {

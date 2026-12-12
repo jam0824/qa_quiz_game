@@ -99,9 +99,9 @@ export const GLOSSARY_QUESTIONS: GlossaryQuestion[] = [
   // ===== tech =====
   {
     id: 'arena-gl-16', genre: 'terms', shelf: 'tech', type: 'choice', terms: ['測定値'],
-    text: 'ある対象の特性に、決めた尺度と手順に沿って割り当てた数や区分を何という？',
+    text: 'ある対象の特性に、決めた目盛りと手順に沿って割り当てた数や区分を何という？',
     choices: ['メトリクス', '測定値', 'ベースライン', 'しきい値'], answer: 1,
-    explain: '測定値は、測って対象に付けた数や区分そのもの。メトリクスは、何をどう測るかという尺度と方法のことで、性能テストでは測定値から導いて結果を評価する。',
+    explain: '測定値は、測って対象に付けた数や区分そのもので、CTAL-TM の日本語版では「尺度」と訳す。メトリクスは、どんな目盛りと方法で測るかの決まりで、性能テストでは測定値から導いて結果を評価する。',
     source: `${GL} 測定値（measure）`, sourceUrl: `${GL_URL}measure`,
   },
   {

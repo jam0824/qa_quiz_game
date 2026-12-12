@@ -24,6 +24,7 @@ import { pick } from './lines';
 import { curseNote } from './parts';
 import { $, figureEl, field, enemyImg, ruleTag, messageEl, hintEl, sheet, timerBox, answersEl, pops, relicPanel, intentEl, handEl, cardPanel, game, enemyWrap, comboEl, speech, enemyPlate, vowTag, placeTag, bgImg } from './battleDom';
 import { placeFigure, makeRoomForText, placeHint, centerOf, fitMatchText, fitChoices } from './battleLayout';
+import { justLinked, type MatchLink } from './tapGuard';
 
 // ===== 素材 =====
 
@@ -212,6 +213,8 @@ let lastResponse: Response | null = null;
 // 組み合わせ問題：結んだ組（左→右）と、いま選んでいる項目
 const matchLinks = new Map<string, string>();
 let matchSelected: { side: 'left' | 'right'; value: string } | null = null;
+/** 最後に結んだ1組（結んだ直後の二度押しで外さないため） */
+let lastLink: MatchLink | null = null;
 const MATCH_KEYS = ['A', 'B', 'C', 'D', 'E', 'F'];
 let timerStart = 0;
 let timerFrame = 0;
@@ -352,7 +355,7 @@ function shownText(q: QuizQuestion): string {
  */
 function abbrLine(q: QuizQuestion, extra = '', answered = false): string {
   // 書庫の問題は、答える前は選択肢と問う用語に入っている略語だけ伏せる（答えを教えないように）。問題文のほかの略語は説明する
-  const all = abbrNotes(`${shownText(q)} / ${extra}`, q.genre, answered, askedOf(q), q.text);
+  const all = abbrNotes(`${shownText(q)} / ${extra}`, q.genre, answered, askedOf(q), q.text, q.type === 'choice' ? q.choices[q.answer] : undefined);
   // 答える前は、正解の選択肢にしか出てこない略語は説明しない（答えのヒントになるため）
   const notes = !answered && q.type === 'choice' ? withoutAnswerOnly(all, q) : all;
   // 長い注は折り返してよい印を付ける（短い注は途中で折らず、1かたまりで並べる）
@@ -437,6 +440,7 @@ async function showQuestion() {
   multiPicked = [];
   matchLinks.clear();
   matchSelected = null;
+  lastLink = null;
   answersEl.innerHTML = '';
   answersEl.className = 'window answers';
   showFigure();
@@ -1195,6 +1199,8 @@ function pickMatch(side: 'left' | 'right', value: string) {
   if (!state || busy || state.phase !== 'question') return;
   const q = state.current.question;
   if (q.type !== 'match') return;
+  // 結んだ直後に、結んだ項目をもう一度押しても外さない（二度押しで線が外れていた。50回目のプレイテスト）
+  if (justLinked(lastLink, side, value, performance.now())) return;
   dropFormHint();
   const unlink = (s: 'left' | 'right', v: string) => {
     const left = s === 'left' ? v : linkedLeftOf(v);
@@ -1206,6 +1212,7 @@ function pickMatch(side: 'left' | 'right', value: string) {
     unlink('left', left);
     unlink('right', right);
     matchLinks.set(left, right);
+    lastLink = { left, right, t: performance.now() };
     matchSelected = null;
   } else {
     unlink(side, value);

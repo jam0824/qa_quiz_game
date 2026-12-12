@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { nextPress, type Press } from './tapGuard';
+import { nextPress, justLinked, type Press } from './tapGuard';
 
 const at = (t: number, x: number, y: number, key: string): Press => ({ t, x, y, key });
 
@@ -33,5 +33,21 @@ describe('二度押しの止め（同じ場所に出てきた別のボタンに�
     }
     // 手を止めて0.5秒たてば押せる
     expect(nextPress(p.last, at(1300, 100, 600, 'door')).stray).toBe(false);
+  });
+});
+
+// 50回目のプレイテスト：組み合わせ問題で、結んだ相手を0.15秒以内にもう一度押すと線が外れ、選んだ状態だけ残った
+describe('組み合わせの二度押し', () => {
+  it('結んだ直後に、結んだ項目をもう一度押しても外さない', () => {
+    const link = { left: 'A', right: '1', t: 1000 };
+    expect(justLinked(link, 'right', '1', 1150)).toBe(true);
+    expect(justLinked(link, 'left', 'A', 1150)).toBe(true);
+  });
+  it('ほかの項目・時間をおいた押しは、ふだんどおり', () => {
+    const link = { left: 'A', right: '1', t: 1000 };
+    expect(justLinked(link, 'right', '2', 1150)).toBe(false);
+    expect(justLinked(link, 'left', '1', 1150)).toBe(false);
+    expect(justLinked(link, 'right', '1', 1600)).toBe(false);
+    expect(justLinked(null, 'right', '1', 1150)).toBe(false);
   });
 });

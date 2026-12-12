@@ -19,6 +19,16 @@ export function nextPress(last: Press | null, cur: Press, holdMs = HOLD_MS): { s
   return { stray, last: stray ? { ...last!, t: cur.t } : cur };
 }
 
+/** 組み合わせ問題で最後に結んだ1組と、結んだ時刻（ミリ秒） */
+export type MatchLink = { left: string; right: string; t: number };
+/**
+ * 結んだ直後に、結んだ項目をもう一度押したか（二度押し）。結んである項目を押すと外す決まりなので、
+ * 二度押しの二度目で線が外れ、選んだ状態だけ残っていた（50回目のプレイテスト）
+ */
+export function justLinked(link: MatchLink | null, side: 'left' | 'right', value: string, now: number, holdMs = HOLD_MS): boolean {
+  return !!link && now - link.t < holdMs && (side === 'left' ? link.left : link.right) === value;
+}
+
 /** 押したボタンの見分け。入れかわりで描き直したボタンも同じに見分けられるよう、要素ではなく data-act・class で見る */
 function keyOf(target: EventTarget | null): string {
   const el = target instanceof Element ? target.closest<HTMLElement>('button, a, input, label, summary, [data-act], [data-pop], [data-stone]') : null;

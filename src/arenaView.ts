@@ -165,7 +165,7 @@ function lobby(line?: Line) {
             <h2>${L.name}${r.champion ? '<span class="a-champ-tag">最終防衛線</span>' : ''}</h2>
             <dl class="m-dl">
               <dt>挑戦料</dt><dd class="a-money">${fee ? `${coin()}${gold(fee)}` : '<b class="a-free">お試し 無料</b>'}</dd>
-              <dt>賞金</dt><dd class="a-money${can ? '' : ' short'}">${coin()}${gold(s.money)}</dd>
+              <dt>手持ちの賞金</dt><dd class="a-money${can ? '' : ' short'}">${coin()}${gold(s.money)}</dd>
               <dt>名乗る称号</dt><dd>${r.wearing ? plate(r.wearing, 'small') : '<span class="a-none">なし</span>'}</dd>
             </dl>
           </div>
@@ -198,7 +198,7 @@ function confirmPay(fee: number, onOk: () => void) {
   box.setAttribute('aria-label', '挑戦料を払う');
   box.innerHTML = `<div class="window m-card a-share-card a-confirm-card">
     <div class="m-accept-head">${rec().champion ? '最終防衛線の防衛戦に挑む？' : `${LEAGUES[rec().league].name}に挑戦する？`}</div>
-    <p class="a-confirm-money">賞金 ${coin()}${gold(money)} → ${coin()}${gold(money - fee)}</p>
+    <p class="a-confirm-money">手持ちの賞金 ${coin()}${gold(money)} → ${coin()}${gold(money - fee)}</p>
     ${/* 結果の画面の「もう一度」からも、降格がかかっているかが分かるように（入口にしか出ていなかった。33回目） */ ''}
     ${demoteNote(rec()) ? `<p class="a-lobby-note">${demoteNote(rec())}</p>` : ''}
     <div class="m-accept-buttons">
@@ -513,6 +513,7 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
           aboveGapBefore: meRank > 1 ? pointsBefore(rows[meRank - 2].id) - pointsBefore(PLAYER) : undefined,
         });
         const sec = fastest ? fastest[1].elapsed.toFixed(1) : '';
+        const firstHit = r.correct && t.player.filter(m => m.correct).length === 1;
         const me = playerName();
         /** 決勝の決着（逆転でないとき）：自分の優勝なら2位との、自分が2位なら1位との点差の段階で言い分ける */
         const finalEnd = (): Line => {
@@ -554,8 +555,9 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
           'rise-in': () => pick('rise-in', AL.REACT_RISE_IN, { who: me, rank: meRank }),
           'pass-ghost': () => pick('pass-ghost', AL.REACT_PASS_GHOST, { who: me, rival: seatName(passed!) }),
           // 自分の正解を、いちばんでなくても褒める・自分のミスで首位を明け渡したら惜しいと寄り添う（プレイヤーびいき。32回目）
-          'correct-me': () => pick('correct-me', AL.REACT_CORRECT_ME, { who: me }),
-          'correct-me-top': () => pick('correct-me-top', AL.REACT_CORRECT_TOP, { who: me }),
+          // この大会で初めての正解には、前にも正解した前提の台詞（「この問題も逃しません」）を使わない（50回目）
+          'correct-me': () => pick('correct-me', firstHit ? AL.REACT_CORRECT_ME.filter(([x]) => !AL.AGAIN_WORDS.test(x)) : AL.REACT_CORRECT_ME, { who: me }),
+          'correct-me-top': () => pick('correct-me-top', firstHit ? AL.REACT_CORRECT_TOP.filter(([x]) => !AL.AGAIN_WORDS.test(x)) : AL.REACT_CORRECT_TOP, { who: me }),
           'correct-me-chase': () => pick('correct-me-chase', AL.REACT_CORRECT_CHASE, { who: me, rival: seatName(rows[meRank - 2].id), gap: rows[meRank - 2].points - rows[meRank - 1].points }),
           'miss-near': () => pick('miss-near', AL.REACT_MISS_NEAR, { who: me }),
           'miss-close': () => pick('miss-close', AL.REACT_MISS_CLOSE, { who: me, rival: seatName(rows[meRank - 2].id), gap: rows[meRank - 2].points - rows[meRank - 1].points }),
@@ -582,6 +584,8 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
               ? pick('final-end-other-rev', AL.FINAL_END_OTHER_REVERSAL, { who: me, winner: seatName(leader), rank: meRank, gap })
               : pick('final-end-other-rev-far', AL.FINAL_END_OTHER_REVERSAL_FAR, { who: me, winner: seatName(leader), rank: meRank });
           },
+          // 全問正解で優勝を逃した決着は、自分の全問正解から言う（50回目）
+          'final-end-perfect-lost': () => pick('final-end-perfect-lost', AL.FINAL_END_PERFECT_LOST, { who: me, winner: seatName(leader), rank: meRank }),
           // 首位から最後の問題で落ちた（33回目）
           'final-end-lost-lead': () => pick('final-end-lost-lead', AL.FINAL_END_LOST_LEAD, { who: me, winner: seatName(leader), rank: meRank }),
           // 自分も正解したのに速さで首位を取られた・首位のまま正解して2位と競っている（33回目）
@@ -736,6 +740,8 @@ function result(t: Tournament, r: Settled) {
   const pts = pointsOf(t);
   const nextFee = entryFee(r.record, r.record.league);
   const can = canEnter(r.record, save.money);
+  // 台詞が続くあいだは会話の窓に焦点を置く（Enter で会話を送るつもりが、次の大会の確かめの窓が開いた。50回目のプレイテスト）
+  const talkFirst = lines.length > 1;
   render('arena-result', `
     ${bgPicture(r.finalist ? 'final' : 'prelim')}${shade()}
     ${champ && FX && !reducedMotion() ? confetti() : ''}
@@ -743,6 +749,7 @@ function result(t: Tournament, r: Settled) {
     <div class="m-center with-clerk a-result-wrap">
       <div class="window m-card a-result final">
         <div class="a-result-scroll">
+          <div class="a-result-hero">
           ${word ? wordImg(word, 'head') : `<h2 class="a-place-head">${r.place}位</h2>`}
           <p class="a-score">${emblem(t.league, 'tiny')}${L.name} ・ ${pts.final !== undefined ? `決勝 <b>${pts.final}</b>点` : `予選 <b>${pts.prelim}</b>点`}</p>
           ${/* 連覇・防衛成功は、共有の絵と同じ言葉で結果の画面にも出す（キララの台詞だけで、画面に出ていなかった。33回目） */ ''}
@@ -751,6 +758,7 @@ function result(t: Tournament, r: Settled) {
           ${r.demoted ? `<p class="a-score-sub a-down">${LEAGUES[r.demoted].name}へ降格</p>` : ''}
           ${/* 新しい称号は珍しい札から3枚まで（5枚並べると、スマホで点と表とボタンが流さないと見えなかった。残りは称号・記録で名乗れる） */ ''}
           ${shown.length ? `<div class="a-new-titles">${wordImg('title', 'small')}<div class="a-new-plates">${shown.slice(0, 3).map(id => `<button class="a-wear${rec().wearing === id ? ' on' : ''}" data-act="wear" data-title="${id}" title="名乗る">${plate(id)}<small>${rec().wearing === id ? '名乗っている' : ''}</small></button>`).join('')}</div><p class="a-wear-hint" data-more="${shown.length > 3 ? `ほか${shown.length - 3}個は「称号・記録」で` : ''}">押すと名乗れるよ${shown.length > 3 ? `（ほか${shown.length - 3}個は「称号・記録」で）` : ''}</p></div>` : ''}
+          </div>
           <div class="a-result-body">
             <div class="a-result-left">
               ${standings(t, finalRows ? 'final' : 'prelim', finalRows ? 0 : FINALISTS)}
@@ -765,12 +773,12 @@ function result(t: Tournament, r: Settled) {
           <div class="m-accept-buttons">
             ${btn('share', '結果を共有', 'big-button sub a-share-btn')}
             ${btn('lobby', '闘技場へ', 'big-button sub')}
-            ${btn('again', `${r.record.league === t.league ? 'もう一度' : `${LEAGUES[r.record.league].name}に挑戦`}（${gold(nextFee)}）`, 'big-button', `data-focus${can ? '' : ' disabled'}`)}
+            ${btn('again', `${r.record.league === t.league ? 'もう一度' : `${LEAGUES[r.record.league].name}に挑戦`}（${gold(nextFee)}）`, 'big-button', `${talkFirst ? '' : 'data-focus'}${can ? '' : ' disabled'}`)}
           </div>
         </div>
       </div>
     </div>
-    ${tapTalk(lines)}`, {
+    ${tapTalk(lines, talkFirst)}`, {
     share: () => void openShare(t, r),
     lobby: () => lobby(),
     again: () => (nextFee ? confirmPay(nextFee, enter) : enter()),
@@ -799,13 +807,15 @@ function result(t: Tournament, r: Settled) {
       el.querySelector<HTMLImageElement>('img')!.src = asset(ANNOUNCER_FACES[lines[i][1]]);
       document.querySelector<HTMLImageElement>('.a-stand')!.src = asset(ANNOUNCER_STANDS[lines[i][1]]);
       el.querySelector('.a-talk-more')?.toggleAttribute('hidden', i >= lines.length - 1);
+      // 最後の台詞まで送ったら、次の大会のボタンへ焦点を移す
+      if (i >= lines.length - 1) (document.querySelector<HTMLElement>('[data-act="again"]:not(:disabled)') ?? document.querySelector<HTMLElement>('[data-act="lobby"]'))?.focus();
     },
   });
 }
 
 /** 台詞が続くときは、会話の窓を押すと次の台詞へ（▼ の印） */
-const tapTalk = (lines: Line[]) => `
-  <div class="m-bottom"><button class="window m-talk a-talk a-talk-btn" data-act="talk" data-i="0"><img class="m-goddess is-announcer" src="${asset(ANNOUNCER_FACES[lines[0][1]])}" alt="${ANNOUNCER}"><div class="m-talk-body"><b class="a-announcer-name">${AL.ANNOUNCER_ROLE} ${ANNOUNCER}</b><p>${lines[0][0]}</p></div>${lines.length > 1 ? '<span class="a-talk-more" aria-hidden="true">▼</span>' : ''}</button></div>`;
+const tapTalk = (lines: Line[], focus = false) => `
+  <div class="m-bottom"><button class="window m-talk a-talk a-talk-btn" data-act="talk" data-i="0"${focus ? ' data-focus' : ''}><img class="m-goddess is-announcer" src="${asset(ANNOUNCER_FACES[lines[0][1]])}" alt="${ANNOUNCER}"><div class="m-talk-body"><b class="a-announcer-name">${AL.ANNOUNCER_ROLE} ${ANNOUNCER}</b><p>${lines[0][0]}</p></div>${lines.length > 1 ? '<span class="a-talk-more" aria-hidden="true">▼</span>' : ''}</button></div>`;
 
 /** 紙吹雪（優勝のとき） */
 function confetti() {

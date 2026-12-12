@@ -813,8 +813,11 @@ export function settle(rec: ArenaRecord, t: Tournament): {
   const genre = { ...rec.genre };
   t.player.forEach((m, i) => {
     if (!m.correct) return;
-    const g = questionOf(t.questions[i]).genre;
-    genre[g] = (genre[g] ?? 0) + 1;
+    const q = questionOf(t.questions[i]);
+    genre[q.genre] = (genre[q.genre] ?? 0) + 1;
+    // 書庫の用語の問題は、その棚の分野の賢者にも数える（問題の画面に分野は出ず、CT-AI の用語は AI の問題に見える。
+    // 「AIの賢者」が 0/20 のままだった。50回目のプレイテスト）
+    if (q.genre === 'terms' && q.shelf) genre[q.shelf] = (genre[q.shelf] ?? 0) + 1;
   });
   const beaten = new Set(rec.beaten);
   for (const id of p.order.slice(p.place)) if (ROOT_IDS.includes(id)) beaten.add(id);

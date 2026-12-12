@@ -545,6 +545,29 @@ describe('33回目：自分を先に・惜しい・事実と合わない言い�
   it('決勝の最後の問題で首位から落ちたら「惜しい」の決着', () => {
     expect(chooseReaction({ ...final, index: 5, standings: [420, 392, 300, 200], meRank: 2, leaderChanged: true, meCorrect: false, prevMeRank: 1 })).toBe('final-end-lost-lead');
   });
+  // 50回目のプレイテスト：14問全問正解で2位だったのに、決着が「逆転ーっ！！ 名無しの転生者がトップを…」と相手から始まった
+  it('全問正解で優勝を逃した決着は、自分の全問正解から言う', () => {
+    expect(chooseReaction({ ...final, index: 5, standings: [420, 392, 300, 200], meRank: 2, leaderChanged: true, perfect: true })).toBe('final-end-perfect-lost');
+    expect(chooseReaction({ ...final, index: 5, standings: [420, 392, 300, 200], meRank: 2, leaderChanged: true, meCorrect: true, perfect: true, prevMeRank: 1 })).toBe('final-end-perfect-lost');
+    expect(AL.FINAL_END_PERFECT_LOST.length).toBeGreaterThanOrEqual(6);
+    for (const [t] of AL.FINAL_END_PERFECT_LOST) {
+      for (const m of t.matchAll(/\{(\w+)\}/g)) expect(['who', 'winner', 'rank']).toContain(m[1]);
+      expect(t.indexOf('{who}'), t).toBeLessThan(t.indexOf('{winner}'));
+      expect(t).toMatch(/全問|14問|ノーミス|1問も|ひとつも/);
+    }
+  });
+  // 50回目のプレイテスト：大会の1問目に「この問題も逃しません」「まるをもうひとつ！」と言った
+  it('この大会で初めての正解には、前にも正解した前提の台詞を使わない', () => {
+    for (const t of ['{who}、この問題も逃しません！', '{who}、まるをもうひとつ！']) expect(t).toMatch(AL.AGAIN_WORDS);
+    expect(AL.REACT_CORRECT_ME.filter(([t]) => !AL.AGAIN_WORDS.test(t)).length).toBeGreaterThanOrEqual(20);
+    expect(AL.REACT_CORRECT_TOP.filter(([t]) => !AL.AGAIN_WORDS.test(t)).length).toBeGreaterThanOrEqual(14);
+  });
+  // 50回目のプレイテスト：20秒近く迷った正解に「迷わず正解！」、決勝の残り1問で「次の大会で取り返しましょう！」、首位なのに「トップの背中が遠く」
+  it('答えた速さ・残りの問題・順位と食い違う言い回しを使わない', () => {
+    for (const [t] of [...AL.REACT_CORRECT_ME, ...AL.REACT_FASTEST_OTHER]) expect(t).not.toMatch(/迷わず/);
+    for (const [t] of AL.REACT_MISS_ME_LATE) expect(t).not.toMatch(/次の大会/);
+    for (const [t] of AL.REACT_CORRECT_TOP) expect(t).not.toMatch(/トップの背中/);
+  });
   it('予選の最後の問題で決勝圏から落ちたら、点差が大きくても「惜しい」', () => {
     expect(AL.prelimEndScene([400, 380, 360, 330, 290, 200, 150, 100], 6, 4).scene).toBe('out-fell');
     expect(AL.prelimEndScene([400, 380, 360, 330, 290, 200, 150, 100], 6, 6).scene).toBe('out');

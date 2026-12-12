@@ -43,6 +43,31 @@ describe('略語の一覧（問題文の下に出す）', () => {
     expect(abbrNotes(`${mbt.text} / ${mbt.choices.join(' / ')}`, 'terms', false, askedOf({ type: 'choice', ...mbt }), mbt.text)).toEqual([]);
   });
 
+  // 50回目のプレイテスト：まちがいの選択肢の「RACI マトリクス」「LLMOps」に、答える前の注が無かった
+  it('用語の選択肢の一部にだけ出る略語でも、正式名が問題文と重ならなければ答える前に説明する', () => {
+    const raci = { text: 'テスト組織のミッションとゴールを、測定できる形で書いた文書は？', choices: ['テスト戦略', 'RACI マトリクス', 'テストポリシー'], terms: ['テストポリシー'] };
+    expect(abbrNotes(`${raci.text} / ${raci.choices.join(' / ')}`, 'terms', false, askedOf({ type: 'choice', ...raci }), raci.text, 'テストポリシー').map(([a]) => a)).toEqual(['RACI']);
+    const ops = { text: 'LLM をテストプロセスに組み込むためのしくみは？', choices: ['LLMOps', 'ベクトルデータベース', 'テストインフラストラクチャ'], terms: ['テストインフラストラクチャ'] };
+    expect(abbrNotes(`${ops.text} / ${ops.choices.join(' / ')}`, 'terms', false, askedOf({ type: 'choice', ...ops }), ops.text, 'テストインフラストラクチャ').map(([a]) => a)).toEqual(['LLM', 'LLMOps']);
+    // 正解が略語なら、選択肢の略語はそろって伏せる（正式名で答えが分かる。注の有る無しで正解が透けないよう、まちがいの側も伏せる）
+    const cat = { text: '知られている攻撃の手口を集めたカタログは？', choices: ['CVE', 'CAPEC', 'CVSS'], terms: ['CAPEC'] };
+    expect(abbrNotes(`${cat.text} / ${cat.choices.join(' / ')}`, 'terms', false, askedOf({ type: 'choice', ...cat }), cat.text, 'CAPEC')).toEqual([]);
+    // 問題文で聞いている略語（「CWE」の説明は？）は、正解が文でも伏せる
+    const cwe = { text: '「CWE」の説明として正しいのは？', choices: ['公開された脆弱性を一つずつ記録するカタログ', '起きがちな弱点の種類の一覧'], terms: ['CWE'] };
+    expect(abbrNotes(`${cwe.text} / ${cwe.choices.join(' / ')}`, 'terms', false, askedOf({ type: 'choice', ...cwe }), cwe.text, cwe.choices[1])).toEqual([]);
+    // 選択肢の略語を1つでも伏せたら、ほかの選択肢の略語もそろって伏せる（MBT だけ注が無いと、MBT モデルが正解だと分かる）
+    const mix = { text: 'テストケースを導き出すために作る作業成果物は？', choices: ['MBT モデル', 'RACI マトリクス', 'テストチャーター'], terms: ['MBT モデル'] };
+    expect(abbrNotes(`${mix.text} / ${mix.choices.join(' / ')}`, 'terms', false, askedOf({ type: 'choice', ...mix }), mix.text, 'MBT モデル')).toEqual([]);
+  });
+
+  // 50回目のプレイテスト：答えたあとも、TAF・TAA に注が無かった（正式名が別の所に出ているので説明済みと数えていた）
+  it('答えたあとは、正式名がかっこで並んでいなければ、ほかの所に出ていても説明する', () => {
+    expect(abbrNotes('テスト自動化フレームワーク / テストランナーとも呼ばれ、TAFに含まれる', 'terms', true).map(([a]) => a)).toEqual(['TAF']);
+    expect(abbrNotes('テスト自動化フレームワーク（TAF） / TAFに含まれる', 'terms', true)).toEqual([]);
+    // 答える前は、これまでどおり正式名が出ていれば説明しない（正式名が選択肢＝答えになっていることがある）
+    expect(abbrNotes('テスト自動化フレームワーク / TAFに含まれる', 'auto', false)).toEqual([]);
+  });
+
   it('答える前は、正解の選択肢にしか出てこない略語は説明しない（「MC/DC＝改良条件判定カバレッジ」が答えのヒントになっていた）', () => {
     const notes: [string, string][] = [['MC/DC', '改良条件判定カバレッジ'], ['SUT', 'テスト対象システム']];
     const q = { text: 'SUT の判定の中の各条件が、それぞれ単独で判定結果を変えられることを確かめるカバレッジは？', choices: ['MC/DCカバレッジ', 'ステートメントカバレッジ'], answer: 0 };

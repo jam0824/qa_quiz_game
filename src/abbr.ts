@@ -241,12 +241,18 @@ const NOTED: Record<string, string> = {
   ...ABBREVIATIONS,
 };
 
-export function abbrNotes(shown: string, genre: GenreId, answered = false, asked?: readonly string[], text = ''): [string, string][] {
+export function abbrNotes(shown: string, genre: GenreId, answered = false, asked?: readonly string[], text = '', answer?: string): [string, string][] {
   const hideAsked = genre === 'terms' && !answered;
   if (hideAsked && !asked) return [];
   // 文の選択肢（ひらがなを含む）は、略語を言い当てる用語ではない
   const termLike = (asked ?? []).filter(a => !/\p{Script=Hiragana}/u.test(a));
+  // 4択の正解に略語が入っていなければ、まちがいの選択肢そのものの略語（LLMOps・RAG）は答える前に説明してよい。
+  // 正解が略語なら、正式名で答えが分かるので、注の有る無しで透けないよう選択肢の略語はそろって伏せる（50回目のプレイテスト）
+  const answerPlain = answer !== undefined && !Object.keys(NOTED).some(k => new RegExp(`(?<![A-Za-z\\-])${escape(k)}(?![A-Za-z\\-])`).test(answer));
   const hits: { at: number; end: number; abbr: string; full: string }[] = [];
+  /** 選択肢（問う用語）の側にだけ出る略語と、そのどれかを伏せたか */
+  const choiceSide = new Set<string>();
+  let choiceHidden = false;
   for (const [abbr, full] of Object.entries(NOTED)) {
     // 「LLM/SLM」のように斜線で並べた略語も、それぞれ数える（CI/CD のように斜線ごと一覧にあるものは、下で長いほうを残す。33回目）
     const m = new RegExp(`(?<![A-Za-z\\-])${escape(abbr)}(?![A-Za-z\\-])`).exec(shown);
@@ -257,13 +263,31 @@ export function abbrNotes(shown: string, genre: GenreId, answered = false, asked
     const names = [full, ...(ALIASES[abbr] ?? [])];
     if (hideAsked) {
       const has = (s: string) => new RegExp(`(?<![A-Za-z\\-])${escape(abbr)}(?![A-Za-z\\-])`).test(s);
+      const inText = has(text);
       const itself = termLike.some(a => a === abbr || names.some(n => a.includes(n)) || a.includes(`（${abbr}）`) || a.includes(`(${abbr})`));
-      const some = termLike.some(has) && !termLike.every(has) && !has(text);
-      if (itself || some) continue;
+      const some = termLike.some(has) && !termLike.every(has) && !inText;
+      // 問う用語そのものの略語は伏せる。ただし、問題文に無く（「CWE」の説明は？ のように聞いていない）、正解が略語でなく、
+      // 正式名が問題文と重ならなければ、まちがいの選択肢（LLMOps・RAG）を読むための説明になるので出す（50回目のプレイテスト）
+      const hideItself = itself && (inText || !answerPlain || echoes(full, text));
+      // 4択で一部の用語の選択肢にだけ出る略語は、正式名が問題文の言い回しと重なるとき（MBT モデル）だけ伏せる（RACI マトリクスは出す。50回目）。
+      // 組み合わせ・並べ替えでは、左の列の用語はどれも問う用語で、注が右の列と結ぶヒントになるので伏せる
+      const hideSome = some && (answer === undefined || echoes(full, text));
+      if (!inText && (itself || some)) choiceSide.add(abbr);
+      if (hideItself || hideSome) {
+        if (choiceSide.has(abbr)) choiceHidden = true;
+        continue;
+      }
     }
-    if (!names.some(n => rest.includes(n))) hits.push({ at: m.index, end: m.index + abbr.length, abbr, full });
+    // 答えたあとは、正式名がかっこで並べて書いてあるときだけ説明済みと数える（正式名が別の所に出ているだけでは、
+    // TAF とテスト自動化フレームワークが同じものだと分からなかった。50回目のプレイテスト）
+    const explained = answered
+      ? names.some(n => new RegExp(`${escape(n)}\\s*[（(]${escape(abbr)}[）)]|${escape(abbr)}\\s*[（(]${escape(n)}`).test(rest))
+      : names.some(n => rest.includes(n));
+    if (!explained) hits.push({ at: m.index, end: m.index + abbr.length, abbr, full });
   }
+  // 選択肢の略語を1つでも伏せたら、選択肢の側の略語はそろって伏せる（注の無い略語が正解だと分かる。26回目の HiL・SiL・MiL と同じ）
+  const fair = choiceHidden ? hits.filter(h => !choiceSide.has(h.abbr)) : hits;
   // 別の略語の中に入っているもの（CI/CD の中の CI）は外す
-  const kept = hits.filter(h => !hits.some(o => o !== h && o.at <= h.at && h.end <= o.end && o.abbr.length > h.abbr.length));
+  const kept = fair.filter(h => !fair.some(o => o !== h && o.at <= h.at && h.end <= o.end && o.abbr.length > h.abbr.length));
   return kept.sort((a, b) => a.at - b.at).map(x => [x.abbr, x.full]);
 }
