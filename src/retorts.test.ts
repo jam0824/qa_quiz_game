@@ -25,6 +25,11 @@ describe('言い負かす問題のデータ', () => {
     }
   });
 
+  // 52回目のプレイテスト：317×625 で、問題文が52〜72字の表つきの問題は戦場が縮み、答えに要る表の行が枠の外に隠れた
+  it('図のある問題の問題文は45字以内（細い画面で表が全部見える高さを戦場に残す）', () => {
+    for (const q of RETORT_QUESTIONS) if (q.figure) expect(q.text.length, `${q.id}：${q.text}`).toBeLessThanOrEqual(45);
+  });
+
   it('1体に2問以上ある（まちがえたあと、同じ問題を続けて出さないため）', () => {
     for (const [id, r] of Object.entries(RETORTS)) expect(r.questions.length, id).toBeGreaterThanOrEqual(2);
   });
