@@ -7,10 +7,22 @@ import { ALL_QUESTIONS, questionOf } from './pool';
 describe('言い負かす問題のデータ', () => {
   const quests = REGIONS.flatMap(r => r.quests);
 
-  it('草原のふつうの敵4体すべてにあり、どれも地域のクエストの敵', () => {
-    const grass = REGIONS.find(r => r.genre === 'basic')!.quests.map(q => q.id);
-    expect(Object.keys(RETORTS).sort()).toEqual([...grass].sort());
-    for (const id of Object.keys(RETORTS)) expect(quests.some(q => q.id === id), id).toBe(true);
+  it('すべての地域（言の葉の書庫も）のふつうの敵にあり、ボスには無い', () => {
+    expect(Object.keys(RETORTS).sort()).toEqual(quests.map(q => q.id).sort());
+  });
+
+  it('ID は「rt-<敵のID><a・b…>」で、ほかと重ならない', () => {
+    for (const [id, r] of Object.entries(RETORTS)) for (const q of r.questions) expect(q.id, id).toMatch(new RegExp(`^rt-${id}[a-z]$`));
+    expect(new Set(RETORT_QUESTIONS.map(q => q.id)).size).toBe(RETORT_QUESTIONS.length);
+  });
+
+  it('答え方は4択で、図は表3行まで（317×625 で「リベンジ」の札が付いても切れない。51回目）', () => {
+    for (const q of RETORT_QUESTIONS) {
+      expect(q.type, q.id).toBe('choice');
+      if (q.type === 'choice') expect(q.choices.length, q.id).toBe(4);
+      if (q.figure?.kind === 'table') expect(q.figure.rows.length, q.id).toBeLessThanOrEqual(3);
+      if (q.figure?.kind === 'code') expect(q.figure.lines.length, q.id).toBeLessThanOrEqual(4);
+    }
   });
 
   it('1体に2問以上ある（まちがえたあと、同じ問題を続けて出さないため）', () => {
@@ -87,9 +99,9 @@ describe('言い負かす問題を戦いの設定につなぐ（統合テスト�
     expect(proceed(s).current.question.id).toBe('rt-basic-1a');
   });
 
-  it('言い負かす問題の無い敵は、設定を変えない', () => {
+  it('言い負かす問題の無い敵（ボス）は、設定を変えない', () => {
     const c = battleConfigFor('quest', 1, '上級');
-    expect(withRetort('mgmt-1', c, {})).toBe(c);
+    expect(withRetort('basic-boss', c, {})).toBe(c);
   });
 });
 
@@ -109,7 +121,7 @@ describe('言い負かす問題の答えを先に教える問題は、その戦�
   it('全部言い負かした敵・言い負かす問題の無い敵は、順を変えない', () => {
     const done = Object.fromEntries(RETORTS['basic-3'].questions.map((q, i) => [q.id, { n: i, ok: true }]));
     expect(deferNear(qs, 'basic-3', done)).toEqual(qs);
-    expect(deferNear(qs, 'mgmt-1', {})).toEqual(qs);
+    expect(deferNear(qs, 'basic-boss', {})).toEqual(qs);
   });
 
   it('かぶる問題として挙げたIDは、どれも実在する問題', () => {
@@ -122,7 +134,7 @@ describe('かぶる問題は、連続正解の難問としても前へ出さな�
     expect(pendingNear('basic-3', {})).toEqual(RETORTS['basic-3'].near);
     const done = Object.fromEntries(RETORTS['basic-3'].questions.map((q, i) => [q.id, { n: i, ok: true }]));
     expect(pendingNear('basic-3', done)).toEqual([]);
-    expect(pendingNear('mgmt-1', {})).toEqual([]);
+    expect(pendingNear('basic-boss', {})).toEqual([]);
   });
 
   it('戦いに渡すと、難問を前へ出すときにかぶる問題を選ばない（統合テスト）', () => {
