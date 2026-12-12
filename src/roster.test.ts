@@ -95,7 +95,7 @@ describe('ギルド名簿の並べ方', () => {
     });
 
     it('C ランクより上は、もとからいる6人だけ（新しく足した人は D 以下）', () => {
-      expect(OTHERS.filter(o => ['A', 'B', 'C'].includes(o.rank)).map(o => o.name)).toEqual(['りん', 'デシジョン姫', '太田', 'ウサコ', 'リグレ職人', 'きゅん']);
+      expect(OTHERS.filter(o => ['A', 'B', 'C'].includes(o.rank)).map(o => o.name)).toEqual(['りん', 'デシジョン姫', '大田', 'ウサコ', 'リグレ職人', 'きゅん']);
     });
 
     it('名前はかぶらない', () => {
@@ -120,10 +120,10 @@ describe('ギルド名簿の並べ方', () => {
       }
     });
 
-    it('Aの一番上は「りん」、Bに「太田」「ウサコ」、Cに「きゅん」がいる', () => {
+    it('Aの一番上は「りん」、Bに「大田」「ウサコ」、Cに「きゅん」がいる', () => {
       const a = OTHERS.filter(o => o.rank === 'A').sort((x, y) => y.points - x.points);
       expect(a[0].name).toBe('りん');
-      expect(OTHERS.filter(o => o.rank === 'B').map(o => o.name)).toEqual(expect.arrayContaining(['太田', 'ウサコ']));
+      expect(OTHERS.filter(o => o.rank === 'B').map(o => o.name)).toEqual(expect.arrayContaining(['大田', 'ウサコ']));
       expect(OTHERS.filter(o => o.rank === 'C').map(o => o.name)).toContain('きゅん');
     });
   });

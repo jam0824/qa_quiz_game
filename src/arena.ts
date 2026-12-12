@@ -89,7 +89,7 @@ export type Contestant = {
 
 /** 席に出す短い呼び名（スマホの縦持ちでは席が狭く、長い名前は「品質…」のように切れて誰か分からないため） */
 export const SHORT_NAMES: Record<string, string> = {
-  npc_rin: 'りん', npc_decision: '姫', npc_ota: '太田', npc_usako: 'ウサコ', npc_regre: 'リグレ', npc_kyun: 'きゅん', npc_boundary: '境界値',
+  npc_rin: 'りん', npc_decision: '姫', npc_ota: '大田', npc_usako: 'ウサコ', npc_regre: 'リグレ', npc_kyun: 'きゅん', npc_boundary: '境界値',
   npc_explorer: '旅人', npc_nanashi: '名無し', npc_pairwise: 'ペア', npc_sa_ojisan: '静的', npc_ponzu: 'ぽんず', npc_mikan: 'みかん',
   npc_hajimete: 'はじめ', npc_yakin: '夜勤', npc_checklist: 'チェック', npc_logyomi: 'ログ', npc_minarai: '見習い', npc_tenseitate: '転生',
   npc_hiyoko: 'ひよこ', root_basic: 'つもり', root_mgmt: '頭の中', root_design: 'ベース', root_tech: '性能', root_auto: '自動化',
@@ -115,10 +115,10 @@ const root = (id: string, name: string, accuracy: number, speed: number, fav: Ge
 export const CONTESTANTS: Contestant[] = [
   npc('npc_rin', 'りん', 'A', 0.85, 0.31, ['mgmt', 'basic'], 'ギルド随一の実力者！ 静かに全部当ててくるぞ！'),
   npc('npc_decision', 'デシジョン姫', 'A', 0.83, 0.32, ['design'], '判定表の女王！ 条件の組み合わせなら任せなさい！'),
-  npc('npc_ota', '太田', 'B', 0.74, 0.38, ['tech', 'domain'], '現場叩き上げのベテラン！ 非機能はお手のもの！'),
-  npc('npc_usako', 'ウサコ', 'B', 0.72, 0.35, ['agile'], '身軽な斥候！ アジャイルの速さで駆け抜ける！'),
+  npc('npc_ota', '大田', 'B', 0.74, 0.38, ['auto', 'tech'], '「自動化」Tシャツがトレードマーク！ 3回やった作業は、もうスクリプトに！'),
+  npc('npc_usako', 'ウサコ', 'B', 0.72, 0.35, ['agile'], 'スマホ片手に身軽な挑戦者！ アジャイルの速さで駆け抜ける！'),
   npc('npc_regre', 'リグレ職人', 'B', 0.73, 0.4, ['auto'], '回帰テストの職人！ 同じ手は二度と食わない！'),
-  npc('npc_kyun', 'きゅん', 'C', 0.68, 0.4, ['ai'], '元気いっぱいの見習い魔法使い！ AIの問題が大好き！'),
+  npc('npc_kyun', 'きゅん', 'C', 0.68, 0.4, ['ai'], '手帳を抱えたスーツ姿の新人さん！ 元気いっぱい、AIの問題が大好き！'),
   npc('npc_boundary', '境界値マニア', 'D', 0.66, 0.42, ['design'], '境界の手前と向こうを、ものさしで測る男！'),
   npc('npc_explorer', '探索の旅人', 'D', 0.64, 0.4, ['basic', 'agile'], '台本なしで道を切り開く、探索的テストの旅人！'),
   npc('npc_nanashi', '名無しの転生者', 'D', 0.65, 0.38, ['terms'], '名を明かさぬ謎の転生者！ 正体は……？'),
