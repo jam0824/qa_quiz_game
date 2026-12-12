@@ -1595,16 +1595,19 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
   .m-delve-info .m-path { margin-bottom: .1em; }
   .m-delve-info .m-stats { margin: .2em 0; }
   .m-delve-info .m-relics { margin: .2em 0; }
-  .m-relics:not([open]) .m-relic-chip { gap: 0; padding: .1em; font-size: 0; }
-  .m-relics:not([open]) .m-relic-chip img { width: 22px; height: 22px; }
-  .m-relics:not([open]) summary { flex-wrap: nowrap; }
+  .m-relics:not([open]) .m-relic-chip { gap: 0; padding: 1px; font-size: 0; }
+  .m-relics:not([open]) .m-relic-chip img { width: 20px; height: 20px; }
+  /* 6つ並べても「効き目」が行の右へはみ出さないよう、間を詰める（317幅で 11px はみ出していた。48回目のプレイテスト）。
+     遺物は10種類なので、入りきらなければ2行に折り返す */
+  .m-relics:not([open]) summary { gap: .2em; }
   .m-relics[open] .m-relic-chip { display: none; }
   .m-relics summary small { margin-left: auto; white-space: nowrap; }
   .m-delve-info .m-delve-notes { margin: .15em 0; }
   .m-delve-pick .m-door-head { margin: .3em 0 .25em; }
   .m-delve-act .m-delve-note { margin: .3em 0; font-size: .78em; }
   .m-delve-act .m-accept-buttons { gap: .4em .8em; margin-top: 0; }
-  .m-delve-act .m-accept-buttons > .big-button { font-size: .85em; padding-left: .8em; padding-right: .8em; }
+  /* 字は 12px 以上（317幅で 11.05px だった。48回目のプレイテスト） */
+  .m-delve-act .m-accept-buttons > .big-button { font-size: max(12px, .85em); padding-left: .8em; padding-right: .8em; }
   .m-delve-pick .m-door-art { aspect-ratio: auto; height: min(18vh, 9em); }
 }
 /* 行商人の店：預かりの賞金と持ち枠は1行に（窓を縦に詰める） */
@@ -1631,6 +1634,8 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-sell-card img { width: 1.6em; height: 1.6em; object-fit: contain; }
 .m-sell-card b { color: #8a5a10; }
 .m-sell-card:hover { filter: brightness(1.05); }
+/* 売ろうとして1回押したカード（もう一度押すと売る） */
+.m-sell-card.selling { background: #ffe2b0; border-color: #c0621a; box-shadow: 0 0 0 2px #c0621a; }
 .m-sell-card:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
 
 /* 地下迷宮の入口：踏破者の石碑（名簿の転生者と自分の記録。上位5人と、その外なら自分） */
@@ -1733,7 +1738,7 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
   .m-relics summary small { font-size: max(.75em, 12px); }
   .m-delve-note, .m-delve-act .m-delve-note { font-size: max(.78em, 12px); }
   /* 行商人の「売る」：高さ22pxで間3pxだった */
-  .m-shop-sell-list { gap: .5em; }
+  .m-shop-sell-list { gap: max(8px, .5em); }
   .m-sell-card { min-height: 44px; font-size: max(.82em, 12px); }
   /* 名簿：タブが5つになって窓からはみ出し、「奈落」の「地下34階」が2行に折れ、見出しの「カード」がはみ出していた */
   .m-roster-tabs { gap: .15em; }

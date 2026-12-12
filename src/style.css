@@ -364,6 +364,8 @@ button { font: inherit; color: inherit; }
 .tactic:focus-visible { outline: 3px solid #ffcf6b; outline-offset: 2px; }
 .tactic .key { flex: none; display: grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%; background: rgba(0, 0, 0, .35); color: #f6dc8c; font-size: .85em; font-weight: 900; }
 .tactic b { font-size: 1.15em; }
+/* そのまま倒れる作戦の印（48回目のプレイテスト：引き算しないと、正解しても倒れることが分からなかった） */
+.tactic-danger { font-style: normal; font-weight: 900; font-size: max(12px, .8em); color: #fff; background: #b3261e; border-radius: 4px; padding: 0 .4em; }
 .tactic > span:last-child { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: .9em; }
 .tactic small { font-weight: 700; font-size: .85em; color: #e6dcc6; }
 .tactic.t-guard { background: #2c5d9c; }
@@ -667,6 +669,13 @@ button { font: inherit; color: inherit; }
 @media (max-aspect-ratio: 4/5) {
   .hand-toggle { gap: 8px; }
   .hand-toggle button { min-width: 44px; min-height: 44px; }
+  /* 道具のカードの「やめる／使う」と、並べ替えの「↶ 1つ戻す」も、制限時間のなかで押すので 44px 以上・間 8px 以上・字 12px 以上にする
+     （317幅で 69×25・55×25・間 6px、「1つ戻す」63×21・字 9.9px だった。48回目のプレイテスト） */
+  .card-panel-buttons { gap: 8px; }
+  .card-panel-buttons button { min-height: 44px; min-width: 64px; font-size: max(12px, 1em); }
+  .order-picked .undo { min-height: 44px; font-size: max(12px, .85em); }
+  /* 略語の注は 12px 以上（10.1px で読めなかった。48回目のプレイテスト） */
+  .message .window-body p.abbr-note { font-size: max(12px, .78em); }
 }
 .hand-toggle .t-guard { background: #2f5fa8; }
 .hand-toggle .t-normal { background: #4a4f5c; }

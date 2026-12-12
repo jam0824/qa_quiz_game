@@ -108,7 +108,7 @@ export type BattleConfig = {
   /** 誓約：出発前にプレイヤーが自分で足した危険 */
   vows?: VowId[];
   /** 地下迷宮の遺物（その潜りのあいだだけ効く）。assertion は前の階までに正解した数 */
-  relics?: { harness?: boolean; assertion?: number; log?: boolean; lamp?: boolean };
+  relics?: { harness?: boolean; assertion?: number; log?: boolean; lamp?: boolean; mock?: boolean; smoke?: boolean; budget?: boolean };
   /** 地下迷宮のイベント「本番環境の罠」：敵の予告が見えない（そのかわり、その階の賞金が2倍） */
   trap?: boolean;
   /** どの問題も制限時間をこの秒数のばす（地下迷宮のイベント「フレーキーなテスト」を隔離した階） */
@@ -158,10 +158,10 @@ export const BOSS_RULES: Record<BossRule, { tag: string; line: string }> = {
   hidden: { tag: '予告が見えない', line: 'そいつの次の行動は、そいつの頭の中にしか無いの！ 予告が見えないから、作戦は読みで選んでね！' },
   blind: { tag: '次の問題の札が見えない', line: 'そいつの前だと、何を元にするか分からないまま動くことになるよ！ 次の問題の難しさも答え方も見えないまま、作戦を決めなきゃいけないの！' },
   hurry: { tag: '制限時間が6割', line: 'そいつの前だと、何をするにも時間が足りないよ！ 制限時間はいつもの6割だから、急いでね！' },
-  regen: { tag: 'まちがえると回復', line: 'そいつは、まちがえるたびに自動で直ってHPが回復しちゃうよ！ まちがえないのが一番、自信がなければ守ってね！' },
+  regen: { tag: 'まちがえると敵が回復', line: 'そいつは、まちがえるたびに自動で直ってHPが回復しちゃうよ！ まちがえないのが一番、自信がなければ守ってね！' },
   streak: { tag: '2問続けて正解でダメージ', line: 'そいつは1問の正解じゃびくともしないよ！ 2問続けて正解して、やっとダメージが通るの！' },
   liar: { tag: '予告がときどきウソ', line: 'そいつの予告は、ときどきウソなの！ AIの言うことと同じで、うのみにしちゃダメだよ！' },
-  armor: { tag: 'クリティカルでないと半減', line: 'そいつは硬くて、ふつうに答えてもダメージが半分しか通らないよ！ すばやく正解してクリティカルを出そう！' },
+  armor: { tag: 'クリティカルでないと半減', line: 'そいつは硬くて、ふつうに答えてもダメージが半分しか通らないよ！ 制限時間の4割より早く正解すればクリティカルで、全部通るよ！' },
   echo: { tag: 'まちがえた問題をまた聞く', line: 'そいつは、言葉がそろうまで同じことを聞き返してくるよ！ まちがえた問題は少しあとにもう一度出るから、次こそ正解してね！' },
   enrage: { tag: 'HP半分で毎回大振り', line: 'そいつはHPが半分を切ると本気を出して、毎回大振りしてくるよ！ そこからは守りも考えてね！' },
 };
@@ -342,6 +342,8 @@ export type BattleState = {
   solved?: (id: string) => boolean;
   /** 同じ連戦ですでに出した問題（難問として前へ出さない） */
   asked?: readonly string[];
+  /** 難問を前へ出すとき、山の先頭の何問から探すか（迷宮は、近すぎる問題の間を空けて並べた先頭から。省くと山の全体） */
+  rampWindow?: number;
   /** ボスがもう起き上がったか */
   revived: boolean;
   /** 第2形態になったときの答えた数（第2形態でなければ無い）。ルールの順はここから数える */
@@ -427,7 +429,7 @@ const rampDue = (streak: number) => streak > 0 && streak % 3 === 0;
 const RAMP_ORDER: readonly Difficulty[] = ['hard', 'normal'];
 
 /** 難問を選ぶのに使うもの */
-type RampPick = { difficultyOf?: (id: string) => Difficulty; solved?: (id: string) => boolean; asked?: readonly string[] };
+type RampPick = { difficultyOf?: (id: string) => Difficulty; solved?: (id: string) => boolean; asked?: readonly string[]; window?: number };
 
 /**
  * 連続正解が続いていれば、山の中から難しい問題を先頭へ出す。
@@ -435,11 +437,13 @@ type RampPick = { difficultyOf?: (id: string) => Difficulty; solved?: (id: strin
  * 難問の少ない地域で、周回のたびに同じ難問が出て答え合わせになっていたため（15回目のプレイテスト）。
  * ○×と、同じ連戦ですでに出した問題（asked）は選ばない。見つからなければ並びは変えない。ramped は、難しい問題を先に出したか
  */
-function rampUp(queue: Question[], streak: number, { difficultyOf, solved, asked = [] }: RampPick): { queue: Question[]; ramped: boolean } {
+function rampUp(queue: Question[], streak: number, { difficultyOf, solved, asked = [], window }: RampPick): { queue: Question[]; ramped: boolean } {
   if (!difficultyOf || !rampDue(streak)) return { queue, ramped: false };
+  // 迷宮は、近すぎる問題の間を空けて並べた先頭（window 問）からだけ探す（山の奥から前へ出すと、並べた間が崩れ、同じ節の2問が続いた。48回目のプレイテスト）
+  const reach = window ?? queue.length;
   for (const done of [false, true]) {
     for (const d of RAMP_ORDER) {
-      const i = queue.findIndex(q => difficultyOf(q.id) === d && !!solved?.(q.id) === done && !isOxQuestion(q) && !asked.includes(q.id));
+      const i = queue.slice(0, reach).findIndex(q => difficultyOf(q.id) === d && !!solved?.(q.id) === done && !isOxQuestion(q) && !asked.includes(q.id));
       if (i >= 0) return { queue: [queue[i], ...queue.slice(0, i), ...queue.slice(i + 1)], ramped: true };
     }
   }
@@ -464,17 +468,18 @@ function drawNext(pool: Question[], queue: Question[], lastId: string | null, rn
  * solved：前に正解したことのある問題か（難問は、まだ解けていない問題を先に選ぶ）
  * asked：同じ連戦ですでに出した問題（難問として前へ出さない）
  * fixedFirst：1問目は渡した順の先頭をそのまま出し、難問に差し替えない（草原の1周目で、新しい答え方を1問目に出すため）
+ * rampWindow：難問を前へ出すとき、山の先頭の何問から探すか（迷宮。省くと山の全体）
  */
 export function createBattle(
   questions: Question[],
   config: BattleConfig = DEFAULT_CONFIG,
   rng: () => number = Math.random,
-  { keepOrder = false, playerHp, streak = 0, difficultyOf, solved, asked, fixedFirst = false }: { keepOrder?: boolean; playerHp?: number; streak?: number; difficultyOf?: (id: string) => Difficulty; solved?: (id: string) => boolean; asked?: readonly string[]; fixedFirst?: boolean } = {},
+  { keepOrder = false, playerHp, streak = 0, difficultyOf, solved, asked, fixedFirst = false, rampWindow }: { keepOrder?: boolean; playerHp?: number; streak?: number; difficultyOf?: (id: string) => Difficulty; solved?: (id: string) => boolean; asked?: readonly string[]; fixedFirst?: boolean; rampWindow?: number } = {},
 ): BattleState {
   if (questions.length === 0) throw new Error('問題が1問もありません');
   // 誓約「敵が硬い」は、敵の最大HPそのものを増やす（回復・起き上がりの上限も同じ値を使うため）
   if (hasVow(config, 'tough')) config = { ...config, enemyMaxHp: Math.round(config.enemyMaxHp * TOUGH_RATIO) };
-  const pick = fixedFirst ? {} : { difficultyOf, solved, asked };
+  const pick = fixedFirst ? {} : { difficultyOf, solved, asked, window: rampWindow };
   const { question, queue, ramped } = keepOrder ? drawNext(questions, questions, null, rng, streak, pick) : drawNext(questions, [], null, rng, streak, pick);
   return {
     config,
@@ -495,6 +500,7 @@ export function createBattle(
     difficultyOf,
     solved,
     ...(asked?.length ? { asked } : {}),
+    ...(rampWindow ? { rampWindow } : {}),
     revived: false,
     rng,
   };
@@ -556,6 +562,9 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   const critical = elapsedSec <= state.current.timeLimit * c.criticalRatio;
   const deal = state.lastStand && state.tactic === 'attack' ? LAST_STAND_DEAL : tactic.deal;
   let damageToEnemy = Math.floor((c.baseDamage + bonus) * (critical ? c.criticalMultiplier : 1) * deal * intent.deal);
+  // 遺物「スモークテスト」：その戦いの最初の正解は2倍。「エラーバジェット」：HPが半分以下のあいだ1.5倍
+  if (c.relics?.smoke && state.correctCount === 0) damageToEnemy *= SMOKE_DEAL;
+  if (c.relics?.budget && state.playerHp <= c.playerMaxHp / 2) damageToEnemy = Math.floor(damageToEnemy * BUDGET_DEAL);
   // 遺物「アサーション」：手に入れてから正解した数だけ、与えるダメージが増える（上限まで）
   const assertion = assertionBonus(c.relics?.assertion, state.correctCount) ?? 0;
   damageToEnemy += assertion;
@@ -578,13 +587,19 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   const wouldCounter = c.intents && enemyHp > 0 && !revived && !awakened ? damageOf(state, state.tactic, state.current.intent).counter : 0;
   const harnessed = !!c.relics?.harness && state.answeredCount === 0 && wouldCounter > 0;
   const counter = harnessed ? 0 : wouldCounter;
-  // 難問に正解したら、反撃より先に回復する（満タンは超えない）
-  const healed = state.current.ramped ? Math.min(RAMP_HEAL, c.playerMaxHp - state.playerHp) : 0;
+  // 難問に正解したら、反撃より先に回復する（回復したぶんで反撃に耐えられることがある）。
+  // 満タンで切るのは反撃を引いたあと（先に切ると、満タン近くでは正解しても減った。48回目のプレイテスト）
+  const rampHeal = state.current.ramped ? RAMP_HEAL : 0;
   // 第2形態で起き上がるときは、プレイヤーも回復する（難問の回復とは分けて出す）
-  const awakeHeal = awakened ? Math.min(c.phase2!.heal, c.playerMaxHp - state.playerHp - healed) : 0;
-  const hp = state.playerHp + healed + awakeHeal;
-  const { damage: damageToPlayer, heldOn } = holdOn(state, Math.min(counter, hp), hp);
-  const exhausted = counter > 0 && damageToPlayer === hp;
+  const pool = state.playerHp + rampHeal + (awakened ? c.phase2!.heal : 0);
+  const { damage: damageToPlayer, heldOn } = holdOn(state, Math.min(counter, pool), pool);
+  const exhausted = counter > 0 && damageToPlayer === pool;
+  const hpAfter = Math.min(c.playerMaxHp, pool - damageToPlayer);
+  // 実際に回復したぶん（反撃を引いたあとの HP から増えたぶん）。難問の回復を先に数え、残りが起き上がりの回復
+  const gained = Math.max(0, hpAfter - (state.playerHp - damageToPlayer));
+  const healed = Math.min(rampHeal, gained);
+  const awakeHeal = gained - healed;
+  const hp = hpAfter + damageToPlayer;
   return {
     ...state,
     config,
@@ -637,7 +652,8 @@ function damageOf(state: BattleState, tactic: Tactic, intentId: IntentId): { cou
   const heavier = c.phase2?.attackCounter && state.awakenAt !== undefined && tactic === 'attack' ? c.phase2.attackCounter : 1;
   return {
     counter: c.intents ? Math.round(c.enemyAttack * i.counter * t.counter * heavier * takeRate(c)) : 0,
-    miss: Math.round(c.enemyAttack * t.take * i.take * takeRate(c)),
+    // 遺物「モックオブジェクト」：まちがえたときに受けるダメージが2割へる
+    miss: mocked(c, Math.round(c.enemyAttack * t.take * i.take * takeRate(c))),
   };
 }
 
@@ -651,6 +667,28 @@ export function forecast(state: BattleState, tactic: Tactic): { counter: number;
   const d = damageOf(state, tactic, shown);
   // 遺物「テストハーネス」：その戦いの最初の1問は反撃を受けない
   return state.config.relics?.harness && state.answeredCount === 0 ? { ...d, counter: 0 } : d;
+}
+
+/** 遺物「スモークテスト」の、最初の正解の倍率 */
+export const SMOKE_DEAL = 2;
+/** 遺物「エラーバジェット」の、HPが半分以下のあいだの倍率 */
+export const BUDGET_DEAL = 1.5;
+/** 遺物「モックオブジェクト」で、まちがえたときに受けるダメージに掛ける割合 */
+export const MOCK_TAKE = 0.8;
+const mocked = (c: BattleConfig, miss: number) => (c.relics?.mock ? Math.round(miss * MOCK_TAKE) : miss);
+
+/**
+ * その作戦を選ぶと、そのまま倒れる見込みか：正解しても反撃で倒れる（counter）・まちがえると倒れる（miss）。予告が見えなければ null。
+ * 難問の回復は反撃より先なので数に入れる。missSafe は、まちがいを答え直せるとき（リトライ・レビューのお礼）。
+ * 作戦のボタンに印を出す（HP 2 で「守る 反撃 −5」しか無く、正解しても倒れるのに引き算しないと分からなかった。48回目のプレイテスト）
+ */
+export function dangerOf(state: BattleState, tactic: Tactic, missSafe = false): 'counter' | 'miss' | null {
+  const f = forecast(state, tactic);
+  if (!f || state.lastStand) return null;
+  const heal = state.current.ramped ? RAMP_HEAL : 0;
+  if (f.counter > 0 && f.counter >= state.playerHp + heal) return 'counter';
+  if (!missSafe && f.miss >= state.playerHp) return 'miss';
+  return null;
 }
 
 /** 戦いの中で HP を回復する（最大 HP は超えない）。最後のルートコーズで応急手当を使ったとき */
@@ -721,7 +759,7 @@ export function proceed(state: BattleState): BattleState {
 }
 
 function nextQuestion(state: BattleState): BattleState {
-  const { question, queue, ramped } = drawNext(state.pool, state.queue, state.current.question.id, state.rng, state.streak, { difficultyOf: state.difficultyOf, solved: state.solved, asked: state.asked });
+  const { question, queue, ramped } = drawNext(state.pool, state.queue, state.current.question.id, state.rng, state.streak, { difficultyOf: state.difficultyOf, solved: state.solved, asked: state.asked, window: state.rampWindow });
   const p2 = state.config.phase2;
   const phaseRule = p2 && state.awakenAt !== undefined ? p2.rules[(state.answeredCount - state.awakenAt) % p2.rules.length] : undefined;
   const presented = present(question, state.config, state.rng, state.enemyHp, phaseRule);

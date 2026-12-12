@@ -201,14 +201,80 @@ const HARD = [
   'at-m7', 'atlas-m1', 'atlas-m3', 'atlas-m4', 'att-m1', 'att-m4', 'att-m7', 'aut-m6', 'cai-m4', 'cai-m6', 'etm-m10', 'etm-m11', 'fl-77', 'fl-78', 'fl-82', 'fl-84', 'fl-m8', 'game-m2', 'game-m3', 'game-m5', 'genai-m7', 'mbt-m2', 'mbt-m9', 'pt-m2', 'pt-m8', 'pt-m9', 'ta-m2', 'ta-m9', 'ta-m11', 'tae-m5', 'tae-m6', 'tae-m8', 'tm-m1', 'tm-m5', 'tm-m8', 'tta-m1', 'tta-m5', 'tta-m9',
 ];
 
+// 闘技場だけの問題（src/variants）。2026-12-12 に同じやり方（常識だけ→詳しい人の2段）で測った。
+// 測っていなかったころは全部「ふつう」とみなされ、奈落の深い階で、問題文がほぼ答えを言う用語集の問題が「難問」として出ていた（48回目のプレイテスト）
+const ARENA_EASY = [
+  'arena-ex-1', 'arena-ex-2', 'arena-ex-3', 'arena-ex-4', 'arena-ex-8', 'arena-ex-9', 'arena-ex-10',
+  'arena-ex-11', 'arena-ex-12', 'arena-ex-13', 'arena-ex-15', 'arena-ex-16', 'arena-ex-17', 'arena-ex-19',
+  'arena-ex-24', 'arena-ex-101', 'arena-ex-102', 'arena-ex-103', 'arena-ex-104', 'arena-ex-105',
+  'arena-ex-106', 'arena-ex-107', 'arena-ex-108', 'arena-ex-109', 'arena-ex-110', 'arena-ex-111',
+  'arena-ex-201', 'arena-ex-202', 'arena-ex-205', 'arena-ex-208', 'arena-ex-209', 'arena-ex-210',
+  'arena-ex-211', 'arena-ex-212', 'arena-ex-214', 'arena-ex-215', 'arena-ex-216', 'arena-gb-1', 'arena-gb-2',
+  'arena-gc-1', 'arena-gc-2', 'arena-gc-3', 'arena-gc-5', 'arena-gc-7', 'arena-gc-9', 'arena-gc-10',
+  'arena-gd-1', 'arena-gd-2', 'arena-gd-4', 'arena-gd-5', 'arena-gd-6', 'arena-gd-8', 'arena-gd-9',
+  'arena-gd-11', 'arena-gd-13', 'arena-gd-14', 'arena-gd-17', 'arena-gd-18', 'arena-ge-1', 'arena-ge-2',
+  'arena-ge-3', 'arena-ge-4', 'arena-ge-5', 'arena-gl-1', 'arena-gl-2', 'arena-gl-5', 'arena-gl-6',
+  'arena-gl-8', 'arena-gl-9', 'arena-gl-10', 'arena-gl-11', 'arena-gl-12', 'arena-gl-13', 'arena-gl-15',
+  'arena-gl-17', 'arena-gl-19', 'arena-gl-20', 'arena-gm-1', 'arena-gm-4', 'arena-gm-6', 'arena-gm-8',
+  'arena-gm-9', 'arena-gm-11', 'arena-gm-15', 'arena-gm-16', 'arena-gm-18', 'arena-gm-19', 'arena-gm-20',
+  'arena-gm-22', 'arena-gr-1', 'arena-gr-2', 'arena-gr-3', 'arena-gr-4', 'arena-gr-5', 'arena-gr-6',
+  'arena-gr-7', 'arena-gr-8', 'arena-gr-12', 'arena-gr-13', 'arena-gr-14', 'arena-gr-15', 'arena-gr-16',
+  'arena-gr-17', 'arena-gr-18', 'arena-gr-19', 'arena-gr-22', 'arena-gr-23', 'arena-gr-25', 'arena-gs-1',
+  'arena-gs-2', 'arena-gs-3', 'arena-gs-5', 'arena-gs-6', 'arena-gs-9', 'arena-gs-10', 'arena-gs-11',
+  'arena-gs-12', 'arena-gs-15', 'arena-gs-16', 'arena-gs-17', 'arena-gs-18', 'arena-gs-19', 'arena-gs-20',
+  'arena-gt-1', 'arena-gt-2', 'arena-gu-3', 'arena-gu-4', 'arena-gu-5', 'arena-gu-6', 'arena-gu-7',
+  'arena-gu-8', 'arena-gu-12', 'arena-gu-14', 'arena-gu-18', 'arena-gu-20', 'arena-gu-22', 'arena-mp-1',
+  'arena-mp-2', 'arena-mp-4', 'arena-mp-6', 'arena-mp-7', 'arena-mp-9', 'arena-mp-10', 'arena-mp-14',
+  'arena-mp-17', 'arena-mp-18', 'arena-mp-19', 'arena-mp-20', 'arena-mp-21', 'arena-mp-101', 'arena-mp-102',
+  'arena-mp-103', 'arena-mp-104', 'arena-mp-105', 'arena-mp-106', 'arena-mp-107', 'arena-mp-108',
+  'arena-mp-111', 'arena-mp-112', 'arena-mp-115', 'arena-mp-116', 'arena-mp-117', 'arena-mp-120',
+  'arena-om-1', 'arena-om-2', 'arena-om-3', 'arena-om-5', 'arena-om-7', 'arena-om-8', 'arena-om-10',
+  'arena-om-12', 'arena-om-13', 'arena-om-14', 'arena-om-15', 'arena-om-17', 'arena-om-18', 'arena-om-19',
+  'arena-om-20', 'arena-om-22', 'arena-om-23', 'arena-om-24', 'arena-om-101', 'arena-om-102', 'arena-om-103',
+  'arena-om-104', 'arena-om-105', 'arena-om-106', 'arena-om-107', 'arena-om-108', 'arena-om-109',
+  'arena-om-110', 'arena-om-111', 'arena-om-112', 'arena-om-113', 'arena-om-114', 'arena-om-115',
+  'arena-om-117', 'arena-om-118', 'arena-om-121', 'arena-om-122', 'arena-om-123', 'arena-om-124',
+  'arena-om-125', 'arena-om-202', 'arena-om-203', 'arena-om-204', 'arena-om-207', 'arena-om-208',
+  'arena-om-209', 'arena-om-210', 'arena-om-211', 'arena-om-212', 'arena-om-214', 'arena-om-215',
+  'arena-om-217', 'arena-om-218', 'arena-om-219', 'arena-om-220', 'arena-om-221', 'arena-om-223',
+  'arena-om-224', 'arena-om-225', 'arena-om-301', 'arena-om-303', 'arena-om-305', 'arena-om-306',
+  'arena-om-307', 'arena-om-308', 'arena-om-309', 'arena-om-310', 'arena-om-311', 'arena-om-312',
+  'arena-om-316', 'arena-om-319', 'arena-om-320', 'arena-om-321', 'arena-om-322', 'arena-om-323',
+  'arena-om-324', 'arena-om-401', 'arena-om-403', 'arena-om-404', 'arena-om-405', 'arena-om-409',
+  'arena-om-410', 'arena-om-411', 'arena-om-413', 'arena-om-415', 'arena-om-416', 'arena-om-417',
+  'arena-om-418', 'arena-om-420', 'arena-om-421', 'arena-om-422', 'arena-om-424', 'arena-tr-1', 'arena-tr-2',
+  'arena-tr-3', 'arena-tr-4', 'arena-tr-5', 'arena-tr-6', 'arena-tr-7', 'arena-tr-8', 'arena-tr-9',
+  'arena-tr-10', 'arena-tr-11', 'arena-tr-12', 'arena-tr-13', 'arena-tr-14', 'arena-tr-15', 'arena-tr-16',
+  'arena-tr-18', 'arena-tr-19', 'arena-tr-20', 'arena-tr-21', 'arena-tr-22', 'arena-tr-23', 'arena-tr-102',
+  'arena-tr-103', 'arena-tr-104', 'arena-tr-105', 'arena-tr-107', 'arena-tr-111', 'arena-tr-112',
+  'arena-tr-113', 'arena-tr-201', 'arena-tr-203', 'arena-tr-204', 'arena-tr-207', 'arena-tr-208',
+];
+const ARENA_NORMAL = [
+  'arena-gr-20', 'arena-mp-16', 'arena-om-4', 'arena-om-414', 'arena-tr-206',
+];
+const ARENA_HARD = [
+  'arena-ex-6', 'arena-ex-14', 'arena-ex-18', 'arena-ex-112', 'arena-ex-213', 'arena-gd-12', 'arena-gl-4',
+  'arena-gl-16', 'arena-gm-2', 'arena-gm-14', 'arena-gm-23', 'arena-gr-9', 'arena-gr-10', 'arena-gr-21',
+  'arena-gu-11', 'arena-gu-19', 'arena-mp-3', 'arena-mp-5', 'arena-mp-8', 'arena-mp-12', 'arena-mp-109',
+  'arena-mp-110', 'arena-mp-113', 'arena-mp-114', 'arena-mp-118', 'arena-mp-119', 'arena-om-6', 'arena-om-9',
+  'arena-om-11', 'arena-om-16', 'arena-om-21', 'arena-om-116', 'arena-om-119', 'arena-om-120', 'arena-om-201',
+  'arena-om-205', 'arena-om-206', 'arena-om-213', 'arena-om-216', 'arena-om-222', 'arena-om-302',
+  'arena-om-304', 'arena-om-313', 'arena-om-314', 'arena-om-315', 'arena-om-318', 'arena-om-325',
+  'arena-om-402', 'arena-om-406', 'arena-om-407', 'arena-om-408', 'arena-om-412', 'arena-om-425',
+  'arena-tr-24', 'arena-tr-106', 'arena-tr-202',
+];
+
 const TABLE = new Map<string, Difficulty>([
   ...EASY.map(id => [id, 'easy'] as const),
   ...NORMAL.map(id => [id, 'normal'] as const),
   ...HARD.map(id => [id, 'hard'] as const),
+  ...ARENA_EASY.map(id => [id, 'easy'] as const),
+  ...ARENA_NORMAL.map(id => [id, 'normal'] as const),
+  ...ARENA_HARD.map(id => [id, 'hard'] as const),
 ]);
 
 /** 表に入っている問題の id（同じ問題が2つの難しさに入っていないかを確かめる用） */
-export const DIFFICULTY_IDS: readonly string[] = [...EASY, ...NORMAL, ...HARD];
+export const DIFFICULTY_IDS: readonly string[] = [...EASY, ...NORMAL, ...HARD, ...ARENA_EASY, ...ARENA_NORMAL, ...ARENA_HARD];
 /** 難しさを測ってある問題か */
 export const hasDifficulty = (id: string) => TABLE.has(id);
 /** 問題の難しさ。測っていない問題（あとから足した問題など）は「ふつう」とみなす */

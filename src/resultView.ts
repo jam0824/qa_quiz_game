@@ -134,7 +134,9 @@ export function result(out: Fought, o: ResultOpts) {
   const stats: Stat[] = [
     ...(o.stats ?? [
       ['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'],
-      ['最大連続正解', String(out.state.maxStreak), 'flame'],
+      // 連続正解は前の戦いから続けて数えるので、この戦いの正解数より大きいことがある。そのときは前から続いていると見出しで分ける
+      // （「正解数 6 / 8」で「最大連続正解 15」と出て、数がおかしく見えた。48回目のプレイテスト）
+      [out.state.maxStreak > out.state.correctCount ? '連続正解（前の戦いから）' : '最大連続正解', String(out.state.maxStreak), 'flame'],
       ['獲得した貢献度', `+ ${out.points}`, 'merit'],
       ...(out.won && !out.state.config.exam ? [['残りHP', `${o.hp ?? out.state.playerHp} / ${o.maxHp ?? out.state.config.playerMaxHp}`, 'heart'] as const] : []),
       ...(o.more ?? []),

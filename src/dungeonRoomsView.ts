@@ -177,7 +177,8 @@ const MERCHANT_HELLO = [
   'おう、よう来たのう！ わしはベンダじゃ。お代は、おぬしの預かりの賞金からもらうぞ。',
   'がっはっは、客とは珍しい！ 稼ぎは酒代じゃ、たんと買っていってくれい。',
 ];
-function shopRoom(d: Delve, said = pick(MERCHANT_HELLO)) {
+/** selling：売ろうとして1回押したカード（もう一度押すと売る） */
+function shopRoom(d: Delve, said = pick(MERCHANT_HELLO), selling?: number) {
   const shop = d.shop ?? { items: [], sold: [] };
   const full = save.items.length >= save.slots;
   const handlers: Handlers = {
@@ -209,9 +210,16 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO)) {
     };
     rows.push(`<div class="m-dshop-row relic${sold ? ' sold' : ''}"><img src="${asset(RELICS[r].image)}" alt=""><span><b>遺物：${RELICS[r].name}</b><small>${RELICS[r].effect}</small></span>${btn('relic', sold ? '売り切れ' : `${gold(SHOP_RELIC_PRICE)}`, 'm-tool-btn', sold || d.money < SHOP_RELIC_PRICE ? 'disabled' : '')}</div>`);
   }
-  // 持っている道具のカードを売れる（預かりの賞金に入るので、倒れるとなくなる）。持ち枠が埋まって買えないときも、売れば空く
+  // 持っている道具のカードを売れる（預かりの賞金に入るので、倒れるとなくなる）。持ち枠が埋まって買えないときも、売れば空く。
+  // 1回目の押しで「もう一度押すと売る」にし、2回目で売る（1回押すと確かめなしで売れ、元に戻せなかった。47・48回目のプレイテスト）
   save.items.forEach((id, i) => {
     handlers[`sell${i}`] = () => {
+      if (selling !== i) {
+        // 続けて押した2回目で、見ないまま売らないよう、少し押しを止める
+        holdClicks(act => act.startsWith('sell'));
+        shopRoom(d, `${ITEMS[id].name}を売るのか？ もう一度押せば ${gold(SHOP_SELL_PRICE)} で引き取ろう。`, i);
+        return;
+      }
       const got = sellShopItem(save, d, i);
       if (!got) return;
       persist(got.save);
@@ -221,7 +229,7 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO)) {
     };
   });
   const sells = save.items.length
-    ? `<div class="m-shop-sell"><div class="m-shop-sell-list"><span class="m-shop-sell-head">カードを売る<small>1枚 ${gold(SHOP_SELL_PRICE)}・預かりの賞金に入る${full ? '。持ち枠が埋まっていて買えないので、売ると空く' : ''}</small></span>${save.items.map((id, i) => `<button class="m-sell-card" data-act="sell${i}" title="${ITEMS[id].effect}"><img src="${asset(ITEMS[id].image)}" alt=""><span>${ITEMS[id].name}</span><b>+${gold(SHOP_SELL_PRICE)}</b></button>`).join('')}</div></div>`
+    ? `<div class="m-shop-sell"><div class="m-shop-sell-list"><span class="m-shop-sell-head">カードを売る<small>1枚 ${gold(SHOP_SELL_PRICE)}・預かりの賞金に入る${full ? '。持ち枠が埋まっていて買えないので、売ると空く' : ''}</small></span>${save.items.map((id, i) => `<button class="m-sell-card${selling === i ? ' selling' : ''}" data-act="sell${i}" title="${ITEMS[id].effect}"><img src="${asset(ITEMS[id].image)}" alt=""><span>${ITEMS[id].name}</span><b>${selling === i ? `もう一度押すと売る（+${gold(SHOP_SELL_PRICE)}）` : `+${gold(SHOP_SELL_PRICE)}`}</b></button>`).join('')}</div></div>`
     : '';
   render('shop-dungeon', `
     ${dimBg(placeBg(d))}

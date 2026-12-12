@@ -1,5 +1,5 @@
 // 戦闘の画面。runBattle で始め、決着がつくと結果を返す
-import { assertionBonus, createBattle, forecast, healPlayer, answerQuestion, timeoutQuestion, proceed, calcRewards, isOxQuestion, isCorrect, cutChoices, chooseTactic, hidesPreview, BOSS_RULES, VOWS, INTENTS, TACTICS, TACTIC_IDS, LAST_STAND_DEAL, RAMP_HEAL, LOG_EXTRA_SECONDS, canLastStand, useLastStand, partialResponse, multiHits, snapshotBattle, restoreBattle, type Tactic, type Figure, type BattleConfig, type BattleState, type BossRule, type PresentedQuestion, type Response } from './battle';
+import { assertionBonus, createBattle, forecast, dangerOf, healPlayer, answerQuestion, timeoutQuestion, proceed, calcRewards, isOxQuestion, isCorrect, cutChoices, chooseTactic, hidesPreview, BOSS_RULES, VOWS, INTENTS, TACTICS, TACTIC_IDS, LAST_STAND_DEAL, RAMP_HEAL, LOG_EXTRA_SECONDS, canLastStand, useLastStand, partialResponse, multiHits, snapshotBattle, restoreBattle, type Tactic, type Figure, type BattleConfig, type BattleState, type BossRule, type PresentedQuestion, type Response } from './battle';
 import type { GenreId, QuizQuestion } from './questions';
 import { ITEMS, FIRST_AID_HP, usableInBattle, type ItemId } from './items';
 import { RELICS, type RelicId } from './dungeon';
@@ -90,6 +90,8 @@ export type BattleOptions = {
   coach?: { due: (scene: CoachScene) => CoachId[]; learn: (ids: CoachId[]) => void };
   /** 最初の一巡は渡した順に出す（まだ答えていない問題を先に並べて渡すとき） */
   inOrder?: boolean;
+  /** 難問を前へ出すとき、並べた山の先頭の何問から探すか（迷宮：近すぎる問題の間を空けて並べた先頭から） */
+  rampWindow?: number;
   /** 流す曲。省略すると戦闘の種類で決める（地下迷宮の階など、種類だけで決まらないときに渡す） */
   music?: MusicId;
   /** 派手な演出を出すか（プレイテストで ?fx=off にしたときは短くする）。省略すると出す */
@@ -608,7 +610,7 @@ function dropFormHint() {
 function askTactic(): Promise<Tactic | null> {
   answersEl.className = 'window answers tactics';
   answersEl.innerHTML = `<p class="tactic-head">作戦を選ぶ</p>${intentDetail()}` + TACTIC_IDS.map((id, i) =>
-    `<button class="tactic t-${id}" data-tactic="${id}"><span class="key">${i + 1}</span><span><b>${TACTICS[id].name}</b><small>${tacticNote(id)}</small></span></button>`).join('');
+    `<button class="tactic t-${id}" data-tactic="${id}"><span class="key">${i + 1}</span><span><b>${TACTICS[id].name}</b><small>${tacticNote(id)}</small>${tacticDanger(id)}</span></button>`).join('');
   return new Promise(resolve => {
     tacticPick = t => {
       tacticPick = null;
@@ -645,6 +647,12 @@ async function coachAt(scenes: CoachScene[]) {
 }
 
 /** 作戦のボタンの説明。背水を使ったら、守る・攻めるはその1問だけの効き目に書き換える */
+/** そのまま倒れる作戦の印（正解しても力尽きる・まちがえると倒れる。正解した反撃で尽きたときは「力尽きて帰還」で、預かりの賞金は持ち帰れるので言い分ける）。リトライ・レビューのお礼があれば、まちがいでは倒れない */
+function tacticDanger(id: Tactic): string {
+  const d = state ? dangerOf(state, id, retryArmed || reviewArmed) : null;
+  return d ? `<em class="tactic-danger">${d === 'counter' ? '正解しても力尽きる' : 'まちがえると倒れる'}</em>` : '';
+}
+
 function tacticNote(id: Tactic): string {
   // 予告が見えていれば、受けるダメージを数字で出す（38回目のプレイテストで、「反撃4倍」の言葉だけでは、攻めて正解して80受けることが読めなかった）
   const f = state && !state.lastStand ? forecast(state, id) : null;
@@ -944,6 +952,7 @@ function playItem(index: number) {
     // 作戦のボタンの説明を、背水の効き目に書き換える
     answersEl.querySelectorAll<HTMLElement>('[data-tactic]').forEach(b => {
       b.querySelector('small')!.textContent = tacticNote(b.dataset.tactic as Tactic);
+      b.querySelector('.tactic-danger')?.remove();
     });
   }
   renderHand();
@@ -1930,7 +1939,7 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
     if (o.resume) answers = [...o.resume.answers];
     state = createBattle(o.questions, o.config, Math.random, {
       keepOrder: o.inOrder, playerHp: o.resume?.state.playerHp ?? o.startHp, streak: o.resume?.state.streak ?? o.streak,
-      difficultyOf: ramp ? difficulty : undefined, solved: o.solved, asked: o.asked, fixedFirst: o.fixedFirst,
+      difficultyOf: ramp ? difficulty : undefined, solved: o.solved, asked: o.asked, fixedFirst: o.fixedFirst, rampWindow: o.rampWindow,
     });
   }
   checkpoint();

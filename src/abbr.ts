@@ -1,6 +1,7 @@
 // 略語の一覧：問題や解説に、説明の無い略語（TAS・SUT など）が出たら、問題文の下に正式名を小さく出す。
 // 1問ずつ問題文に正式名を書き足すと字数の上限を超える問題が多いので、画面のほうでまとめて補う
 import type { GenreId } from './questions';
+import { MEANINGS } from './meanings';
 
 /**
  * 略語と正式名（日本語版シラバスの訳。シラバスごとに訳が違うものは、いちばん多い言い方）。
@@ -228,13 +229,22 @@ export function askedOf(q: { type: string; terms?: readonly string[]; choices?: 
  * - 正式名がすでに出ているときは出さない（括弧で説明済みか、正式名が選択肢＝答えになっている）
  * - 英語の語の一部や、長い略語の一部（gTAA の TAA、CI/CD の CI、CT-TA の TA）は数えない
  */
+/**
+ * 注に出す略語：一覧の略語と、用語の辞書にある略語（英大文字2つ以上の語。AUC・RACI・IDEAL など）。辞書の略語は、辞書の意味を注に出す。
+ * 辞書の意味は問題文の中で触ったときしか出ず、選択肢にだけある略語は答える前に読めなかった（48回目のプレイテスト）
+ */
+const NOTED: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(MEANINGS).filter(([k]) => /^[A-Za-z][A-Za-z0-9\-/]*$/.test(k) && (k.match(/[A-Z]/g)?.length ?? 0) >= 2)),
+  ...ABBREVIATIONS,
+};
+
 export function abbrNotes(shown: string, genre: GenreId, answered = false, asked?: readonly string[], text = ''): [string, string][] {
   const hideAsked = genre === 'terms' && !answered;
   if (hideAsked && !asked) return [];
   // 文の選択肢（ひらがなを含む）は、略語を言い当てる用語ではない
   const termLike = (asked ?? []).filter(a => !/\p{Script=Hiragana}/u.test(a));
   const hits: { at: number; end: number; abbr: string; full: string }[] = [];
-  for (const [abbr, full] of Object.entries(ABBREVIATIONS)) {
+  for (const [abbr, full] of Object.entries(NOTED)) {
     // 「LLM/SLM」のように斜線で並べた略語も、それぞれ数える（CI/CD のように斜線ごと一覧にあるものは、下で長いほうを残す。33回目）
     const m = new RegExp(`(?<![A-Za-z\\-])${escape(abbr)}(?![A-Za-z\\-])`).exec(shown);
     if (!m) continue;

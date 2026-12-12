@@ -1,4 +1,4 @@
-// お宝一覧（コレクション119枚）・アイテム一覧（道具のカード）・敵一覧・音の一覧を docs に HTML で書き出す
+// お宝一覧（コレクション119枚）・アイテム一覧（道具のカードと地下迷宮の遺物）・敵一覧・音の一覧を docs に HTML で書き出す
 // 作り直すとき: npm run docs:lists（カードや道具や音のデータを変えたら流す）
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -6,7 +6,7 @@ import { CARDS } from '../src/cards';
 import { REGIONS, FINAL_BOSS, FINAL_PHASE2, battleConfigFor } from '../src/content';
 import { defeatBounty } from '../src/wanted';
 import { SPECIALS, regionHint } from '../src/unlock';
-import { DUNGEON_FLOORS, DUNGEON_LORD, floorConfig } from '../src/dungeon';
+import { DUNGEON_FLOORS, DUNGEON_LORD, floorConfig, RELICS, RELIC_IDS, ELITE_RELICS, ELITE_SPARE_HP, SHOP_RELIC_PRICE, PREPS } from '../src/dungeon';
 import { ALL_QUESTIONS } from '../src/pool';
 import { ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, slotPrice, SLOTS, SELL_PRICE } from '../src/items';
 import { BOSS_RULES, INTENTS, TACTICS, TACTIC_IDS, type BossRule, type IntentId } from '../src/battle';
@@ -142,7 +142,7 @@ const total = ITEM_IDS.reduce((n, id) => n + ITEMS[id].weight, 0);
 const TIMING: Record<string, string> = { battle: '戦闘中', between: '連戦で敵を倒したあと', home: '連戦の途中で帰るとき', passive: '持っているだけ' };
 const prices = Array.from({ length: SLOTS.max - SLOTS.start }, (_, i) => gold(slotPrice(SLOTS.start + i)!)).join(' → ');
 const items = page('アイテム一覧', 'items', '', `
-  <p>コードのデータ（src/items.ts）から書き出した一覧。数字はどれも仮。道具のカードは、コレクションのカード（お宝）とは別のもので、使うとなくなる。</p>
+  <p>コードのデータ（src/items.ts・src/dungeon.ts）から書き出した一覧。数字はどれも仮。道具のカードは、コレクションのカード（お宝）とは別のもので、使うとなくなる。</p>
   <h2>道具のカード</h2><p>束1つから${PACK.size}枚出る。出やすさは下の割合</p>
   <table class="items"><thead><tr><th>絵</th><th>名前</th><th>使う場面</th><th>効き目</th><th>出やすさ</th></tr></thead><tbody>
   ${ITEM_IDS.map(id => `<tr><td class="pic">${img(ITEMS[id].image)}</td><td class="name"><b>${ITEMS[id].name}</b></td><td>${TIMING[ITEMS[id].timing]}</td><td>${esc(ITEMS[id].effect)}</td><td>${Math.round((ITEMS[id].weight / total) * 100)}%<br><small>重み ${ITEMS[id].weight}</small></td></tr>`).join('')}
@@ -156,6 +156,16 @@ const items = page('アイテム一覧', 'items', '', `
     <li>束を開けたら、出たカードを持ち枠へドラッグして入れる。捨てる枠へ入れたカードと、入れずに残したカードは1枚 賞金${gold(SELL_PRICE)}で売る（持ち物の画面からも売れる）</li>
     <li>昇格試験と適性検査では使えない。使ったカードは、その戦いに負けても戻らない</li>
     <li>応急手当の回復量は ${FIRST_AID_HP}</li>
+  </ul>
+  <h2>地下迷宮の遺物（${RELIC_IDS.length}種類）</h2><p>忘れられた地下迷宮と奈落の大迷宮で手に入る。その潜りのあいだだけ効き、地上へは持ち帰れない。同じ遺物は2つ持てない</p>
+  <table class="items"><thead><tr><th>絵</th><th>名前</th><th>効き目</th></tr></thead><tbody>
+  ${RELIC_IDS.map(id => `<tr><td class="pic">${img(RELICS[id].image)}</td><td class="name"><b>${RELICS[id].name}</b></td><td>${esc(RELICS[id].effect)}</td></tr>`).join('')}
+  </tbody></table>
+  <ul class="plain">
+    <li>強敵を倒すと、まだ持っていない遺物から${ELITE_RELICS}つ並び、1つ選ぶ。全部持っていたら、かわりに HP +${ELITE_SPARE_HP}（最大HPまで）</li>
+    <li>宝箱：鍵の問題に正解すると、まだ持っていない遺物が1つ入っている（選べない）</li>
+    <li>行商人：遺物が1つ並ぶことがある（預かりの賞金${gold(SHOP_RELIC_PRICE)}）</li>
+    <li>入口の準備「${PREPS.relic.name}」（ギルドの所持金${gold(PREPS.relic.price)}）：出発のときに3つから1つ選ぶ</li>
   </ul>
   <h2>道具のカードではない買い物</h2>
   <table><thead><tr><th>名前</th><th>値段</th><th>効き目</th></tr></thead><tbody>

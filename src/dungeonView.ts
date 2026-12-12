@@ -6,7 +6,7 @@ import { REGIONS, DUNGEON_PLACE, ABYSS_PLACE, delvePlace } from './content';
 import { ALL_QUESTIONS } from './pool';
 import { ARENA_ONLY_QUESTIONS } from './variants';
 import { countAnswers } from './progress';
-import { delveQuestions, eliteSpare, ELITE_SPARE_HP, abyssOpen, isLordFloor, lordOf, lastFloor, LORD_EVERY, ABYSS_FLOORS, pauseAbyss, resumeAbyss, leavePause, clearTitles, HEAL_REWARD, winFloor, rewardOptions, takeReward, noteDepth, bankDelve, ROOMS, RELICS, DEBT_HP, HAMMER_HP, HAMMER_MAX_HP, LORD_REST, roomConfig, restBeforeLord, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, hammerFrom, delvePayout, ELITE_RELICS, PREPS, PREP_IDS, VOW_STAKE, gateCost, prepareDelve, doorsFor, noteClear, FLAKY_SECONDS, rewardMoney, type Delve, type Reward, type Room, type RelicId, type PrepId, hasRelic } from './dungeon';
+import { delveQuestions, SPACE_GAP, eliteSpare, ELITE_SPARE_HP, abyssOpen, isLordFloor, lordOf, lastFloor, LORD_EVERY, ABYSS_FLOORS, pauseAbyss, resumeAbyss, leavePause, clearTitles, HEAL_REWARD, winFloor, rewardOptions, takeReward, noteDepth, bankDelve, ROOMS, RELICS, DEBT_HP, HAMMER_HP, HAMMER_MAX_HP, LORD_REST, roomConfig, restBeforeLord, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, hammerFrom, delvePayout, ELITE_RELICS, PREPS, PREP_IDS, VOW_STAKE, gateCost, prepareDelve, doorsFor, noteClear, FLAKY_SECONDS, rewardMoney, type Delve, type Reward, type Room, type RelicId, type PrepId, hasRelic } from './dungeon';
 import { storeJourney, clearJourney, type BattleSave } from './journey';
 import { ITEMS, FIRST_AID_HP, useItem } from './items';
 import { seeNotes, unseenNotes } from './lessons';
@@ -54,7 +54,7 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
   const before = save;
   const out = await fight({
     resume: resume?.battle, onCheckpoint: battle => storeJourney({ kind: 'dungeon', step: 'battle', delve: d, enemy: q.id, battle }),
-    kind: lord ? 'boss' : 'quest', questions: delveQuestions(d, fresh(pool), fresh(arenaOnly)), inOrder: true, config: roomConfig(d),
+    kind: lord ? 'boss' : 'quest', questions: delveQuestions(d, fresh(pool), fresh(arenaOnly)), inOrder: true, rampWindow: SPACE_GAP, config: roomConfig(d),
     enemy: lord ? boss.name : elite ? `強敵 ${q.enemy}` : q.enemy, taunts: lord ? boss.taunts : q.taunts,
     art: lord ? boss.art : q.id, tint: lord || elite ? BOSS_GLOW : undefined, music: battleMusic(lord || elite ? 'boss' : 'quest', true),
     // 降りるほど暗くする
@@ -487,7 +487,8 @@ function delveNotes(d: Delve): string {
     ...(d.next?.pair ? ['ペアテストの仲間：次に戦う階で、選択肢を1つ消してくれる'] : []),
     ...(d.next?.review ? ['レビューのお礼：次に戦う階で、最初のまちがいを1回だけダメージなしで答え直せる'] : []),
     ...(d.next?.flaky ? [`フレーキーなテストを隔離：次に戦う階は、どの問題も制限時間+${FLAKY_SECONDS}秒（その階の賞金は半分）`] : []),
-    ...(d.relics?.includes('hammer') ? [`リファクタリングの槌：最大HP ${hammerFrom(d)} → ${delveMaxHp(d)}（${delveMaxHp(d) >= HAMMER_MAX_HP ? 'ここが上限' : `階を突破するたびに+${HAMMER_HP}`}）`] : []),
+    // 手に入れた直後（まだ増えていない）は「100 → 100」と出て効いていないように見えたので、矢印を出さない（48回目のプレイテスト）
+    ...(d.relics?.includes('hammer') ? [`リファクタリングの槌：最大HP ${d.hammered ? `${hammerFrom(d)} → ` : ''}${delveMaxHp(d)}（${delveMaxHp(d) >= HAMMER_MAX_HP ? 'ここが上限' : `階を突破するたびに+${HAMMER_HP}`}）`] : []),
     ...(vowed.length ? [`誓約 ${vowed.map(v => VOWS[v].short).join('・')}：どの階にも効く。賭け金 ${gold(d.stake ?? 0)} は、踏破すれば倍で返る`] : []),
     ...(d.debt ? [`技術的負債 ${d.debt}：この先の敵のHPが${Math.round(DEBT_HP * d.debt * 100)}%多い。借りた ${gold(d.borrowed ?? 0)} は、帰るときに預かりの賞金から返す`] : []),
   ];
@@ -545,7 +546,7 @@ export function delveBetween(d: Delve, line: GoddessLine) {
           ? `<div class="m-delve-pick"><p class="m-note m-lord-rest">${d.abyss ? '主' : '迷宮の主'}の手前の休憩所で、ひと息ついた（HP +${LORD_REST}。最大HPまで）</p>${sectionPath(here, '次の相手')}</div>`
           : `<div class="m-delve-pick"><p class="m-door-head">地下${here.floor}階：進む扉を選ぶ</p><div class="m-doors">${doors.map(door).join('')}</div>${here.ahead ? `<p class="m-ahead">迷宮の地図：地下${here.floor + 1}階の扉は ${here.ahead.map(r => `<b>${ROOMS[r].name}</b>`).join('・')}</p>` : ''}</div>`}
         <div class="m-delve-act">
-          <p class="m-note m-delve-note">${fresh.includes('delve-risk') ? '倒れると預かりの賞金はなくなる。帰れば受け取れる（次はまた地下1階から）' : '倒れると預かりの賞金を失う'}</p>
+          <p class="m-note m-delve-note">${fresh.includes('delve-risk') ? '倒れると預かりの賞金はなくなる（正解して力尽きたときは持ち帰れる）。帰れば受け取れる（次はまた地下1階から）' : '倒れると預かりの賞金を失う（正解して力尽きたら持ち帰れる）'}</p>
           <div class="m-accept-buttons">${canAid ? btn('aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, 'm-tool-btn') : ''}${canPause ? btn('pause', '中断してギルドへ', 'big-button pause') : ''}${btn('home', '地上へ帰る', 'big-button sub')}${lordNext ? btn('down', d.abyss ? '主に挑む' : '迷宮の主に挑む', 'big-button', 'data-focus') : ''}</div>
         </div>
       </div>
@@ -554,7 +555,8 @@ export function delveBetween(d: Delve, line: GoddessLine) {
     aid: () => {
       persist(useItem(save, 'firstaid'));
       const hp = Math.min(max, here.hp + FIRST_AID_HP);
-      delveBetween({ ...here, hp }, line);
+      // 台詞も、使ったあとの HP を言うものにする（前の台詞のまま「HPは 64」と古い数字を言っていた。48回目のプレイテスト）
+      delveBetween({ ...here, hp }, dline('aidHeal', DL.REWARD_HEALED)(hp));
       void healPop(here.hp, hp);
     },
     // 中断：続きは地図の入口から。石碑の記録が塗りかわっていたら、ここで知らせ、次の知らせはここからの差で出す

@@ -29,6 +29,7 @@ import {
   restoreBattle,
   DEFAULT_CONFIG,
   forecast,
+  dangerOf,
   healPlayer,
   type IntentId,
   type BattleConfig,
@@ -1282,6 +1283,18 @@ describe('難問に正解すると、HPが少し回復する（連続正解の�
     expect(r.lastResult!.healed).toBe(RAMP_HEAL);
     expect(r.playerHp).toBe(5 + RAMP_HEAL - r.lastResult!.damageToPlayer);
   });
+
+  // 48回目のプレイテスト：155/155 で守るに正解して 147/155 になり、「HP+10」も出なかった（回復を満タンで切ってから反撃を引いていた）
+  it('満タン近くでも、反撃のぶんは回復で埋める（回復を満タンで切るのは、反撃を引いたあと）', () => {
+    const full = answerCorrectly(withIntent(ramped(config.playerMaxHp, { intents: true, enemyAttack: 12 }), 'heavy'));
+    const counter = full.lastResult!.damageToPlayer;
+    expect(counter).toBeGreaterThan(0);
+    expect(counter).toBeLessThan(RAMP_HEAL);
+    expect(full.playerHp).toBe(config.playerMaxHp);
+    expect(full.lastResult!.healed).toBe(counter);
+    const near = answerCorrectly(withIntent(ramped(config.playerMaxHp - 3, { intents: true, enemyAttack: 12 }), 'heavy'));
+    expect(near.playerHp).toBe(Math.min(config.playerMaxHp, config.playerMaxHp - 3 + RAMP_HEAL - counter));
+  });
 });
 
 describe('地下迷宮の遺物と、本番環境の罠（戦闘の側の効き目）', () => {
@@ -1384,5 +1397,74 @@ describe('誓約とボスのルールの重なり', () => {
     expect(bitingVows(['dark', 'blind', 'quick'], 'revive')).toEqual(['dark', 'blind', 'quick']);
     expect(bitingVows(['dark'])).toEqual(['dark']);
     expect(bitingVows(undefined, 'hidden')).toEqual([]);
+  });
+});
+
+// 48回目のプレイテスト：HP 2 で「守る 反撃 −5」しか無く、正解しても倒れるのに印が無かった。HP 47 で「ミス −62」も引き算が要った
+describe('作戦の、そのまま倒れる見込み（作戦のボタンに印を出す）', () => {
+  const fight = () => withIntent(start([choiceQ('1'), choiceQ('2')], { enemyMaxHp: 999, intents: true, enemyAttack: 20 }), 'heavy');
+
+  it('正解しても反撃で倒れるなら counter、まちがえると倒れるなら miss、どちらでもなければ null', () => {
+    const s = fight();
+    const f = forecast(s, 'attack')!;
+    expect(dangerOf({ ...s, playerHp: f.counter }, 'attack')).toBe('counter');
+    expect(dangerOf({ ...s, playerHp: f.miss }, 'attack')).toBe('miss');
+    expect(dangerOf({ ...s, playerHp: f.miss + 1 }, 'attack')).toBeNull();
+  });
+
+  it('まちがいを答え直せるとき（リトライ・レビューのお礼）は、ミスでは倒れないので印を出さない', () => {
+    const s = fight();
+    const f = forecast(s, 'attack')!;
+    expect(dangerOf({ ...s, playerHp: f.miss }, 'attack', true)).toBeNull();
+  });
+
+  it('予告が見えないときは出さない', () => {
+    const s = withIntent({ ...fight(), playerHp: 1 }, 'heavy', 'unknown');
+    expect(dangerOf(s, 'attack')).toBeNull();
+  });
+});
+
+// 48回目のプレイテスト：迷宮で、間を空けて並べた問題の山から、難問を山の奥から前へ出していて、同じ節の2問が続いた
+describe('難問を前へ出すのは、並べた山の先頭 rampWindow 問の中から', () => {
+  const difficultyOf = (id: string): Difficulty => (id.startsWith('h') ? 'hard' : 'easy');
+  const qs = ['e1', 'e2', 'e3', 'e4', 'h5'].map(id => choiceQ(id));
+
+  it('rampWindow の外の難問は前へ出さない', () => {
+    const s = createBattle(qs, { ...config, enemyMaxHp: 999 }, fixedRng(), { keepOrder: true, difficultyOf, streak: 3, rampWindow: 3 });
+    expect(s.current.question.id).toBe('e1');
+    expect(s.current.ramped).toBeFalsy();
+  });
+
+  it('rampWindow の中の難問は前へ出す。rampWindow を渡さなければ山の全体から', () => {
+    const near = createBattle(qs, { ...config, enemyMaxHp: 999 }, fixedRng(), { keepOrder: true, difficultyOf, streak: 3, rampWindow: 5 });
+    expect(near.current.question.id).toBe('h5');
+    const all = createBattle(qs, { ...config, enemyMaxHp: 999 }, fixedRng(), { keepOrder: true, difficultyOf, streak: 3 });
+    expect(all.current.question.id).toBe('h5');
+  });
+});
+
+// 48回目のプレイテスト：遺物が6つしかなく29階でそろい、後半20階は選ぶものが無かったので4つ足した
+describe('新しい遺物（モックオブジェクト・スモークテスト・エラーバジェット）の、戦いの側の効き目', () => {
+  const qs = () => [choiceQ('1'), choiceQ('2'), choiceQ('3')];
+  const fight = (over: Partial<BattleConfig> = {}) => start(qs(), { enemyMaxHp: 999, comboBonus: 0, intents: true, ...over });
+
+  it('モックオブジェクト：まちがえたときに受けるダメージが2割へる', () => {
+    const plain = answerWrongly(withIntent(fight(), 'heavy')).lastResult!.damageToPlayer;
+    const mocked = answerWrongly(withIntent(fight({ relics: { mock: true } }), 'heavy')).lastResult!.damageToPlayer;
+    expect(mocked).toBe(Math.round(plain * 0.8));
+    expect(forecast(withIntent(fight({ relics: { mock: true } }), 'heavy'), 'normal')!.miss).toBe(mocked);
+  });
+
+  it('スモークテスト：その戦いの最初の正解だけ、与えるダメージが2倍', () => {
+    const plain = answerCorrectly(fight()).lastResult!.damageToEnemy;
+    const first = answerCorrectly(fight({ relics: { smoke: true } }));
+    expect(first.lastResult!.damageToEnemy).toBe(plain * 2);
+    expect(answerCorrectly(proceed(first)).lastResult!.damageToEnemy).toBe(plain);
+  });
+
+  it('エラーバジェット：HPが半分以下のあいだ、与えるダメージが1.5倍', () => {
+    const plain = answerCorrectly(fight()).lastResult!.damageToEnemy;
+    expect(answerCorrectly({ ...fight({ relics: { budget: true } }), playerHp: config.playerMaxHp / 2 }).lastResult!.damageToEnemy).toBe(Math.floor(plain * 1.5));
+    expect(answerCorrectly({ ...fight({ relics: { budget: true } }), playerHp: config.playerMaxHp / 2 + 1 }).lastResult!.damageToEnemy).toBe(plain);
   });
 });

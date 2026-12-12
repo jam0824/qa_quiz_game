@@ -26,7 +26,7 @@ export const GLOSSARY_USABILITY: GlossaryQuestion[] = [
     id: 'arena-gu-5', genre: 'terms', shelf: 'design', type: 'choice', terms: ['ヒューリスティック評価'], group: 'usability-heuristic',
     text: '使い勝手についての経験則を集めた一式に照らし合わせて、作業成果物を見ていくレビュー技法は？',
     choices: ['シナリオベースドレビュー', 'ヒューリスティック評価', 'パースペクティブベースドリーディング', 'アドホックレビュー'], answer: 1,
-    explain: 'ヒューリスティック評価は使用性レビューの技法で、ヒューリスティック（経験則）の一式を基準に評価する。パースペクティブベースドリーディングは、役割ごとの観点で読むレビュー技法。',
+    explain: 'ヒューリスティック評価は使用性レビューの技法で、ヒューリスティック（経験則）の一式を基準に評価する。パースペクティブベースドリーディングは、テスト担当者などの立場で、そこから作るはずの成果物を試しに作りつつ読む技法。',
     source: `${GL} ヒューリスティック評価（heuristic evaluation）`, sourceUrl: `${GL_URL}heuristic-evaluation`,
   },
   {

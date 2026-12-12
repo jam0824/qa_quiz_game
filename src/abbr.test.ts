@@ -173,3 +173,15 @@ describe('問題に出てくる略語', () => {
     expect([...missing]).toEqual([]);
   });
 });
+
+// 48回目のプレイテスト：用語の辞書にある略語（AUC・RACI・FIU・IDEAL）は、問題文の中で触ったときしか意味が出ず、選択肢にだけあると答える前に読めなかった
+describe('用語の辞書にある略語も、問題文の下の注に出す', () => {
+  it('辞書にある略語（英大文字2つ以上）は、辞書の意味で注に出す', () => {
+    expect(abbrNotes('AUC と RACI と IDEAL', 'ai').map(([a]) => a)).toEqual(['AUC', 'RACI', 'IDEAL']);
+    expect(abbrNotes('AUC を見る', 'ai')[0][1]).toContain('見分け');
+  });
+
+  it('略語でない辞書の用語（テストベースなど）は注に出さない', () => {
+    expect(abbrNotes('テストベースを読む', 'basic')).toEqual([]);
+  });
+});

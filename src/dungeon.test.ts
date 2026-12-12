@@ -16,6 +16,7 @@ import {
   acceptReview, REVIEW_HP, outageResult, outageMoney, quarantine, FLAKY_SECONDS,
   ABYSS_FLOORS, LORD_EVERY, startAbyss, lastFloor, isLordFloor, abyssConfig, delveConfig,
   noteDepth, abyssOpen, pauseAbyss, spaceOut, SPACE_GAP, delveQuestions, blend, ABYSS_MIX_FLOOR, ABYSS_MIX_SHARE, DELVE_ITEMS, eliteSpare, ELITE_SPARE_HP, resumeAbyss, leavePause, lordOf, ABYSS_LORDS, DUNGEON_LORD, clearTitles,
+  type Delve, type RelicId,
 } from './dungeon';
 
 describe('地下迷宮の階', () => {
@@ -112,9 +113,9 @@ const at = (over: Partial<ReturnType<typeof startDelve>> = {}) => ({ ...startDel
 const seq = (...v: number[]) => { let i = 0; return () => v[i++ % v.length]; };
 
 describe('地下迷宮の分かれ道', () => {
-  it('部屋は7種類、遺物は6種類。どれにも名前・説明・絵がある', () => {
+  it('部屋は7種類、遺物は10種類。どれにも名前・説明・絵がある', () => {
     expect(ROOM_IDS).toHaveLength(7);
-    expect(RELIC_IDS).toHaveLength(6);
+    expect(RELIC_IDS).toHaveLength(10);
     for (const r of ROOM_IDS) expect(ROOMS[r].image, r).toBe(`dungeon/room_${r}.webp`);
     for (const r of RELIC_IDS) expect(RELICS[r].image, r).toBe(`dungeon/relic_${r}.webp`);
   });
@@ -492,7 +493,7 @@ describe('強敵と宝箱のごほうびの差', () => {
   });
 
   it('宝箱の遺物は1つで、選べない（まだ持っていないものから）', () => {
-    expect(chestRelic(at({ relics: ['harness', 'assertion', 'hammer', 'log', 'lamp'] }), () => 0.5)).toBe('toggle');
+    expect(chestRelic(at({ relics: RELIC_IDS.filter(r => r !== 'toggle') }), () => 0.5)).toBe('toggle');
     expect(chestRelic(at({ relics: [...RELIC_IDS] }), () => 0)).toBeUndefined();
   });
 
@@ -587,10 +588,21 @@ describe('深い迷宮（50階。10階ごとに主）', () => {
     }
   });
 
-  it('10階の主は今の迷宮の主と同じ強さ、50階の主は HP 310・攻撃 62', () => {
+  it('10階の主は今の迷宮の主と同じ強さ、50階の主は HP 347・攻撃 80', () => {
     expect(abyssConfig(10)).toMatchObject({ enemyMaxHp: floorConfig(10).enemyMaxHp, enemyAttack: floorConfig(10).enemyAttack });
-    expect(abyssConfig(50)).toMatchObject({ enemyMaxHp: 310, enemyAttack: 62 });
+    expect(abyssConfig(50)).toMatchObject({ enemyMaxHp: 347, enemyAttack: 80 });
     expect(abyssConfig(9)).toMatchObject({ enemyMaxHp: floorConfig(9).enemyMaxHp, enemyAttack: floorConfig(9).enemyAttack });
+  });
+
+  // 48回目のプレイテスト：深い階のふつうの敵に6〜9問かかってだれ、40階の主（HP 260）が40階の強敵（約320）より弱かった
+  it('21階から、ふつうの敵の HP の増え方を1階 +3 に緩める（40階で 190）', () => {
+    expect(abyssConfig(20 - 1).enemyMaxHp).toBe(30 + 5 * 19);
+    expect(abyssConfig(21).enemyMaxHp).toBe(133);
+    expect(abyssConfig(39).enemyMaxHp).toBe(187);
+  });
+
+  it('20〜50階の主は、手前の階の強敵より硬い', () => {
+    for (const f of [20, 30, 40, 50]) expect(abyssConfig(f).enemyMaxHp).toBeGreaterThan(Math.round(abyssConfig(f - 1).enemyMaxHp * ELITE_HP));
   });
 
   it('主は、その手前の階の敵より硬く、深い主ほど強い', () => {
@@ -835,5 +847,39 @@ describe('奈落の深いところで、闘技場だけの問題も混ぜる', (
     const first = delveQuestions(at(21), ALL_QUESTIONS, ARENA_ONLY_QUESTIONS).find(q => only.has(q.id))!;
     const again = delveQuestions({ ...at(22), asked: [first.id] }, ALL_QUESTIONS, ARENA_ONLY_QUESTIONS);
     expect(again.slice(0, 40).map(q => q.id)).not.toContain(first.id);
+  });
+});
+
+// 48回目のプレイテスト：30階の主の決まり「クリティカルでないと半減」が、直前の29階の強敵とまったく同じだった
+describe('奈落では、主の決まりを同じ区切りの強敵に付けない', () => {
+  it('21〜29階の強敵には、30階の主の決まり（armor）が出ない', () => {
+    const lordRule = lordOf({ abyss: true, floor: 30 }).rule;
+    for (let i = 0; i < 40; i++) {
+      const got = enterRoom({ floor: 25, hp: 100, money: 0, abyss: true }, 'elite', () => i / 40);
+      expect(got.rule).not.toBe(lordRule);
+    }
+  });
+
+  it('10階の迷宮の強敵は、これまでどおり全部の決まりから選ぶ', () => {
+    const rules = new Set(Array.from({ length: 40 }, (_, i) => enterRoom({ floor: 5, hp: 100, money: 0 }, 'elite', () => i / 40).rule));
+    expect(rules.has('armor')).toBe(true);
+  });
+});
+
+describe('新しい遺物4つ（48回目のプレイテストのあと。遺物が29階でそろっていた）', () => {
+  it('遺物は10種類', () => {
+    expect(RELIC_IDS).toHaveLength(10);
+    for (const r of ['profiler', 'mock', 'smoke', 'budget'] as const) expect(RELICS[r]).toBeDefined();
+  });
+
+  it('プロファイラ：クリティカルになる時間が、制限時間の4割から5割にのびる', () => {
+    const d = { floor: 5, hp: 100, money: 0 };
+    expect(roomConfig(d).criticalRatio).toBe(0.4);
+    expect(roomConfig(gainRelic(d, 'profiler')).criticalRatio).toBe(0.5);
+  });
+
+  it('モックオブジェクト・スモークテスト・エラーバジェットは、戦いの決まりに渡す', () => {
+    const d = ['mock', 'smoke', 'budget'].reduce((x, r) => gainRelic(x, r as RelicId), { floor: 5, hp: 100, money: 0 } as Delve);
+    expect(roomConfig(d).relics).toMatchObject({ mock: true, smoke: true, budget: true });
   });
 });

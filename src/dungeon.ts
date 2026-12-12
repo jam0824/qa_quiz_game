@@ -41,16 +41,28 @@ export function floorConfig(floor: number): BattleConfig {
 /** 深い迷宮（10階を踏破すると開く別の場所。名前は未定）：50階まで、10階ごとに主 */
 export const ABYSS_FLOORS = 50;
 export const LORD_EVERY = 10;
-/** 深い迷宮のふつうの階の敵の攻撃：10階までは10階の迷宮と同じ 10+階、11階からは1階で+0.8 */
-const abyssAttack = (floor: number) => (floor <= DUNGEON_FLOORS ? 10 + floor : 20 + Math.round(0.8 * (floor - DUNGEON_FLOORS)));
 /**
- * 深い迷宮のn階の敵の強さ。ふつうの階の HP は10階の迷宮と同じ 30+5×階。
- * 主（10・20・30・40・50階）は HP 110+5×(階-10)、攻撃は手前の階の敵より11強い（10階の主は今の迷宮の主と同じ HP 110・攻撃 30）。
- * 試算（scripts/abyss-sim.ts）で、慣れ（正答率90%）が40階の手前で倒れ、踏破は1割弱、完璧（100%）は9割弱になるようにした
+ * 深い迷宮のふつうの階の敵の攻撃：10階までは10階の迷宮と同じ 10+階、11〜20階は1階で+0.8、21階からは1階で+1.4。
+ * 21階から敵の HP の伸びを緩めて戦いを短くしたぶん、1問ごとの痛さを上げる（遺物も10種類になり、試算で慣れの踏破が26%に上がった。48回目のあと）
+ */
+const ABYSS_DEEP_ATTACK = 1.4;
+const abyssAttack = (floor: number) => (floor <= DUNGEON_FLOORS ? 10 + floor : floor <= 20 ? 20 + Math.round(0.8 * (floor - DUNGEON_FLOORS)) : 28 + Math.round(ABYSS_DEEP_ATTACK * (floor - 20)));
+/**
+ * 深い迷宮のふつうの階の敵の HP：20階までは10階の迷宮と同じ 30+5×階、21階からは1階で +3
+ * （+5 のままだと40階で 230 になり、ふつうの敵1体に6〜9問かかってだれた。48回目のプレイテスト）
+ */
+const abyssHp = (floor: number) => (floor <= 20 ? 30 + 5 * floor : 130 + 3 * (floor - 20));
+/** 20〜50階の主の HP の、手前の階のふつうの敵に対する倍率（強敵の ELITE_HP 1.4 より上にする） */
+const LORD_HP = 1.6;
+/**
+ * 深い迷宮のn階の敵の強さ。
+ * 主（10・20・30・40・50階）の攻撃は手前の階の敵より11強い。10階の主は今の迷宮の主と同じ HP 110・攻撃 30。
+ * 20階からの主の HP は手前の階の敵の 1.6倍で、手前の強敵（1.4倍）より硬い（110+5×(階-10) だったころは、40階の主 260 が40階の強敵 約320 より弱かった。48回目）。
+ * 試算（scripts/abyss-sim.ts）で、慣れ（正答率90%）の踏破が1割弱、完璧（100%）が8割くらいになるようにした
  */
 export function abyssConfig(floor: number): BattleConfig {
-  if (floor % LORD_EVERY === 0) return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 110 + 5 * (floor - 10), enemyAttack: abyssAttack(floor - 1) + 11, clearBonus: 150 };
-  return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 30 + 5 * floor, enemyAttack: abyssAttack(floor), clearBonus: 10 + 5 * Math.min(floor, DUNGEON_FLOORS) };
+  if (floor % LORD_EVERY === 0) return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: floor === LORD_EVERY ? 110 : Math.round(abyssHp(floor - 1) * LORD_HP), enemyAttack: abyssAttack(floor - 1) + 11, clearBonus: 150 };
+  return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: abyssHp(floor), enemyAttack: abyssAttack(floor), clearBonus: 10 + 5 * Math.min(floor, DUNGEON_FLOORS) };
 }
 
 // ===== 部屋・遺物・イベント =====
@@ -73,7 +85,7 @@ export const ROOM_IDS = Object.keys(ROOMS) as Room[];
 /** 戦う部屋（倒したあとに、ごほうびか遺物を選ぶ） */
 export const BATTLE_ROOMS: readonly Room[] = ['enemy', 'elite', 'genre'];
 
-export type RelicId = 'harness' | 'assertion' | 'hammer' | 'log' | 'lamp' | 'toggle';
+export type RelicId = 'harness' | 'assertion' | 'hammer' | 'log' | 'lamp' | 'toggle' | 'profiler' | 'mock' | 'smoke' | 'budget';
 /** 遺物：その潜りのあいだだけ効く（地上へは持ち帰れない） */
 export const RELICS: Record<RelicId, { name: string; effect: string; image: string }> = {
   harness: { name: 'テストハーネス', effect: '各階の最初の1問は、正解したあとの反撃を受けない', image: 'dungeon/relic_harness.webp' },
@@ -82,6 +94,11 @@ export const RELICS: Record<RelicId, { name: string; effect: string; image: stri
   log: { name: 'ログ', effect: 'まちがえた次の問題は、制限時間が5秒のびる', image: 'dungeon/relic_log.webp' },
   lamp: { name: 'モニタリングの灯', effect: '本番環境の罠や予告の見えない敵でも、予告が見える（誓約は除く）', image: 'dungeon/relic_lamp.webp' },
   toggle: { name: 'フィーチャートグル', effect: '各階で1回、問題文を見たあとに作戦を切り替えられる', image: 'dungeon/relic_toggle.webp' },
+  // 48回目のプレイテストのあとに足した4つ（6つでは29階でそろい、後半20階は選ぶものが無かった）
+  profiler: { name: 'プロファイラ', effect: 'クリティカルになる時間が、制限時間の4割から5割にのびる', image: 'dungeon/relic_profiler.webp' },
+  mock: { name: 'モックオブジェクト', effect: 'まちがえたときに受けるダメージが2割へる', image: 'dungeon/relic_mock.webp' },
+  smoke: { name: 'スモークテスト', effect: '各階の最初の正解は、与えるダメージが2倍', image: 'dungeon/relic_smoke.webp' },
+  budget: { name: 'エラーバジェット', effect: 'HPが半分以下のあいだ、与えるダメージが1.5倍', image: 'dungeon/relic_budget.webp' },
 };
 export const RELIC_IDS = Object.keys(RELICS) as RelicId[];
 
@@ -310,7 +327,11 @@ export const ELITE_HP = 1.4;
 /** 部屋に入る：強敵ならルール、イベントなら何が起きるか、商人なら品を決める（読み込み直しても変わらないよう、ここで決めて残す） */
 export function enterRoom(d: Delve, room: Room, rng: () => number = Math.random): Delve {
   const base = { ...d, room, doors: undefined };
-  if (room === 'elite') return { ...base, rule: ELITE_RULES[Math.floor(rng() * ELITE_RULES.length)] };
+  if (room === 'elite') {
+    // 奈落では、その区切りの主の決まりを強敵に付けない（30階の主と29階の強敵が同じ「クリティカルでないと半減」で、主の手応えが無かった。48回目のプレイテスト）
+    const rules = d.abyss ? ELITE_RULES.filter(r => r !== lordOf(d).rule) : ELITE_RULES;
+    return { ...base, rule: rules[Math.floor(rng() * rules.length)] };
+  }
   if (room === 'event') {
     // この潜りでまだ起きていないイベントから選ぶ（同じイベントが4回続いた。22回目のプレイテスト）。全部起きたら、また全部から
     const all = eventsFor(d);
@@ -336,11 +357,15 @@ export function roomConfig(d: Delve): BattleConfig {
     ...(hasRelic(d, 'assertion') ? { assertion: (d.hits ?? 0) - (d.assertionFrom ?? 0) } : {}),
     ...(hasRelic(d, 'log') ? { log: true } : {}),
     ...(hasRelic(d, 'lamp') ? { lamp: true } : {}),
+    ...(hasRelic(d, 'mock') ? { mock: true } : {}),
+    ...(hasRelic(d, 'smoke') ? { smoke: true } : {}),
+    ...(hasRelic(d, 'budget') ? { budget: true } : {}),
   };
   return {
     ...base,
     enemyMaxHp: Math.round(hp),
     playerMaxHp: delveMaxHp(d),
+    ...(hasRelic(d, 'profiler') ? { criticalRatio: base.criticalRatio + PROFILER_RATIO } : {}),
     ...(elite && d.rule ? { rule: d.rule } : {}),
     ...(d.abyss && isLordFloor(d) && lordOf(d).rule ? { rule: lordOf(d).rule } : {}),
     ...(d.next?.trap ? { trap: true } : {}),
@@ -350,6 +375,8 @@ export function roomConfig(d: Delve): BattleConfig {
   };
 }
 
+/** 遺物「プロファイラ」で、クリティカルになる時間の割合に足す分（4割 → 5割） */
+export const PROFILER_RATIO = 0.1;
 /** 選べる遺物：まだ持っていないものから n つまで */
 export function relicChoices(d: Delve, rng: () => number = Math.random, n = 2): RelicId[] {
   const left = RELIC_IDS.filter(r => !hasRelic(d, r));
