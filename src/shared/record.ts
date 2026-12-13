@@ -17,6 +17,7 @@ export const TITLE_KEYS = [
   'guardian', 'first-win', 'streak3', 'streak5', 'streak10', 'perfect', 'boundary', 'root-all', 'entries10', 'entries50', 'entries100', 'shift-left',
   'sage-basic', 'sage-mgmt', 'sage-design', 'sage-tech', 'sage-auto', 'sage-agile', 'sage-ai', 'sage-domain', 'sage-terms', 'mukan', 'dr', 'shinsoku',
   'vow-master', 'abyss-king', 'ss-oracle',
+  'e2e', 'wins10', 'wins30', 'field-test', 'roll-forward', 'last-commit', 'full-coverage', 'explorer', 'stress-test', 'bug-hunter', 'all-red',
 ] as const;
 /** コレクションのカードの総数（src/cards.ts の CARD_TOTAL） */
 export const CARD_COUNT = 119;

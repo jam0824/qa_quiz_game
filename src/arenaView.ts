@@ -768,7 +768,11 @@ function result(t: Tournament, r: Settled) {
   if (r.demoted) lines.push(pick('demote', AL.DEMOTE, { league: LEAGUES[r.demoted].name }));
   // 知らせる称号：同じ組の精鋭・双璧・覇者は、いちばん上の1つだけ（下の称号も持ち物には入る）。珍しい札から
   const shown = showcase(notable(r.earned));
-  for (const id of shown) lines.push(TITLES[id].tier === 'rainbow' ? pick('title-rare', AL.NEW_TITLE_RARE, { title: TITLES[id].name }) : pick('title', AL.NEW_TITLE, { title: TITLES[id].name }));
+  for (const id of shown) {
+    const title = TITLES[id].name;
+    if (id === 'all-red') lines.push(pick('title-red', AL.NEW_TITLE_RED, { title }));
+    else lines.push(TITLES[id].tier === 'rainbow' ? pick('title-rare', AL.NEW_TITLE_RARE, { title }) : pick('title', AL.NEW_TITLE, { title }));
+  }
   if (champ) {
     playMusic('victory');
     playSe('rankup');

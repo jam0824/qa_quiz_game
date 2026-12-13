@@ -43,6 +43,7 @@ const MIN: Record<string, number> = {
   NEW_BEST: 20,
   NEW_TITLE: 40,
   NEW_TITLE_RARE: 20,
+  NEW_TITLE_RED: 12,
   PERFECT_NOT_WIN: 12,
   PERFECT_WIN: 18,
   PRELIM_END_IN: 28,

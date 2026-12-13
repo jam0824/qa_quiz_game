@@ -7,7 +7,7 @@ import {
   type Tournament, type Mark, type ArenaRecord, grantTitles,
 } from './arena';
 import { seededRng } from './shared/rng';
-import { TITLES, TITLE_IDS, titleOf, wearable, ROOT_COUNT, notable, showcase } from './arenaTitles';
+import { TITLES, TITLE_IDS, titleOf, wearable, ROOT_COUNT, notable, showcase, SAGE_NEED } from './arenaTitles';
 import { ALL_QUESTIONS } from './pool';
 import type { QuizQuestion } from './questions';
 import { formOf } from './forms';
@@ -492,9 +492,9 @@ describe('戦績', () => {
 });
 
 describe('称号', () => {
-  it('36個あり、名前がかぶらない', () => {
-    expect(TITLE_IDS).toHaveLength(36);
-    expect(new Set(TITLE_IDS.map(id => TITLES[id].name)).size).toBe(36);
+  it('47個あり、名前がかぶらない', () => {
+    expect(TITLE_IDS).toHaveLength(47);
+    expect(new Set(TITLE_IDS.map(id => TITLES[id].name)).size).toBe(47);
   });
 
   it('SSランクの称号：SS級テストオラクル（虹・隠し）。名前で SS と分かる。大会では取れない', () => {
@@ -523,8 +523,8 @@ describe('称号', () => {
     expect(arenaOf(twice.save).titles).toEqual(['vow-master']);
   });
 
-  it('隠しの称号は5つ（大会の3つと、SSランクの試験・奈落の大迷宮の踏破の2つ）', () => {
-    expect(TITLE_IDS.filter(id => TITLES[id].hidden)).toHaveLength(5);
+  it('隠しの称号は8つ（大会の5つ、SSランクの試験の1つ、奈落の大迷宮の2つ）', () => {
+    expect(TITLE_IDS.filter(id => TITLES[id].hidden)).toHaveLength(8);
   });
 
   it('組×順位：単体組で優勝すると、精鋭・双璧・覇者とファーストリリース（双璧は2位以内。優勝で組が上がると、もう取れなくなるため）', () => {
@@ -713,6 +713,111 @@ describe('称号', () => {
   });
 });
 
+// 2026-12-13、ユーザー：闘技場の称号を11個足した
+describe('足した称号', () => {
+  const allOk = () => Array.from({ length: PRELIM_QUESTIONS + FINAL_QUESTIONS }, () => ok(0.1));
+
+  it('名前・札の格・見出し・隠しかどうか', () => {
+    expect(TITLES['full-coverage']).toMatchObject({ name: 'フルカバレッジ', tier: 'rainbow', group: 'sage' });
+    expect(TITLES.e2e).toMatchObject({ name: 'エンドツーエンド', tier: 'gold', group: 'feat' });
+    expect(TITLES.wins10).toMatchObject({ name: 'メジャーリリース', tier: 'silver', group: 'feat' });
+    expect(TITLES.wins30).toMatchObject({ name: 'ロングタームサポート', tier: 'gold', group: 'feat' });
+    expect(TITLES['field-test']).toMatchObject({ name: 'フィールドテスト', tier: 'silver', group: 'feat' });
+    expect(TITLES['roll-forward']).toMatchObject({ name: 'ロールフォワード', tier: 'silver', group: 'feat' });
+    expect(TITLES['last-commit']).toMatchObject({ name: 'ラストコミット', tier: 'gold', group: 'feat' });
+    expect(TITLES.explorer).toMatchObject({ name: '探索的テスト', tier: 'bronze', group: 'delve' });
+    // 奈落の大迷宮は10階の迷宮を踏破しないと開かないので、五十階の覇者と同じく隠し
+    expect(TITLES['stress-test']).toMatchObject({ name: 'ストレステスト', tier: 'gold', group: 'hidden', hidden: true });
+    expect(TITLES['bug-hunter']).toMatchObject({ name: 'バグハンター', tier: 'silver', group: 'hidden', hidden: true });
+    expect(TITLES['all-red']).toMatchObject({ name: 'オールレッド', tier: 'bronze', group: 'hidden', hidden: true });
+  });
+
+  it('9分野の賢者の数がそろうとフルカバレッジ。進み具合は届いた分野の数', () => {
+    const genre = Object.fromEntries(['basic', 'mgmt', 'design', 'tech', 'auto', 'agile', 'ai', 'domain', 'terms'].map(g => [g, SAGE_NEED]));
+    expect(TITLES['full-coverage'].check({ ...newArena(), genre }, null)).toBe(true);
+    expect(TITLES['full-coverage'].check({ ...newArena(), genre: { ...genre, terms: SAGE_NEED - 1 } }, null)).toBe(false);
+    expect(TITLES['full-coverage'].progress!({ ...newArena(), genre: { ai: SAGE_NEED, mgmt: 25, basic: 3 } })).toEqual([2, 9]);
+    // 9つめの賢者と同じ大会で取れる（持っている賢者の称号ではなく、正解した数で決める）
+    const r = settle({ ...newArena(), genre: Object.fromEntries(Object.keys(genre).map(g => [g, 100])) }, played(startTournament('unit', 5, {}), allOk()));
+    expect(r.earned).toEqual(expect.arrayContaining(['sage-ai', 'full-coverage']));
+  });
+
+  it('予選を1位で通って優勝するとエンドツーエンド。予選4位からの優勝では取れない', () => {
+    const t = played(startTournament('unit', 5, {}), allOk());
+    expect(placing(t)).toMatchObject({ place: 1, prelimPlace: 1 });
+    expect(settle(newArena(), t).earned).toContain('e2e');
+    const base = { league: 'unit', finalist: true, perfect: false, earlyMiss: false, allFastest: false, lastCommit: false, soleCorrect: false, comeback: false, allMiss: false } as const;
+    expect(TITLES.e2e.check(newArena(), { ...base, place: 1, prelimPlace: 4 })).toBe(false);
+    expect(TITLES.e2e.check(newArena(), { ...base, place: 2, prelimPlace: 1 })).toBe(false);
+  });
+
+  it('優勝10回でメジャーリリース、30回でロングタームサポート', () => {
+    expect(TITLES.wins10.check({ ...newArena(), wins: 10 }, null)).toBe(true);
+    expect(TITLES.wins10.check({ ...newArena(), wins: 9 }, null)).toBe(false);
+    expect(TITLES.wins30.check({ ...newArena(), wins: 30 }, null)).toBe(true);
+    expect(TITLES.wins30.progress!({ ...newArena(), wins: 12 })).toEqual([12, 30]);
+  });
+
+  it('本物の転生者に合わせて10人勝つとフィールドテスト', () => {
+    expect(TITLES['field-test'].check({ ...newArena(), ghostWins: 10 }, null)).toBe(true);
+    expect(TITLES['field-test'].check({ ...newArena(), ghostWins: 9 }, null)).toBe(false);
+    expect(TITLES['field-test'].progress!({ ...newArena(), ghostWins: 4 })).toEqual([4, 10]);
+  });
+
+  it('組が下がったあと、優勝して上の組へ戻るとロールフォワード。はじめて上がるときは取れない', () => {
+    const back = finish({ ...newArena(), league: 'integration', best: 'system' }, 'integration', 'win');
+    expect(back.earned).toContain('roll-forward');
+    const first = finish({ ...newArena(), league: 'integration', best: 'integration' }, 'integration', 'win');
+    expect(first.earned).not.toContain('roll-forward');
+    // 下がった組で優勝を逃しても取れない
+    expect(finish({ ...newArena(), league: 'integration', best: 'system' }, 'integration', 'out').earned).not.toContain('roll-forward');
+  });
+
+  it('決勝の最後の問題で単独のトップを奪って優勝するとラストコミット。ずっとトップのままの優勝では取れない', () => {
+    let found = false;
+    for (let seed = 1; seed < 200 && !found; seed++) {
+      const t0 = startTournament('unit', seed, {});
+      for (const sec of [6, 8, 10, 12, 14]) {
+        const marks = [...Array.from({ length: PRELIM_QUESTIONS }, () => ok(0.1)), ...Array.from({ length: FINAL_QUESTIONS }, (_, i) => (i < FINAL_QUESTIONS - 1 ? (i < 2 ? ng() : ok(sec)) : ok(0.1)))];
+        const t = played(t0, marks);
+        const before = roundRows(t, 'final', FINAL_QUESTIONS - 1);
+        const after = roundRows(t, 'final');
+        if (before[0].id === PLAYER || after[0].id !== PLAYER || after[0].points === after[1].points) continue;
+        expect(settle(newArena(), t).earned).toContain('last-commit');
+        found = true;
+        break;
+      }
+    }
+    expect(found).toBe(true);
+    expect(settle(newArena(), played(startTournament('unit', 5, {}), allOk())).earned).not.toContain('last-commit');
+  });
+
+  it('ほかの全員がまちがえた問題に、ただ一人正解するとバグハンター（決勝は決勝に残った4人で見る）', () => {
+    const sole = (t: Tournament) => t.player.some((m, i) => {
+      if (!m.correct) return false;
+      const seats = i < PRELIM_QUESTIONS ? t.seats : finalists(t);
+      return seats.every(s => s === PLAYER || !markOf(t, s, i)?.correct);
+    });
+    const seen = new Set<boolean>();
+    for (let seed = 1; seed < 120 && seen.size < 2; seed++) {
+      const t = played(startTournament('system', seed, {}), allOk());
+      const want = sole(t);
+      expect(settle({ ...newArena(), league: 'system' }, t).earned.includes('bug-hunter'), `seed ${seed}`).toBe(want);
+      seen.add(want);
+    }
+    expect(seen.size).toBe(2);
+  });
+
+  it('予選の問題を全部まちがえるとオールレッド。1問でも正解したら取れない', () => {
+    expect(finish(newArena(), 'unit', 'out').earned).toContain('all-red');
+    const one = played(startTournament('unit', 5, {}), [ok(3), ...Array.from({ length: PRELIM_QUESTIONS - 1 }, () => ng())]);
+    expect(settle(newArena(), one).earned).not.toContain('all-red');
+    // 時間切れもまちがいに数える
+    const timedOut = played(startTournament('unit', 5, {}), Array.from({ length: PRELIM_QUESTIONS }, () => ({ correct: false, elapsed: 20, timedOut: true })));
+    expect(settle(newArena(), timedOut).earned).toContain('all-red');
+  });
+});
+
 describe('記録の読み込み', () => {
   it('記録が無ければ、はじめの値', () => {
     expect(arenaOf({})).toEqual(newArena());
@@ -880,6 +985,15 @@ describe('本物の転生者のゴースト', () => {
     expect(ghostsBeaten(win)).toEqual({ seated: 3, beaten: 3 });
     // ゴーストのいない大会
     expect(ghostsBeaten(played(base(), []))).toEqual({ seated: 0, beaten: 0 });
+  });
+  it('自分より下の順位になったゴーストの数を、記録に積み上げる（フィールドテストの称号）', () => {
+    const t = seatGhosts(base(), [ghost('いつも正解', all(1)), ghost('いつも誤答', all(0)), ghost('誤答2', all(0))]);
+    const a = settle({ ...newArena(), league: 'system' }, played(t, Array.from({ length: PRELIM_QUESTIONS }, () => ng(1)))).record;
+    expect(a.ghostWins).toBe(2);
+    const b = settle(a, played(t, Array.from({ length: PRELIM_QUESTIONS + FINAL_QUESTIONS }, () => ok(0.1)))).record;
+    expect(b.ghostWins).toBe(5);
+    // 読み込み直しても残る
+    expect(arenaOf({ arena: JSON.parse(JSON.stringify(b)) }).ghostWins).toBe(5);
   });
   it('共有で言う手柄：自分より下のゴーストがいれば「本物の転生者 N人に勝利」', () => {
     const t = seatGhosts(base(), [ghost('いつも正解', all(1)), ghost('いつも誤答', all(0)), ghost('誤答2', all(0))]);

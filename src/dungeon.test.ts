@@ -15,7 +15,7 @@ import {
   sectionOf, retryQuestion, PREPS, FOOD_HP, hammerFrom, VOW_STAKE, prepareDelve, doorsFor, noteClear,
   acceptReview, REVIEW_HP, outageResult, outageMoney, quarantine, FLAKY_SECONDS,
   ABYSS_FLOORS, LORD_EVERY, startAbyss, lastFloor, isLordFloor, abyssConfig, delveConfig,
-  noteDepth, abyssOpen, pauseAbyss, spaceOut, SPACE_GAP, delveQuestions, blend, ABYSS_MIX_FLOOR, ABYSS_MIX_SHARE, DELVE_ITEMS, eliteSpare, ELITE_SPARE_HP, resumeAbyss, leavePause, lordOf, ABYSS_LORDS, DUNGEON_LORD, clearTitles,
+  noteDepth, abyssOpen, pauseAbyss, spaceOut, SPACE_GAP, delveQuestions, blend, ABYSS_MIX_FLOOR, ABYSS_MIX_SHARE, DELVE_ITEMS, eliteSpare, ELITE_SPARE_HP, resumeAbyss, leavePause, lordOf, ABYSS_LORDS, DUNGEON_LORD, clearTitles, depthTitles, STRESS_FLOOR,
   eliteRuleFor, EXHAUSTIVE_HP, roomQuizConfig, type Delve, type RelicId, type Room,
 } from './dungeon';
 
@@ -734,13 +734,25 @@ describe('奈落の大迷宮：開く条件・記録・中断・主・称号', (
     expect(got.save.money).toBe(500 - PREPS.food.price - PREPS.map.price);
   });
 
-  it('称号：奈落を50階まで倒すと五十階の覇者、10階の迷宮を誓約5つで踏破すると誓約の覇者', () => {
+  it('称号：奈落を50階まで倒すと五十階の覇者、10階の迷宮を踏破すると探索的テスト、誓約5つで踏破すると誓約の覇者も', () => {
     expect(clearTitles(at(51))).toEqual(['abyss-king']);
     expect(clearTitles(at(50))).toEqual([]);
     const all = ['quick', 'dark', 'blind', 'pain', 'tough'] as const;
-    expect(clearTitles({ ...startDelve([...all]), floor: 11 })).toEqual(['vow-master']);
-    expect(clearTitles({ ...startDelve(['pain']), floor: 11 })).toEqual([]);
+    expect(clearTitles({ ...startDelve([...all]), floor: 11 })).toEqual(['explorer', 'vow-master']);
+    expect(clearTitles({ ...startDelve(['pain']), floor: 11 })).toEqual(['explorer']);
+    expect(clearTitles({ ...startDelve(), floor: 11 })).toEqual(['explorer']);
     expect(clearTitles({ ...startDelve([...all]), floor: 10 })).toEqual([]);
+  });
+
+  it('称号：奈落の大迷宮で地下25階まで突破するとストレステスト', () => {
+    const s = newSave('t');
+    expect(depthTitles({ ...s, tally: { ...s.tally, abyssBest: STRESS_FLOOR } })).toEqual(['stress-test']);
+    expect(depthTitles({ ...s, tally: { ...s.tally, abyssBest: STRESS_FLOOR - 1 } })).toEqual([]);
+    expect(STRESS_FLOOR).toBe(25);
+    // 地下25階を倒すと、記録が25階になって取れる
+    expect(depthTitles(noteDepth(s, at(STRESS_FLOOR + 1)))).toEqual(['stress-test']);
+    // 10階の迷宮の深さでは取れない
+    expect(depthTitles({ ...s, tally: { ...s.tally, dungeonBest: 30 } })).toEqual([]);
   });
 });
 describe('46回目のプレイテストの中：迷宮で効かないカード・遺物がそろったあとの強敵', () => {

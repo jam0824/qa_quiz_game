@@ -635,17 +635,30 @@ export const correctSummary = (t: Tournament): string => `全${t.player.length}�
  */
 export const entranceAfterWait = (from: string | undefined, now: string | undefined): boolean => from !== undefined && from === now;
 
+/** i 問目に答えた席（決勝は決勝に残った人） */
+const seatsAt = (t: Tournament, i: number): string[] => (i >= PRELIM_QUESTIONS ? finalists(t) : t.seats);
+
 /** 1問ごとに、正解した席の中でいちばん速かったか（自分の数） */
 function fastestCount(t: Tournament): number {
   let n = 0;
   t.player.forEach((m, i) => {
     if (!m.correct) return;
-    const final = i >= PRELIM_QUESTIONS;
-    const seats = final ? finalists(t) : t.seats;
-    const beat = seats.every(s => s === PLAYER || !(markOf(t, s, i)?.correct && markOf(t, s, i)!.elapsed < m.elapsed));
+    const beat = seatsAt(t, i).every(s => s === PLAYER || !(markOf(t, s, i)?.correct && markOf(t, s, i)!.elapsed < m.elapsed));
     if (beat) n++;
   });
   return n;
+}
+
+/** ほかの全員がまちがえた問題に、ただ一人正解したか（バグハンター） */
+const soleCorrect = (t: Tournament): boolean =>
+  t.player.some((m, i) => m.correct && seatsAt(t, i).every(s => s === PLAYER || !markOf(t, s, i)?.correct));
+
+/** 決勝の最後の問題で、単独のトップを奪ったか（ラストコミット。実況の「大逆転」と同じく、同点のトップは入れ替わりにしない） */
+function lastCommit(t: Tournament): boolean {
+  if (t.player.length < PRELIM_QUESTIONS + FINAL_QUESTIONS) return false;
+  const before = roundRows(t, 'final', FINAL_QUESTIONS - 1);
+  const after = roundRows(t, 'final');
+  return before[0].id !== PLAYER && after[0].id === PLAYER && after[0].points > after[1].points;
 }
 
 // ===== 記録 =====
@@ -679,6 +692,8 @@ export type ArenaRecord = {
   bestFinal: number;
   /** 正解した人の中でいちばん速かった問題の数（合わせて） */
   fastest: number;
+  /** 同じ大会で順位で上回った、本物の転生者のゴーストの数（合わせて。フィールドテストの称号） */
+  ghostWins: number;
   /** 分野ごとに大会で正解した数 */
   genre: Partial<Record<GenreId, number>>;
   /** 同じ大会で順位で上回ったルートコーズ */
@@ -702,7 +717,7 @@ export type ArenaRecord = {
 export function newArena(): ArenaRecord {
   return {
     league: 'unit', best: 'unit', entries: 0, wins: 0, runnerUps: 0, streak: 0, bestStreak: 0, streakLeague: null, outs: 0, leagueEntries: 0, bestFinal: 0, fastest: 0,
-    genre: {}, beaten: [], titles: [], wearing: null, champion: false, trialUsed: false, toldIntro: false, pace: {},
+    ghostWins: 0, genre: {}, beaten: [], titles: [], wearing: null, champion: false, trialUsed: false, toldIntro: false, pace: {},
   };
 }
 
@@ -728,7 +743,7 @@ export function arenaOf(s: { arena?: unknown }): ArenaRecord {
     league: league(d.league), best: league(d.best),
     entries: num(d.entries), wins: num(d.wins), runnerUps: num(d.runnerUps), streak: num(d.streak), bestStreak: num(d.bestStreak),
     streakLeague: num(d.streak) > 0 && LEAGUE_IDS.includes(d.streakLeague as LeagueId) ? (d.streakLeague as LeagueId) : null,
-    outs: num(d.outs), leagueEntries: num(d.leagueEntries), bestFinal: num(d.bestFinal), fastest: num(d.fastest),
+    outs: num(d.outs), leagueEntries: num(d.leagueEntries), bestFinal: num(d.bestFinal), fastest: num(d.fastest), ghostWins: num(d.ghostWins),
     genre, pace, titles, wearing,
     beaten: Array.isArray(d.beaten) ? d.beaten.filter((x): x is string => typeof x === 'string' && ROOT_IDS.includes(x)) : [],
     champion: d.champion === true && titles.includes('guardian'),
@@ -777,6 +792,14 @@ export type Outcome = {
   earlyMiss: boolean;
   /** 答えた問題の全部で、いちばん速く正解した */
   allFastest: boolean;
+  /** 決勝の最後の問題の前はトップでなく、最後の問題で単独のトップになった */
+  lastCommit: boolean;
+  /** ほかの全員（決勝は決勝に残った人）がまちがえた問題に、ただ一人正解した */
+  soleCorrect: boolean;
+  /** いちばん上まで行った組より下の組で出た（組が下がったあと） */
+  comeback: boolean;
+  /** 予選の問題を全部まちがえた */
+  allMiss: boolean;
 };
 
 const TIER_ORDER = ['rainbow', 'gold', 'silver', 'bronze'] as const;
@@ -855,6 +878,7 @@ export function settle(rec: ArenaRecord, t: Tournament): {
     leagueEntries: league === t.league ? rec.leagueEntries + 1 : 0,
     bestFinal: Math.max(rec.bestFinal, finalPoints),
     fastest: rec.fastest + fast,
+    ghostWins: rec.ghostWins + ghostsBeaten(t).beaten,
     genre,
     beaten: ROOT_IDS.filter(id => beaten.has(id)),
     champion,
@@ -868,6 +892,10 @@ export function settle(rec: ArenaRecord, t: Tournament): {
     perfect: t.player.length > 0 && t.player.every(m => m.correct),
     earlyMiss: t.player.slice(0, 3).length === 3 && t.player.slice(0, 3).every(m => !m.correct),
     allFastest: t.player.length > 0 && fast === t.player.length,
+    lastCommit: won && lastCommit(t),
+    soleCorrect: soleCorrect(t),
+    comeback: LEAGUE_IDS.indexOf(t.league) < LEAGUE_IDS.indexOf(rec.best),
+    allMiss: t.player.length >= PRELIM_QUESTIONS && t.player.slice(0, PRELIM_QUESTIONS).every(m => !m.correct),
   };
   const earned = newTitles(record, outcome);
   titles = [...titles, ...earned];

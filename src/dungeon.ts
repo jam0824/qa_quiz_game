@@ -242,14 +242,18 @@ export function leavePause(s: Save): Save {
   return bankDelve(rest, d);
 }
 /**
- * 潜りを倒しきったときにもらう称号：奈落の大迷宮を50階まで倒すと「五十階の覇者」、忘れられた地下迷宮を誓約5つで踏破すると「誓約の覇者」。
- * d は倒しきったあと（次の階が最後の階より下）
+ * 潜りを倒しきったときにもらう称号：奈落の大迷宮を50階まで倒すと「五十階の覇者」、忘れられた地下迷宮を踏破すると「探索的テスト」、
+ * 誓約5つで踏破すると「誓約の覇者」も。d は倒しきったあと（次の階が最後の階より下）
  */
 export function clearTitles(d: Delve): TitleId[] {
   if (!delveCleared(d)) return [];
   if (d.abyss) return ['abyss-king'];
-  return vowsOf(d).length >= VOW_IDS_COUNT ? ['vow-master'] : [];
+  return vowsOf(d).length >= VOW_IDS_COUNT ? ['explorer', 'vow-master'] : ['explorer'];
 }
+/** 奈落の大迷宮で、ここまで突破すると「ストレステスト」 */
+export const STRESS_FLOOR = 25;
+/** 奈落の大迷宮の最深の記録でもらう称号（階を倒して記録を書いたあとに見る） */
+export const depthTitles = (s: Save): TitleId[] => (s.tally.abyssBest >= STRESS_FLOOR ? ['stress-test'] : []);
 /** 誓約の数（全部立てると誓約の覇者） */
 const VOW_IDS_COUNT = Object.keys(VOWS).length;
 /** 地下迷宮の誓約は、一度10階を倒してから選べる（はじめて潜る人は今までどおり） */

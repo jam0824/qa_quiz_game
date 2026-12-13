@@ -1,4 +1,4 @@
-// 闘技場の称号（36個。docs/decisions.md の「闘技場」）。名前は QA の言葉で、字面がかっこいいものにする。
+// 闘技場の称号（47個。docs/decisions.md の「闘技場」）。名前は QA の言葉で、字面がかっこいいものにする。
 // 期限は付けず、一度取れば無くならない。最終防衛線（総合組の現役の王者）だけ、総合組で優勝を逃すと外れる
 import type { ArenaRecord, LeagueId, Outcome } from './arena';
 import { ROOT_IDS } from './arena';
@@ -51,7 +51,8 @@ const leagueTitles = Object.fromEntries((['unit', 'integration', 'system'] as Le
   [`${l}-win`, { name: `${LEAGUE_NAME[l]}の覇者`, how: `${LEAGUE_NAME[l]}で優勝する`, tier: LEAGUE_TIER[l], group: 'league', check: placeIn(l, o => o.place === 1) }],
 ])) as unknown as Record<`${LeagueId}-${'final' | 'second' | 'win'}`, Title>;
 
-const sageTitles = Object.fromEntries((Object.keys(SAGE_NAME) as GenreId[]).map(g => [
+const SAGE_GENRES = Object.keys(SAGE_NAME) as GenreId[];
+const sageTitles = Object.fromEntries(SAGE_GENRES.map(g => [
   `sage-${g}`, { name: `${SAGE_NAME[g]}の賢者`, how: `大会で「${SAGE_HOW[g]}」の問題に合わせて${SAGE_NEED}問正解する`, tier: 'silver', group: 'sage', ...counted(SAGE_NEED, r => r.genre[g] ?? 0) },
 ])) as unknown as Record<`sage-${GenreId}`, Title>;
 
@@ -76,14 +77,28 @@ const RAW = {
   entries50: { name: 'デーモン', how: '大会に50回出る', tier: 'silver', group: 'feat', ...counted(50, r => r.entries) },
   entries100: { name: '不滅のデーモン', how: '大会に100回出る', tier: 'gold', group: 'feat', ...counted(100, r => r.entries) },
   'shift-left': { name: 'シフトレフト', how: '正解した人の中でいちばん速かった問題が、合わせて30問になる', tier: 'gold', group: 'feat', ...counted(30, r => r.fastest) },
+  // 2026-12-13 に足した（ユーザー）。優勝の数はファーストリリースの続きで、リリースの言葉にそろえる
+  e2e: { name: 'エンドツーエンド', how: '予選を1位で通って、決勝も優勝する', tier: 'gold', group: 'feat', check: (_, o) => won(o) && o!.prelimPlace === 1 },
+  wins10: { name: 'メジャーリリース', how: '優勝を合わせて10回', tier: 'silver', group: 'feat', ...counted(10, r => r.wins) },
+  wins30: { name: 'ロングタームサポート', how: '優勝を合わせて30回', tier: 'gold', group: 'feat', ...counted(30, r => r.wins) },
+  'field-test': { name: 'フィールドテスト', how: '本物の転生者に、合わせて10人、順位で上回る', tier: 'silver', group: 'feat', ...counted(10, r => r.ghostWins) },
+  'roll-forward': { name: 'ロールフォワード', how: '組が下がったあと、優勝して上の組へ戻る', tier: 'silver', group: 'feat', check: (_, o) => won(o) && o!.comeback },
+  'last-commit': { name: 'ラストコミット', how: '決勝の最後の問題でトップを奪って優勝する', tier: 'gold', group: 'feat', check: (_, o) => won(o) && o!.lastCommit },
   ...sageTitles,
+  // 賢者の称号ではなく正解した数で数える（9つめの賢者と同じ大会で取れるように）
+  'full-coverage': { name: 'フルカバレッジ', how: `9つの分野の賢者を全部そろえる（どの分野も大会で${SAGE_NEED}問正解する）`, tier: 'rainbow', group: 'sage', ...counted(SAGE_GENRES.length, r => SAGE_GENRES.filter(g => (r.genre[g] ?? 0) >= SAGE_NEED).length) },
   // 迷宮の称号（2026-12-11）：10階の迷宮は誓約で難しさを、奈落の大迷宮は深さを競うので、対の名前にする。虹は五十階の覇者に取っておく
   'vow-master': { name: '誓約の覇者', how: '忘れられた地下迷宮を、誓約を5つ立てて踏破する', tier: 'gold', group: 'delve', check: () => false },
+  explorer: { name: '探索的テスト', how: '忘れられた地下迷宮を踏破する', tier: 'bronze', group: 'delve', check: () => false },
   // 奈落の大迷宮は10階の迷宮を踏破しないと開かないので、何を目指すかを先に見せず、隠しにする（2026-12-13、ユーザー）
   'abyss-king': { name: '五十階の覇者', how: '奈落の大迷宮を、地下50階まで踏破する', tier: 'rainbow', group: 'hidden', hidden: true, check: () => false },
+  'stress-test': { name: 'ストレステスト', how: '奈落の大迷宮で、地下25階まで突破する', tier: 'gold', group: 'hidden', hidden: true, check: () => false },
   mukan: { name: '無冠の帝王', how: '準優勝を5回', tier: 'rainbow', group: 'hidden', hidden: true, check: r => r.runnerUps >= 5 },
   dr: { name: 'ディザスタリカバリ', how: '予選の最初の3問をまちがえてから優勝する', tier: 'rainbow', group: 'hidden', hidden: true, check: (_, o) => won(o) && o!.earlyMiss },
   shinsoku: { name: '神速', how: '全問正解で、しかも全問でいちばん速く正解して優勝する', tier: 'rainbow', group: 'hidden', hidden: true, check: (_, o) => won(o) && o!.perfect && o!.allFastest },
+  'bug-hunter': { name: 'バグハンター', how: 'ほかの全員がまちがえた問題に、ただ一人正解する', tier: 'silver', group: 'hidden', hidden: true, check: (_, o) => !!o && o.soleCorrect },
+  // オールグリーンと対の、笑える称号
+  'all-red': { name: 'オールレッド', how: '予選の問題を全部まちがえる', tier: 'bronze', group: 'hidden', hidden: true, check: (_, o) => !!o && o.allMiss },
   // 隠しランク SS の試験に受かると渡す（examView。大会では取れない）。名前を見て SS と分かるように「SS級」を付ける（2026-12-12、ユーザー）
   'ss-oracle': { name: 'SS級テストオラクル', how: 'SSランクの昇格試験に合格する', tier: 'rainbow', group: 'hidden', hidden: true, check: () => false },
 } satisfies Record<string, Title>;

@@ -6,7 +6,7 @@ import { REGIONS, DUNGEON_PLACE, ABYSS_PLACE, delvePlace } from './content';
 import { ALL_QUESTIONS } from './pool';
 import { ARENA_ONLY_QUESTIONS } from './variants';
 import { countAnswers } from './progress';
-import { delveQuestions, SPACE_GAP, eliteSpare, ELITE_SPARE_HP, abyssOpen, isLordFloor, lordOf, lastFloor, LORD_EVERY, ABYSS_FLOORS, pauseAbyss, resumeAbyss, leavePause, clearTitles, HEAL_REWARD, winFloor, rewardOptions, takeReward, noteDepth, bankDelve, ROOMS, RELICS, DEBT_HP, HAMMER_HP, HAMMER_MAX_HP, LORD_REST, roomConfig, restBeforeLord, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, hammerFrom, delvePayout, ELITE_RELICS, PREPS, PREP_IDS, VOW_STAKE, gateCost, prepareDelve, doorsFor, noteClear, FLAKY_SECONDS, rewardMoney, dropRelic, RELIC_SLOTS, REFACTOR_HAMMER_HP, relicsFull, spendTool, useStub, rerollDoors, DELVE_TOOLS, STUB_CUT, type Delve, type Reward, type Room, type RelicId, type PrepId, type ToolId, hasRelic } from './dungeon';
+import { delveQuestions, SPACE_GAP, eliteSpare, ELITE_SPARE_HP, abyssOpen, isLordFloor, lordOf, lastFloor, LORD_EVERY, ABYSS_FLOORS, pauseAbyss, resumeAbyss, leavePause, clearTitles, depthTitles, HEAL_REWARD, winFloor, rewardOptions, takeReward, noteDepth, bankDelve, ROOMS, RELICS, DEBT_HP, HAMMER_HP, HAMMER_MAX_HP, LORD_REST, roomConfig, restBeforeLord, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, hammerFrom, delvePayout, ELITE_RELICS, PREPS, PREP_IDS, VOW_STAKE, gateCost, prepareDelve, doorsFor, noteClear, FLAKY_SECONDS, rewardMoney, dropRelic, RELIC_SLOTS, REFACTOR_HAMMER_HP, relicsFull, spendTool, useStub, rerollDoors, DELVE_TOOLS, STUB_CUT, type Delve, type Reward, type Room, type RelicId, type PrepId, type ToolId, hasRelic } from './dungeon';
 import { storeJourney, clearJourney, type BattleSave } from './journey';
 import { ITEMS, FIRST_AID_HP, useItem } from './items';
 import { seeNotes, unseenNotes } from './lessons';
@@ -27,6 +27,7 @@ import { goRoom, openRoom } from './dungeonRoomsView';
 import { delveFx, markDelveSeen } from './delveFx';
 import { stoneRows, dungeonRecord, abyssStoneRows, abyssRecord } from './rosterView';
 import { grantTitles } from './arena';
+import type { TitleId } from './arenaTitles';
 import * as AL from './abyssLines';
 import { showAbyssEvent } from './endingView';
 
@@ -100,6 +101,8 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
   // 結果の画面で見せる潜り（槌・回帰テストスイートの分を足したあと）を「見せた値」にする。次の迷宮の画面では、そこからの差だけを知らせる
   markDelveSeen(next);
   persist(noteDepth(save, next));
+  // 奈落の大迷宮で地下25階まで突破したら、闘技場の称号「ストレステスト」
+  giveTitles(depthTitles(save));
   // 奈落の10〜40階の主：HPは全回復し（winFloor）、主の賞金を預かりに足して先へ。ここで中断もできる
   if (lord && d.abyss && d.floor < ABYSS_FLOORS) {
     abyssLordWon(out, next, before);
@@ -119,8 +122,8 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
     // 石碑の記録が塗りかわったら（はじめての踏破・誓約が増えた・主を早く倒した）、新しい順位を出す
     const mine = stoneRows().find(x => x.member.me);
     if (mine && [save.tally.dungeonVows, save.tally.dungeonLordQ].join() !== record) cardPops.push({ stone: mine.no, ...(was !== undefined ? { was } : {}), record: dungeonRecord(mine.member) });
-    // 誓約を5つ全部立てて踏破したら、闘技場の称号「誓約の覇者」
-    giveTitles(cleared);
+    // 踏破したら闘技場の称号「探索的テスト」、誓約を5つ全部立てていれば「誓約の覇者」も
+    giveTitles(clearTitles(cleared));
     // 初めての踏破で、奈落の大迷宮が地図に出る（ピンが増えるだけでは気づけないので知らせる）
     if (!abyssOpen(before) && abyssOpen(save)) cardPops.push({ news: '奈落の大迷宮への道が開いた！', image: ABYSS_PLACE.at.gate });
     clearJourney();
@@ -179,9 +182,9 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
   });
 }
 
-/** 潜りを倒しきってもらった称号を記録に入れ、知らせを出す（誓約の覇者・五十階の覇者） */
-function giveTitles(cleared: Delve) {
-  const got = grantTitles(save, clearTitles(cleared));
+/** 迷宮でもらった称号を記録に入れ、知らせを出す（探索的テスト・誓約の覇者・ストレステスト・五十階の覇者）。もう持っている称号は知らせない */
+function giveTitles(ids: TitleId[]) {
+  const got = grantTitles(save, ids);
   if (!got.got.length) return;
   persist(got.save);
   for (const id of got.got) cardPops.push({ badge: id });
@@ -234,7 +237,7 @@ export function abyssCleared(out: Fought, next: Delve, before: typeof save) {
   const total = delvePayout(cleared);
   persist(bankDelve(save, cleared, true));
   abyssStonePop(cleared);
-  giveTitles(cleared);
+  giveTitles(clearTitles(cleared));
   clearJourney();
   popExamReady(before);
   result(out, {
