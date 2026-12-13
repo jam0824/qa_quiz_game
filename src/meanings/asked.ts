@@ -78,7 +78,6 @@ export const ASKED_TERMS: Record<string, string[]> = {
   'fl-m17': ['テストピラミッド'],
   'fl-m19': ['テストコントロール'],
   'tae-m6': ['契約テスト'],
-  'cai-m5': ['データ準備'],
   'cai-m12': ['バックツーバックテスト'],
   'genai-m6': ['ファインチューニング'],
   'aut-37': ['AUTOSAR 受け入れテスト'],
