@@ -11,9 +11,9 @@ export const GLOSSARY_MANAGEMENT: GlossaryQuestion[] = [
   // ===== mgmt：テストプロセス改善 =====
   {
     id: 'arena-gm-1', genre: 'terms', shelf: 'mgmt', type: 'choice', terms: ['クリティカルテストプロセス'], group: 'content-based-models',
-    text: 'テスト改善のためのコンテンツベースドモデルで、12のプロセスを中身とするものは？',
-    choices: ['TPI NEXT', 'テスト成熟度モデル統合', 'クリティカルテストプロセス', '体系的テストと評価プロセス'], answer: 2,
-    explain: 'クリティカルテストプロセスは、12の重要なテストプロセスを中身として示すモデル。体系的テストと評価プロセスも同じ種類のモデルだが、もとはテストの方法論で、改善の順序を問わない。',
+    text: 'テスト改善のモデルのうち、テストの中でも特に重要なプロセスを選び出し、それらを改善の中身として示すものは？',
+    choices: ['テスト成熟度モデル統合', '体系的テストと評価プロセス', 'IDEAL', 'クリティカルテストプロセス'], answer: 3,
+    explain: 'クリティカルは「決定的に重要な」の意味で、このモデルは12の重要なテストプロセスを改善の中身として示す。体系的テストと評価プロセスも中身で示すモデルだが、もとはテストの方法論。成熟度モデル統合は成熟度の段階で組み立てる。',
     source: `${GL} クリティカルテストプロセス（Critical Testing Processes）`, sourceUrl: `${GL_URL}critical-testing-processes`,
   },
   {
