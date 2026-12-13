@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { newSave, type Save } from './progress';
-import { newArena } from './arena';
+import { newArena, arenaOf } from './arena';
+import { rankingRows } from './arenaRanking';
 import { OTHERS, rosterRows, rosterTop, type Member } from './roster';
 import { CARD_TOTAL } from './cards';
-import { boardOthers, fetchGhosts, meState, refreshBoard, sendReport, setShare, syncRecord, uploadOf, type Net } from './online';
+import { boardOthers, boardRankers, fetchGhosts, meState, refreshBoard, sendReport, setShare, syncRecord, uploadOf, type Net } from './online';
 import { checkUpload, REPORT_TEXT_MAX, type BoardRow } from './shared/record';
 
 function memStore() {
@@ -35,7 +36,7 @@ function cleared(): Save {
     seen: { 'fl-1': { n: 1, ok: true }, 'fl-2': { n: 2, ok: false } },
     tally: { ...s.tally, dungeonVows: 2, dungeonLordQ: 6, abyssBest: 23, abyssAt: 1_765_000_000_000 },
     cards: [1, 2, 3],
-    arena: { ...newArena(), entries: 3, league: 'integration', wearing: 'first-win', titles: ['first-win'], pace: { choice: { n: 10, sum: 4 } } },
+    arena: { ...newArena(), entries: 3, league: 'integration', wearing: 'first-win', titles: ['first-win'], pace: { choice: { n: 10, sum: 4 } }, bestBy: { unit: { points: 790, at: 1_765_000_000_000 } } },
   };
 }
 
@@ -44,7 +45,7 @@ describe('送る記録の中身', () => {
     const u = uploadOf(cleared(), { id: '00000000-0000-4000-8000-000000000001', secret: 'a'.repeat(64) });
     expect(u).toMatchObject({
       ver: 1, name: 'テスト太郎', rank: 'S', points: 5000, dungeon: { vows: 2, lordQ: 6 }, abyss: { best: 23, at: 1_765_000_000_000 },
-      arena: { league: 'integration', wearing: 'first-win', seenOk: ['fl-1'], seenNg: ['fl-2'], pace: { choice: [10, 4] } },
+      arena: { league: 'integration', wearing: 'first-win', seenOk: ['fl-1'], seenNg: ['fl-2'], pace: { choice: [10, 4] }, best: { unit: [790, 1_765_000_000_000] } },
     });
     expect(u.stats.basic).toEqual([60, 48]);
     expect(u.cards).toBeGreaterThanOrEqual(1);
@@ -177,6 +178,40 @@ describe('名簿と石碑の一覧', () => {
     // 迷宮（石碑）：誓約5つの本物が1位、誓約4つの自分は NPC のりん（4つ・5問）より主を早く倒したので2位
     const stone = rosterTop(rosterRows('dungeon', others, me, CARD_TOTAL), 10);
     expect(stone.top.slice(0, 3).map(x => x.member.name)).toEqual(['本物の人', 'あなた', 'りん']);
+  });
+});
+
+describe('闘技場のランキングの一覧', () => {
+  const ghost = '00000000-0000-4000-8000-000000000007';
+  const rows: BoardRow[] = [
+    [ghost, '総合の人', 'S', 4800, 60, null, null, null, null, 'system', 'first-win', { unit: [790, 5], system: [770, 9] }],
+    // 闘技場に出ていない人と、前の一覧の行（闘技場の列が無い）は載せない
+    ['00000000-0000-4000-8000-000000000006', '出ていない人', 'B', 3500, 20, null, null, null, null, null, null, null],
+    ['00000000-0000-4000-8000-000000000005', '前の行の人', 'D', 1500, 20, null, null],
+    // 知らない称号は名乗っていないことにし、おかしな最高点は捨てる
+    ['00000000-0000-4000-8000-000000000004', '変な人', 'C', 2600, 20, null, null, null, null, 'unit', 'king', { unit: ['x', 1], pro: [5, 5] } as never],
+  ];
+  it('闘技場に出た人の組・名乗っている称号・組ごとの最高点を読む（自分の行は外す）', async () => {
+    const { net } = fakeNet(() => new Response(JSON.stringify({ rows, builtAt: 1 })));
+    await refreshBoard(net);
+    expect(boardRankers(net.store)).toEqual([
+      { name: '総合の人', league: 'system', wearing: 'first-win', bestBy: { unit: { points: 790, at: 5 }, system: { points: 770, at: 9 } }, me: false },
+      { name: '変な人', league: 'unit', wearing: null, bestBy: {}, me: false },
+    ]);
+    const me = meState(net.store).id;
+    await refreshBoard({ ...net, now: () => 10_000_000, fetch: async () => new Response(JSON.stringify({ rows: [[me, ...rows[0].slice(1)]], builtAt: 1 })) });
+    expect(boardRankers(net.store)).toEqual([]);
+  });
+  it('統合テスト：送った最高点が一覧から読めて、組のランキングで NPC の上に並ぶ', async () => {
+    const s = cleared();
+    const sent = uploadOf(s, { id: ghost, secret: 'a'.repeat(64) });
+    // 置き場が一覧に組む形（docs/backend.md）：[..., 組, 名乗っている称号, 組ごとの最高点]
+    const row: BoardRow = [ghost, sent.name, sent.rank, sent.points, sent.cards, null, null, null, null, sent.arena!.league, sent.arena!.wearing, sent.arena!.best!];
+    const { net } = fakeNet(() => new Response(JSON.stringify({ rows: [row], builtAt: 1 })));
+    await refreshBoard(net);
+    const unit = rankingRows('unit', boardRankers(net.store), null);
+    expect(unit[0]).toMatchObject({ points: arenaOf(s).bestBy.unit!.points, promoted: true });
+    expect(unit[0].ranker.name).toBe('テスト太郎');
   });
 });
 

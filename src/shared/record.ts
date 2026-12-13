@@ -25,6 +25,8 @@ export const CARD_COUNT = 119;
 export const VOW_COUNT = 5;
 /** 奈落の大迷宮の階の数（src/dungeon.ts の ABYSS_FLOORS） */
 export const ABYSS_FLOOR_COUNT = 50;
+/** 闘技場の決勝の点の上限（src/arena.ts の FINAL_MAX） */
+export const FINAL_POINTS_MAX = 900;
 /** 名前の字の数の上限（登録の用紙と同じ） */
 export const NAME_MAX = 12;
 /** 問題のまちがいの報告の、意見の字の数の上限（前後の空白を落としたあと） */
@@ -56,6 +58,8 @@ export type ArenaUpload = {
   seenNg: string[];
   /** 答え方ごとの速さ（答えた秒数÷制限時間）の [数, 合計] */
   pace: Partial<Record<FormKey, Pair>>;
+  /** 組ごとの決勝の最高点の [点, 出した時刻（ミリ秒）]（闘技場のランキング。前の版のゲームは送らない） */
+  best?: Partial<Record<LeagueKey, Pair>>;
 };
 
 /** 記録を送る（POST /me）ときの体 */
@@ -124,6 +128,15 @@ function shapeOf(d: unknown): Upload | null {
       pace[f as FormKey] = [p[0], p[1]];
     }
     out.arena = { league: a.league as LeagueKey, wearing: a.wearing as string | null, seenOk: [...a.seenOk], seenNg: [...a.seenNg], pace };
+    if (a.best !== undefined) {
+      if (!isObj(a.best)) return null;
+      const best: ArenaUpload['best'] = {};
+      for (const [l, p] of Object.entries(a.best)) {
+        if (!LEAGUE_KEYS.includes(l as LeagueKey) || !isPair(p) || !isInt(p[0], 0, FINAL_POINTS_MAX) || !isInt(p[1])) return null;
+        best[l as LeagueKey] = [p[0], p[1]];
+      }
+      out.arena.best = best;
+    }
   }
   return out;
 }
@@ -177,10 +190,14 @@ export type GhostData = {
 };
 
 /**
- * 名簿と石碑の一覧の1行：[ID, 名前, ランク, 貢献度, カード, 誓約の数, 主を倒した問題数, 奈落の最深の階, そこに着いた時刻]。
- * 奈落の2つは後から足したので、前の一覧の行には無い
+ * 名簿と石碑の一覧の1行：[ID, 名前, ランク, 貢献度, カード, 誓約の数, 主を倒した問題数, 奈落の最深の階, そこに着いた時刻,
+ * 闘技場のいまの組, 名乗っている称号, 組ごとの決勝の最高点]。奈落の2つと闘技場の3つは後から足したので、前の一覧の行には無い。
+ * 闘技場に出ていない人は闘技場の3つが null、最高点を送っていない人（前の版のゲーム）は最高点だけ null
  */
-export type BoardRow = [string, string, RankId, number, number, number | null, number | null, (number | null)?, (number | null)?];
+export type BoardRow = [
+  string, string, RankId, number, number, number | null, number | null, (number | null)?, (number | null)?,
+  (LeagueKey | null)?, (string | null)?, (Partial<Record<LeagueKey, Pair>> | null)?,
+];
 
 /** ほかの人に出せない名前の代わり */
 export const HIDDEN_NAME = 'とある転生者';

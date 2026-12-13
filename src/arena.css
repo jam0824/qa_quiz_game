@@ -285,6 +285,33 @@
 .a-progress b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .a-wear-mark { position: absolute; right: .3em; top: .2em; font-style: normal; font-size: .65em; font-weight: 900; color: #fff; background: #2747a8; padding: .05em .5em; border-radius: 999px; }
 
+/* ===== ランキング ===== */
+.a-ranking { width: min(94%, 36em); max-height: 88%; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr); }
+.m-center.a-ranking-wrap { padding: 2% 0; }
+.a-rank-tabs { display: flex; gap: .3em; border-bottom: 2px solid #c9a35a; }
+.a-rank-tabs button {
+  flex: 1; min-width: 0; min-height: 44px; padding: .3em .2em; border: 0; border-radius: .4em .4em 0 0; background: rgba(201, 163, 90, .25);
+  font: inherit; font-weight: 800; color: #6b5a44; white-space: nowrap; cursor: pointer;
+}
+.a-rank-tabs button.on { color: #3a1c08; background: linear-gradient(#ffe9a8, #e8c56a); }
+.a-rank-what { margin: .3em 0 .1em; text-align: right; font-size: .8em; font-weight: 800; color: #6b5a44; }
+.a-rank-body { display: grid; align-content: start; gap: .15em; min-height: 0; overflow: auto; }
+.a-rank-row { display: grid; grid-template-columns: 2em minmax(0, 1fr) auto; gap: .5em; align-items: center; padding: .35em .6em; font-weight: 800; text-align: left; }
+.a-rank-row:nth-child(even) { background: rgba(201, 163, 90, .15); }
+.a-rank-row.me { background: #d8f3ec; box-shadow: 0 0 0 2px #33d1b0; border-radius: 4px; }
+.a-rank-no { text-align: center; font-size: 1.1em; }
+.a-rank-row:nth-child(-n+3) .a-rank-no { color: #b07e25; font-size: 1.3em; }
+.a-rank-who { display: grid; justify-items: start; gap: .1em; min-width: 0; }
+.a-rank-who b { overflow-wrap: anywhere; }
+.a-rank-who b small { font-size: .8em; color: #2c7a68; }
+/* 称号を見せる場所なので、札は大会の席（tiny）より大きく出す */
+.a-rank-who .a-plate.tiny { width: min(100%, 15em); padding: 0 1.4em; font-size: 1em; }
+.a-rank-up { font-style: normal; font-size: .7em; font-weight: 900; color: #fff; background: #b23a2c; padding: .05em .6em; border-radius: 999px; }
+.a-rank-pts { font-size: 1.15em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.a-rank-pts small { font-size: .7em; margin-left: .1em; }
+.a-rank-gap { text-align: center; line-height: 1; color: #a08a6a; font-weight: 900; }
+.a-rank-note { margin: .5em 0 .2em; text-align: center; font-size: .85em; font-weight: 800; color: #6b5a44; }
+
 /* ===== 共有 ===== */
 .a-share { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(10, 6, 14, .7); }
 .a-share-card { width: min(92%, 40em); max-height: 94%; overflow: hidden auto; box-sizing: border-box; }
@@ -312,7 +339,8 @@
   .a-lobby-body { grid-template-columns: 1fr; justify-items: center; gap: .4em; }
   .a-emblem.big { height: 5.5em; }
   /* 窓は左上の◀（44px）の下から、会話の窓の上までに収める（名乗りの札と「賞金が足りません」で中身が長いと、◀の下半分にかかっていた。27回目） */
-  .m-center.a-lobby-wrap { padding: calc(46px + env(safe-area-inset-top)) 0 calc(var(--talk-h, 20%) + .4em); }
+  /* 窓は上に寄せる（真ん中だと、ボタンが2段になった窓がキララの顔に重なった。2026-12-13） */
+  .m-center.a-lobby-wrap { padding: calc(46px + env(safe-area-inset-top)) 0 calc(var(--talk-h, 20%) + .4em); align-items: start; }
   /* 入場の札は2列にし、顔の横に名前とランク、その下に札の幅いっぱいの名乗りを置く
      （4列では名乗りの札の幅が約70pxで、「ファーストリリース」の字が約5pxになり読めなかった。29回目のプレイテスト） */
   .a-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35em; }

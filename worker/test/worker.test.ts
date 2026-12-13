@@ -111,8 +111,8 @@ describe('名簿と石碑の一覧（GET /board）', () => {
     const r = await call('GET', '/board', { now: 1_000_000 });
     expect(r.status).toBe(200);
     expect(r.json.rows).toEqual(expect.arrayContaining([
-      [idOf(1), '転生者1', 'S', 5000, 80, 3, 5, 27, 900_000],
-      [idOf(2), HIDDEN_NAME, 'B', 3300, 80, null, null, null, null],
+      [idOf(1), '転生者1', 'S', 5000, 80, 3, 5, 27, 900_000, 'unit', null, null],
+      [idOf(2), HIDDEN_NAME, 'B', 3300, 80, null, null, null, null, null, null, null],
     ]));
   });
   it('10分は同じ一覧を返し、古くなったら返したあとで作り直す', async () => {
@@ -123,6 +123,11 @@ describe('名簿と石碑の一覧（GET /board）', () => {
     // 10分を過ぎた1回目は古い一覧を返し、そのあとで作り直す
     expect((await call('GET', '/board', { now: 1_000_000 + 600_000 })).json.rows).toHaveLength(1);
     expect((await call('GET', '/board', { now: 1_000_000 + 600_001 })).json.rows).toHaveLength(2);
+  });
+  it('闘技場に出た人は、組・名乗っている称号・組ごとの最高点も返す（組ごとの最高点は JSON のまま）', async () => {
+    await send(1, { arena: { ...upload(1).arena!, league: 'system', wearing: 'first-win', best: { unit: [790, 5], system: [770, 9] } } });
+    const row = (await call('GET', '/board')).json.rows[0];
+    expect(row.slice(9)).toEqual(['system', 'first-win', { unit: [790, 5], system: [770, 9] }]);
   });
   it('管理で止めた人は載せない', async () => {
     await send(1);

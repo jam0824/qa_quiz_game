@@ -35,9 +35,13 @@ export const GHOST_SQL =
 /** 点から引いて足りなかったとき：索引の頭から、席の数の2倍まで（人が少ないときに取りこぼさない） */
 export const GHOST_FILL_SQL =
   'SELECT id, name, name_ok, rank, wearing, seen_ok, seen_ng, stats, pace FROM players WHERE league = ?1 AND hidden = 0 ORDER BY pick LIMIT ?2';
-/** 名簿と石碑のスナップショットを、D1 の中で JSON に組んで作り直す（Worker の CPU を使わない） */
+/**
+ * 名簿と石碑と闘技場のランキングのスナップショットを、D1 の中で JSON に組んで作り直す（Worker の CPU を使わない）。
+ * 組ごとの最高点は JSON の文字列で持っているので、json() で中身のまま入れる
+ */
 const BOARD_BUILD_SQL = `INSERT OR REPLACE INTO board (k, rows, built_at)
-  SELECT 1, json_group_array(json_array(id, CASE name_ok WHEN 1 THEN name ELSE ?1 END, rank, points, cards, vows, lord_q, abyss_best, abyss_at)), ?2
+  SELECT 1, json_group_array(json_array(id, CASE name_ok WHEN 1 THEN name ELSE ?1 END, rank, points, cards, vows, lord_q, abyss_best, abyss_at,
+    league, wearing, json(arena_best))), ?2
   FROM players WHERE hidden = 0`;
 
 export async function handle(req: Request, env: Env, ctx: Ctx, now: number): Promise<Response> {
@@ -122,6 +126,8 @@ function baseCols(u: Upload, nameShown: boolean, now: number): Record<string, un
 /** 闘技場の列（索引の列 league・pick は別に扱う） */
 const arenaCols = (a: NonNullable<Upload['arena']>): Record<string, unknown> => ({
   wearing: a.wearing, seen_ok: joinIds(a.seenOk), seen_ng: joinIds(a.seenNg), pace: JSON.stringify(a.pace),
+  // 前の版のゲームは最高点を送らないので、残っている値を消さない
+  ...(a.best ? { arena_best: JSON.stringify(a.best) } : {}),
 });
 const newPick = () => Math.floor(Math.random() * PICK_RANGE);
 

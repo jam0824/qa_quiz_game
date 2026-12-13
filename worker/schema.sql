@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS players (
   seen_ng     TEXT,
   pace        TEXT,
   pick        INTEGER,
+  -- 組ごとの決勝の最高点 {"unit":[点,時刻],...}（闘技場のランキング。2026-12-13 に足した。前からある表には migrations/0003_arena_best.sql で足す）
+  arena_best  TEXT,
   ver         INTEGER NOT NULL,
   updated_at  INTEGER NOT NULL
 );

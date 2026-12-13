@@ -14,7 +14,7 @@
 
 ## ほかの人の記録が出る所
 
-`src` を洗い出した結果（2026-12-08）。ほかの人に出るのは次の3か所と、登録の用紙の注だけ。ギルドカード・名札・SNS の共有は自分の記録しか出さない（闘技場の称号も「ギルドカード・ギルド名簿・名札には、今は出さない」と決めてある）。
+`src` を洗い出した結果（2026-12-08）。ほかの人に出るのは次の4か所と、登録の用紙の注だけ。ギルドカード・名札・SNS の共有は自分の記録しか出さない（闘技場の称号も「ギルドカード・ギルド名簿・名札には、今は出さない」と決めてある）。
 
 | 場所 | 出すもの | 並べ方 | いまの作り |
 | --- | --- | --- | --- |
@@ -23,6 +23,7 @@
 | ギルド名簿・殿堂入り | 同じ | カードを全部集めた人を貢献度の順。自分は一番上 | 同上 |
 | ギルド名簿・迷宮 | 名前・ランク・誓約の数／主を倒した問題数・カードの数 | 誓約の多い順、同じなら主を倒した問題数の少ない順 | 同上（`DUNGEON` の8人） |
 | 踏破者の石碑 | 名前・誓約の数・主を倒した問題数 | 名簿の迷宮と同じ | `src/rosterView.ts` の `stoneRows`。迷宮の入口のボタンの自分の順位、踏破のあとの「石碑の記録が塗りかわった！」（何位になったか） |
+| 闘技場のランキング | 名前・名乗っている称号・その組の決勝の最高点・昇格の印 | 組ごとに最高点の高い順、同じなら先に出した順。いまその組以上にいる人だけ | `src/arenaRanking.ts` の `rankingRows`・`NPC_BESTS`（その組の席の NPC）、`src/arenaView.ts` の `ranking` |
 | 闘技場の席 | 名前・ランク・名乗っている称号。答えは記録から作る | 同じ組から選ぶ | `src/arena.ts` の `CONTESTANTS`（NPC 30人）と、置き場から取った同じ組の本物のゴースト（`seatGhosts`。4席まで） |
 | 登録の用紙 | 「ギルドの名簿に、この名前で載ります」 | ― | `src/openingView.ts` の `register` |
 
@@ -110,6 +111,7 @@ CREATE TABLE players (
   seen_ng     TEXT,               -- 最後にまちがえた問題の ID（同じ形）
   pace        TEXT,               -- {"choice":[数,割合の合計],...} の JSON（下の「速さ」）
   pick        INTEGER,            -- 0〜2^31 の乱数。闘技場の席に選ぶため。はじめて闘技場の記録を送ったときに決める
+  arena_best  TEXT,               -- 組ごとの決勝の最高点 {"unit":[点,出した時刻],...} の JSON（闘技場のランキング。2026-12-13 に足した。前の版のゲームは送らないので、送られたときだけ書く）
   ver         INTEGER NOT NULL,   -- 送った形の版
   updated_at  INTEGER NOT NULL    -- 最後に上書きした時刻（ミリ秒）
 );
@@ -132,9 +134,9 @@ CREATE TABLE board (
 ```
 
 - 名簿・石碑を開くたびに全員を読むと、500人で1回500行、1日に何千回で何百万行になる。代わりに、全員の名簿の行を1行の JSON にまとめておき、開くときはその1行だけを読む
-- 作り直しは、読んだときに `built_at` が10分より古ければ、返したあとで（`ctx.waitUntil`）SQL だけで作る：`INSERT OR REPLACE INTO board SELECT 1, json_group_array(json_array(id, CASE name_ok WHEN 1 THEN name ELSE 'とある転生者' END, rank, points, cards, vows, lord_q)), ? FROM players WHERE hidden = 0`。JSON を D1 の中で組むので、Worker の CPU をほぼ使わない。読む行は人数ぶん、書く行は1
-- 一覧の1行は [ID, 名前, ランク, 貢献度, カード, 誓約の数, 主を倒した問題数, 奈落の最深の階, そこに着いた時刻]。奈落の2つは 2026-12-11 に足したので、ゲームは7つの行（前の一覧）も読む
-- 前からある本番の表に列を足すときは `worker/migrations/` の SQL を `wrangler d1 execute qa-isekai --remote --file migrations/<ファイル>` で流してから Worker を出す（先に Worker を出すと、無い列に書いて記録を送れなくなる）。奈落の列は `0002_abyss.sql`
+- 作り直しは、読んだときに `built_at` が10分より古ければ、返したあとで（`ctx.waitUntil`）SQL だけで作る：`INSERT OR REPLACE INTO board SELECT 1, json_group_array(json_array(id, CASE name_ok WHEN 1 THEN name ELSE 'とある転生者' END, rank, points, cards, vows, lord_q, abyss_best, abyss_at, league, wearing, json(arena_best))), ? FROM players WHERE hidden = 0`。JSON を D1 の中で組むので、Worker の CPU をほぼ使わない。読む行は人数ぶん、書く行は1
+- 一覧の1行は [ID, 名前, ランク, 貢献度, カード, 誓約の数, 主を倒した問題数, 奈落の最深の階, そこに着いた時刻, 闘技場のいまの組, 名乗っている称号, 組ごとの決勝の最高点]。奈落の2つは 2026-12-11、闘技場の3つは 2026-12-13 に足したので、ゲームは7つ・9つの行（前の一覧）も読む。闘技場のランキング（`boardRankers`）は、組のある行だけを使う
+- 前からある本番の表に列を足すときは `worker/migrations/` の SQL を `wrangler d1 execute qa-isekai --remote --file migrations/<ファイル>` で流してから Worker を出す（先に Worker を出すと、無い列に書いて記録を送れなくなる）。奈落の列は `0002_abyss.sql`、闘技場のランキングの列は `0003_arena_best.sql`
 - 遊ぶ人がいない時間は作り直さない（Cron は使わない）。作り直しは多くて1日144回
 - 1人あたり約60バイトなので、500人で約30KB。1行の上限（2MB）に届くのは約3万人
 
@@ -175,7 +177,7 @@ CREATE TABLE board (
 
 返すもの：board の1行の `rows` と `built_at`。
 
-**いつ取るか**：ギルド名簿・踏破者の石碑・迷宮の入口（自分の順位のボタン）を開いたとき。取った一覧はブラウザに残し（`qa-isekai-quest/board`）、10分以内なら取り直さない。
+**いつ取るか**：ギルド名簿・踏破者の石碑・迷宮の入口（自分の順位のボタン）・闘技場のランキングを開いたとき。取った一覧はブラウザに残し（`qa-isekai-quest/board`）、10分以内なら取り直さない。
 
 - 自分の行は一覧から ID で外し、いまの Save から作った自分の行を足して並べる。自分の記録はいつも今の値になり、ほかの人の記録は10分まで遅れる
 - 並べ方は今の `rosterRows` のまま。`OTHERS`（NPC の20人）に一覧の本物を足して渡す
@@ -343,7 +345,7 @@ GET /ghosts?league=unit&me=<自分のID>&q=fl-1,tta-3,...（14問）&r=<大会�
 | --- | --- |
 | `src/shared/record.ts` | 送る記録の形と確かめ（`checkUpload`）、問題の正誤を「,」でつないだ文字列（`joinIds`・`knownOf`）、ゲームの値の写し（ずれは `wiring.test.ts` で確かめる）。ゲームと Worker の両方で使う |
 | `src/shared/names.ts` | 名前の照らし方と NG の言葉の一覧（はじめの一覧。短い言葉は名前全体のときだけ当てる） |
-| `src/online.ts` | ゲームの通信：記録を送る（`syncRecord`）、名簿の一覧（`refreshBoard`・`boardOthers`）、ゴースト（`fetchGhosts`）、見せる／見せない（`setShare`）。ID と鍵は `qa-isekai-quest/me`、一覧は `qa-isekai-quest/board` |
+| `src/online.ts` | ゲームの通信：記録を送る（`syncRecord`）、名簿の一覧（`refreshBoard`・`boardOthers`・闘技場のランキングの `boardRankers`）、ゴースト（`fetchGhosts`）、見せる／見せない（`setShare`）。ID と鍵は `qa-isekai-quest/me`、一覧は `qa-isekai-quest/board` |
 | `src/arena.ts` | ゴーストの席（`seatGhosts`・`ghostAnswer`・`useGhosts`・`shortName`）、速さの割合（`pace`） |
 | `worker/src/app.ts`・`index.ts` | Worker の中身と入口。workerd は入口のファイルから処理の入口以外を export すると起動しないので分けた |
 | `worker/schema.sql`・`wrangler.toml` | 表と設定。`database_id` は本番の D1（`qa-isekai`、APAC） |

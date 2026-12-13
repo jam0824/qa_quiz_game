@@ -136,7 +136,7 @@ describe('場面ごとの曲', () => {
   });
 
   it('闘技場は闘技場だけの曲：入口・説明・記録はロビーの曲、入場と予選の結果は予選の曲（ほかの場面の曲を借りない）', () => {
-    for (const id of ['arena', 'arena-talk', 'arena-records']) expect(screenMusic(id), id).toBe('arenaLobby');
+    for (const id of ['arena', 'arena-talk', 'arena-records', 'arena-ranking']) expect(screenMusic(id), id).toBe('arenaLobby');
     for (const id of ['arena-entrance', 'arena-prelim']) expect(screenMusic(id), id).toBe('arenaPrelim');
     const others = Object.entries(MUSIC).filter(([id]) => !id.startsWith('arena')).map(([, m]) => m.file);
     for (const id of ['arenaLobby', 'arenaPrelim', 'arenaFinal'] as const) expect(others, id).not.toContain(MUSIC[id].file);

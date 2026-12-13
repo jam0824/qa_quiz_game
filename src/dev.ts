@@ -102,7 +102,7 @@ export const DEV_JUMP: Record<string, () => void> = {
   lord: () => delveBetween(winFloor({ ...debugDelve(), floor: 9, hp: 50 }, 50), ['次はいよいよ迷宮の主だよ！', 'explain']),
   special: () => specialAccept(specialsOpen(save)[0] ?? SPECIALS_FALLBACK()), trueending: () => showTrueEnding(true), license: () => license(),
   // 闘技場（?seed=clear で、最後のルートコーズを倒した記録を入れてから開く）。#arena-system は総合組の大会、#arena-win は優勝した結果から
-  arena: () => arenaEntry(), 'arena-intro': () => arenaDebug.intro(), 'arena-lobby': () => arenaDebug.lobby(), 'arena-records': () => arenaDebug.records(),
+  arena: () => arenaEntry(), 'arena-intro': () => arenaDebug.intro(), 'arena-lobby': () => arenaDebug.lobby(), 'arena-records': () => arenaDebug.records(), 'arena-ranking': () => arenaDebug.ranking(),
   'arena-match': () => arenaDebug.match(), 'arena-system': () => arenaDebug.match('system'), 'arena-prelim': () => arenaDebug.prelim(), 'arena-out': () => arenaDebug.prelim(false),
   'arena-win': () => arenaDebug.win(), 'arena-win-system': () => arenaDebug.win('system'),
   // 札がたくさん出たボス撃破の結果（画面に収まるかの確認用）

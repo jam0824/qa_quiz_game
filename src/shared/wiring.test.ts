@@ -1,10 +1,10 @@
 // 共有の決まり（src/shared）は Worker でも使うので、ゲームの重いモジュールを読み込まずに値を写している。
 // 写した値がゲームの値とずれていないかを確かめる
 import { describe, expect, it } from 'vitest';
-import { ABYSS_FLOOR_COUNT, CARD_COUNT, FORM_IDS, GENRE_IDS, LEAGUE_KEYS, RANK_IDS, RANK_MIN_POINTS, TITLE_KEYS, VOW_COUNT } from './record';
+import { ABYSS_FLOOR_COUNT, CARD_COUNT, FINAL_POINTS_MAX, FORM_IDS, GENRE_IDS, LEAGUE_KEYS, RANK_IDS, RANK_MIN_POINTS, TITLE_KEYS, VOW_COUNT } from './record';
 import { ABYSS_FLOORS } from '../dungeon';
 import { EXAM_POINTS, RANKS } from '../progress';
-import { LEAGUE_IDS, GENRE_LABEL } from '../arena';
+import { LEAGUE_IDS, GENRE_LABEL, FINAL_MAX } from '../arena';
 import { TITLE_IDS } from '../arenaTitles';
 import { CARD_TOTAL } from '../cards';
 import { VOW_IDS } from '../battle';
@@ -24,6 +24,7 @@ describe('共有の決まりとゲームの値がそろっている', () => {
     expect(CARD_COUNT).toBe(CARD_TOTAL);
     expect(VOW_COUNT).toBe(VOW_IDS.length);
     expect(ABYSS_FLOOR_COUNT).toBe(ABYSS_FLOORS);
+    expect(FINAL_POINTS_MAX).toBe(FINAL_MAX);
   });
   it('問題の ID は、送るときの決まり（英小文字・数字・「-」で32字まで）に収まる', () => {
     const bad = ALL_QUESTIONS.map(q => q.id).filter(id => !/^[a-z0-9-]{1,32}$/.test(id));

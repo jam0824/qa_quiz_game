@@ -18,7 +18,9 @@ import { DEFAULT_CONFIG } from './battle';
 import type { QuizQuestion } from './questions';
 import { countAnswers, recordAnswers } from './progress';
 import { openToPlayer } from './forms';
-import { defaultNet, fetchGhosts, syncRecord } from './online';
+import { boardRankers, defaultNet, fetchGhosts, refreshBoard, syncRecord } from './online';
+import { rankingNote, rankingRows, type Ranker } from './arenaRanking';
+import { topWithMe } from './roster';
 import { save, persist, FX, QUERY, screen } from './app';
 import { render, showBattle, currentScreen, holdClicks } from './screen';
 import { PORTRAIT, btn, backBtn, coin, tapNext, playerName } from './parts';
@@ -174,6 +176,7 @@ function lobby(line?: Line) {
         </div>
         <div class="m-accept-buttons">
           ${btn('records', '称号・記録', 'big-button sub')}
+          ${btn('ranking', 'ランキング', 'big-button sub')}
           ${pending ? btn('resume', '大会の続きから', 'big-button', 'data-focus') : btn('go', fee ? `挑戦する（${gold(fee)}）` : '挑戦する（無料）', 'big-button', `data-focus${can ? '' : ' disabled'}`)}
         </div>
         ${!pending && !can ? shortNote(fee, s.money) : ''}
@@ -183,6 +186,7 @@ function lobby(line?: Line) {
     ${call(line)}`, {
     back: () => guild(),
     records: () => records(),
+    ranking: () => ranking(r.league),
     resume: () => pending && resumeMatch(pending),
     go: () => (fee ? confirmPay(fee, enter) : enter()),
   });
@@ -713,7 +717,7 @@ function prelimResult(t: Tournament) {
 // ===== 結果 =====
 function finish(t: Tournament) {
   const before = rec();
-  const r = settle(before, t);
+  const r = settle(before, t, Date.now());
   setRec(r.record);
   storeMatch(null);
   void syncRecord(save);
@@ -941,6 +945,46 @@ function records() {
   });
 }
 
+// ===== ランキング（組ごとの決勝の最高点） =====
+/** 出すのは上位10人まで。自分がその外なら、区切りの下に自分の行を本当の順位で足す（名簿と同じ） */
+const RANKING_LIMIT = 10;
+/** いま開いている組（一覧を取り直して描き直すとき、押したタブに戻さないように） */
+let rankingLeague: LeagueId = 'unit';
+
+function ranking(league: LeagueId) {
+  rankingLeague = league;
+  const r = rec();
+  const me: Ranker = { name: playerName(), league: r.league, wearing: r.wearing, bestBy: r.bestBy, me: true };
+  const view = topWithMe(rankingRows(league, boardRankers(), me), RANKING_LIMIT, x => x.ranker.me);
+  const note = rankingNote(league, r);
+  const row = ({ no, member: x }: (typeof view.top)[number]) => `
+    <div class="a-rank-row${x.ranker.me ? ' me' : ''}">
+      <span class="a-rank-no">${no}</span>
+      <span class="a-rank-who">${x.ranker.wearing ? plate(x.ranker.wearing, 'tiny') : ''}<b>${esc(x.ranker.name)}${x.ranker.me ? '<small>（あなた）</small>' : ''}</b>${x.promoted ? `<i class="a-rank-up">${LEAGUES[x.ranker.league].name}へ昇格</i>` : ''}</span>
+      <span class="a-rank-pts">${x.points}<small>点</small></span>
+    </div>`;
+  render('arena-ranking', `
+    ${bgPicture('prelim')}${shade()}
+    <div class="m-topbar a-top">${backBtn('back', '闘技場へ')}</div>
+    <div class="m-center a-ranking-wrap">
+      <div class="window m-card a-ranking">
+        <div class="m-accept-head">ランキング</div>
+        <div class="a-rank-tabs" role="tablist">${LEAGUE_IDS.map(l => `<button role="tab" data-act="tab" data-league="${l}" aria-selected="${l === league}"${l === league ? ' class="on"' : ''}>${emblem(l, 'tiny')}${LEAGUES[l].name}</button>`).join('')}</div>
+        <p class="a-rank-what">決勝の最高点</p>
+        <div class="a-rank-body">
+          ${view.top.map(row).join('')}
+          ${view.me ? `${view.gap ? '<div class="a-rank-gap" aria-hidden="true">⋮</div>' : ''}${row(view.me)}` : ''}
+          ${note ? `<p class="a-rank-note">${note}</p>` : ''}
+        </div>
+      </div>
+    </div>`, {
+    back: () => lobby(),
+    tab: el => ranking(el.dataset.league as LeagueId),
+  });
+  // 一覧が古ければ取り直し、変わったら描き直す（取れなければ、残っている一覧のまま）
+  void refreshBoard().then(changed => changed && currentScreen === 'arena-ranking' && ranking(rankingLeague));
+}
+
 // ===== 共有（結果の絵を作って、SNS に出す） =====
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise(resolve => {
@@ -1157,6 +1201,7 @@ export const arenaDebug = {
   lobby: () => lobby(),
   intro: () => tutorial(0),
   records: () => records(),
+  ranking: (league: LeagueId = rec().league) => ranking(league),
   /** 大会を組んで、入場から。URL に ?q=問題のID を付けると、その問題を1問目に出す（画面の崩れの確認用） */
   match: (league: LeagueId = rec().league) => {
     const t = startTournament(league, 1234, {}, allow);

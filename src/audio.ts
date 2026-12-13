@@ -104,7 +104,7 @@ const SCREEN_MUSIC: Record<string, MusicId> = {
   boss: 'boss', 'boss-final': 'finalBoss',
   delve: 'dungeon', void: 'dungeon',
   // 闘技場：入口・説明・記録はロビーの曲、入場と予選の結果は予選の曲を続ける（結果は勝てば勝利の曲）
-  arena: 'arenaLobby', 'arena-talk': 'arenaLobby', 'arena-records': 'arenaLobby', 'arena-entrance': 'arenaPrelim', 'arena-prelim': 'arenaPrelim',
+  arena: 'arenaLobby', 'arena-talk': 'arenaLobby', 'arena-records': 'arenaLobby', 'arena-ranking': 'arenaLobby', 'arena-entrance': 'arenaPrelim', 'arena-prelim': 'arenaPrelim',
 };
 
 /** その画面で流す曲。講座や結果のように、前の曲を続ける画面では undefined */

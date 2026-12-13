@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkUpload, knownOf, joinIds, type Upload } from './record';
+import { checkUpload, knownOf, joinIds, FINAL_POINTS_MAX, type Upload } from './record';
 
 const ID = '0f8b6c1e-3d2a-4b7c-9e1f-2a3b4c5d6e7f';
 const SECRET = 'a'.repeat(64);
@@ -115,6 +115,19 @@ describe('送られた記録の確かめ', () => {
       expect(reason(arena({ pace: { choice: [10, 0.9] } }))).toBe('too-strong');
       expect(reason(arena({ pace: { choice: [4, 0.2] } }))).toBe('ok');
       expect(reason(arena({ pace: { choice: [10, 1.0] } }))).toBe('ok');
+    });
+    it('組ごとの最高点：組はあるものだけ、点は決勝の上限まで、時刻は0以上の整数', () => {
+      expect(reason(arena({ best: { unit: [712, 1_765_000_000_000], system: [FINAL_POINTS_MAX, 1] } }))).toBe('ok');
+      expect(reason(arena({ best: { pro: [700, 1] } as never }))).toBe('shape');
+      expect(reason(arena({ best: { unit: [FINAL_POINTS_MAX + 1, 1] } }))).toBe('shape');
+      expect(reason(arena({ best: { unit: [700.5, 1] } }))).toBe('shape');
+      expect(reason(arena({ best: { unit: [700, -1] } }))).toBe('shape');
+      // 前の版のゲームは送らない
+      expect(reason(arena({ best: undefined }))).toBe('ok');
+    });
+    it('組ごとの最高点は、知っている組だけを写して返す', () => {
+      const r = checkUpload(arena({ best: { integration: [640, 9] } }));
+      expect(r.ok && r.value.arena?.best).toEqual({ integration: [640, 9] });
     });
     it('割合の合計が数より大きい（1を超える）ものはおかしい', () => {
       expect(reason(arena({ pace: { choice: [10, 11] } }))).toBe('shape');

@@ -4,7 +4,7 @@ import {
   scoreOf, limitOf, hasTie, npcAnswer, startTournament, markOf, roundRows, finalists, placing, settle, newArena, arenaOf,
   canEnter, entryFee, contestant, questionOf, recordPace, SHORT_NAMES, afterReload, seatGhosts, ghostAnswer, shortName, GHOST_SEATS,
   GHOST_FACES, ghostFaces, ghostsBeaten, ghostFeat, correctSummary, entranceAfterWait, related, demoteNote, seatShortNames, rowOrder,
-  type Tournament, type Mark, type ArenaRecord, grantTitles,
+  type Tournament, type Mark, type ArenaRecord, grantTitles, FINAL_MAX,
 } from './arena';
 import { seededRng } from './shared/rng';
 import { TITLES, TITLE_IDS, titleOf, wearable, ROOT_COUNT, notable, showcase, SAGE_NEED } from './arenaTitles';
@@ -1010,6 +1010,47 @@ describe('本物の転生者のゴースト', () => {
     expect(finalists(t)).toHaveLength(FINALISTS);
     const r = settle(newArena(), t);
     expect(r.place).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('組ごとの最高点（闘技場のランキング）', () => {
+  const allOk = (league: ArenaRecord['league'], seed: number, elapsed = 0.1) =>
+    played(startTournament(league, seed, {}), Array.from({ length: PRELIM_QUESTIONS + FINAL_QUESTIONS }, () => ok(elapsed)));
+  const finalOf = (t: Tournament) => roundRows(t, 'final').find(x => x.id === PLAYER)!.points;
+
+  it('決勝の点を、出た組の最高点として、出した時刻と一緒に覚える', () => {
+    const t = allOk('unit', 5);
+    const r = settle(newArena(), t, 1000).record;
+    expect(r.bestBy).toEqual({ unit: { points: finalOf(t), at: 1000 } });
+  });
+
+  it('前の最高点を超えたときだけ書きかえる（同じ点では時刻も変えない）', () => {
+    const t = allOk('unit', 5);
+    const pts = finalOf(t);
+    const base = { ...newArena(), entries: 1, trialUsed: true };
+    expect(settle({ ...base, bestBy: { unit: { points: pts, at: 1 } } }, t, 2000).record.bestBy.unit).toEqual({ points: pts, at: 1 });
+    expect(settle({ ...base, bestBy: { unit: { points: pts - 1, at: 1 } } }, t, 2000).record.bestBy.unit).toEqual({ points: pts, at: 2000 });
+    expect(settle({ ...base, bestBy: { unit: { points: pts + 1, at: 1 } } }, t, 2000).record.bestBy.unit).toEqual({ points: pts + 1, at: 1 });
+  });
+
+  it('予選で落ちた大会と、ほかの組の最高点は変えない', () => {
+    const before = { ...newArena(), league: 'integration' as const, bestBy: { unit: { points: 700, at: 1 } } };
+    const r = settle(before, played(startTournament('integration', 5, {}), Array.from({ length: PRELIM_QUESTIONS }, () => ng())), 3000).record;
+    expect(r.bestBy).toEqual({ unit: { points: 700, at: 1 } });
+    const won = settle(before, allOk('integration', 5), 3000).record;
+    expect(won.bestBy.unit).toEqual({ points: 700, at: 1 });
+    expect(won.bestBy.integration?.at).toBe(3000);
+  });
+
+  it('読み込み直しても残り、おかしな値（知らない組・上限を超える点・負の時刻）は捨てる', () => {
+    const rec = settle(newArena(), allOk('unit', 5), 1000).record;
+    expect(arenaOf({ arena: JSON.parse(JSON.stringify(rec)) }).bestBy).toEqual(rec.bestBy);
+    const bad = arenaOf({ arena: { bestBy: { unit: { points: FINAL_MAX + 1, at: 1 }, integration: { points: 500, at: -1 }, nope: { points: 1, at: 1 }, system: { points: 600, at: 5 } } } });
+    expect(bad.bestBy).toEqual({ system: { points: 600, at: 5 } });
+  });
+
+  it('決勝の点の上限は、全問を0秒で正解したとき', () => {
+    expect(FINAL_MAX).toBe(FINAL_QUESTIONS * scoreOf(ok(0), 10, true));
   });
 });
 

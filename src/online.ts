@@ -2,7 +2,9 @@
 // 置き場の URL（ビルドのときの VITE_API）が空なら通信しない。失敗は画面に出さず、残っている一覧かNPCだけで遊べるようにする
 import type { Save } from './progress';
 import type { Member } from './roster';
-import { arenaOf, type LeagueId } from './arena';
+import { arenaOf, LEAGUE_IDS, type ArenaRecord, type LeagueId } from './arena';
+import { TITLES, type TitleId } from './arenaTitles';
+import type { Ranker } from './arenaRanking';
 import { collectionRate } from './cards';
 import { checkUpload, FORM_IDS, GENRE_IDS, REPORT_TEXT_MAX, type BoardRow, type GhostData, type Pair, type Upload } from './shared/record';
 
@@ -93,6 +95,7 @@ export function uploadOf(s: Save, me: Pick<MeState, 'id' | 'secret'>): Upload {
       seenOk: seen.filter(([, v]) => v.ok).map(([id]) => id),
       seenNg: seen.filter(([, v]) => !v.ok).map(([id]) => id),
       pace: Object.fromEntries(FORM_IDS.flatMap(f => (rec.pace[f] ? [[f, [rec.pace[f]!.n, rec.pace[f]!.sum]]] : []))),
+      best: Object.fromEntries(LEAGUE_IDS.flatMap(l => (rec.bestBy[l] ? [[l, [rec.bestBy[l]!.points, rec.bestBy[l]!.at]]] : []))),
     };
   }
   return u;
@@ -209,6 +212,25 @@ export function boardOthers(store: Store = localStorage): Member[] {
     ...(typeof vows === 'number' && typeof lordQ === 'number' ? { dungeon: { vows, lordQ } } : {}),
     ...(typeof best === 'number' && typeof at === 'number' ? { abyss: { best, at } } : {}),
   }));
+}
+
+/** 残っている一覧の、闘技場に出たほかの本物の転生者（闘技場のランキングに並べる。自分の行は外す） */
+export function boardRankers(store: Store = localStorage): Ranker[] {
+  const cache = boardCache(store);
+  if (!cache) return [];
+  const myId = meState(store).id;
+  return cache.rows.filter(isRow).filter(r => r[0] !== myId && LEAGUE_IDS.includes(r[9] as LeagueId)).map(r => {
+    const bestBy: ArenaRecord['bestBy'] = {};
+    const best = r[11];
+    if (best && typeof best === 'object') {
+      for (const l of LEAGUE_IDS) {
+        const p = best[l];
+        if (Array.isArray(p) && typeof p[0] === 'number' && typeof p[1] === 'number') bestBy[l] = { points: p[0], at: p[1] };
+      }
+    }
+    const wearing = typeof r[10] === 'string' && r[10] in TITLES ? (r[10] as TitleId) : null;
+    return { name: r[1], league: r[9] as LeagueId, wearing, bestBy, me: false };
+  });
 }
 
 // ===== 闘技場のゴースト =====

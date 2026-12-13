@@ -23,6 +23,8 @@ export const PRELIM_QUESTIONS = 8;
 export const FINAL_QUESTIONS = 6;
 export const FINALISTS = 4;
 export const FINAL_MULTIPLIER = 1.5;
+/** 決勝の点の上限（全問を0秒で正解したとき）。組ごとの最高点を確かめるのに使う */
+export const FINAL_MAX = FINAL_QUESTIONS * Math.floor(100 * FINAL_MULTIPLIER);
 /** 2回続けて予選で落ちたら、1つ下の組へ */
 export const DEMOTE_OUTS = 2;
 /** 上がったばかりの組で、予選落ちを数えない大会の数（31回目のプレイテストのあと） */
@@ -690,6 +692,11 @@ export type ArenaRecord = {
    * （予選＋決勝の合計を記録していたころは、結果の画面と共有の「決勝の点」と食い違った。27回目のプレイテスト）
    */
   bestFinal: number;
+  /**
+   * 組ごとの決勝の点のいちばん高い記録と、それを出した時刻（ミリ秒）。闘技場のランキングに出す（同じ点なら先に出した人が上）。
+   * bestFinal より後に足したので、前の記録には無い（どの組で出した点か分からないため、bestFinal からは写さない）
+   */
+  bestBy: Partial<Record<LeagueId, { points: number; at: number }>>;
   /** 正解した人の中でいちばん速かった問題の数（合わせて） */
   fastest: number;
   /** 同じ大会で順位で上回った、本物の転生者のゴーストの数（合わせて。フィールドテストの称号） */
@@ -716,7 +723,7 @@ export type ArenaRecord = {
 
 export function newArena(): ArenaRecord {
   return {
-    league: 'unit', best: 'unit', entries: 0, wins: 0, runnerUps: 0, streak: 0, bestStreak: 0, streakLeague: null, outs: 0, leagueEntries: 0, bestFinal: 0, fastest: 0,
+    league: 'unit', best: 'unit', entries: 0, wins: 0, runnerUps: 0, streak: 0, bestStreak: 0, streakLeague: null, outs: 0, leagueEntries: 0, bestFinal: 0, bestBy: {}, fastest: 0,
     ghostWins: 0, genre: {}, beaten: [], titles: [], wearing: null, champion: false, trialUsed: false, toldIntro: false, pace: {},
   };
 }
@@ -738,12 +745,19 @@ export function arenaOf(s: { arena?: unknown }): ArenaRecord {
     }
   }
   const wearing = typeof d.wearing === 'string' && titles.includes(d.wearing as TitleId) ? (d.wearing as TitleId) : null;
+  const bestBy: ArenaRecord['bestBy'] = {};
+  if (d.bestBy && typeof d.bestBy === 'object') {
+    for (const [l, v] of Object.entries(d.bestBy as Record<string, { points?: unknown; at?: unknown }>)) {
+      const ok = LEAGUE_IDS.includes(l as LeagueId) && v && Number.isInteger(v.points) && (v.points as number) >= 0 && (v.points as number) <= FINAL_MAX && Number.isInteger(v.at) && (v.at as number) >= 0;
+      if (ok) bestBy[l as LeagueId] = { points: v.points as number, at: v.at as number };
+    }
+  }
   return {
     ...base,
     league: league(d.league), best: league(d.best),
     entries: num(d.entries), wins: num(d.wins), runnerUps: num(d.runnerUps), streak: num(d.streak), bestStreak: num(d.bestStreak),
     streakLeague: num(d.streak) > 0 && LEAGUE_IDS.includes(d.streakLeague as LeagueId) ? (d.streakLeague as LeagueId) : null,
-    outs: num(d.outs), leagueEntries: num(d.leagueEntries), bestFinal: num(d.bestFinal), fastest: num(d.fastest), ghostWins: num(d.ghostWins),
+    outs: num(d.outs), leagueEntries: num(d.leagueEntries), bestFinal: num(d.bestFinal), bestBy, fastest: num(d.fastest), ghostWins: num(d.ghostWins),
     genre, pace, titles, wearing,
     beaten: Array.isArray(d.beaten) ? d.beaten.filter((x): x is string => typeof x === 'string' && ROOT_IDS.includes(x)) : [],
     champion: d.champion === true && titles.includes('guardian'),
@@ -817,9 +831,9 @@ const step = (l: LeagueId, d: number): LeagueId => LEAGUE_IDS[Math.min(LEAGUE_ID
 
 /**
  * 大会を終えて、記録を書きかえる：戦績・組の上がり下がり・称号。
- * 返す earned は、この大会で新しく手に入れた称号（現役の王者を取り直したときも入る）
+ * 返す earned は、この大会で新しく手に入れた称号（現役の王者を取り直したときも入る）。now は組ごとの最高点を出した時刻
  */
-export function settle(rec: ArenaRecord, t: Tournament): {
+export function settle(rec: ArenaRecord, t: Tournament, now = Date.now()): {
   record: ArenaRecord; earned: TitleId[]; place: number; finalist: boolean;
   promoted?: LeagueId; demoted?: LeagueId; lostChampion?: boolean;
   /** 最終防衛線を持ったまま総合組で優勝した（取り返したときは入らない） */
@@ -877,6 +891,8 @@ export function settle(rec: ArenaRecord, t: Tournament): {
     outs: nextOuts,
     leagueEntries: league === t.league ? rec.leagueEntries + 1 : 0,
     bestFinal: Math.max(rec.bestFinal, finalPoints),
+    // 組の最高点は超えたときだけ書きかえる（同じ点で時刻を新しくすると、同点の並びで後ろへ下がる）
+    bestBy: p.finalist && t.player.length > PRELIM_QUESTIONS && finalPoints > (rec.bestBy[t.league]?.points ?? -1) ? { ...rec.bestBy, [t.league]: { points: finalPoints, at: now } } : rec.bestBy,
     fastest: rec.fastest + fast,
     ghostWins: rec.ghostWins + ghostsBeaten(t).beaten,
     genre,
