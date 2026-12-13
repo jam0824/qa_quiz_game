@@ -496,6 +496,63 @@ export const FINAL_START = ['決勝戦、開始！ 全員0点から、点はす�
   '決勝の舞台に残った4人、全員0点から競いますよ！！',
 ];
 
+// ===== 答えているあいだの声かけ（相手の○×を答えた瞬間に出す。2026-12-13、ユーザー） =====
+// ほかの人を実況すると「本人のことを最優先」の決まりとずれるので、プレイヤーへの声かけにする。問題を読むじゃまにならないよう、1問に1回まで
+/** 答えているあいだの場面：自分以外の席の数、ここまでに正解・まちがえた人数、制限時間のうち過ぎた割合、この問題でもう声をかけたか */
+export type WaitingCtx = { others: number; correct: number; wrong: number; elapsedRatio: number; said: boolean };
+/** 最初の正解を「早い」と言ってよい、制限時間のうち過ぎた割合 */
+const WAIT_FIRST_RATIO = 0.4;
+/** 正解が無いまま、これだけ×が並んだら難問と言う */
+const WAIT_HARD_WRONGS = 3;
+/** 声をかける場面：ほかがみんな正解・×ばかり・早くも正解。無ければ null */
+export function waitingCheer(c: WaitingCtx): 'all' | 'hard' | 'first' | null {
+  if (c.said) return null;
+  if (c.others > 0 && c.correct >= c.others) return 'all';
+  if (c.correct === 0 && c.wrong >= WAIT_HARD_WRONGS) return 'hard';
+  if (c.correct === 1 && c.elapsedRatio < WAIT_FIRST_RATIO) return 'first';
+  return null;
+}
+export const WAIT_FIRST: Line[] = [
+  ['もう正解者が出ました！ {who}、焦らずいきましょう！', 'surprise'],
+  ['早い！ もう正解が出ています！ {who}、落ち着いて！', 'shout'],
+  ['おっと、早くも正解者が！ {who}、自分のペースで！', 'point'],
+  ['正解者の第一号です！ {who}、まだ時間はありますよ！', 'smile'],
+  ['もう答えが出始めました！ {who}、深呼吸です！', 'point'],
+  ['速い人がいます！ でも{who}、慌てなくて大丈夫！', 'wink'],
+  ['早くも正解の声が！ {who}、問題をよく読んで！', 'serious'],
+  ['一番乗りの正解が出ました！ {who}、追いかけましょう！', 'cheer'],
+  ['会場がざわつきます、もう正解者が！ {who}、集中です！', 'surprise'],
+  ['もう○がつきました！ {who}、まだ間に合います！', 'point'],
+  ['先を越されました！ でも{who}、勝負はここからです！', 'shout'],
+  ['早押しの名手がいるようです！ {who}、落ち着いていきましょう！', 'smile'],
+];
+export const WAIT_ALL: Line[] = [
+  ['ほかの全員が正解！ {who}、あなたも続けますか！？', 'shout'],
+  ['全員そろって○です！ 残るは{who}だけ！', 'point'],
+  ['みんな答えました！ あとは{who}です！', 'point'],
+  ['全員正解！ {who}、プレッシャーに負けないで！', 'cheer'],
+  ['ほかの挑戦者はみな正解です！ {who}、落ち着いて決めましょう！', 'serious'],
+  ['会場の視線が{who}に集まります！ ほかは全員正解！', 'surprise'],
+  ['○がずらりと並びました！ {who}、あとはあなたです！', 'smile'],
+  ['全員クリア！ {who}、ここは外せません！', 'shout'],
+  ['残るは{who}ひとり！ 時間はまだあります！', 'wink'],
+  ['全員が答えを出しました！ {who}、じっくりでも大丈夫！', 'smile'],
+  ['ほかのみんなは正解しています！ {who}、自分を信じて！', 'cheer'],
+];
+export const WAIT_HARD: Line[] = [
+  ['×が続いています！ 難問のようです！ {who}、じっくりいきましょう！', 'serious'],
+  ['おっと、まちがいが続出！ {who}、ここはチャンスです！', 'surprise'],
+  ['難しい問題みたいです！ {who}、落ち着いて読みましょう！', 'serious'],
+  ['会場が静まり返ります、×ばかり！ {who}、ここで決めれば大きい！', 'shout'],
+  ['手ごわい一問です！ {who}、焦らなくて大丈夫！', 'smile'],
+  ['まちがいが並びました！ {who}、よく考えて！', 'point'],
+  ['みんな苦戦しています！ {who}、ここが勝負どころ！', 'shout'],
+  ['×、×、×……！ {who}、問題文をもう一度！', 'surprise'],
+  ['引っかけかもしれません！ {who}、慎重に！', 'serious'],
+  ['難問です！ 正解すれば一気に差がつきますよ、{who}！', 'cheer'],
+  ['ここは誰も当てていません！ {who}、見せ場です！', 'wink'],
+];
+
 // ===== 1問ごとの実況（自分が答えたあと）。{who} は名前、{sec} は秒 =====
 /**
  * 自分が速く（制限時間の4分の1より前に）いちばんに正解。

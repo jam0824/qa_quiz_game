@@ -600,3 +600,37 @@ describe('33回目：自分を先に・惜しい・事実と合わない言い�
     }
   });
 });
+
+// 2026-12-13、ユーザー：プレイヤーが答えるまでのあいだ、相手の○×を答えた瞬間に出す。そのあいだの実況は、ほかの人の実況ではなくプレイヤーへの声かけにする
+describe('答えているあいだのプレイヤーへの声かけ', () => {
+  const wait = (o: Partial<AL.WaitingCtx> = {}): AL.WaitingCtx => ({ others: 7, correct: 0, wrong: 0, elapsedRatio: 0.2, said: false, ...o });
+
+  it('相手の最初の正解が早いうちに出たら「もう正解が出た」と声をかける', () => {
+    expect(AL.waitingCheer(wait({ correct: 1, elapsedRatio: 0.2 }))).toBe('first');
+    // 時間が半分を過ぎてからの最初の正解は言わない（毎問言うと、うるさくて問題を読むじゃまになる）
+    expect(AL.waitingCheer(wait({ correct: 1, elapsedRatio: 0.6 }))).toBeNull();
+  });
+
+  it('自分以外がみんな正解したら、それを言う', () => {
+    expect(AL.waitingCheer(wait({ correct: 7 }))).toBe('all');
+  });
+
+  it('×ばかり続いたら、難問だと言って落ち着かせる', () => {
+    expect(AL.waitingCheer(wait({ wrong: 3, correct: 0 }))).toBe('hard');
+    expect(AL.waitingCheer(wait({ wrong: 3, correct: 1, elapsedRatio: 0.7 }))).toBeNull();
+  });
+
+  it('1問に1回まで', () => {
+    expect(AL.waitingCheer(wait({ correct: 7, said: true }))).toBeNull();
+  });
+
+  it('台詞はどれもプレイヤーの名前（{who}）を呼び、ほかの人の名前は出さない', () => {
+    for (const list of [AL.WAIT_FIRST, AL.WAIT_ALL, AL.WAIT_HARD]) {
+      expect(list.length).toBeGreaterThanOrEqual(10);
+      for (const [t] of list) {
+        expect(t, t).toContain('{who}');
+        for (const m of t.matchAll(/\{(\w+)\}/g)) expect(m[1], t).toBe('who');
+      }
+    }
+  });
+});

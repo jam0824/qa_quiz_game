@@ -11,7 +11,7 @@ import { TITLES, TITLE_GROUPS, TITLE_IDS, notable, showcase, PLATES, plate, type
 import type { GhostData } from './shared/record';
 import * as AL from './arenaLines';
 import { wrapChunks } from './wordWrap';
-import { ANNOUNCER, ANNOUNCER_FACES, ANNOUNCER_STANDS, fill, chooseReaction, lastQuestionLine, speaker, finalEndScene, prelimEndScene, marginTier, tieBreakBy, CLOSE_GAP, type Cheer, type Line } from './arenaLines';
+import { ANNOUNCER, ANNOUNCER_FACES, ANNOUNCER_STANDS, fill, chooseReaction, lastQuestionLine, speaker, finalEndScene, prelimEndScene, marginTier, tieBreakBy, CLOSE_GAP, waitingCheer, type Cheer, type Line } from './arenaLines';
 import { asset, esc } from './html';
 import { relayoutBattle } from './battleView';
 import { DEFAULT_CONFIG } from './battle';
@@ -481,15 +481,29 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
           callout(seats, pick(which, list, { who: which === 'final-locked-me' || which === 'final-open-me' ? playerName() : seatName(rows[0].id) }));
           if (fx) void slamWord('last', 1000);
         } else seats.el.querySelector<HTMLElement>('.a-callout')!.hidden = true;
-        // 相手は、答えた時刻にアイコンが光る（正誤は見せない）
+        // 相手は、答えた時刻に○×が出る（2026-12-13、ユーザー。前は光るだけで、正誤は自分が答えたあとにまとめてめくっていた）。
+        // 正誤だけで、どの答えを選んだかは見せないので、答えのヒントにはならない。自分がまだ答えていない相手の分は、自分が答えたあとに一斉にめくる
         const ids = kind === 'prelim' ? t.seats : finalists(t);
+        const others = ids.filter(id => id !== PLAYER).length;
+        const live = { correct: 0, wrong: 0, said: false };
         for (const id of ids) {
           if (id === PLAYER) continue;
           const m = markOf(t, id, gi)!;
           if (m.timedOut) continue;
           const at = (m.elapsed / limitOf(questionOf(t.questions[gi]))) * limit * 1000;
           seats.timers.push(window.setTimeout(() => {
-            seats.el.querySelector(`[data-seat="${id}"]`)?.classList.add('answered');
+            const seat = seats.el.querySelector<HTMLElement>(`[data-seat="${id}"]`);
+            if (!seat) return;
+            seat.classList.add('answered', m.correct ? 'ok' : 'ng');
+            seat.querySelector('.a-seat-mark')!.textContent = m.correct ? '○' : '×';
+            if (m.correct) live.correct++;
+            else live.wrong++;
+            // 答えているあいだは、プレイヤーへの声かけだけ（1問に1回。図のある問題では、図を隠すので出さない）
+            const cheer = figure ? null : waitingCheer({ others, correct: live.correct, wrong: live.wrong, elapsedRatio: at / (limit * 1000), said: live.said });
+            if (!cheer) return;
+            live.said = true;
+            const list = { first: AL.WAIT_FIRST, all: AL.WAIT_ALL, hard: AL.WAIT_HARD }[cheer];
+            callout(seats, pick(`wait-${cheer}`, list, { who: playerName() }));
           }, at));
         }
       },
@@ -509,9 +523,11 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
         const fastest = marks.filter(([, m]) => m.correct).sort((a, b) => a[1].elapsed - b[1].elapsed || Number(b[0] === PLAYER) - Number(a[0] === PLAYER))[0];
         for (const [id, m] of marks) {
           const seat = seats.el.querySelector<HTMLElement>(`[data-seat="${id}"]`)!;
+          // 答えているあいだにもう○×を出した相手は、めくり直さない
+          const shown = seat.classList.contains('ok') || seat.classList.contains('ng');
           seat.classList.add('answered', m.correct ? 'ok' : 'ng');
           seat.querySelector('.a-seat-mark')!.textContent = m.correct ? '○' : '×';
-          if (fx) await wait(70);
+          if (fx && !shown) await wait(70);
         }
         if (fastest) seats.el.querySelector(`[data-seat="${fastest[0]}"]`)?.classList.add('fastest');
         const beforeRows = roundRows(t, kind, done + r.i);
