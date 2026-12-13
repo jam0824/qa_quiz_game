@@ -560,8 +560,9 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
     const { damage: damageToPlayer, heldOn } = holdOn(state, c.exam ? 0 : damageOf(state, timedOut ? 'normal' : state.tactic, state.current.intent).miss);
     // まちがえると自動で直って回復するボス
     const regen = rule === 'regen' && state.enemyHp > 0 ? Math.min(REGEN_HP, c.enemyMaxHp - state.enemyHp) : 0;
-    // 聞き返すボス：まちがえた問題を、1問はさんでもう一度出す（山が空なら、作り直した山に入れる）
-    const echo = rule === 'echo';
+    // 聞き返すボス：まちがえた問題を、1問はさんでもう一度出す（山が空なら、作り直した山に入れる）。
+    // 言い負かす問題は聞き返さない（ふつうの問題の山に入れると、言い負かす問題がふつうの問題として出てしまう）
+    const echo = rule === 'echo' && !state.current.finisher;
     const q = state.current.question;
     const rest = state.queue.length ? state.queue : shuffle(state.pool.filter(x => x.id !== q.id), state.rng);
     // 言い負かす問題をまちがえた：敵は言い張って少し戻り、ふつうの問題に戻る（すぐ次の言い負かす問題を出すと、いま読んだ解説が答えになるため）
@@ -826,8 +827,9 @@ function nextQuestion(state: BattleState): BattleState {
 function nextFinisher(state: BattleState): BattleState {
   const list = state.config.finisher!;
   const n = state.finishers ?? 0;
-  // 予告を使わない設定で出すと、予告はふつうの攻撃になり、「せかす」で制限時間が縮むこともない
-  const current: PresentedQuestion = { ...present(list[n % list.length], { ...state.config, intents: false }, state.rng, state.enemyHp), finisher: true };
+  // 予告を使わない設定で出すと、予告はふつうの攻撃になり、「せかす」で制限時間が縮むこともない。
+  // ボスのルールも外す（制限時間が6割のボスでも、場面を読む言い負かす問題の時間はふつうにする。ideas.md の B2）
+  const current: PresentedQuestion = { ...present(list[n % list.length], { ...state.config, intents: false, rule: undefined }, state.rng, state.enemyHp), finisher: true };
   return { ...state, phase: 'question', current, finishers: n + 1, lastResult: null, tactic: 'normal', lastStand: false };
 }
 

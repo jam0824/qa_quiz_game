@@ -14,6 +14,7 @@ import { RETORTS_AGILE } from './retorts-agile';
 import { RETORTS_AI } from './retorts-ai';
 import { RETORTS_DOMAIN } from './retorts-domain';
 import { RETORTS_TERMS } from './retorts-terms';
+import { RETORTS_FINAL } from './retorts-final';
 
 export type Retort = {
   /** HPが0になる一撃を受けて、言い張るときの台詞 */
@@ -28,9 +29,9 @@ export type Retort = {
   near: string[];
 };
 
-/** 敵のクエストID → 言い負かす問題と台詞。地域ごとのファイル（src/retorts-<ジャンル>.ts）をまとめる */
+/** 敵のID（ふつうの敵・地域のボス・最後のルートコーズ）→ 言い負かす問題と台詞。地域ごとのファイル（src/retorts-<ジャンル>.ts）と最後のルートコーズ（retorts-final.ts）をまとめる */
 export const RETORTS: Record<string, Retort> = {
-  ...RETORTS_BASIC, ...RETORTS_MGMT, ...RETORTS_DESIGN, ...RETORTS_TECH, ...RETORTS_AUTO, ...RETORTS_AGILE, ...RETORTS_AI, ...RETORTS_DOMAIN, ...RETORTS_TERMS,
+  ...RETORTS_BASIC, ...RETORTS_MGMT, ...RETORTS_DESIGN, ...RETORTS_TECH, ...RETORTS_AUTO, ...RETORTS_AGILE, ...RETORTS_AI, ...RETORTS_DOMAIN, ...RETORTS_TERMS, ...RETORTS_FINAL,
 };
 
 /** 言い負かす問題の全部（ID で引けるようにするため。問題の山には入れない） */

@@ -205,6 +205,11 @@ const EASY = [
   'tae-73', 'tas-61', 'tas-63', 'tas-64', 'tas-66', 'tas-67', 'tas-69', 'tas-70', 'tas-72', 'tm-100', 'tm-101',
   'tm-102', 'tm-104', 'tm-106', 'tm-107', 'tm-108', 'tm-90', 'tm-91', 'tm-93', 'tm-94', 'tm-95', 'tm-96',
   'tm-97', 'tm-98', 'tm-99', 'tta-101', 'tta-103', 'tta-104',
+  // 2026-12-13：ボスと最後のルートコーズの言い負かす問題（ideas.md の B2）。伏せて測った
+  'rt-agile-bossa', 'rt-agile-bossb', 'rt-agile-bossc', 'rt-ai-bossa', 'rt-auto-bossa', 'rt-basic-bossa',
+  'rt-basic-bossb', 'rt-basic-bossc', 'rt-design-bossb', 'rt-domain-bossb', 'rt-domain-bossc',
+  'rt-final-bossa', 'rt-mgmt-bossa', 'rt-mgmt-bossb', 'rt-mgmt-bossc', 'rt-tech-bossb', 'rt-tech-bossc',
+  'rt-terms-bossa', 'rt-terms-bossb', 'rt-terms-bossc',
 ];
 
 const NORMAL = [
@@ -250,6 +255,9 @@ const NORMAL = [
   'mat-92', 'mat-93', 'mat-95', 'mat-97', 'mat-99', 'mat-m9', 'mbt-57', 'mbt-59', 'mbt-60', 'mbt-63', 'mbt-65',
   'mbt-66', 'mbt-67', 'mbt-68', 'ta-72', 'ta-74', 'ta-82', 'tae-70', 'tae-72', 'tae-74', 'tas-62', 'tas-65',
   'tas-68', 'tas-71', 'tas-73', 'tm-103', 'tm-105', 'tm-92', 'tta-102',
+  // 2026-12-13：ボスと最後のルートコーズの言い負かす問題（ideas.md の B2）。伏せて測った
+  'rt-ai-bossb', 'rt-ai-bossc', 'rt-auto-bossb', 'rt-auto-bossc', 'rt-design-bossa', 'rt-design-bossc',
+  'rt-domain-bossa', 'rt-final-bossb', 'rt-final-bossc', 'rt-tech-bossa',
 ];
 
 const HARD = [

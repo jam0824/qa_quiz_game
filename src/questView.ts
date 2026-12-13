@@ -354,9 +354,12 @@ async function bossBattle(r: Region, run: Run, resume?: BattleSave) {
   const order = runOrder(r, run, r.boss.focus);
   const out = await fight({
     resume, onCheckpoint: b => keepRun(run, false, b),
-    kind: 'boss', questions: order.questions, fixedFirst: order.fixedFirst, inOrder: true, config: { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule, vows: run.vows },
+    // ボスも、技は残したまま、最後の一撃だけ言い負かす問題にする（2026-12-13、ideas.md の B2）
+    kind: 'boss', questions: deferNear(order.questions, r.boss.id, save.seen, order.fixedFirst), fixedFirst: order.fixedFirst, inOrder: true,
+    config: withRetort(r.boss.id, { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule, vows: run.vows }, save.seen),
+    retort: RETORTS[r.boss.id],
     enemy: r.boss.name, art: r.boss.id, taunts: r.boss.taunts, bgFilter: 'brightness(.4) saturate(1.2)', bg: r.bg, tint: BOSS_GLOW,
-    startHp: run.hp, streak: run.streak, asked: run.asked,
+    startHp: run.hp, streak: run.streak, asked: [...(run.asked ?? []), ...pendingNear(r.boss.id, save.seen)],
   });
   persist(applyBattle(save, battleResult(out, r.genre)));
   if (!out.won && isExhausted(out.state)) {
@@ -404,7 +407,10 @@ export async function finalBattle(resume?: BattleSave) {
   const out = await fight({
     resume, onCheckpoint: battle => storeJourney({ kind: 'final', battle }),
     // 言の葉の書庫の用語は、最後のルートコーズには出さない（シラバスの章の問題で戦う）
-    kind: 'final', questions: finalOrder(save.seen), inOrder: true, config: { ...battleConfigFor('final'), rule: FINAL_BOSS.rule },
+    // 第2形態を削り切ったところで言い張り、言い負かす問題に正解すると倒れる（2026-12-13、ideas.md の B2）
+    kind: 'final', questions: deferNear(finalOrder(save.seen), FINAL_BOSS.id, save.seen), inOrder: true,
+    config: withRetort(FINAL_BOSS.id, { ...battleConfigFor('final'), rule: FINAL_BOSS.rule }, save.seen), retort: RETORTS[FINAL_BOSS.id],
+    asked: pendingNear(FINAL_BOSS.id, save.seen),
     enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, phase2: { art: FINAL_PHASE2.art, from: FINAL_PHASE2.from, music: 'finalBoss2' }, taunts: FINAL_BOSS.taunts, bg: FINAL_BG, bgFilter: 'brightness(.6)', tint: 'drop-shadow(0 0 26px rgba(255, 60, 200, 1))',
   });
   clearJourney();

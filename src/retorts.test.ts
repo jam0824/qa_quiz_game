@@ -1,14 +1,19 @@
 import { describe, it, expect } from 'vitest';
 import { RETORTS, RETORT_QUESTIONS, withRetort, deferNear, pendingNear } from './retorts';
-import { REGIONS, battleConfigFor } from './content';
+import { REGIONS, FINAL_BOSS, battleConfigFor } from './content';
 import { createBattle, answerQuestion, proceed } from './battle';
 import { ALL_QUESTIONS, questionOf } from './pool';
 
 describe('言い負かす問題のデータ', () => {
   const quests = REGIONS.flatMap(r => r.quests);
 
-  it('すべての地域（言の葉の書庫も）のふつうの敵にあり、ボスには無い', () => {
-    expect(Object.keys(RETORTS).sort()).toEqual(quests.map(q => q.id).sort());
+  // ボスにも広げた（2026-12-13、ideas.md の B2）。ボスは技を残したまま、最後の一撃だけ言い負かす問題にする
+  it('すべての地域（言の葉の書庫も）のふつうの敵・地域のボス・最後のルートコーズにある', () => {
+    expect(Object.keys(RETORTS).sort()).toEqual([...quests.map(q => q.id), ...REGIONS.map(r => r.boss.id), FINAL_BOSS.id].sort());
+  });
+
+  it('ボスには3問ある（周回で何度も戦うので、初めて言い返す回数をふつうの敵より多くする）', () => {
+    for (const id of [...REGIONS.map(r => r.boss.id), FINAL_BOSS.id]) expect(RETORTS[id].questions.length, id).toBe(3);
   });
 
   it('ID は「rt-<敵のID><a・b…>」で、ほかと重ならない', () => {
@@ -40,9 +45,14 @@ describe('言い負かす問題のデータ', () => {
     }
   });
 
-  it('その敵の地域のジャンルの問題になっている', () => {
+  it('その敵の地域のジャンルの問題になっている（最後のルートコーズは、言の葉の書庫を除く地域の問題を3つの地域から）', () => {
     for (const [id, r] of Object.entries(RETORTS)) {
-      const genre = REGIONS.find(g => g.quests.some(q => q.id === id))!.genre;
+      if (id === FINAL_BOSS.id) {
+        for (const q of r.questions) expect(q.genre, q.id).not.toBe('terms');
+        expect(new Set(r.questions.map(q => q.genre)).size).toBe(3);
+        continue;
+      }
+      const genre = REGIONS.find(g => g.boss.id === id || g.quests.some(q => q.id === id))!.genre;
       for (const q of r.questions) expect(q.genre, q.id).toBe(genre);
     }
   });
@@ -104,9 +114,14 @@ describe('言い負かす問題を戦いの設定につなぐ（統合テスト�
     expect(proceed(s).current.question.id).toBe('rt-basic-1a');
   });
 
-  it('言い負かす問題の無い敵（ボス）は、設定を変えない', () => {
+  it('言い負かす問題の無い敵は、設定を変えない', () => {
     const c = battleConfigFor('quest', 1, '上級');
-    expect(withRetort('basic-boss', c, {})).toBe(c);
+    expect(withRetort('no-such-enemy', c, {})).toBe(c);
+  });
+
+  it('ボスも、まだ言い負かしていない問題があれば設定に入る', () => {
+    const c = battleConfigFor('boss', 4, '上級');
+    expect(withRetort('mgmt-boss', c, {}).finisher?.map(q => q.id)).toEqual(['rt-mgmt-bossa', 'rt-mgmt-bossb', 'rt-mgmt-bossc']);
   });
 });
 
@@ -139,7 +154,7 @@ describe('かぶる問題は、連続正解の難問としても前へ出さな�
     expect(pendingNear('basic-3', {})).toEqual(RETORTS['basic-3'].near);
     const done = Object.fromEntries(RETORTS['basic-3'].questions.map((q, i) => [q.id, { n: i, ok: true }]));
     expect(pendingNear('basic-3', done)).toEqual([]);
-    expect(pendingNear('basic-boss', {})).toEqual([]);
+    expect(pendingNear('no-such-enemy', {})).toEqual([]);
   });
 
   it('戦いに渡すと、難問を前へ出すときにかぶる問題を選ばない（統合テスト）', () => {

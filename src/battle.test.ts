@@ -1616,6 +1616,46 @@ describe('決着の一問（言い負かす問題）', () => {
     expect(answerCorrectly(back).lastResult!.finished).toBe(true);
   });
 
+  // ボスにも広げる（2026-12-13、ideas.md の B2）：ボスの技は残し、最後の一撃だけ言い負かす問題にする
+  it('制限時間が6割のボスでも、言い負かす問題の制限時間はふつうのまま', () => {
+    const hurry = proceed(answerCorrectly(fight({ rule: 'hurry' }))).current;
+    const plain = proceed(answerCorrectly(fight())).current;
+    expect(hurry.finisher).toBe(true);
+    expect(hurry.timeLimit).toBe(plain.timeLimit);
+  });
+
+  it('聞き返すボスでも、まちがえた言い負かす問題を、ふつうの問題として聞き返さない', () => {
+    const t = answerWrongly(proceed(answerCorrectly(fight({ rule: 'echo' }))));
+    expect(t.lastResult!.echo).toBeFalsy();
+    expect(t.queue.map(q => q.id)).not.toContain('f1');
+  });
+
+  it('聞き返すボスでも、ふつうの問題をまちがえたら今までどおり聞き返す', () => {
+    const t = answerWrongly(fight({ rule: 'echo' }));
+    expect(t.lastResult!.echo).toBe(true);
+  });
+
+  it('一度だけ起き上がるボスは、先に起き上がり、もう一度HPを0にしたときに言い張る', () => {
+    let s = answerCorrectly(fight({ rule: 'revive' }));
+    expect(s.revived).toBe(true);
+    expect(s.lastResult!.stood).toBeFalsy();
+    expect(s.enemyHp).toBeGreaterThan(1);
+    for (let i = 0; i < 20 && !s.lastResult!.stood; i++) s = answerCorrectly(proceed(s));
+    expect(s.lastResult!.stood).toBe(true);
+    expect(s.enemyHp).toBe(1);
+  });
+
+  it('第2形態で起き上がるボスは、第1形態を倒したときは言い張らず、第2形態を倒したときに言い張る', () => {
+    let s = answerCorrectly(fight({ phase2: { hp: 10, heal: 0, rules: ['echo'] } }));
+    expect(s.lastResult!.stood).toBeFalsy();
+    expect(s.awakenAt).toBeDefined();
+    for (let i = 0; i < 20 && !s.lastResult!.stood; i++) s = answerCorrectly(proceed(s));
+    expect(s.lastResult!.stood).toBe(true);
+    const fin = proceed(s);
+    expect(fin.current.finisher).toBe(true);
+    expect(answerCorrectly(fin).lastResult!.finished).toBe(true);
+  });
+
   it('言い負かす問題が無い戦いは、今までどおりHP0で倒れる', () => {
     const s = answerCorrectly(start([choiceQ('1')], { enemyMaxHp: 10 }));
     expect(s.enemyHp).toBe(0);
