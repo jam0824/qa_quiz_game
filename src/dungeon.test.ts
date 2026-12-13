@@ -9,7 +9,7 @@ import {
   DUNGEON_FLOORS, floorConfig, startDelve, winFloor, delveCleared, rewardOptions, takeReward, bankDelve, HEAL_REWARD, floorMoney,
   ROOMS, RELICS, ROOM_IDS, RELIC_IDS, pickDoors, enterRoom, roomConfig, relicChoices, gainRelic, noteAnswers, delveMaxHp,
   restHeal, REST_HEAL, borrowDebt, debtMoney, delvePayout, enterTrap, hirePair, chestTrap, regressionResult, shopOffers, buyShopItem, buyShopRelic,
-  SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, eventsFor, genreChoices, ELITE_HP, DEBT_HP, HAMMER_HP, HAMMER_MAX_HP, LORD_REST, restBeforeLord,
+  SHOP_ITEM_PRICE, SHOP_RELIC_PRICES, eventsFor, genreChoices, ELITE_HP, DEBT_HP, HAMMER_HP, HAMMER_MAX_HP, LORD_REST, restBeforeLord,
   dungeonVowsOpen, rewardMoney, lordMoney,
   SHOP_FLOOR, SHOP_SELL_PRICE, sellShopItem, ELITE_RELICS, chestRelic, retryResult, RETRY_HEAL, RETRY_MISS_HEAL, keyQuestion,
   sectionOf, retryQuestion, PREPS, FOOD_HP, hammerFrom, VOW_STAKE, prepareDelve, doorsFor, noteClear,
@@ -113,9 +113,9 @@ const at = (over: Partial<ReturnType<typeof startDelve>> = {}) => ({ ...startDel
 const seq = (...v: number[]) => { let i = 0; return () => v[i++ % v.length]; };
 
 describe('地下迷宮の分かれ道', () => {
-  it('部屋は7種類、遺物は12種類。どれにも名前・説明・絵がある', () => {
+  it('部屋は7種類、遺物は18種類。どれにも名前・説明・絵がある', () => {
     expect(ROOM_IDS).toHaveLength(7);
-    expect(RELIC_IDS).toHaveLength(12);
+    expect(RELIC_IDS).toHaveLength(18);
     for (const r of ROOM_IDS) expect(ROOMS[r].image, r).toBe(`dungeon/room_${r}.webp`);
     for (const r of RELIC_IDS) expect(RELICS[r].image, r).toBe(`dungeon/relic_${r}.webp`);
   });
@@ -316,7 +316,8 @@ describe('地下迷宮の遺物', () => {
   it('戦いの遺物は、戦いの決まりに渡す', () => {
     let d = at({ hits: 7, room: 'enemy' });
     for (const r of ['harness', 'assertion', 'log', 'lamp'] as const) d = gainRelic(d, r);
-    expect(roomConfig(d).relics).toEqual({ harness: true, assertion: 0, log: true, lamp: true });
+    expect(roomConfig(d).relics).toEqual({ harness: true, assertion: 0, log: true, lamp: true, sets: ['automation'] });
+    // ハーネスとアサーションは組「テスト自動化」なので、組も渡る
     expect(roomConfig({ ...d, maxHp: 120 }).playerMaxHp).toBe(120);
   });
 
@@ -360,12 +361,13 @@ describe('地下迷宮の商人', () => {
     expect(sellShopItem(s, at(), 2)).toBeNull();
   });
 
-  it('値段：道具のカード30G・遺物60G、売るのは20G', () => {
-    expect([SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, SHOP_SELL_PRICE]).toEqual([30, 60, 20]);
+  it('値段：道具のカード30G・遺物はレア度で50G・70G・100G、売るのは20G', () => {
+    expect([SHOP_ITEM_PRICE, SHOP_SELL_PRICE]).toEqual([30, 20]);
+    expect(SHOP_RELIC_PRICES).toEqual({ common: 50, rare: 70, legend: 100 });
   });
 
   it('遺物も預かりの賞金で買える', () => {
-    const d = at({ money: SHOP_RELIC_PRICE, shop: { items: [], relic: 'lamp', sold: [] } });
+    const d = at({ money: SHOP_RELIC_PRICES.common, shop: { items: [], relic: 'lamp', sold: [] } });
     const got = buyShopRelic(d)!;
     expect(got.relics).toEqual(['lamp']);
     expect(got.money).toBe(0);
@@ -867,8 +869,8 @@ describe('奈落では、主の決まりを同じ区切りの強敵に付けな�
 });
 
 describe('新しい遺物4つ（48回目のプレイテストのあと。遺物が29階でそろっていた）', () => {
-  it('遺物は12種類（呪いの遺物2つを含む）', () => {
-    expect(RELIC_IDS).toHaveLength(12);
+  it('遺物は18種類（呪いの遺物2つを含む）', () => {
+    expect(RELIC_IDS).toHaveLength(18);
     for (const r of ['profiler', 'mock', 'smoke', 'budget'] as const) expect(RELICS[r]).toBeDefined();
   });
 
@@ -914,8 +916,8 @@ describe('強敵のルールは扉を出すときに決める', () => {
 describe('呪いの遺物（デスマーチ・全数テスト）', () => {
   const d = { floor: 25, hp: 80, money: 0, abyss: true as const };
 
-  it('遺物は12種類で、呪いの遺物には損の説明がある', () => {
-    expect(RELIC_IDS).toHaveLength(12);
+  it('遺物は18種類で、呪いの遺物には損の説明がある', () => {
+    expect(RELIC_IDS).toHaveLength(18);
     expect(RELICS.deathmarch.curse).toBeTruthy();
     expect(RELICS.exhaustive.curse).toBeTruthy();
     expect(RELICS.harness.curse).toBeUndefined();

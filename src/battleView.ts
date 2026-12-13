@@ -1,8 +1,9 @@
 // 戦闘の画面。runBattle で始め、決着がつくと結果を返す
-import { assertionBonus, createBattle, forecast, dangerOf, healPlayer, answerQuestion, timeoutQuestion, proceed, calcRewards, isOxQuestion, isCorrect, cutChoices, chooseTactic, hidesPreview, BOSS_RULES, VOWS, INTENTS, TACTICS, TACTIC_IDS, LAST_STAND_DEAL, RAMP_HEAL, LOG_EXTRA_SECONDS, canLastStand, useLastStand, partialResponse, multiHits, snapshotBattle, restoreBattle, type Tactic, type Figure, type BattleConfig, type BattleState, type BossRule, type PresentedQuestion, type Response } from './battle';
+import { assertionBonus, hasSet, CI_EVERY, PYRAMID_HP, createBattle, forecast, dangerOf, healPlayer, answerQuestion, timeoutQuestion, proceed, calcRewards, isOxQuestion, isCorrect, cutChoices, chooseTactic, hidesPreview, BOSS_RULES, VOWS, INTENTS, TACTICS, TACTIC_IDS, LAST_STAND_DEAL, RAMP_HEAL, LOG_EXTRA_SECONDS, canLastStand, useLastStand, partialResponse, multiHits, snapshotBattle, restoreBattle, type Tactic, type Figure, type BattleConfig, type BattleState, type BossRule, type PresentedQuestion, type Response } from './battle';
 import type { GenreId, QuizQuestion } from './questions';
 import { ITEMS, FIRST_AID_HP, usableInBattle, type ItemId } from './items';
 import { RELICS, type RelicId } from './dungeon';
+import { RELIC_SETS, type RelicSetId } from './relicSets';
 import { enemyArt, type Pose } from './enemyArt';
 import { UI_ART } from './uiArt';
 import { sourceUrlOf } from './syllabusPdf';
@@ -21,7 +22,7 @@ import { ParticleLayer, impact, popText, reducedMotion, screenFlash, setText, sh
 import { artPieces, digitColorFor } from './wordArt';
 import { asset, esc } from './html';
 import { pick } from './lines';
-import { curseNote } from './parts';
+import { curseNote, setRows } from './parts';
 import { $, figureEl, field, enemyImg, ruleTag, messageEl, hintEl, sheet, timerBox, answersEl, pops, relicPanel, intentEl, handEl, cardPanel, game, enemyWrap, comboEl, speech, enemyPlate, vowTag, placeTag, bgImg } from './battleDom';
 import { placeFigure, makeRoomForText, placeHint, centerOf, fitMatchText, fitChoices } from './battleLayout';
 import { justLinked, type MatchLink } from './tapGuard';
@@ -799,8 +800,8 @@ function intentDetail(): string {
   const head = id === 'unknown' ? '<b>予告</b>次の行動が読めない' : `<b>予告</b>${INTENTS[id].note}`;
   const notes = [
     ...(p.revealed ? ['モニタリングの灯で見えた'] : []),
-    // テストハーネスは、その階の最初の1問で、正解したあとの反撃を止める（帯が「正解しても敵が反撃」のままで、効いたのが分からなかった）
-    ...(state.config.relics?.harness && state.answeredCount === 0 && (id === 'unknown' || INTENTS[id].counter > 0) ? ['テストハーネス：この問題は、正解すれば反撃を受けない'] : []),
+    // テストハーネスは、その階の最初の1問（組「テスト自動化」なら2問）で、正解したあとの反撃を止める（帯が「正解しても敵が反撃」のままで、効いたのが分からなかった）
+    ...(state.config.relics?.harness && state.answeredCount < (hasSet(state.config, 'automation') ? 2 : 1) && (id === 'unknown' || INTENTS[id].counter > 0) ? ['テストハーネス：この問題は、正解すれば反撃を受けない'] : []),
   ];
   return `<p class="tactic-intent i-${id}">${head}${notes.map(n => `<small>${n}</small>`).join('')}</p>`;
 }
@@ -824,14 +825,31 @@ function relicButton(): string {
 /** 遺物の一覧の、いまの様子 */
 function relicNow(r: RelicId): string {
   if (!state) return '';
+  const c = state.config;
   if (r === 'assertion') return `いま、与えるダメージ +${assertionNow() ?? 0}`;
-  if (r === 'harness') return state.answeredCount === 0 ? 'この戦いの最初の1問で効く' : 'この戦いではもう効いた';
+  if (r === 'harness') {
+    const shield = hasSet(c, 'automation') ? 2 : 1;
+    return state.answeredCount < shield ? `この戦いの最初の${shield}問で効く` : 'この戦いではもう効いた';
+  }
   if (r === 'toggle') return toggleLeft ? 'この戦いでまだ使える' : 'この戦いではもう使った';
   if (r === 'lamp') {
     if (state.config.vows?.includes('dark')) return '誓約「予告が見えない」には効かない';
     return state.config.trap || state.config.rule === 'hidden' ? 'この戦いで効いている' : 'この戦いでは予告が見えるので、出番なし';
   }
-  if (r === 'log') return state.lastResult && !state.lastResult.correct ? 'この問題は時間がのびている' : 'まちがえた次の問題で効く';
+  // 問題が出ているあいだは lastResult が消えているので、いまの問題の印で見る（前の答えで見ると、いつも「次の問題で効く」になっていた）
+  if (r === 'log') return state.current.extended ? 'この問題は時間がのびている' : 'まちがえた次の問題で効く';
+  if (r === 'rca') return state.current.afterMiss ? 'この問題に正解すると効く' : 'まちがえた次の問題で効く';
+  if (r === 'smoke') return state.correctCount === 0 ? 'この戦いの最初の正解で効く' : 'この戦いではもう効いた';
+  if (r === 'budget') return state.playerHp <= c.playerMaxHp / 2 ? 'いま効いている' : 'HPが半分以下になると効く';
+  if (r === 'pyramid') return state.playerHp >= c.playerMaxHp * PYRAMID_HP ? 'いま効いている' : `HPが${PYRAMID_HP * 10}割以上になると効く`;
+  if (r === 'canary') {
+    const limit = hasSet(c, 'feedback') ? 2 : 1;
+    return state.answeredCount - state.correctCount < limit ? 'この戦いの次のまちがいで効く' : 'この戦いではもう効いた';
+  }
+  if (r === 'ci') return `あと${CI_EVERY - (state.streak % CI_EVERY)}問続けて正解すると回復`;
+  if (r === 'gate') return c.relics?.gate && !state.gated ? 'まだ使える' : 'この潜りではもう使った';
+  if (r === 'profiler' || r === 'deathmarch' || r === 'mock') return 'いつも効いている';
+  if (r === 'exhaustive') return 'クリティカルは出ない';
   return '階を突破するたびに効く';
 }
 
@@ -839,7 +857,8 @@ function toggleRelicPanel(open = relicPanel.hidden) {
   relicPanel.hidden = !open || !(opts?.relics?.length);
   if (relicPanel.hidden) return;
   relicPanel.innerHTML = `<p class="relic-panel-head">持っている遺物<small>この潜りのあいだだけ効く</small></p>` + (opts?.relics ?? []).map(r =>
-    `<div class="relic-panel-row"><img src="${asset(RELICS[r].image)}" alt=""><span><b>${RELICS[r].name}</b><small>${RELICS[r].effect}</small>${curseNote(RELICS[r].curse)}<em>${relicNow(r)}</em></span></div>`).join('');
+    `<div class="relic-panel-row"><img src="${asset(RELICS[r].image)}" alt=""><span><b>${RELICS[r].name}</b><small>${RELICS[r].effect}</small>${curseNote(RELICS[r].curse)}<em>${relicNow(r)}</em></span></div>`).join('')
+    + setRows(opts?.relics, 'relic-panel-set');
   const b = handEl.querySelector<HTMLElement>('[data-relics]')?.getBoundingClientRect();
   const g = game.getBoundingClientRect();
   if (b) {
@@ -911,20 +930,28 @@ function openCardPanel(index: number) {
  * 戦場のまん中に1秒ほど出していたころは、5人とも気づかなかった（22回目のプレイテスト）
  */
 function fireRelic(id: RelicId, what?: string) {
+  glowRelics([id], what && RELICS[id].image, RELICS[id].name, what);
+}
+/** 遺物の組が効いた瞬間：組の2つを光らせ、組の名前で知らせる */
+function fireSet(id: RelicSetId, what: string) {
+  const [a] = RELIC_SETS[id].pair;
+  glowRelics([...RELIC_SETS[id].pair], RELICS[a].image, `組「${RELIC_SETS[id].name}」`, what);
+}
+function glowRelics(ids: RelicId[], image: string | undefined | false, name: string, what?: string) {
   const button = handEl.querySelector<HTMLElement>('[data-relics]');
   if (!button || handEl.hidden) return;
-  const icon = button.querySelector<HTMLElement>(`[data-relic="${id}"]`);
+  const icons = ids.map(id => button.querySelector<HTMLElement>(`[data-relic="${id}"]`));
   button.classList.remove('fired');
-  icon?.classList.remove('fired');
+  for (const icon of icons) icon?.classList.remove('fired');
   void button.offsetWidth;
   button.classList.add('fired');
-  icon?.classList.add('fired');
-  if (!what) return;
+  for (const icon of icons) icon?.classList.add('fired');
+  if (!what || !image) return;
   playSe('relic');
   // 戦場の右下（遺物のボタンのすぐ上）に出す。戦場の中に置くので、解説が出て戦場が縮んでも、解説の文にはかからない。続けて効いたら上へ積む
   const toast = document.createElement('div');
   toast.className = 'relic-toast';
-  toast.innerHTML = `<img src="${asset(RELICS[id].image)}" alt=""><span><b>${RELICS[id].name}</b>${what}</span>`;
+  toast.innerHTML = `<img src="${asset(image)}" alt=""><span><b>${name}</b>${what}</span>`;
   toast.style.bottom = `calc(.4em + ${field.querySelectorAll('.relic-toast').length * 2.9}em)`;
   field.appendChild(toast);
   toast.addEventListener('animationend', () => toast.remove(), { once: true });
@@ -1502,6 +1529,8 @@ async function playOutcome() {
     if (r.finished) popText(pops, '言い負かした！', e.x, e.y - e.height * 0.1, 'rule-pop');
     else popText(pops, String(r.damageToEnemy), e.x + e.width * 0.14, e.y - e.height * 0.1, `damage big${r.critical ? ' critical' : ''}`);
     if (r.assertion) fireRelic('assertion', `ダメージ+${r.assertion}`);
+    if (r.rca) fireRelic('rca', 'ダメージ2倍');
+    if (state.config.relics?.smoke && state.correctCount === 1 && !r.finished && !r.blocked) fireRelic('smoke', 'ダメージ2倍');
     if (r.blocked) {
       playSe('guard');
       popText(pops, '効いてない！ 2問続けて正解しよう', e.x, e.y + e.height * 0.12, 'rule-pop');
@@ -1510,13 +1539,17 @@ async function playOutcome() {
     if (r.revived || r.awakened) setBar('enemyFill', 'enemyLag', 0);
     else updateBars();
     // 難問に正解して回復した：反撃を受ける前のHPまで棒を戻して見せ、緑の数字を出す（反撃は enemyStrike で減らす）
-    if (r.healed) {
+    // 遺物（継続的インテグレーション・組「障害対応」）の回復も、難問の回復と同じく反撃の前に見せる
+    const heal = (r.healed ?? 0) + (r.ci ?? 0) + (r.incident ?? 0);
+    if (heal) {
       const before = state!.playerHp + r.damageToPlayer - (r.awakeHeal ?? 0);
       setBar('hpFill', 'hpLag', before / state!.config.playerMaxHp);
       $('hpText').textContent = `${before} / ${state!.config.playerMaxHp}`;
       const hp = centerOf($('hpFill').parentElement!);
       playSe('heal');
-      popText(pops, `+${r.healed}`, hp.left + hp.width * 0.3, hp.y - hp.height * 1.5, 'heal-pop');
+      popText(pops, `+${heal}`, hp.left + hp.width * 0.3, hp.y - hp.height * 1.5, 'heal-pop');
+      if (r.ci) fireRelic('ci', `HP+${r.ci}`);
+      if (r.incident) fireSet('incident', `HP+${r.incident}`);
     }
     showCombo(r.streak);
     if (r.revived) {
@@ -1582,6 +1615,7 @@ async function playOutcome() {
   if (r.insisted) await enemyStrike(r.damageToPlayer, `${quoted(opts.enemy)}の 言い張り！`, r.insisted, '言い張った');
   else await enemyStrike(r.damageToPlayer, `${quoted(opts.enemy)}の 開き直り！`, r.regen);
   speech.hidden = true;
+  if (r.canary) fireRelic('canary', 'ダメージ半分');
   // 聞き返すボス：まちがえた問題が、少しあとにもう一度出る
   if (r.echo) {
     const plate = centerOf(enemyPlate);
@@ -1611,10 +1645,11 @@ async function enemyStrike(damage: number, line: string, regen = 0, regenLabel =
   const hp = centerOf($('hpFill').parentElement!);
   popText(pops, `-${damage}`, hp.left + hp.width * 0.3, hp.y - hp.height * 1.5, 'player-damage');
   // 背水で守っていて、HPが尽きるところを踏みとどまった
-  if (state?.lastResult?.heldOn) {
+  if (state?.lastResult?.heldOn || state?.lastResult?.gated) {
     const c = centerOf(field);
     playSe('guard');
     popText(pops, '踏みとどまった！', c.x, c.top + c.height * 0.55, 'rule-pop held-pop');
+    if (state.lastResult.gated) fireRelic('gate', '倒れる一撃を止めた');
   }
   if (regen) {
     const plate = centerOf(enemyPlate);
@@ -1829,7 +1864,7 @@ function showFeedback() {
     ? `<span class="verdict good">正解！${revenge ? ' リベンジ成功！' : ''}${r.healed ? ` 難問クリアでHP+${r.healed}` : ''}${r.critical && !isTest() ? ' クリティカル！' : ''}${r.streak >= 2 && !isTest() ? ` ${r.streak}問連続正解！` : ''}</span>`
     : `<span class="verdict bad">${r.timedOut ? '時間切れ…' : '不正解…'}</span>`;
   // 背水で守って、HPが尽きるところを踏みとどまった（演出の文字はすぐ消えるので、解説の行にも残す）
-  const held = r.heldOn ? '<span class="verdict held">背水で踏みとどまった！</span>' : '';
+  const held = r.heldOn ? '<span class="verdict held">背水で踏みとどまった！</span>' : r.gated ? '<span class="verdict held">品質ゲートで踏みとどまった！</span>' : '';
   // 言い負かす問題：言い張って踏みとどまった・言い負かした・まちがえて言い張られた（演出の文字はすぐ消えるので、解説の行にも残す）
   // 言い張られたときは、敵の HP が戻ったことを数で出す（バーでしか分からなかった。51回目のプレイテスト）
   const retort = r.stood ? '<span class="verdict held">言い張っている！ 次の作戦なしの一問で言い負かせ！</span>'

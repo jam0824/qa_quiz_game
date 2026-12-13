@@ -160,7 +160,7 @@ describe('遺物を選ぶ画面の女神のおしゃべり（「どれにする�
   const kinds = (c: DL.RelicTalkCtx) => new Set(Array.from({ length: 50 }, (_, i) => DL.relicTalk(c, () => i / 50).kind));
 
   it('誓約で予告を消した潜りでは、モニタリングの灯をすすめない（灯は誓約には効かない。28回目）', () => {
-    const said = Array.from({ length: 50 }, (_, i) => DL.relicTalk(ctx({ held: ['toggle'], dark: true }), () => i / 50));
+    const said = Array.from({ length: 50 }, (_, i) => DL.relicTalk(ctx({ held: ['canary'], dark: true }), () => i / 50));
     expect(said.some(t => t.kind === 'relic' && t.relic === 'lamp')).toBe(false);
     expect(said.some(t => t.kind === 'pair' && t.pair.includes('lamp'))).toBe(false);
     expect(said.some(t => t.kind === 'relic')).toBe(true);
@@ -170,11 +170,11 @@ describe('遺物を選ぶ画面の女神のおしゃべり（「どれにする�
     expect(DL.relicTalk(ctx({ first: true }), () => 0.5).kind).toBe('first');
   });
 
-  it('相性のいい組み合わせは、持っている遺物と並んだ遺物がその組のときだけ言う', () => {
+  it('組がそろう話は、持っている遺物と並んだ遺物がその組のときだけ言う', () => {
     expect(kinds(ctx())).not.toContain('pair');
-    const c = ctx({ held: ['toggle'], offers: ['lamp', 'hammer', 'harness'] });
+    const c = ctx({ held: ['log'], offers: ['rca', 'hammer', 'harness'] });
     expect(kinds(c)).toContain('pair');
-    expect(DL.pairOf(c)).toEqual(['lamp', 'toggle']);
+    expect(DL.pairOf(c)).toEqual(['log', 'rca']);
   });
 
   it('HPが少ないときだけ HP の話、主が近い階（8階から）でだけ主の話をする', () => {

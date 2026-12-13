@@ -72,7 +72,7 @@ export type Journey =
    */
   | { kind: 'dungeon'; step: 'reward' | 'between' | 'room'; delve: Delve }
   /** 地下迷宮：強敵のあと、遺物を選ぶところ。offers は選べる遺物、reward なら選んだあとにふつうのごほうびも選ぶ */
-  | { kind: 'dungeon'; step: 'relic'; delve: Delve; offers: RelicId[]; reward?: boolean; start?: boolean }
+  | { kind: 'dungeon'; step: 'relic'; delve: Delve; offers: RelicId[]; reward?: boolean; start?: boolean; drop?: RelicId }
   /** 地下迷宮の戦いの途中。enemy は絵と名前に使ったクエストの敵のID（読み込み直しで敵が替わらないように） */
   | { kind: 'dungeon'; step: 'battle'; delve: Delve; enemy: string; battle: BattleSave }
   /** 最後のルートコーズとの戦いの途中（読み込み直すと戦いごと消え、負けそうなときに逃げられた。40回目のプレイテスト） */

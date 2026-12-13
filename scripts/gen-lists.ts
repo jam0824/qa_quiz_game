@@ -6,7 +6,8 @@ import { CARDS } from '../src/cards';
 import { REGIONS, FINAL_BOSS, FINAL_PHASE2, battleConfigFor } from '../src/content';
 import { defeatBounty } from '../src/wanted';
 import { SPECIALS, regionHint } from '../src/unlock';
-import { DUNGEON_FLOORS, DUNGEON_LORD, floorConfig, RELICS, RELIC_IDS, ELITE_RELICS, ELITE_SPARE_HP, SHOP_RELIC_PRICE, PREPS } from '../src/dungeon';
+import { DUNGEON_FLOORS, DUNGEON_LORD, floorConfig, RELICS, RELIC_IDS, ELITE_RELICS, ELITE_SPARE_HP, SHOP_RELIC_PRICES, PREPS, RELIC_SLOTS, DELVE_TOOLS, TOOL_IDS, TOOL_PRICE, TOOL_SLOTS } from '../src/dungeon';
+import { RELIC_SETS, SET_IDS, RARITY_NAMES } from '../src/relicSets';
 import { ALL_QUESTIONS } from '../src/pool';
 import { ITEMS, ITEM_IDS, PACK, FIRST_AID_HP, slotPrice, SLOTS, SELL_PRICE } from '../src/items';
 import { BOSS_RULES, INTENTS, TACTICS, TACTIC_IDS, type BossRule, type IntentId } from '../src/battle';
@@ -157,16 +158,25 @@ const items = page('アイテム一覧', 'items', '', `
     <li>昇格試験と適性検査では使えない。使ったカードは、その戦いに負けても戻らない</li>
     <li>応急手当の回復量は ${FIRST_AID_HP}</li>
   </ul>
-  <h2>地下迷宮の遺物（${RELIC_IDS.length}種類）</h2><p>忘れられた地下迷宮と奈落の大迷宮で手に入る。その潜りのあいだだけ効き、地上へは持ち帰れない。同じ遺物は2つ持てない</p>
-  <table class="items"><thead><tr><th>絵</th><th>名前</th><th>効き目</th></tr></thead><tbody>
-  ${RELIC_IDS.map(id => `<tr><td class="pic">${img(RELICS[id].image)}</td><td class="name"><b>${RELICS[id].name}</b></td><td>${esc(RELICS[id].effect)}${RELICS[id].curse ? `<br><b style="color:#b3261e">呪い：${esc(RELICS[id].curse!)}</b>` : ''}</td></tr>`).join('')}
+  <h2>地下迷宮の遺物（${RELIC_IDS.length}種類）</h2><p>忘れられた地下迷宮と奈落の大迷宮で手に入る。その潜りのあいだだけ効き、地上へは持ち帰れない。同じ遺物は2つ持てない。持てるのは${RELIC_SLOTS}つまでで、いっぱいなら1つ手放して取る（道具のカードの持ち枠とは別）</p>
+  <table class="items"><thead><tr><th>絵</th><th>名前</th><th>レア度</th><th>効き目</th></tr></thead><tbody>
+  ${RELIC_IDS.map(id => `<tr><td class="pic">${img(RELICS[id].image)}</td><td class="name"><b>${RELICS[id].name}</b></td><td>${RARITY_NAMES[RELICS[id].rarity]}</td><td>${esc(RELICS[id].effect)}${RELICS[id].curse ? `<br><b style="color:#b3261e">呪い：${esc(RELICS[id].curse!)}</b>` : ''}</td></tr>`).join('')}
   </tbody></table>
   <ul class="plain">
     <li>強敵を倒すと、まだ持っていない遺物から${ELITE_RELICS}つ並び、1つ選ぶ。全部持っていたら、かわりに HP +${ELITE_SPARE_HP}（最大HPまで）</li>
     <li>宝箱：鍵の問題に正解すると、まだ持っていない遺物が1つ入っている（選べない）</li>
-    <li>行商人：遺物が1つ並ぶことがある（預かりの賞金${gold(SHOP_RELIC_PRICE)}）</li>
-    <li>入口の準備「${PREPS.relic.name}」（ギルドの所持金${gold(PREPS.relic.price)}）：出発のときに3つから1つ選ぶ</li>
+    <li>行商人：遺物が1つ並ぶことがある（預かりの賞金で、ふつう${gold(SHOP_RELIC_PRICES.common)}・珍しい${gold(SHOP_RELIC_PRICES.rare)}・伝説${gold(SHOP_RELIC_PRICES.legend)}）</li>
+    <li>入口の準備「${PREPS.relic.name}」（ギルドの所持金${gold(PREPS.relic.price)}）：出発のときに3つから1つ選ぶ（伝説は並ばない）</li>
+    <li>レア度：強敵の3択がいちばん伝説が出やすく、宝箱は出にくい。伝説は深い階ほど出やすい。組の片方を持っていると、もう片方が並びやすい</li>
   </ul>
+  <h2>遺物の組（${SET_IDS.length}組）</h2><p>2つそろうと、片方の効き目が強くなる</p>
+  <table><thead><tr><th>組</th><th>遺物</th><th>効き目</th></tr></thead><tbody>
+  ${SET_IDS.map(id => `<tr><td class="name"><b>${RELIC_SETS[id].name}</b></td><td>${RELIC_SETS[id].pair.map(r => RELICS[r].name).join(' ＋ ')}</td><td>${esc(RELIC_SETS[id].effect)}</td></tr>`).join('')}
+  </tbody></table>
+  <h2>迷宮だけの道具（${TOOL_IDS.length}種類）</h2><p>行商人が1つ並べる（預かりの賞金${gold(TOOL_PRICE)}）。その潜りのあいだだけ持ち、${TOOL_SLOTS}つまで。地上へは持ち帰れない</p>
+  <table class="items"><thead><tr><th>絵</th><th>名前</th><th>効き目</th></tr></thead><tbody>
+  ${TOOL_IDS.map(id => `<tr><td class="pic">${img(DELVE_TOOLS[id].image)}</td><td class="name"><b>${DELVE_TOOLS[id].name}</b></td><td>${esc(DELVE_TOOLS[id].effect)}</td></tr>`).join('')}
+  </tbody></table>
   <h2>道具のカードではない買い物</h2>
   <table><thead><tr><th>名前</th><th>値段</th><th>効き目</th></tr></thead><tbody>
   <tr><td class="name"><b>古い地図</b></td><td>賞金${gold(MAP_PRICE)}（一度きり）</td><td>世界地図に地下迷宮が出る。コレクションの No.084「古い地図」ももらえる</td></tr>

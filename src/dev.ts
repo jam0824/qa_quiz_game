@@ -7,7 +7,7 @@ import type { GenreId } from './questions';
 import { EXAM, runStages, newSave, applyBattle, MAX_HP, recordAnswers, countAnswers, applyExam, startRun, bankRun, MAIN_REGIONS, type KeyId } from './progress';
 import { CARDS, earnCards, type Card } from './cards';
 import { specialsOpen, takeNews } from './unlock';
-import { startDelve, startAbyss, pauseAbyss, winFloor, ROOM_IDS, RELIC_IDS, relicChoices, ELITE_RELICS, type Delve, type DungeonEvent } from './dungeon';
+import { startDelve, startAbyss, pauseAbyss, winFloor, ROOM_IDS, RELIC_IDS, RELIC_SLOTS, relicChoices, ELITE_RELICS, type Delve, type DungeonEvent } from './dungeon';
 import { ITEMS, FIRST_AID_HP } from './items';
 import { refillGuildWanted } from './wanted';
 import { dayOf } from './review';
@@ -73,14 +73,22 @@ export const DEV_JUMP: Record<string, () => void> = {
   },
   ...Object.fromEntries((['debt', 'trap', 'pair', 'regression', 'review', 'outage', 'flaky'] as DungeonEvent[]).map(e => [`event-${e}`, () => goRoom({ ...debugDelve(), room: 'event', event: e })])),
   relic: () => relicPick(debugDelve(), relicChoices(debugDelve(), Math.random, ELITE_RELICS), 'reward'),
+  // 遺物の組（D19）：取ると組「障害対応」がそろう札・伝説の札・呪いの札が並ぶ。#relic-swap はリファクタリング計画の選び直し（ログを手放す）
+  'relic-set': () => relicPick({ ...debugDelve(), relics: ['log', 'harness'] }, ['rca', 'gate', 'deathmarch'], 'reward'),
+  'relic-swap': () => relicPick({ ...debugDelve(), relics: ['log', 'harness', 'assertion'] }, ['rca', 'pyramid', 'canary'], 'swap', 'log'),
+  // 迷宮だけの道具を持った階のあいだ（組が2つそろい、品質ゲートを持っている）と、伝説の遺物と道具が並んだ行商人
+  'delve-tools': () => delveBetween({ ...debugDelve(), relics: ['harness', 'assertion', 'log', 'rca', 'gate'], tools: ['reestimate', 'stub'] }, ['（確認用）', 'joy']),
+  'shop-legend': () => goRoom({ ...debugDelve(), room: 'shop', shop: { items: ['cut', 'retry', 'debugger'], relic: 'gate', tool: 'refactor', sold: [] } }),
   // 地下迷宮の入口（一度踏破したあと、誓約を選ぶ画面）
   gate: () => dungeonGate(),
   // 奈落の大迷宮（?seed=end で10階の迷宮を踏破した記録を入れてから）：入口・1階・20階の主の手前・主を倒したあと（中断できる）・50階の手前・中断した潜りのある入口
   'abyss-gate': () => abyssGate(), abyss: () => void floorBattle(startAbyss()),
   'abyss-lord': () => delveBetween(winFloor({ ...debugDelve(), abyss: true, floor: 19, hp: 50 }, 50), ['（確認用）', 'explain']),
   'abyss-after': () => delveBetween({ ...debugDelve(), abyss: true, floor: 21, hp: 100 }, ['（確認用）', 'joy']),
-  // 縦持ちでいちばん詰まる階のあいだ：遺物6つ・応急手当あり・中断できる階
-  'abyss-full': () => (persist({ ...save, items: [...save.items, 'firstaid'] }), delveBetween({ ...debugDelve(), abyss: true, floor: 21, hp: 80, relics: RELIC_IDS }, ['（確認用）', 'joy'])),
+  // 縦持ちでいちばん詰まる階のあいだ：遺物が枠いっぱい・応急手当あり・中断できる階
+  'abyss-full': () => (persist({ ...save, items: [...save.items, 'firstaid'] }), delveBetween({ ...debugDelve(), abyss: true, floor: 21, hp: 80, relics: RELIC_IDS.slice(0, RELIC_SLOTS) }, ['（確認用）', 'joy'])),
+  // 遺物の持ち枠がいっぱいで、強敵の3択を選ぶところ（取ると手放す遺物を選ぶ画面へ）
+  'relic-full': () => relicPick({ ...debugDelve(), relics: ['harness', 'assertion', 'log', 'mock', 'smoke', 'budget', 'hammer', 'toggle'] }, ['rca', 'gate', 'canary'], 'reward'),
   'abyss-final': () => delveBetween(winFloor({ ...debugDelve(), abyss: true, floor: 49, hp: 90 }, 90), ['（確認用）', 'explain']),
   // 主を倒した結果（30階の主）と、50階の奈落の王を倒した踏破の結果（そこから奈落の底のイベントへ）
   'abyss-won': () => abyssLordWon(fakeWin(5), { ...debugDelve(), abyss: true, floor: 31, hp: 130, maxHp: 130 }, save),

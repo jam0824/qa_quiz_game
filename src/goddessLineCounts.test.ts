@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as QL from './questLines';
 import * as DL from './dungeonLines';
+import { RELIC_SETS, SET_IDS } from './relicSets';
 import * as AB from './abyssLines';
 
 // 女神のランダムな台詞は、どの場面も2倍に増やした（2026-12-12。前は91のリストで1011本）。
@@ -77,6 +78,12 @@ const MIN: Record<'QL' | 'DL' | 'AB', Record<string, number>> = {
     'RELIC_TALK.log': 6,
     'RELIC_TALK.lamp': 6,
     'RELIC_TALK.toggle': 6,
+    'RELIC_TALK.canary': 6,
+    'RELIC_TALK.ci': 6,
+    'RELIC_TALK.gate': 6,
+    'RELIC_TALK.regression': 6,
+    'RELIC_TALK.pyramid': 6,
+    'RELIC_TALK.rca': 6,
     'RESTED': 30,
     'REST_INTRO': 30,
     'REST_INTRO_RETRY': 30,
@@ -121,5 +128,10 @@ describe('女神のランダムな台詞の本数（前の2倍）', () => {
 
   it('遺物の組み合わせの台詞も、組み合わせごとに4本以上（前は2本ずつ）', () => {
     for (const p of DL.RELIC_PAIRS) expect(p.lines.length, p.pair.join('+')).toBeGreaterThanOrEqual(4);
+  });
+
+  it('組の台詞は、効き目のある遺物の組（relicSets.ts）ごとに1つずつある', () => {
+    expect(DL.RELIC_PAIRS.map(p => p.set).sort()).toEqual([...SET_IDS].sort());
+    for (const p of DL.RELIC_PAIRS) expect(p.pair).toEqual(RELIC_SETS[p.set].pair);
   });
 });

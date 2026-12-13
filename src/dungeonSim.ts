@@ -5,15 +5,16 @@
 import { answerQuestion, chooseTactic, createBattle, proceed, type BattleState, type Response, type Tactic, type VowId } from './battle';
 import {
   delveMaxHp, delveConfig, isLordFloor, lastFloor, startAbyss, startDelve, enterRoom, gainRelic, noteAnswers, pickDoors, relicChoices, restHeal, retryResult, roomConfig, winFloor, restBeforeLord,
-  chestRelic, keyQuestion, ELITE_RELICS, SHOP_RELIC_PRICE, retryQuestion,
+  chestRelic, keyQuestion, ELITE_RELICS, SHOP_RELIC_PRICES, retryQuestion,
   borrowDebt, enterTrap, hirePair, acceptReview, outageResult, chestTrap, regressionResult, buyShopRelic, takeReward,
-  BATTLE_ROOMS, spaceOut, eliteSpare, type Delve, type Room,
+  BATTLE_ROOMS, spaceOut, eliteSpare, RELICS, RELIC_SLOTS, relicsFull, dropRelic, type Delve, type Room, type RelicId,
 } from './dungeon';
 import { ALL_QUESTIONS, askedLast, questionOf } from './pool';
 import { difficulty, type Difficulty } from './difficulty';
 import { newSave } from './progress';
 import type { QuizQuestion } from './questions';
 import { seededRng, shuffle } from './shared/rng';
+import { RELIC_SETS, setsOf, partnerOf, completesSet } from './relicSets';
 
 /** 遊び手：問題の難しさごとの正答率、正解のうちクリティカルの割合、作戦の選び方、賭けに乗るか */
 export type Player = {
@@ -89,7 +90,8 @@ export function chance(p: Player, q: QuizQuestion, ally = false): number {
 
 /** 1回の戦いを最後まで戦う */
 function fight(d: Delve, p: Player, rng: () => number, v: Variant = {}) {
-  const room = roomConfig(d);
+  const full = roomConfig(d);
+  const room = v.noSets && full.relics ? { ...full, relics: { ...full.relics, sets: undefined } } : full;
   // 敵の強さを試しに置き換える：強敵・技術的負債の倍率は、元の階の強さとの比で残す
   const swap = v.enemy?.(d.floor, isLordFloor(d));
   const base = swap ? { ...room, enemyMaxHp: Math.round(swap.hp * (room.enemyMaxHp / delveConfig(d).enemyMaxHp)), enemyAttack: swap.attack } : room;
@@ -132,7 +134,7 @@ export function chooseDoor(d: Delve, doors: Room[]): Room {
   const ratio = d.hp / delveMaxHp(d);
   const low: Record<Room, number> = { rest: 10, chest: 5, event: 4, shop: 4, genre: 3, enemy: 2, elite: 0 };
   const high: Record<Room, number> = {
-    elite: ratio > 0.7 ? 8 : 3, chest: 7, genre: 5, enemy: 5, event: 4, rest: ratio < 0.8 ? 6 : 1, shop: d.money >= SHOP_RELIC_PRICE ? 6 : 2,
+    elite: ratio > 0.7 ? 8 : 3, chest: 7, genre: 5, enemy: 5, event: 4, rest: ratio < 0.8 ? 6 : 1, shop: d.money >= SHOP_RELIC_PRICES.common ? 6 : 2,
   };
   const score = ratio < 0.45 ? low : high;
   return doors.reduce((a, b) => (score[b] > score[a] ? b : a));
@@ -148,7 +150,29 @@ export type Variant = {
   abyss?: boolean;
   /** 敵の強さを置き換える（階と、主の階かを受け取る。強敵・技術的負債の倍率はそのまま掛かる） */
   enemy?: (floor: number, lord: boolean) => { hp: number; attack: number };
+  /** 取らない遺物（強敵の3択では次に並んだものを取り、宝箱と行商人では取らない）。どの遺物が効きすぎているかを切り分ける */
+  banRelics?: RelicId[];
+  /** 遺物の組を効かせない（組がどれだけ効いているかを切り分ける） */
+  noSets?: boolean;
+  /** 遺物の持ち枠を置き換える */
+  relicSlots?: number;
 };
+
+const RANK = { common: 0, rare: 1, legend: 2 } as const;
+const rankOf = (r: RelicId) => RANK[RELICS[r].rarity];
+/**
+ * 遺物を取るか（持ち枠がいっぱいなら、何を手放すか）：組に入っていない遺物のうち、いちばんレア度の低いものを手放す。
+ * 手放すものより良い遺物（レア度が上か、同じでも組がそろう）だけ取る。取らないなら null
+ */
+export function takeRelic(d: Delve, r: RelicId, slots = RELIC_SLOTS): Delve | null {
+  if (!relicsFull(d, slots)) return gainRelic(d, r);
+  const held = d.relics ?? [];
+  const partner = partnerOf(r);
+  const keep = new Set<RelicId>([...setsOf(held).flatMap(s => RELIC_SETS[s].pair), ...(partner ? [partner] : [])]);
+  const out = held.filter(x => !keep.has(x)).sort((a, b) => rankOf(a) - rankOf(b))[0];
+  if (!out || rankOf(out) > rankOf(r) || (rankOf(out) === rankOf(r) && !completesSet(held, r))) return null;
+  return gainRelic(dropRelic(d, out), r);
+}
 
 /** 一度潜る（いちばん下の階まで降り続ける） */
 export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): DelveRun {
@@ -191,9 +215,11 @@ export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): De
       const next = battle(r);
       if (!next) return { ...run, fellAt: d.floor, relics: d.relics?.length ?? 0 };
       // 強敵は遺物（3つから1つ）と、ふつうのごほうびの両方
-      const offers = room === 'elite' ? relicChoices(next, rng, ELITE_RELICS) : [];
+      const offers = room === 'elite' ? relicChoices(next, rng, ELITE_RELICS).filter(x => !v.banRelics?.includes(x)) : [];
       // 遺物を全部持っていたら、強敵は遺物のかわりに HP を回復する（ゲームと同じ）
-      d = reward(offers.length ? gainRelic(next, offers[0]) : room === 'elite' ? eliteSpare(next) : next);
+      // 持ち枠がいっぱいなら、並んだ順に取れるものを探す。どれも取らなければ「取らない」（HP+50）
+      const took = offers.map(x => takeRelic(next, x, v.relicSlots)).find(x => x !== null);
+      d = reward(took ?? (room === 'elite' ? eliteSpare(next) : next));
     } else if (room === 'rest') {
       // 確かめるのは、その問題が6割以上解けそうなら選ぶ（正解+40・まちがい+15。休むのは+30）
       // 確かめる問題は、まちがえた問題と同じ節の別の問題（本番と同じ選び方）
@@ -210,11 +236,16 @@ export function simulateDelve(p: Player, rng: () => number, v: Variant = {}): De
     } else if (room === 'chest') {
       const key = keyQuestion(shuffle(ALL_QUESTIONS, rng), r.asked ?? [])!;
       const a = quiz(r, p, rng, key.id, run);
-      const relic = chestRelic(r, rng);
-      const after = a.correct ? (relic ? gainRelic(r, relic) : r) : chestTrap(r);
+      const found = chestRelic(r, rng);
+      const relic = found && !v.banRelics?.includes(found) ? found : undefined;
+      const after = a.correct ? (relic ? takeRelic(r, relic, v.relicSlots) ?? r : r) : chestTrap(r);
       d = winFloor(after, after.hp, [a.id]);
     } else if (room === 'shop') {
-      const bought = buyShopRelic(r) ?? r;
+      // 持ち枠がいっぱいなら、手放してから買う（手放すものより良い遺物だけ）
+      const offer = r.shop?.relic;
+      const room2 = offer && !v.banRelics?.includes(offer) ? (relicsFull(r, v.relicSlots) ? takeRelic(r, offer, v.relicSlots) : r) : null;
+      const made = room2 && relicsFull(r, v.relicSlots) ? { ...r, relics: room2.relics!.filter(x => x !== offer), maxHp: room2.maxHp, hp: room2.hp } : room2;
+      const bought = (made && buyShopRelic(made)) ?? r;
       d = winFloor(bought, bought.hp);
     } else {
       // イベント

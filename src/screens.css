@@ -1567,6 +1567,28 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 /* 呪いの遺物（得と損がセット）：紫の枠と、損の説明を赤で */
 .m-relic-choice.cursed { background: #f1e6fa; border-color: #6a3a9a; box-shadow: 0 3px 0 #3a1a5a, 0 0 .8em rgba(120, 60, 170, .45); }
 small.relic-curse, .m-relic-choice small.relic-curse { display: block; color: #b3261e; font-weight: 900; }
+/* 遺物のレア度（ふつう・珍しい・伝説）。名前の横の小さな札と、伝説の金の枠 */
+.relic-rarity { display: inline-block; margin-left: .35em; padding: .02em .4em; border-radius: 4px; font-style: normal; font-size: max(11px, .72em); font-weight: 900; vertical-align: .1em; line-height: 1.35; }
+.relic-rarity.r-common { color: #4a3a2a; background: #e8dcc4; }
+.relic-rarity.r-rare { color: #fff; background: #2f6fb0; }
+.relic-rarity.r-legend { color: #4a2e00; background: linear-gradient(135deg, #ffe08a, #f0a92a); box-shadow: 0 0 .4em rgba(255, 190, 60, .7); }
+.m-relic-choice.r-legend:not(.cursed) { background: #fff8e2; border-color: #d99a1c; box-shadow: 0 3px 0 #8a5a00, 0 0 .9em rgba(255, 190, 60, .6); }
+.m-relic-choice.r-rare:not(.cursed) { border-color: #2f6fb0; box-shadow: 0 3px 0 #1d4470; }
+.m-relic-chip.r-legend { background: #ffefb8; border-color: #e0a020; box-shadow: 0 0 .35em rgba(255, 190, 60, .6); }
+.m-relic-chip.r-rare { border-color: #2f6fb0; }
+/* 取ると組がそろう（選ぶ札・行商人の品） */
+small.relic-set-note, .m-relic-choice small.relic-set-note { display: block; margin-top: .15em; padding: .15em .45em; border-radius: 6px; color: #1f5a2e; background: rgba(60, 150, 90, .16); font-weight: 900; }
+/* 手放すと組がくずれる（手放す遺物を選ぶ画面） */
+small.relic-set-break, .m-relic-choice small.relic-set-break { display: block; margin-top: .15em; color: #9a4a00; font-weight: 900; }
+/* そろった組（遺物の一覧の下） */
+.m-relic-set { display: grid; margin: .35em 0 0; padding: .25em .5em; border-radius: 6px; background: rgba(60, 150, 90, .14); }
+.m-relic-set b { font-size: .9em; color: #1f5a2e; }
+.m-relic-set small { font-size: .78em; color: #2c4a30; line-height: 1.35; }
+/* 迷宮だけの道具と組み替えのボタン（階のあいだ。遺物の一覧の下の段。帰る・中断のボタンの段に混ぜると、横長の画面で段がはみ出して扉の名前にかぶった） */
+.m-delve-tools { display: flex; flex-wrap: wrap; gap: .3em .4em; margin: .25em 0; }
+.m-delve-tools .m-tool-btn { font-size: max(12px, .8em); padding: .2em .7em; min-height: 0; line-height: 1.3; }
+.m-delve-tool { display: inline-flex; align-items: center; gap: .3em; }
+.m-delve-tool img { width: 1.4em; height: 1.4em; }
 /* 行商人の店：品を1行ずつ（絵・名前と効き目・値段のボタン） */
 /* 行商人は背が低い（絵は体の部分だけ）。横持ちでは窓の左、会話の窓の上に立たせる */
 .m-merchant-stand { z-index: 1; left: 0; top: 16%; height: 74%; }
@@ -1576,6 +1598,9 @@ small.relic-curse, .m-relic-choice small.relic-curse { display: block; color: #b
 .m-dshop-rows { display: grid; gap: .4em; margin: .4em 0; }
 .m-dshop-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .55em; padding: .35em .5em; background: #fff6dc; border: 1px solid #c9a35a; border-radius: 6px; }
 .m-dshop-row.relic { background: #f4efff; border-color: #8a6ac9; }
+.m-dshop-row.relic.r-legend { background: #fff8e2; border-color: #d99a1c; }
+.m-dshop-row.tool { background: #eef6ea; border-color: #6a9a5a; }
+.m-dshop-full { color: #b3261e; font-weight: 900; }
 .m-dshop-row.sold { opacity: .55; }
 .m-dshop-row img { width: 2.6em; height: 2.6em; border-radius: 4px; object-fit: cover; }
 .m-dshop-row span { display: grid; }

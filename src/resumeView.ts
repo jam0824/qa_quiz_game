@@ -151,7 +151,7 @@ function resumeDelve(j: Extract<Journey, { kind: 'dungeon' }>) {
     return;
   }
   if (j.step === 'relic') {
-    relicPick(d, j.offers, j.reward ? 'reward' : j.start ? 'start' : 'between');
+    relicPick(d, j.offers, j.reward ? 'reward' : j.start ? 'start' : j.drop ? 'swap' : 'between', j.drop);
     return;
   }
   if (j.step !== 'battle') {

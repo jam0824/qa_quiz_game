@@ -7,7 +7,7 @@ import { ALL_QUESTIONS, questionOf } from './pool';
 import type { QuizQuestion } from './questions';
 import { countAnswers } from './progress';
 import { regionOpen } from './unlock';
-import { roomQuizConfig, floorMoney, winFloor, noteDepth, RELICS, DEBT_HP, REST_HEAL, RETRY_HEAL, REGRESSION_HEAL, REGRESSION_DAMAGE, SHOP_ITEM_PRICE, SHOP_RELIC_PRICE, enterRoom, restBeforeLord, gainRelic, noteAnswers, delveMaxHp, restHeal, retryResult, borrowDebt, debtMoney, chestRelic, keyQuestion, retryQuestion, sellShopItem, SHOP_SELL_PRICE, RETRY_MISS_HEAL, enterTrap, hirePair, acceptReview, REVIEW_HP, outageResult, outageMoney, OUTAGE_HP, quarantine, FLAKY_SECONDS, chestTrap, regressionResult, buyShopItem, buyShopRelic, genreChoices, type Delve, type Room, type DungeonEvent, hasRelic } from './dungeon';
+import { roomQuizConfig, floorMoney, winFloor, noteDepth, RELICS, DEBT_HP, REST_HEAL, RETRY_HEAL, REGRESSION_HEAL, REGRESSION_DAMAGE, SHOP_ITEM_PRICE, shopRelicPrice, relicsFull, DELVE_TOOLS, TOOL_PRICE, TOOL_SLOTS, buyShopTool, enterRoom, restBeforeLord, gainRelic, noteAnswers, delveMaxHp, restHeal, retryResult, borrowDebt, debtMoney, chestRelic, keyQuestion, retryQuestion, sellShopItem, SHOP_SELL_PRICE, RETRY_MISS_HEAL, enterTrap, hirePair, acceptReview, REVIEW_HP, outageResult, outageMoney, OUTAGE_HP, quarantine, FLAKY_SECONDS, chestTrap, regressionResult, buyShopItem, buyShopRelic, genreChoices, type Delve, type Room, type DungeonEvent, hasRelic } from './dungeon';
 import { storeJourney, type BattleSave } from './journey';
 import { ITEMS } from './items';
 import type { GoddessLine, Mood } from './goddess';
@@ -16,9 +16,9 @@ import * as DL from './dungeonLines';
 import { gold } from './gold';
 import { save, persist, fresh, cardPops } from './app';
 import { type Handlers, render, fight, holdClicks } from './screen';
-import { dimBg, center, btn, talk, coin, merchant, goddessStand, curseNote } from './parts';
+import { dimBg, center, btn, talk, coin, merchant, goddessStand, curseNote, rarityTag, setNote } from './parts';
 import { type Choice, actHandlers, choiceRow, statList } from './resultView';
-import { floorBattle, delveBetween } from './dungeonView';
+import { floorBattle, delveBetween, relicPick, makeRoomFor } from './dungeonView';
 
 /** 扉を開けて部屋に入る。分野の扉なら、選べる分野をここで決めて残す（書庫の用語は除く） */
 export function openRoom(d: Delve, room: Room): Delve {
@@ -157,6 +157,8 @@ function chestRoom(d: Delve) {
         persist(noteDepth(save, next));
         // 宝箱の遺物は1つで、選べない（強敵は3つから選べる）
         const relic = chestRelic(next);
+        // 遺物の持ち枠がいっぱいなら、取るか（1つ手放す）取らないかを選ぶ
+        if (relic && relicsFull(next)) return relicPick(next, [relic], 'between');
         if (relic) {
           cardPops.push({ got: 'relic', id: relic, title: `「${RELICS[relic].name}」を手に入れた！` });
           return delveBetween(gainRelic(next, relic), dline('chestRelic', DL.CHEST_RELIC)(RELICS[relic].name));
@@ -201,13 +203,37 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO), selling?: number) {
     const r = shop.relic;
     const sold = hasRelic(d, r);
     handlers.relic = () => {
+      // 遺物の持ち枠がいっぱいなら、手放す遺物を選んでから買う（やめたら店に戻る。払うのは選んでから）
+      if (relicsFull(d) && !sold) return makeRoomFor(d, r, dropped => {
+        const got = buyShopRelic(dropped);
+        if (!got) return shopRoom(d);
+        playSe('buy');
+        storeJourney({ kind: 'dungeon', step: 'room', delve: got });
+        shopRoom(got, `${RELICS[r].name}に目をつけるとは、おぬし、なかなか分かっとるのう！ 毎度あり！`);
+      }, () => shopRoom(d));
       const got = buyShopRelic(d);
       if (!got) return;
       playSe('buy');
       storeJourney({ kind: 'dungeon', step: 'room', delve: got });
       shopRoom(got, `${RELICS[r].name}に目をつけるとは、おぬし、なかなか分かっとるのう！ 毎度あり！`);
     };
-    rows.push(`<div class="m-dshop-row relic${sold ? ' sold' : ''}"><img src="${asset(RELICS[r].image)}" alt=""><span><b>遺物：${RELICS[r].name}</b><small>${RELICS[r].effect}</small>${curseNote(RELICS[r].curse)}</span>${btn('relic', sold ? '売り切れ' : `${gold(SHOP_RELIC_PRICE)}`, 'm-tool-btn', sold || d.money < SHOP_RELIC_PRICE ? 'disabled' : '')}</div>`);
+    // 値段はレア度で変わる（ふつう50G・珍しい70G・伝説100G）。持っている遺物と組がそろうなら、そう出す
+    const price = shopRelicPrice(r);
+    rows.push(`<div class="m-dshop-row relic r-${RELICS[r].rarity}${sold ? ' sold' : ''}"><img src="${asset(RELICS[r].image)}" alt=""><span><b>遺物：${RELICS[r].name}${rarityTag(r)}</b><small>${RELICS[r].effect}</small>${curseNote(RELICS[r].curse)}${sold ? '' : setNote(d.relics ?? [], r)}</span>${btn('relic', sold ? '売り切れ' : `${gold(price)}`, 'm-tool-btn', sold || d.money < price ? 'disabled' : '')}</div>`);
+  }
+  // 迷宮だけの道具：潜りのあいだだけ持ち、階のあいだで使う（道具のカードの持ち枠とは別に、2つまで）
+  if (shop.tool) {
+    const t = shop.tool;
+    const sold = !!shop.toolSold;
+    const toolFull = (d.tools?.length ?? 0) >= TOOL_SLOTS;
+    handlers.tool = () => {
+      const got = buyShopTool(d);
+      if (!got) return;
+      playSe('buy');
+      storeJourney({ kind: 'dungeon', step: 'room', delve: got });
+      shopRoom(got, `${DELVE_TOOLS[t].name}か。迷宮の外じゃ役に立たんが、ここでは重宝するぞい。毎度あり！`);
+    };
+    rows.push(`<div class="m-dshop-row tool${sold ? ' sold' : ''}"><img src="${asset(DELVE_TOOLS[t].image)}" alt=""><span><b>迷宮の道具：${DELVE_TOOLS[t].name}</b><small>${DELVE_TOOLS[t].effect}</small>${!sold && toolFull ? `<small class="m-dshop-full">迷宮の道具は${TOOL_SLOTS}つまで</small>` : ''}</span>${btn('tool', sold ? '売り切れ' : `${gold(TOOL_PRICE)}`, 'm-tool-btn', sold || toolFull || d.money < TOOL_PRICE ? 'disabled' : '')}</div>`);
   }
   // 持っている道具のカードを売れる（預かりの賞金に入るので、倒れるとなくなる）。持ち枠が埋まって買えないときも、売れば空く。
   // 1回目の押しで「もう一度押すと売る」にし、2回目で売る（1回押すと確かめなしで売れ、元に戻せなかった。47・48回目のプレイテスト）

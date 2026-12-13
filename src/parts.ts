@@ -9,6 +9,8 @@ import { CLERK_FACES, CLERK_STANDS, FACE_ICONS, GODDESS_STANDS, MARKS, RANK_EMBL
 import type { Mood } from './goddess';
 import { FX, save } from './app';
 import { rarityLabel } from './cards';
+import { RELICS, type RelicId } from './dungeon';
+import { RARITY_NAMES, RELIC_SETS, completesSet, setsOf } from './relicSets';
 
 /** 縦持ちのスマホ（CSS の縦持ちの決まりと同じ境目）。横長と縦長の2枚ある絵を選ぶのに使う */
 export const PORTRAIT = '(max-aspect-ratio: 4/5)';
@@ -107,4 +109,14 @@ export const NO = (no: number) => `No.${String(no).padStart(3, '0')}`;
 export const soundIcon = () => mark(audioOn() ? 'soundOn' : 'soundOff');
 /** 呪いの遺物の損（得の説明の下に赤で出す）。呪いでなければ空 */
 export const curseNote = (curse?: string) => (curse ? `<small class="relic-curse">呪い：${curse}</small>` : '');
+/** 遺物のレア度の札（ふつう・珍しい・伝説。コレクションのカードの C〜SS とは別） */
+export const rarityTag = (r: RelicId) => `<em class="relic-rarity r-${RELICS[r].rarity}">${RARITY_NAMES[RELICS[r].rarity]}</em>`;
+/** その遺物を取ると、持っている遺物と組がそろうなら、その組の名前と効き目（選ぶ札・行商人の品に出す） */
+export const setNote = (held: readonly RelicId[], r: RelicId) => {
+  const s = completesSet(held, r);
+  return s ? `<small class="relic-set-note">取ると組「${RELIC_SETS[s].name}」がそろう：${RELIC_SETS[s].effect}</small>` : '';
+};
+/** そろった遺物の組の行（遺物の一覧の下に出す）。無ければ空 */
+export const setRows = (relics: readonly RelicId[] = [], cls = 'm-relic-set') =>
+  setsOf(relics).map(id => `<p class="${cls}"><b>組「${RELIC_SETS[id].name}」</b><small>${RELIC_SETS[id].pair.map(r => RELICS[r].name).join('＋')}：${RELIC_SETS[id].effect}</small></p>`).join('');
 export const soundBtn = () => `<button class="m-sound" type="button" aria-label="音" title="音のオン・オフ" aria-pressed="${audioOn()}">${soundIcon()}</button>`;

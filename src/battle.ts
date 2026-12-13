@@ -1,6 +1,7 @@
 // 戦闘の進行（画面に依存しない純粋なロジック）
 import type { Difficulty } from './difficulty';
 import { shuffle } from './shared/rng';
+import type { RelicSetId } from './relicSets';
 
 /**
  * 問題に付ける図：字下げしたコード、または表。戦場（敵の絵のところ）と見直しの窓に出す。
@@ -108,7 +109,12 @@ export type BattleConfig = {
   /** 誓約：出発前にプレイヤーが自分で足した危険 */
   vows?: VowId[];
   /** 地下迷宮の遺物（その潜りのあいだだけ効く）。assertion は前の階までに正解した数 */
-  relics?: { harness?: boolean; assertion?: number; log?: boolean; lamp?: boolean; mock?: boolean; smoke?: boolean; budget?: boolean; deathmarch?: boolean };
+  relics?: {
+    harness?: boolean; assertion?: number; log?: boolean; lamp?: boolean; mock?: boolean; smoke?: boolean; budget?: boolean; deathmarch?: boolean;
+    canary?: boolean; ci?: boolean; gate?: boolean; rca?: boolean; pyramid?: boolean;
+    /** そろった遺物の組（relicSets.ts） */
+    sets?: RelicSetId[];
+  };
   /** 地下迷宮のイベント「本番環境の罠」：敵の予告が見えない（そのかわり、その階の賞金が2倍） */
   trap?: boolean;
   /** どの問題も制限時間をこの秒数のばす（地下迷宮のイベント「フレーキーなテスト」を隔離した階） */
@@ -280,6 +286,8 @@ export type PresentedQuestion = {
   shownIntent: IntentId | 'unknown';
   /** 遺物「ログ」で制限時間がのびた */
   extended?: boolean;
+  /** 前の問題をまちがえた（時間切れも）。遺物「ルートコーズ分析」と組「障害対応」が効く */
+  afterMiss?: boolean;
   /** 遺物「モニタリングの灯」が、伏せられるはずの予告を見せた */
   revealed?: boolean;
   /** 第2形態で、この問題に使っているルール（無ければ config.rule） */
@@ -321,6 +329,16 @@ export type AnswerResult = {
   harnessed?: boolean;
   /** 遺物「アサーション」で増えたダメージ */
   assertion?: number;
+  /** 遺物「カナリアリリース」が、まちがえたときのダメージを半分にした */
+  canary?: boolean;
+  /** 遺物「継続的インテグレーション」で回復したHP（満タンなら付けない） */
+  ci?: number;
+  /** 遺物「品質ゲート」が、倒れる一撃を HP1 で止めた */
+  gated?: boolean;
+  /** 遺物「ルートコーズ分析」で、与えるダメージが2倍になった */
+  rca?: boolean;
+  /** 遺物の組「障害対応」で回復したHP（満タンなら付けない） */
+  incident?: number;
   /** HPが0になる一撃だったが、敵が言い張って HP1 で踏みとどまった（次は言い負かす問題） */
   stood?: boolean;
   /** 言い負かす問題に正解して、敵を倒した */
@@ -340,6 +358,8 @@ export type BattleState = {
   maxCombo: number;
   /** この戦いで届いた連続正解のいちばん大きい数（前の戦いから持ちこした分を含める） */
   maxStreak: number;
+  /** 遺物「品質ゲート」をこの戦いで使った（潜りで1回だけ。迷宮の側が覚えて、次の階からは渡さない） */
+  gated?: boolean;
   correctCount: number;
   answeredCount: number;
   pool: Question[];
@@ -411,7 +431,7 @@ function present(question: Question, config: BattleConfig, rng: () => number, en
   const { intent, shownIntent, revealed } = decideIntent(config, enemyHp, rng, question, rule);
   // 制限時間は読む時間＋考える時間。せかす・急ぐボス・時間の誓約で縮めるのは考える時間だけで、重なっても強いほうだけかける
   // 呪いの遺物「デスマーチ」は、それとは別にいつも8割にする（遺物の損なので、ほかの縮みとも重ねる）
-  const ratio = Math.min(INTENTS[intent].time, rule === 'hurry' ? HURRY_RATIO : 1, hasVow(config, 'quick') ? QUICK_RATIO : 1) * (config.relics?.deathmarch ? DEATHMARCH_TIME : 1);
+  const ratio = Math.min(INTENTS[intent].time, rule === 'hurry' ? HURRY_RATIO : 1, hasVow(config, 'quick') ? QUICK_RATIO : 1) * (config.relics?.deathmarch ? (config.relics.sets?.includes('blaze') ? BLAZE_TIME : DEATHMARCH_TIME) : 1);
   // 作戦は問題文の前に選び、時計は問題文が出てから動くので、作戦を選ぶ時間は足さない
   const paceLimit = Math.ceil(readSeconds(question) + thinkSeconds(question, config) * ratio);
   const timeLimit = Math.ceil(paceLimit * GRACE_RATIO) + (config.extraTime ?? 0);
@@ -557,7 +577,8 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   const lied = shown !== 'unknown' && shown !== state.current.intent;
   if (!correct) {
     // 時間切れは答えていないので、作戦では増えも減りもしない（作戦の倍率を使わず、ふつうと同じ）
-    const { damage: damageToPlayer, heldOn } = holdOn(state, c.exam ? 0 : damageOf(state, timedOut ? 'normal' : state.tactic, state.current.intent).miss);
+    const { damage: damageToPlayer, heldOn, gated } = holdOn(state, c.exam ? 0 : damageOf(state, timedOut ? 'normal' : state.tactic, state.current.intent).miss);
+    const canary = canaryOn(state) && damageToPlayer > 0;
     // まちがえると自動で直って回復するボス
     const regen = rule === 'regen' && state.enemyHp > 0 ? Math.min(REGEN_HP, c.enemyMaxHp - state.enemyHp) : 0;
     // 聞き返すボス：まちがえた問題を、1問はさんでもう一度出す（山が空なら、作り直した山に入れる）。
@@ -576,14 +597,15 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
       combo: 0,
       streak: 0,
       answeredCount: state.answeredCount + 1,
-      lastResult: { correct: false, timedOut, critical: false, combo: 0, streak: 0, damageToEnemy: 0, damageToPlayer, ...(regen ? { regen } : {}), ...(lied ? { lied } : {}), ...(echo ? { echo } : {}), ...(heldOn ? { heldOn } : {}), ...(insisted ? { insisted } : {}) },
+      ...(gated ? { gated } : {}),
+      lastResult: { correct: false, timedOut, critical: false, combo: 0, streak: 0, damageToEnemy: 0, damageToPlayer, ...(regen ? { regen } : {}), ...(lied ? { lied } : {}), ...(echo ? { echo } : {}), ...(heldOn ? { heldOn } : {}), ...(insisted ? { insisted } : {}), ...(canary ? { canary } : {}), ...(gated ? { gated } : {}) },
     };
   }
   const combo = state.combo + 1;
   // 言い負かす問題に正解したら、残りの HP1 を削って倒す（クリティカルやアサーションは数えない）
   const finished = !!state.current.finisher;
   const critical = !finished && elapsedSec <= state.current.timeLimit * c.criticalRatio;
-  const { damage: damageToEnemy, assertion, blocked } = finished ? { damage: state.enemyHp, assertion: 0, blocked: false } : hitOf(state, state.tactic, state.current.intent, critical);
+  const { damage: damageToEnemy, assertion, blocked, rca } = finished ? { damage: state.enemyHp, assertion: 0, blocked: false, rca: false } : hitOf(state, state.tactic, state.current.intent, critical);
   let enemyHp = Math.max(0, state.enemyHp - damageToEnemy);
   // 一度だけ起き上がるボス
   const revived = rule === 'revive' && enemyHp <= 0 && !state.revived;
@@ -597,22 +619,26 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   if (stood) enemyHp = 1;
   // 敵は予告どおりに動く：倒しきれなければ反撃が来る（起き上がったとき・言い張って踏みとどまったときは来ない）。
   // 正解したターンの反撃でHPが尽きたら「力尽きた」。まちがい・時間切れで倒れたのとは区別する（連戦では持ち帰れる）
-  // 遺物「テストハーネス」：その戦いの最初の1問は反撃を受けない
+  // 遺物「テストハーネス」：その戦いの最初の1問（組「テスト自動化」なら2問）は反撃を受けない
   const wouldCounter = c.intents && enemyHp > 0 && !revived && !awakened && !stood ? damageOf(state, state.tactic, state.current.intent).counter : 0;
-  const harnessed = !!c.relics?.harness && state.answeredCount === 0 && wouldCounter > 0;
+  const harnessed = state.answeredCount < shielded(c) && wouldCounter > 0;
   const counter = harnessed ? 0 : wouldCounter;
   // 難問に正解したら、反撃より先に回復する（回復したぶんで反撃に耐えられることがある）。
   // 満タンで切るのは反撃を引いたあと（先に切ると、満タン近くでは正解しても減った。48回目のプレイテスト）
   const rampHeal = state.current.ramped ? RAMP_HEAL : 0;
+  // 遺物「継続的インテグレーション」と組「障害対応」の回復も、反撃より先
+  const relicHeal = relicHeals(state, state.streak + 1);
   // 第2形態で起き上がるときは、プレイヤーも回復する（難問の回復とは分けて出す）
-  const pool = state.playerHp + rampHeal + (awakened ? c.phase2!.heal : 0);
-  const { damage: damageToPlayer, heldOn } = holdOn(state, Math.min(counter, pool), pool);
+  const pool = state.playerHp + rampHeal + relicHeal.ci + relicHeal.incident + (awakened ? c.phase2!.heal : 0);
+  const { damage: damageToPlayer, heldOn, gated } = holdOn(state, Math.min(counter, pool), pool);
   const exhausted = counter > 0 && damageToPlayer === pool;
   const hpAfter = Math.min(c.playerMaxHp, pool - damageToPlayer);
   // 実際に回復したぶん（反撃を引いたあとの HP から増えたぶん）。難問の回復を先に数え、残りが起き上がりの回復
   const gained = Math.max(0, hpAfter - (state.playerHp - damageToPlayer));
   const healed = Math.min(rampHeal, gained);
-  const awakeHeal = gained - healed;
+  const ci = Math.min(relicHeal.ci, gained - healed);
+  const incident = Math.min(relicHeal.incident, gained - healed - ci);
+  const awakeHeal = gained - healed - ci - incident;
   const hp = hpAfter + damageToPlayer;
   return {
     ...state,
@@ -622,6 +648,7 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
     playerHp: hp - damageToPlayer,
     revived: state.revived || revived,
     ...(awakened ? { awakenAt: state.answeredCount + 1 } : {}),
+    ...(gated ? { gated } : {}),
     streak: state.streak + 1,
     combo,
     maxCombo: Math.max(state.maxCombo, combo),
@@ -633,6 +660,7 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
       ...(blocked ? { blocked } : {}), ...(revived ? { revived } : {}), ...(awakened ? { awakened, awakeHeal } : {}), ...(lied ? { lied } : {}), ...(exhausted ? { exhausted } : {}), ...(heldOn ? { heldOn } : {}),
       ...(healed > 0 ? { healed } : {}), ...(harnessed ? { harnessed } : {}), ...(assertion > 0 && !blocked ? { assertion } : {}),
       ...(stood ? { stood } : {}), ...(finished ? { finished } : {}),
+      ...(ci > 0 ? { ci } : {}), ...(incident > 0 ? { incident } : {}), ...(gated ? { gated } : {}), ...(rca && !blocked ? { rca } : {}),
     },
   };
 }
@@ -667,8 +695,8 @@ function damageOf(state: BattleState, tactic: Tactic, intentId: IntentId): { cou
   const heavier = c.phase2?.attackCounter && state.awakenAt !== undefined && tactic === 'attack' ? c.phase2.attackCounter : 1;
   return {
     counter: c.intents ? Math.round(c.enemyAttack * i.counter * t.counter * heavier * takeRate(c)) : 0,
-    // 遺物「モックオブジェクト」：まちがえたときに受けるダメージが2割へる
-    miss: mocked(c, Math.round(c.enemyAttack * t.take * i.take * takeRate(c))),
+    // 遺物「モックオブジェクト」：まちがえたときに受けるダメージが2割へる。「カナリアリリース」：最初のまちがいは半分
+    miss: canaried(state, mocked(c, Math.round(c.enemyAttack * t.take * i.take * takeRate(c)))),
   };
 }
 
@@ -680,8 +708,8 @@ export function forecast(state: BattleState, tactic: Tactic): { counter: number;
   const shown = state.current.shownIntent;
   if (!state.config.intents || shown === 'unknown') return null;
   const d = damageOf(state, tactic, shown);
-  // 遺物「テストハーネス」：その戦いの最初の1問は反撃を受けない
-  return state.config.relics?.harness && state.answeredCount === 0 ? { ...d, counter: 0 } : d;
+  // 遺物「テストハーネス」：その戦いの最初の1問（組「テスト自動化」なら2問）は反撃を受けない
+  return state.answeredCount < shielded(state.config) ? { ...d, counter: 0 } : d;
 }
 
 /** 遺物「スモークテスト」の、最初の正解の倍率 */
@@ -695,6 +723,46 @@ export const DEATHMARCH_TIME = 0.8;
 export const MOCK_TAKE = 0.8;
 const mocked = (c: BattleConfig, miss: number) => (c.relics?.mock ? Math.round(miss * MOCK_TAKE) : miss);
 
+// ===== 遺物の追加（D19）と、遺物の組 =====
+/** 遺物「カナリアリリース」：最初のまちがいで受けるダメージに掛ける割合 */
+export const CANARY_TAKE = 0.5;
+/** 遺物「継続的インテグレーション」：連続正解がこの数の倍数になるたびに、CI_HEAL 回復する */
+export const CI_EVERY = 3;
+export const CI_HEAL = 8;
+/** 遺物「ルートコーズ分析」：まちがえた次の問題に正解したときの倍率 */
+export const RCA_DEAL = 2;
+/** 遺物「テストピラミッド」：HPが最大のこの割合以上のあいだ、PYRAMID_DEAL 倍 */
+export const PYRAMID_HP = 0.7;
+export const PYRAMID_DEAL = 1.5;
+/** 組「性能チューニング」：エラーバジェットの倍率 */
+export const TUNING_DEAL = 2;
+/** 組「炎上案件」：デスマーチの倍率と、考える時間に掛ける割合 */
+export const BLAZE_DEAL = 2;
+export const BLAZE_TIME = 0.7;
+/** 組「障害対応」：まちがえた次の問題に正解したときに回復するHP */
+export const INCIDENT_HEAL = 10;
+/** その遺物の組がそろっているか */
+export const hasSet = (c: BattleConfig, id: RelicSetId) => !!c.relics?.sets?.includes(id);
+/** テストハーネスが反撃を止める問題の数（組「テスト自動化」なら2問） */
+const shielded = (c: BattleConfig) => (c.relics?.harness ? (hasSet(c, 'automation') ? 2 : 1) : 0);
+/** いまの問題で、カナリアリリースが効くか（その戦いでまちがえた数が、1回目まで。組「早期フィードバック」なら2回目まで） */
+const canaryOn = (state: BattleState) =>
+  !!state.config.relics?.canary && state.answeredCount - state.correctCount < (hasSet(state.config, 'feedback') ? 2 : 1);
+const canaried = (state: BattleState, miss: number) => (canaryOn(state) ? Math.round(miss * CANARY_TAKE) : miss);
+/** 品質ゲートがまだ使えるか（潜りで1回。使ったら迷宮の側が次の階から渡さない） */
+const gateReady = (state: BattleState) => !!state.config.relics?.gate && !state.gated;
+/**
+ * 正解したときの遺物の回復：継続的インテグレーション（連続正解が3の倍数）と、組「障害対応」（まちがえた次の正解）。
+ * streak は正解したあとの連続正解で、画面の「N問連続正解！」と同じ数（前の階から持ちこした分を含める。この戦いだけの数で数えると、「3問連続正解」と出ても回復しないことがあった）
+ */
+function relicHeals(state: BattleState, streak: number): { ci: number; incident: number } {
+  const c = state.config;
+  return {
+    ci: c.relics?.ci && streak % CI_EVERY === 0 ? CI_HEAL * (hasSet(c, 'pipeline') ? 2 : 1) : 0,
+    incident: hasSet(c, 'incident') && state.current.afterMiss ? INCIDENT_HEAL : 0,
+  };
+}
+
 /** この問題で効いているボスのルール（第2形態は問題ごとに替わる） */
 const ruleOf = (state: BattleState) => state.current.rule ?? state.config.rule;
 
@@ -702,7 +770,7 @@ const ruleOf = (state: BattleState) => state.current.rule ?? state.config.rule;
  * 正解したときに与えるダメージ（答えたときと、作戦の印の見込みで同じ式を使う）。
  * assertion はアサーションで足したぶん、blocked は「2問続けて正解でダメージ」で通らなかったか
  */
-function hitOf(state: BattleState, tactic: Tactic, intentId: IntentId, critical: boolean): { damage: number; assertion: number; blocked: boolean } {
+function hitOf(state: BattleState, tactic: Tactic, intentId: IntentId, critical: boolean): { damage: number; assertion: number; blocked: boolean; rca: boolean } {
   const c = state.config;
   const rule = ruleOf(state);
   const combo = state.combo + 1;
@@ -711,9 +779,14 @@ function hitOf(state: BattleState, tactic: Tactic, intentId: IntentId, critical:
   let damage = Math.floor((c.baseDamage + bonus) * (critical ? c.criticalMultiplier : 1) * deal * INTENTS[intentId].deal);
   // 遺物「スモークテスト」：その戦いの最初の正解は2倍。「エラーバジェット」：HPが半分以下のあいだ1.5倍
   if (c.relics?.smoke && state.correctCount === 0) damage *= SMOKE_DEAL;
-  if (c.relics?.budget && state.playerHp <= c.playerMaxHp / 2) damage = Math.floor(damage * BUDGET_DEAL);
-  // 呪いの遺物「デスマーチ」：与えるダメージ1.5倍（そのかわり制限時間8割）
-  if (c.relics?.deathmarch) damage = Math.floor(damage * DEATHMARCH_DEAL);
+  // 組「性能チューニング」なら、エラーバジェットは2倍
+  if (c.relics?.budget && state.playerHp <= c.playerMaxHp / 2) damage = Math.floor(damage * (hasSet(c, 'tuning') ? TUNING_DEAL : BUDGET_DEAL));
+  // 遺物「テストピラミッド」：HPが最大の7割以上のあいだ1.5倍。「ルートコーズ分析」：まちがえた次の問題の正解は2倍
+  if (c.relics?.pyramid && state.playerHp >= c.playerMaxHp * PYRAMID_HP) damage = Math.floor(damage * PYRAMID_DEAL);
+  const rca = !!c.relics?.rca && !!state.current.afterMiss;
+  if (rca) damage *= RCA_DEAL;
+  // 呪いの遺物「デスマーチ」：与えるダメージ1.5倍（そのかわり制限時間8割）。組「炎上案件」なら2倍（制限時間7割）
+  if (c.relics?.deathmarch) damage = Math.floor(damage * (hasSet(c, 'blaze') ? BLAZE_DEAL : DEATHMARCH_DEAL));
   // 遺物「アサーション」：手に入れてから正解した数だけ、与えるダメージが増える（上限まで）
   const assertion = assertionBonus(c.relics?.assertion, state.correctCount) ?? 0;
   damage += assertion;
@@ -721,7 +794,7 @@ function hitOf(state: BattleState, tactic: Tactic, intentId: IntentId, critical:
   if (rule === 'armor' && !critical) damage = Math.floor(damage / 2);
   // 2問続けて正解しないと通らないボス
   const blocked = rule === 'streak' && combo < 2;
-  return { damage: blocked ? 0 : damage, assertion, blocked };
+  return { damage: blocked ? 0 : damage, assertion, blocked, rca };
 }
 
 /**
@@ -734,7 +807,10 @@ export function dangerOf(state: BattleState, tactic: Tactic, missSafe = false): 
   if (!f) return null;
   // 背水で守るなら、反撃でもミスでも HP1 で踏みとどまる（背水のときに見込みを丸ごと出さず、ふつうのミスで倒れるのも分からなかった。49回目）
   if (state.lastStand && tactic === 'guard') return null;
-  const heal = state.current.ramped ? RAMP_HEAL : 0;
+  // 品質ゲートがまだ使えるなら、倒れる一撃も HP1 で止まる
+  if (gateReady(state)) return null;
+  const relicHeal = relicHeals(state, state.streak + 1);
+  const heal = (state.current.ramped ? RAMP_HEAL : 0) + relicHeal.ci + relicHeal.incident;
   // クリティカルでなくても倒しきれるなら、反撃は来ない（起き上がるボスも、起き上がるときは反撃しない）
   // （とどめを刺せる作戦にも「正解しても力尽きる」を出していた。49回目のプレイテスト）
   const finishes = hitOf(state, tactic, state.current.shownIntent === 'unknown' ? state.current.intent : state.current.shownIntent, false).damage >= state.enemyHp;
@@ -749,9 +825,11 @@ export function healPlayer(state: BattleState, amount: number): BattleState {
 }
 
 /** 背水で守っていて、HPが尽きるダメージなら、HP1が残るように減らす。hp はダメージを受ける前のHP */
-function holdOn(state: BattleState, damage: number, hp = state.playerHp): { damage: number; heldOn: boolean } {
-  const held = !!state.lastStand && state.tactic === 'guard' && hp > 0 && damage >= hp;
-  return held ? { damage: hp - 1, heldOn: true } : { damage, heldOn: false };
+function holdOn(state: BattleState, damage: number, hp = state.playerHp): { damage: number; heldOn: boolean; gated: boolean } {
+  if (hp <= 0 || damage < hp) return { damage, heldOn: false, gated: false };
+  if (state.lastStand && state.tactic === 'guard') return { damage: hp - 1, heldOn: true, gated: false };
+  // 遺物「品質ゲート」：潜りで1回だけ、倒れる一撃を HP1 で止める（背水で守っていれば、ゲートは使わずに残す）
+  return gateReady(state) ? { damage: hp - 1, heldOn: false, gated: true } : { damage, heldOn: false, gated: false };
 }
 
 // ===== 連続正解のごほうび：難問に正解すると回復 =====
@@ -818,8 +896,9 @@ function nextQuestion(state: BattleState): BattleState {
   const phaseRule = p2 && state.awakenAt !== undefined ? p2.rules[(state.answeredCount - state.awakenAt) % p2.rules.length] : undefined;
   const presented = present(question, state.config, state.rng, state.enemyHp, phaseRule);
   // 遺物「ログ」：まちがえた（時間切れも）次の問題は、制限時間をのばす
-  const logged = !!state.config.relics?.log && !!state.lastResult && !state.lastResult.correct;
-  const current = { ...presented, ...(logged ? { timeLimit: presented.timeLimit + LOG_EXTRA_SECONDS, extended: true } : {}), ...(ramped ? { ramped } : {}) };
+  const afterMiss = !!state.lastResult && !state.lastResult.correct;
+  const logged = !!state.config.relics?.log && afterMiss;
+  const current = { ...presented, ...(logged ? { timeLimit: presented.timeLimit + LOG_EXTRA_SECONDS, extended: true } : {}), ...(afterMiss ? { afterMiss } : {}), ...(ramped ? { ramped } : {}) };
   return { ...state, phase: 'question', queue, current, lastResult: null, tactic: 'normal', lastStand: false };
 }
 

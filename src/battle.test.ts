@@ -31,6 +31,14 @@ import {
   forecast,
   dangerOf,
   healPlayer,
+  CANARY_TAKE,
+  CI_HEAL,
+  RCA_DEAL,
+  PYRAMID_HP,
+  PYRAMID_DEAL,
+  TUNING_DEAL,
+  BLAZE_DEAL,
+  INCIDENT_HEAL,
   type IntentId,
   type BattleConfig,
   type BossRule,
@@ -1661,5 +1669,136 @@ describe('決着の一問（言い負かす問題）', () => {
     expect(s.enemyHp).toBe(0);
     expect(s.lastResult!.stood).toBeFalsy();
     expect(proceed(s).phase).toBe('won');
+  });
+});
+
+describe('遺物の追加（カナリアリリース・継続的インテグレーション・品質ゲート・ルートコーズ分析・テストピラミッド）の、戦いの側の効き目', () => {
+  const qs = () => [choiceQ('1'), choiceQ('2'), choiceQ('3'), choiceQ('4')];
+  const fight = (over: Partial<BattleConfig> = {}) => start(qs(), { enemyMaxHp: 999, comboBonus: 0, intents: true, ...over });
+
+  it('カナリアリリース：その戦いで最初のまちがいだけ、受けるダメージが半分', () => {
+    const plain = answerWrongly(withIntent(fight(), 'heavy')).lastResult!.damageToPlayer;
+    const first = answerWrongly(withIntent(fight({ relics: { canary: true } }), 'heavy'));
+    expect(first.lastResult!.damageToPlayer).toBe(Math.round(plain * CANARY_TAKE));
+    expect(first.lastResult!.canary).toBe(true);
+    expect(forecast(withIntent(fight({ relics: { canary: true } }), 'heavy'), 'normal')!.miss).toBe(first.lastResult!.damageToPlayer);
+    const second = answerWrongly(withIntent(proceed(first), 'heavy'));
+    expect(second.lastResult!.damageToPlayer).toBe(plain);
+    expect(second.lastResult!.canary).toBeUndefined();
+  });
+
+  it('継続的インテグレーション：連続正解が3の倍数になるたびに HP が回復する（最大HPまで）', () => {
+    let s = { ...fight({ relics: { ci: true }, intents: false }), playerHp: 50 };
+    s = proceed(answerCorrectly(s));
+    s = proceed(answerCorrectly(s));
+    expect(s.playerHp).toBe(50);
+    s = answerCorrectly(s);
+    expect(s.playerHp).toBe(50 + CI_HEAL);
+    expect(s.lastResult!.ci).toBe(CI_HEAL);
+    expect(answerCorrectly({ ...fight({ relics: { ci: true }, intents: false }), playerHp: config.playerMaxHp, streak: 2 }).lastResult!.ci).toBeUndefined();
+  });
+
+  it('継続的インテグレーション：前の階から持ちこした連続正解も数える（画面の「N問連続正解！」と同じ数）', () => {
+    const s = start(qs(), { enemyMaxHp: 999, comboBonus: 0, intents: false, relics: { ci: true } });
+    const carried = answerCorrectly({ ...s, streak: 2, playerHp: 50 });
+    expect(carried.lastResult!.streak).toBe(3);
+    expect(carried.lastResult!.ci).toBe(CI_HEAL);
+  });
+
+  it('品質ゲート：倒れる一撃を一度だけ HP1 で踏みとどまる（2度目は倒れる）', () => {
+    const s = { ...withIntent(fight({ relics: { gate: true } }), 'heavy'), playerHp: 1 };
+    const held = answerWrongly(s);
+    expect(held.playerHp).toBe(1);
+    expect(held.lastResult!.gated).toBe(true);
+    expect(held.gated).toBe(true);
+    expect(held.phase).not.toBe('lost');
+    const again = answerWrongly(withIntent(proceed(held), 'heavy'));
+    expect(again.playerHp).toBe(0);
+    expect(again.lastResult!.gated).toBeUndefined();
+  });
+
+  it('品質ゲート：正解したあとの反撃で倒れるときも踏みとどまり、まだ使えるあいだは「倒れる」の印を出さない', () => {
+    const s = { ...withIntent(fight({ relics: { gate: true }, enemyAttack: 40 }), 'heavy'), playerHp: 1 };
+    expect(dangerOf(s, 'normal')).toBeNull();
+    const r = answerCorrectly(s);
+    expect(r.playerHp).toBe(1);
+    expect(r.lastResult!.exhausted).toBeUndefined();
+    expect(dangerOf({ ...withIntent(fight({ relics: { gate: true }, enemyAttack: 40 }), 'heavy'), playerHp: 1, gated: true }, 'normal')).toBe('counter');
+  });
+
+  it('品質ゲートを使ったことは、戦いの保存に残る（読み込み直しで使い直せない）', () => {
+    const held = answerWrongly({ ...withIntent(fight({ relics: { gate: true } }), 'heavy'), playerHp: 1 });
+    expect(snapshotBattle(held).gated).toBe(true);
+  });
+
+  it('ルートコーズ分析：まちがえた次の問題に正解すると、与えるダメージが2倍', () => {
+    const plain = answerCorrectly(fight()).lastResult!.damageToEnemy;
+    const after = answerCorrectly(proceed(answerWrongly(fight({ relics: { rca: true } }))));
+    expect(after.lastResult!.damageToEnemy).toBe(plain * RCA_DEAL);
+    expect(after.lastResult!.rca).toBe(true);
+    // まちがえていなければ、ふつう
+    expect(answerCorrectly(fight({ relics: { rca: true } })).lastResult!.damageToEnemy).toBe(plain);
+  });
+
+  it('テストピラミッド：HPが最大の7割以上のあいだ、与えるダメージが1.5倍', () => {
+    const plain = answerCorrectly(fight()).lastResult!.damageToEnemy;
+    const hp = Math.ceil(config.playerMaxHp * PYRAMID_HP);
+    expect(answerCorrectly({ ...fight({ relics: { pyramid: true } }), playerHp: hp }).lastResult!.damageToEnemy).toBe(Math.floor(plain * PYRAMID_DEAL));
+    expect(answerCorrectly({ ...fight({ relics: { pyramid: true } }), playerHp: hp - 1 }).lastResult!.damageToEnemy).toBe(plain);
+  });
+});
+
+describe('遺物の組（2つそろうと効く）の、戦いの側の効き目', () => {
+  const qs = () => [choiceQ('1'), choiceQ('2'), choiceQ('3'), choiceQ('4')];
+  const fight = (over: Partial<BattleConfig> = {}) => start(qs(), { enemyMaxHp: 999, comboBonus: 0, intents: true, ...over });
+
+  it('テスト自動化（ハーネス＋アサーション）：最初の2問まで反撃を受けない', () => {
+    const relics = { harness: true, assertion: 0, sets: ['automation' as const] };
+    const first = answerCorrectly(withIntent(fight({ relics }), 'heavy'));
+    expect(first.lastResult!.harnessed).toBe(true);
+    const second = answerCorrectly(withIntent(proceed(first), 'heavy'));
+    expect(second.lastResult!.harnessed).toBe(true);
+    expect(second.lastResult!.damageToPlayer).toBe(0);
+    const third = answerCorrectly(withIntent(proceed(second), 'heavy'));
+    expect(third.lastResult!.harnessed).toBeUndefined();
+    // 組が無ければ、2問目は反撃を受ける
+    expect(answerCorrectly(withIntent(proceed(answerCorrectly(withIntent(fight({ relics: { harness: true } }), 'heavy'))), 'heavy')).lastResult!.harnessed).toBeUndefined();
+  });
+
+  it('CIパイプライン（継続的インテグレーション＋スモーク）：回復が2倍', () => {
+    const s = { ...fight({ relics: { ci: true, smoke: true, sets: ['pipeline'] }, intents: false }), playerHp: 20, streak: 2 };
+    expect(answerCorrectly(s).lastResult!.ci).toBe(CI_HEAL * 2);
+  });
+
+  it('早期フィードバック（カナリア＋灯）：最初の2回のまちがいまで、受けるダメージが半分', () => {
+    const relics = { canary: true, lamp: true, sets: ['feedback' as const] };
+    const plain = answerWrongly(withIntent(fight(), 'heavy')).lastResult!.damageToPlayer;
+    const first = answerWrongly(withIntent(fight({ relics }), 'heavy'));
+    const second = answerWrongly(withIntent(proceed(first), 'heavy'));
+    const third = answerWrongly(withIntent(proceed(second), 'heavy'));
+    expect(second.lastResult!.damageToPlayer).toBe(Math.round(plain * CANARY_TAKE));
+    expect(third.lastResult!.damageToPlayer).toBe(plain);
+  });
+
+  it('性能チューニング（プロファイラ＋バジェット）：HPが半分以下のときの倍率が2倍', () => {
+    const plain = answerCorrectly(fight()).lastResult!.damageToEnemy;
+    const s = { ...fight({ relics: { budget: true, sets: ['tuning'] } }), playerHp: config.playerMaxHp / 2 };
+    expect(answerCorrectly(s).lastResult!.damageToEnemy).toBe(plain * TUNING_DEAL);
+  });
+
+  it('炎上案件（デスマーチ＋全数テスト）：与えるダメージ2倍、制限時間7割', () => {
+    const plain = fight();
+    const blaze = fight({ relics: { deathmarch: true, sets: ['blaze'] } });
+    const march = fight({ relics: { deathmarch: true } });
+    expect(answerCorrectly(blaze).lastResult!.damageToEnemy).toBe(answerCorrectly(plain).lastResult!.damageToEnemy * BLAZE_DEAL);
+    expect(blaze.current.timeLimit).toBeLessThan(march.current.timeLimit);
+  });
+
+  it('障害対応（ログ＋ルートコーズ分析）：まちがえた次の問題に正解すると HP も回復する', () => {
+    const relics = { log: true, rca: true, sets: ['incident' as const] };
+    const missed = answerWrongly({ ...fight({ relics, intents: false }), playerHp: 60 });
+    const r = answerCorrectly(proceed(missed));
+    expect(r.lastResult!.incident).toBe(INCIDENT_HEAL);
+    expect(r.playerHp).toBe(missed.playerHp + INCIDENT_HEAL);
   });
 });

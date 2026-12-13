@@ -3,7 +3,7 @@
 // 部屋は、ふつうの敵・強敵・休憩所・商人・宝箱・イベント（女神が事情を話す）・分野の扉。
 // 強敵と宝箱からは、その潜りのあいだだけ効く「遺物」が手に入る（地上へは持ち帰れない）。
 // 賞金は帰るまで預かりで、倒れるとなくなる。毎回1階から（スナップショットは使えない）
-import { ASSERTION_MAX, BOSS_RULES, DEFAULT_CONFIG, VOWS, isOxQuestion, type BattleConfig, type BossRule, type VowId } from './battle';
+import { ASSERTION_MAX, BOSS_RULES, DEFAULT_CONFIG, VOWS, isOxQuestion, CI_EVERY, CI_HEAL, PYRAMID_HP, type BattleConfig, type BossRule, type VowId } from './battle';
 import { askedLast, questionOf } from './pool';
 import { tooClose } from './arena';
 import { difficulty } from './difficulty';
@@ -12,6 +12,7 @@ import { ITEMS, ITEM_IDS, type ItemId } from './items';
 import type { GenreId, QuizQuestion } from './questions';
 import type { BattleSave } from './journey';
 import type { TitleId } from './arenaTitles';
+import { setsOf, partnerOf, type Rarity, type RelicSetId } from './relicSets';
 
 export const DUNGEON_FLOORS = 10;
 /** ごほうびのHP回復の量 */
@@ -85,27 +86,47 @@ export const ROOM_IDS = Object.keys(ROOMS) as Room[];
 /** 戦う部屋（倒したあとに、ごほうびか遺物を選ぶ） */
 export const BATTLE_ROOMS: readonly Room[] = ['enemy', 'elite', 'genre'];
 
-export type RelicId = 'harness' | 'assertion' | 'hammer' | 'log' | 'lamp' | 'toggle' | 'profiler' | 'mock' | 'smoke' | 'budget' | 'deathmarch' | 'exhaustive';
-/** 遺物：その潜りのあいだだけ効く（地上へは持ち帰れない）。curse は呪いの遺物の損（得と損がセット） */
-export const RELICS: Record<RelicId, { name: string; effect: string; image: string; curse?: string }> = {
-  harness: { name: 'テストハーネス', effect: '各階の最初の1問は、正解したあとの反撃を受けない', image: 'dungeon/relic_harness.webp' },
-  assertion: { name: 'アサーション', effect: `手に入れてから正解するたびに、与えるダメージが1ずつ増える（+${ASSERTION_MAX}まで）`, image: 'dungeon/relic_assertion.webp' },
-  hammer: { name: 'リファクタリングの槌', effect: '階を突破するたびに、最大HPとHPが5ふえる（最大HP200まで）', image: 'dungeon/relic_hammer.webp' },
-  log: { name: 'ログ', effect: 'まちがえた次の問題は、制限時間が5秒のびる', image: 'dungeon/relic_log.webp' },
-  lamp: { name: 'モニタリングの灯', effect: '本番環境の罠や予告の見えない敵でも、予告が見える（誓約は除く）', image: 'dungeon/relic_lamp.webp' },
-  toggle: { name: 'フィーチャートグル', effect: '各階で1回、問題文を見たあとに作戦を切り替えられる', image: 'dungeon/relic_toggle.webp' },
+export type RelicId = 'harness' | 'assertion' | 'hammer' | 'log' | 'lamp' | 'toggle' | 'profiler' | 'mock' | 'smoke' | 'budget' | 'deathmarch' | 'exhaustive'
+  | 'canary' | 'ci' | 'gate' | 'regression' | 'pyramid' | 'rca';
+/**
+ * 遺物：その潜りのあいだだけ効く（地上へは持ち帰れない）。curse は呪いの遺物の損（得と損がセット）。
+ * rarity はレア度（ふつう・珍しい・伝説）で、出やすさと行商人の値段が変わる。2つそろうと効く組は relicSets.ts
+ */
+export const RELICS: Record<RelicId, { name: string; effect: string; image: string; rarity: Rarity; curse?: string }> = {
+  harness: { name: 'テストハーネス', effect: '各階の最初の1問は、正解したあとの反撃を受けない', image: 'dungeon/relic_harness.webp', rarity: 'common' },
+  assertion: { name: 'アサーション', effect: `手に入れてから正解するたびに、与えるダメージが1ずつ増える（+${ASSERTION_MAX}まで）`, image: 'dungeon/relic_assertion.webp', rarity: 'rare' },
+  hammer: { name: 'リファクタリングの槌', effect: '階を突破するたびに、最大HPとHPが5ふえる（最大HP200まで）', image: 'dungeon/relic_hammer.webp', rarity: 'rare' },
+  log: { name: 'ログ', effect: 'まちがえた次の問題は、制限時間が5秒のびる', image: 'dungeon/relic_log.webp', rarity: 'common' },
+  lamp: { name: 'モニタリングの灯', effect: '本番環境の罠や予告の見えない敵でも、予告が見える（誓約は除く）', image: 'dungeon/relic_lamp.webp', rarity: 'common' },
+  toggle: { name: 'フィーチャートグル', effect: '各階で1回、問題文を見たあとに作戦を切り替えられる', image: 'dungeon/relic_toggle.webp', rarity: 'rare' },
   // 48回目のプレイテストのあとに足した4つ（6つでは29階でそろい、後半20階は選ぶものが無かった）
-  profiler: { name: 'プロファイラ', effect: 'クリティカルになる時間が、制限時間の4割から5割にのびる', image: 'dungeon/relic_profiler.webp' },
-  mock: { name: 'モックオブジェクト', effect: 'まちがえたときに受けるダメージが2割へる', image: 'dungeon/relic_mock.webp' },
-  smoke: { name: 'スモークテスト', effect: '各階の最初の正解は、与えるダメージが2倍', image: 'dungeon/relic_smoke.webp' },
-  budget: { name: 'エラーバジェット', effect: 'HPが半分以下のあいだ、与えるダメージが1.5倍', image: 'dungeon/relic_budget.webp' },
+  profiler: { name: 'プロファイラ', effect: 'クリティカルになる時間が、制限時間の4割から5割にのびる', image: 'dungeon/relic_profiler.webp', rarity: 'rare' },
+  mock: { name: 'モックオブジェクト', effect: 'まちがえたときに受けるダメージが2割へる', image: 'dungeon/relic_mock.webp', rarity: 'common' },
+  smoke: { name: 'スモークテスト', effect: '各階の最初の正解は、与えるダメージが2倍', image: 'dungeon/relic_smoke.webp', rarity: 'common' },
+  budget: { name: 'エラーバジェット', effect: 'HPが半分以下のあいだ、与えるダメージが1.5倍', image: 'dungeon/relic_budget.webp', rarity: 'rare' },
   // 呪いの遺物：得と損がセット（Ring of Pain の呪いの装備にならった。遺物は得しか無く、そろうほど楽になって迷わなかった。2026-12-12、ユーザー）
-  deathmarch: { name: 'デスマーチ', effect: '与えるダメージが1.5倍', curse: '制限時間がいつもの8割', image: 'dungeon/relic_deathmarch.webp' },
-  exhaustive: { name: '全数テスト', effect: '手に入れると、最大HPとHPが50ふえる', curse: 'クリティカルが出なくなる', image: 'dungeon/relic_exhaustive.webp' },
+  deathmarch: { name: 'デスマーチ', effect: '与えるダメージが1.5倍', curse: '制限時間がいつもの8割', image: 'dungeon/relic_deathmarch.webp', rarity: 'rare' },
+  exhaustive: { name: '全数テスト', effect: '手に入れると、最大HPとHPが50ふえる', curse: 'クリティカルが出なくなる', image: 'dungeon/relic_exhaustive.webp', rarity: 'rare' },
+  // D19 で足した6つ（2026-12-13）。伝説の4つは、ふつうの遺物より一段強い
+  canary: { name: 'カナリアリリース', effect: '各階で最初にまちがえたときは、受けるダメージが半分', image: 'dungeon/relic_canary.webp', rarity: 'common' },
+  ci: { name: '継続的インテグレーション', effect: `連続正解が${CI_EVERY}の倍数になるたびに、HPが${CI_HEAL}回復する`, image: 'dungeon/relic_ci.webp', rarity: 'rare' },
+  gate: { name: '品質ゲート', effect: 'この潜りで1回だけ、倒れる一撃を受けても HP1 で踏みとどまる', image: 'dungeon/relic_gate.webp', rarity: 'legend' },
+  regression: { name: '回帰テストスイート', effect: '階を突破するたびに、HPが10回復する', image: 'dungeon/relic_regression.webp', rarity: 'legend' },
+  pyramid: { name: 'テストピラミッド', effect: `HPが最大の${PYRAMID_HP * 10}割以上のあいだ、与えるダメージが1.5倍`, image: 'dungeon/relic_pyramid.webp', rarity: 'legend' },
+  rca: { name: 'ルートコーズ分析', effect: 'まちがえた次の問題に正解すると、与えるダメージが2倍', image: 'dungeon/relic_rca.webp', rarity: 'legend' },
 };
 /** 呪いの遺物「全数テスト」で増える最大HP */
 export const EXHAUSTIVE_HP = 50;
 export const RELIC_IDS = Object.keys(RELICS) as RelicId[];
+/**
+ * 遺物の持ち枠：いっぱいなら、1つ手放さないと取れない（2026-12-13、ユーザー）。
+ * 18種類と組にしたら、奈落の後半で遺物をほぼ全部（平均16個）持てて組も重なり、試算で慣れの踏破が 11%→79% になった。
+ * 敵の攻撃を倍以上にしても、倒すのが速すぎて 66% までしか下がらなかった。枠があれば、どれを残し・どの組を狙うかを選ぶ遊びになる。
+ * 試算（200回。ふつう・慣れ・完璧の踏破）：6つ 0%・4%・32%、7つ 0%・7%・50%、8つ 0%・13%・62%（変更前 0%・11%・約78%）。10階の迷宮では平均4つほどしか集まらない
+ */
+export const RELIC_SLOTS = 8;
+/** 遺物の持ち枠がいっぱいか */
+export const relicsFull = (d: Delve, slots = RELIC_SLOTS) => (d.relics?.length ?? 0) >= slots;
 
 export type DungeonEvent = 'debt' | 'trap' | 'regression' | 'pair' | 'review' | 'outage' | 'flaky';
 
@@ -131,7 +152,7 @@ export type Delve = {
   hits?: number;
   missed?: string[];
   debt?: number;
-  next?: { trap?: boolean; pair?: boolean; review?: boolean; flaky?: boolean };
+  next?: { trap?: boolean; pair?: boolean; review?: boolean; flaky?: boolean; stub?: boolean };
   doubled?: boolean;
   halved?: boolean;
   doors?: Room[];
@@ -141,7 +162,7 @@ export type Delve = {
   eliteRule?: BossRule;
   event?: DungeonEvent;
   /** traded は、この店で買うか売るかした（店を出るときの台詞を分けるため） */
-  shop?: { items: ItemId[]; relic?: RelicId; sold: number[]; traded?: boolean };
+  shop?: { items: ItemId[]; relic?: RelicId; tool?: ToolId; toolSold?: boolean; sold: number[]; traded?: boolean };
   /** 分野の扉で選べる分野（読み込み直しても変わらないよう、入ったときに決めて残す）と、選んだ分野 */
   genres?: GenreId[];
   genre?: GenreId;
@@ -170,6 +191,10 @@ export type Delve = {
   ahead?: Room[];
   /** 深い迷宮（50階）の潜り。無ければ10階の迷宮 */
   abyss?: true;
+  /** 遺物「品質ゲート」をこの潜りで使った（潜りで1回だけ） */
+  gateUsed?: boolean;
+  /** 迷宮だけの道具（行商人で買う。潜りのあいだだけ持つ） */
+  tools?: ToolId[];
   /** 奈落の潜りを始めたときの、いちばん深い記録とその時刻（塗りかえたら石碑の知らせを出す。前の順位を出すのに時刻も要る） */
   from?: number;
   fromAt?: number;
@@ -243,6 +268,10 @@ export const hasRelic = (d: Delve, r: RelicId) => !!d.relics?.includes(r);
 
 /** リファクタリングの槌：階を突破するたびに、最大HPとHPがこれだけふえる */
 export const HAMMER_HP = 5;
+/** 組「継続的リファクタリング」のとき、槌で階ごとに増える最大HP */
+export const REFACTOR_HAMMER_HP = 8;
+/** 遺物「回帰テストスイート」で、階を突破するたびに回復するHP */
+export const REGRESSION_SUITE_HEAL = 10;
 /** リファクタリングの槌で増える最大HPの上限（深い迷宮で50階ぶん増え続け、深い階が崩れていた。10階の迷宮ではここまで届かない） */
 export const HAMMER_MAX_HP = 200;
 /** 槌を手に入れたときの最大HP（いまの最大HPから、槌で増えた分を引く） */
@@ -266,7 +295,11 @@ export function restBeforeLord(d: Delve): Delve {
  */
 export function winFloor(d: Delve, hpLeft: number, asked: string[] = [], streak?: number): Delve {
   const battled = d.room === undefined || BATTLE_ROOMS.includes(d.room);
-  const grow = hasRelic(d, 'hammer') ? Math.max(0, Math.min(HAMMER_HP, HAMMER_MAX_HP - delveMaxHp(d))) : 0;
+  // 組「継続的リファクタリング」（槌＋回帰テストスイート）なら、槌は階ごとに8
+  const step = setsOf(d.relics).includes('refactor') ? REFACTOR_HAMMER_HP : HAMMER_HP;
+  const grow = hasRelic(d, 'hammer') ? Math.max(0, Math.min(step, HAMMER_MAX_HP - delveMaxHp(d))) : 0;
+  // 遺物「回帰テストスイート」：階を突破するたびに回復（倒れていれば回復しない）
+  const mend = hasRelic(d, 'regression') ? REGRESSION_SUITE_HEAL : 0;
   const maxHp = delveMaxHp(d) + grow;
   const refill = !!d.abyss && isLordFloor(d) && hpLeft > 0;
   const { doors: _doors, eliteRule: _eliteRule, room: _room, rule: _rule, event: _event, shop: _shop, genres: _genres, genre: _genre, doubled: _doubled, halved: _halved, ...kept } = d;
@@ -274,7 +307,7 @@ export function winFloor(d: Delve, hpLeft: number, asked: string[] = [], streak?
   return {
     ...(refill ? unrested : kept),
     floor: d.floor + 1,
-    hp: refill ? maxHp : Math.max(0, Math.min(maxHp, hpLeft + (hpLeft > 0 ? grow : 0))),
+    hp: refill ? maxHp : Math.max(0, Math.min(maxHp, hpLeft + (hpLeft > 0 ? grow + mend : 0))),
     asked: [...(d.asked ?? []), ...asked],
     ...(grow ? { maxHp, hammered: (d.hammered ?? 0) + grow } : {}),
     ...(streak !== undefined ? { streak } : {}),
@@ -300,7 +333,9 @@ function weighted<T>(items: T[], weight: (x: T) => number, rng: () => number): T
  * 40G・100G で売れなかったころは、試算で5階の預かりの賞金が平均17〜48Gしかなく、遺物はほぼ買えなかった（21回目のプレイテストでも行商人に会えない・買えない）
  */
 export const SHOP_ITEM_PRICE = 30;
-export const SHOP_RELIC_PRICE = 60;
+/** 行商人の遺物の値段は、レア度で変える（ふつうは前の 60G より少し安く、伝説は高く） */
+export const SHOP_RELIC_PRICES: Record<Rarity, number> = { common: 50, rare: 70, legend: 100 };
+export const shopRelicPrice = (r: RelicId) => SHOP_RELIC_PRICES[RELICS[r].rarity];
 export const SHOP_SELL_PRICE = 20;
 /** この階では、片方の扉に必ず行商人を出す（潜りの途中で一度は会えるように） */
 export const SHOP_FLOOR = 5;
@@ -363,7 +398,9 @@ export const DEBT_HP = 0.2;
 export function roomConfig(d: Delve): BattleConfig {
   const base = delveConfig(d);
   const elite = d.room === 'elite';
-  const hp = base.enemyMaxHp * (elite ? ELITE_HP : 1) * (1 + DEBT_HP * (d.debt ?? 0));
+  // 迷宮だけの道具「スタブ」を使った次の戦いは、敵のHPがへる
+  const hp = base.enemyMaxHp * (elite ? ELITE_HP : 1) * (1 + DEBT_HP * (d.debt ?? 0)) * (d.next?.stub ? 1 - STUB_CUT : 1);
+  const sets = setsOf(d.relics);
   const relics = {
     ...(hasRelic(d, 'harness') ? { harness: true } : {}),
     ...(hasRelic(d, 'assertion') ? { assertion: (d.hits ?? 0) - (d.assertionFrom ?? 0) } : {}),
@@ -373,6 +410,12 @@ export function roomConfig(d: Delve): BattleConfig {
     ...(hasRelic(d, 'smoke') ? { smoke: true } : {}),
     ...(hasRelic(d, 'budget') ? { budget: true } : {}),
     ...(hasRelic(d, 'deathmarch') ? { deathmarch: true } : {}),
+    ...(hasRelic(d, 'canary') ? { canary: true } : {}),
+    ...(hasRelic(d, 'ci') ? { ci: true } : {}),
+    ...(hasRelic(d, 'gate') && !d.gateUsed ? { gate: true } : {}),
+    ...(hasRelic(d, 'rca') ? { rca: true } : {}),
+    ...(hasRelic(d, 'pyramid') ? { pyramid: true } : {}),
+    ...(sets.length ? { sets } : {}),
   };
   return {
     ...base,
@@ -397,16 +440,41 @@ export function roomQuizConfig(d: Delve): BattleConfig {
   const room = roomConfig(d);
   return {
     ...DEFAULT_CONFIG, oneShot: true, enemyMaxHp: 1, enemyAttack: 0, clearBonus: 0, criticalRatio: room.criticalRatio,
-    ...(room.relics?.deathmarch ? { relics: { deathmarch: true } } : {}),
+    ...(room.relics?.deathmarch ? { relics: { deathmarch: true, ...(room.relics.sets?.includes('blaze') ? { sets: ['blaze' as RelicSetId] } : {}) } } : {}),
   };
 }
 /** 遺物「プロファイラ」で、クリティカルになる時間の割合に足す分（4割 → 5割） */
 export const PROFILER_RATIO = 0.1;
-/** 選べる遺物：まだ持っていないものから n つまで */
-export function relicChoices(d: Delve, rng: () => number = Math.random, n = 2): RelicId[] {
-  const left = RELIC_IDS.filter(r => !hasRelic(d, r));
+/** 遺物の出どころ：入口の持ちこみ・宝箱・行商人・強敵の3択（リファクタリング計画の選び直しも強敵と同じ） */
+export type RelicSource = 'start' | 'chest' | 'shop' | 'elite';
+/**
+ * レア度ごとの出やすさ。いちばんきつい強敵が、伝説がいちばん出やすい。入口の持ちこみ（120G）は伝説を出さない
+ * （1階から伝説を持って入ると、潜りの始めが楽になりすぎる）。宝箱は1問で済むので、伝説は出にくい
+ */
+export const RARITY_WEIGHT: Record<RelicSource, Record<Rarity, number>> = {
+  start: { common: 3, rare: 2, legend: 0 },
+  chest: { common: 3, rare: 2, legend: 0.5 },
+  shop: { common: 3, rare: 2, legend: 1 },
+  elite: { common: 2, rare: 3, legend: 2 },
+};
+/** 組の片方を持っているとき、もう片方の出やすさに掛ける（組がそろう見込みを作る） */
+export const PARTNER_BIAS = 2;
+/** その遺物の出やすさ：レア度・深さ（伝説は深い階ほど出やすい。奈落の41階で3倍）・組の相方 */
+function relicWeight(d: Delve, r: RelicId, source: RelicSource): number {
+  const rarity = RELICS[r].rarity;
+  const deep = rarity === 'legend' ? 1 + Math.min(2, (d.floor - 1) / 20) : 1;
+  const partner = partnerOf(r);
+  return RARITY_WEIGHT[source][rarity] * deep * (partner && hasRelic(d, partner) ? PARTNER_BIAS : 1);
+}
+/** 選べる遺物：まだ持っていないもの（exclude も除く）から、出やすさの重みで n つまで（同じものは並べない） */
+export function relicChoices(d: Delve, rng: () => number = Math.random, n = 2, source: RelicSource = 'elite', exclude: readonly RelicId[] = []): RelicId[] {
+  let left = RELIC_IDS.filter(r => !hasRelic(d, r) && !exclude.includes(r) && relicWeight(d, r, source) > 0);
   const out: RelicId[] = [];
-  while (out.length < n && left.length) out.push(left.splice(Math.floor(rng() * left.length), 1)[0]);
+  while (out.length < n && left.length) {
+    const r = weighted(left, x => relicWeight(d, x, source), rng);
+    out.push(r);
+    left = left.filter(x => x !== r);
+  }
   return out;
 }
 /**
@@ -417,7 +485,7 @@ export const ELITE_RELICS = 3;
 export const chestRelic = (d: Delve, rng: () => number = Math.random): RelicId | undefined => {
   // 宝箱は選べないので、呪いの遺物は出さない（断れないまま損を背負った。49回目のプレイテスト）
   const left = RELIC_IDS.filter(r => !hasRelic(d, r) && !RELICS[r].curse);
-  return left.length ? left[Math.floor(rng() * left.length)] : undefined;
+  return left.length ? weighted(left, r => relicWeight(d, r, 'chest'), rng) : undefined;
 };
 /**
  * 宝箱の鍵の問題：まだ出ていない問題から、○×でなく、難しさが「ふつう」か「難しい」の1問。
@@ -493,6 +561,55 @@ export const gainRelic = (d: Delve, r: RelicId): Delve =>
     ...(r === 'exhaustive' ? { maxHp: delveMaxHp(d) + EXHAUSTIVE_HP, hp: d.hp + EXHAUSTIVE_HP } : {}),
   };
 
+/**
+ * 遺物を手放す（持ち枠がいっぱいのとき・リファクタリング計画）。全数テストは増えた最大HPも戻し、アサーションは数えはじめを消す。
+ * 槌で増えた最大HPは、それまでの階で育った分なので残す
+ */
+export function dropRelic(d: Delve, r: RelicId): Delve {
+  if (!hasRelic(d, r)) return d;
+  const { assertionFrom: _from, ...rest } = d;
+  const kept = r === 'assertion' ? rest : d;
+  const maxHp = delveMaxHp(d) - (r === 'exhaustive' ? EXHAUSTIVE_HP : 0);
+  return { ...kept, relics: (d.relics ?? []).filter(x => x !== r), ...(r === 'exhaustive' ? { maxHp, hp: Math.min(d.hp, maxHp) } : {}) };
+}
+
+// ===== 迷宮だけの道具（行商人が売り、潜りのあいだだけ持つ。道具のカードとちがい、地上へは持ち帰れない） =====
+export type ToolId = 'reestimate' | 'refactor' | 'stub';
+export const DELVE_TOOLS: Record<ToolId, { name: string; effect: string; image: string }> = {
+  reestimate: { name: '再見積り', effect: '階のあいだで使う。いま選べる2つの扉を引き直す', image: 'dungeon/tool_reestimate.webp' },
+  refactor: { name: 'リファクタリング計画', effect: '階のあいだで使う。遺物を1つ手放して、3つから1つ選び直す', image: 'dungeon/tool_refactor.webp' },
+  stub: { name: 'スタブ', effect: '階のあいだで使う。次に戦う階の敵のHPが3割へる', image: 'dungeon/tool_stub.webp' },
+};
+export const TOOL_IDS = Object.keys(DELVE_TOOLS) as ToolId[];
+/** 迷宮だけの道具の値段と、持てる数 */
+export const TOOL_PRICE = 40;
+export const TOOL_SLOTS = 2;
+/** スタブで、次に戦う階の敵のHPがへる割合 */
+export const STUB_CUT = 0.3;
+/** 迷宮だけの道具を1つ使う（持っていなければ null） */
+export function spendTool(d: Delve, id: ToolId): Delve | null {
+  const i = d.tools?.indexOf(id) ?? -1;
+  return i < 0 ? null : { ...d, tools: d.tools!.filter((_, j) => j !== i) };
+}
+/** スタブを使う：次に戦う階の敵のHPがへる（戦ったら消える。winFloor が next を消す） */
+export function useStub(d: Delve): Delve | null {
+  const spent = spendTool(d, 'stub');
+  return spent && { ...spent, next: { ...spent.next, stub: true } };
+}
+/** 再見積りを使う：いま選べる扉を引き直す（強敵のルールも引き直す。地図で見えている次の階の扉はそのまま） */
+export function rerollDoors(d: Delve, rng: () => number = Math.random): Delve | null {
+  const spent = d.doors ? spendTool(d, 'reestimate') : null;
+  if (!spent) return null;
+  const doors = pickDoors(d, rng);
+  return { ...spent, doors, eliteRule: doors.includes('elite') ? eliteRuleFor(d, rng) : undefined };
+}
+/** 行商人から迷宮だけの道具を買う。足りない・持てない・売り切れなら null */
+export function buyShopTool(d: Delve): Delve | null {
+  const tool = d.shop?.tool;
+  if (!tool || d.shop!.toolSold || d.money < TOOL_PRICE || (d.tools?.length ?? 0) >= TOOL_SLOTS) return null;
+  return { ...d, money: d.money - TOOL_PRICE, tools: [...(d.tools ?? []), tool], shop: { ...d.shop!, toolSold: true, traded: true } };
+}
+
 /** 戦いの答えを覚える：まちがえた問題（回帰の部屋・休憩所の解き直し）と、正解した数（アサーション）。答えた数ともらった貢献度（points）も数える（踏破の画面） */
 export function noteAnswers(d: Delve, answers: readonly { id: string; correct: boolean }[], points = 0): Delve {
   let missed = d.missed ?? [];
@@ -562,8 +679,9 @@ export function shopOffers(d: Delve, rng: () => number = Math.random): NonNullab
   // 3枚ともちがうカードにする（出やすさの重みは束と同じ。同じカードが2枠・3枠並んでいた。21回目のプレイテスト）
   const items: ItemId[] = [];
   while (items.length < 3) items.push(weighted(DELVE_ITEMS.filter(id => !items.includes(id)), id => ITEMS[id].weight, rng));
-  const relic = relicChoices(d, rng)[0];
-  return { items, ...(relic ? { relic } : {}), sold: [] };
+  const relic = relicChoices(d, rng, 1, 'shop')[0];
+  const tool = TOOL_IDS[Math.floor(rng() * TOOL_IDS.length)];
+  return { items, ...(relic ? { relic } : {}), tool, sold: [] };
 }
 /** 商人から道具のカードを買う（預かりの賞金で）。足りない・持ち枠が埋まっている・売り切れなら null */
 export function buyShopItem(s: Save, d: Delve, index: number): { save: Save; delve: Delve } | null {
@@ -600,8 +718,8 @@ export function sellShopItem(s: Save, d: Delve, index: number): { save: Save; de
 /** 商人から遺物を買う。足りない・売り切れなら null */
 export function buyShopRelic(d: Delve): Delve | null {
   const relic = d.shop?.relic;
-  if (!relic || hasRelic(d, relic) || d.money < SHOP_RELIC_PRICE) return null;
-  return { ...gainRelic(d, relic), money: d.money - SHOP_RELIC_PRICE, shop: { ...d.shop!, traded: true } };
+  if (!relic || hasRelic(d, relic) || d.money < shopRelicPrice(relic)) return null;
+  return { ...gainRelic(d, relic), money: d.money - shopRelicPrice(relic), shop: { ...d.shop!, traded: true } };
 }
 
 /** 分野の扉で選べる分野：開いている分野から3つまで */

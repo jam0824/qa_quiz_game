@@ -753,6 +753,10 @@ button { font: inherit; color: inherit; }
 .relic-panel-row b { font-size: .92em; }
 .relic-panel-row small { font-size: .78em; font-weight: 700; color: #5a4630; }
 .relic-panel-row em { font-style: normal; font-size: .78em; font-weight: 900; color: #1f6a3a; }
+/* そろった遺物の組（戦闘の遺物の一覧の下） */
+.relic-panel-set { display: grid; margin: .3em 0 0; padding: .25em .4em; border-radius: 6px; background: rgba(60, 150, 90, .16); line-height: 1.35; }
+.relic-panel-set b { font-size: .88em; color: #1f5a2e; }
+.relic-panel-set small { font-size: .76em; font-weight: 700; color: #2c4a30; }
 /* 遺物が効いた瞬間の一言：戦場の右下（遺物のボタンのすぐ上）に、少し長く出す */
 .relic-toast {
   position: absolute; z-index: 55; right: 2%; display: flex; align-items: center; gap: .4em; max-width: calc(100% - 12px); padding: .3em .7em .3em .4em;
