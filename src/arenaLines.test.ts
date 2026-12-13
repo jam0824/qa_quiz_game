@@ -626,9 +626,12 @@ describe('答えているあいだのプレイヤーへの声かけ', () => {
 
   it('台詞はどれもプレイヤーの名前（{who}）を呼び、ほかの人の名前は出さない', () => {
     for (const list of [AL.WAIT_FIRST, AL.WAIT_ALL, AL.WAIT_HARD]) {
-      expect(list.length).toBeGreaterThanOrEqual(10);
+      expect(list.length).toBeGreaterThanOrEqual(30);
       for (const [t] of list) {
         expect(t, t).toContain('{who}');
+        // 問題を読んでいる最中に出るので短く（名前は4字と数えて32字まで）。数字は画面と食い違うので出さない
+        expect(t.replace('{who}', 'わわわわ').length, t).toBeLessThanOrEqual(32);
+        expect(t, t).not.toMatch(/[0-9０-９]/);
         for (const m of t.matchAll(/\{(\w+)\}/g)) expect(m[1], t).toBe('who');
       }
     }
