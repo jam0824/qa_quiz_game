@@ -178,6 +178,10 @@ const EASY = [
   'aut-16', 'aut-24', 'aut-25', 'aut-30', 'aut-59', 'tta-21', 'game-39', 'game-45', 'game-55', 'cai-m1',
   'cai-m5', 'cai-m6', 'genai-m7', 'at-44', 'atlas-23', 'atlas-m4', 'fl-81', 'fl-82', 'fl-86', 'mbt-46',
   'ta-62',
+  // 2026-12-13：K3・K4 の学習目標に足した難問。伏せて測ったら常識だけで解けた
+  'etm-135', 'etm-137', 'etm-139', 'etm-140', 'etm-142', 'etm-143', 'etm-144', 'etm-145', 'etm-146', 'etm-147',
+  'etm-148', 'etm-149', 'etm-150', 'ta-67', 'ta-68', 'ta-69', 'tm-83', 'tm-84', 'tm-86', 'tm-89', 'tta-95',
+  'tta-96', 'tta-97', 'tta-98', 'tta-99',
 ];
 
 const NORMAL = [
@@ -207,6 +211,9 @@ const NORMAL = [
   'fl-m2', 'fl-m3', 'fl-m5', 'fl-m6', 'fl-m9', 'fl-m11', 'fl-m12', 'fl-m14', 'fl-78', 'etm-109',
   'cai-m9', 'tm-m3', 'term-ai-100', 'term-ai-31', 'genai-37', 'cai-13', 'term-auto-1', 'tas-5', 'atlas-m2',
   'term-ai-17', 'term-tech-7', 'game-19',
+  // 2026-12-13：K3・K4 の学習目標に足した難問。伏せて測ったら常識でも解けたが、詳しい人の役で当てはめ・計算が要ると出た
+  'etm-136', 'etm-138', 'etm-141', 'mbt-53', 'mbt-54', 'ta-63', 'ta-66', 'ta-70', 'tm-85', 'tm-87', 'tm-88',
+  'tta-100', 'tta-92', 'tta-93', 'tta-94', 'tta-m12',
 ];
 
 const HARD = [
@@ -230,6 +237,8 @@ const HARD = [
   'mat-51', 'term-mgmt-16', 'rt-agile-1a', 'rt-design-1a', 'att-25', 'atlas-m5', 'genai-54', 'etm-m9',
   'aut-73', 'cai-131', 'aut-m3', 'att-21', 'etm-m1', 'etm-125', 'att-49', 'etm-119', 'tm-81',
   'att-m8', 'etm-m2', 'mbt-m7',
+  // 2026-12-13：K3・K4 の学習目標に足した難問。伏せて測ったら常識では外し、詳しい人が当てはめ・計算で解いた
+  'ta-64', 'ta-65', 'ta-71',
 ];
 
 // 闘技場だけの問題（src/variants）。2026-12-12 に同じやり方（常識だけ→詳しい人の2段）で測った。

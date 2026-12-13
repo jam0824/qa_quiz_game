@@ -175,7 +175,7 @@ describe('問題に出てくる略語', () => {
    */
   const EXEMPT = new Set([
     'AI', 'API', 'UI', 'UX', 'UI/UX', 'OS', 'GUI', 'CPU', 'GPU', 'RAM', 'ID', 'PC', 'IT', 'URL', 'HTML', 'CSS', 'HTTP', 'HTTPS', 'XML', 'PDF', 'IP', 'IoT', 'GPS', 'SMS', 'BGM', 'EC', 'B2B', 'EU', 'UTF', 'SaaS', 'DevOps', 'JavaScript', 'XPath', 'JUnit', 'TensorFlow', 'PyTorch', 'NVIDIA', 'ImageNet', 'BERT', 'GPT', 'COVID-19', 'FaceID', 'MLCommons', 'DAWNBench', 'DeepXplore', 'VFX', 'UV',
-    'ON', 'OFF', 'AND', 'OR', 'IF', 'IN', 'OUT', 'NEXT', 'MUST', 'SHOULD', 'CASE', 'ToDo',
+    'ON', 'OFF', 'AND', 'OR', 'IF', 'ELSE', 'WHILE', 'FOR', 'IN', 'OUT', 'NEXT', 'MUST', 'SHOULD', 'CASE', 'ToDo',
     'ISO', 'IEC', 'IEEE', 'ISO/IEC', 'ISO/IEC/IEEE', 'ISTQB', 'JSTQB', 'TC-12', 'MCD-3', 'SOVD', 'SPICE',
     // 通信のプロトコルの名前（性能テストで、使うプロトコルを並べる問題）
     'REST', 'RESTful', 'SOAP', 'SMTP', 'IMAP', 'FTP', 'LDAP', 'ODBC', 'JDBC', 'ICA', 'OSI',
