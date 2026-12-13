@@ -79,7 +79,8 @@ const RAW = {
   ...sageTitles,
   // 迷宮の称号（2026-12-11）：10階の迷宮は誓約で難しさを、奈落の大迷宮は深さを競うので、対の名前にする。虹は五十階の覇者に取っておく
   'vow-master': { name: '誓約の覇者', how: '忘れられた地下迷宮を、誓約を5つ立てて踏破する', tier: 'gold', group: 'delve', check: () => false },
-  'abyss-king': { name: '五十階の覇者', how: '奈落の大迷宮を、地下50階まで踏破する', tier: 'rainbow', group: 'delve', check: () => false },
+  // 奈落の大迷宮は10階の迷宮を踏破しないと開かないので、何を目指すかを先に見せず、隠しにする（2026-12-13、ユーザー）
+  'abyss-king': { name: '五十階の覇者', how: '奈落の大迷宮を、地下50階まで踏破する', tier: 'rainbow', group: 'hidden', hidden: true, check: () => false },
   mukan: { name: '無冠の帝王', how: '準優勝を5回', tier: 'rainbow', group: 'hidden', hidden: true, check: r => r.runnerUps >= 5 },
   dr: { name: 'ディザスタリカバリ', how: '予選の最初の3問をまちがえてから優勝する', tier: 'rainbow', group: 'hidden', hidden: true, check: (_, o) => won(o) && o!.earlyMiss },
   shinsoku: { name: '神速', how: '全問正解で、しかも全問でいちばん速く正解して優勝する', tier: 'rainbow', group: 'hidden', hidden: true, check: (_, o) => won(o) && o!.perfect && o!.allFastest },

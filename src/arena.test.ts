@@ -502,9 +502,10 @@ describe('称号', () => {
     expect(finish(newArena(), 'unit', 'win').earned).not.toEqual(expect.arrayContaining(['ss-oracle']));
   });
 
-  it('迷宮の称号：誓約の覇者（金）と五十階の覇者（虹）。大会では取れない', () => {
+  it('迷宮の称号：誓約の覇者（金）と、隠しの五十階の覇者（虹）。大会では取れない', () => {
     expect(TITLES['vow-master']).toMatchObject({ name: '誓約の覇者', tier: 'gold', group: 'delve' });
-    expect(TITLES['abyss-king']).toMatchObject({ name: '五十階の覇者', tier: 'rainbow', group: 'delve' });
+    // 奈落の大迷宮は10階の迷宮を踏破しないと開かないので、隠しの称号（2026-12-13、ユーザー）
+    expect(TITLES['abyss-king']).toMatchObject({ name: '五十階の覇者', tier: 'rainbow', group: 'hidden', hidden: true });
     expect(finish(newArena(), 'unit', 'win').earned).not.toEqual(expect.arrayContaining(['vow-master']));
   });
 
@@ -522,8 +523,8 @@ describe('称号', () => {
     expect(arenaOf(twice.save).titles).toEqual(['vow-master']);
   });
 
-  it('隠しの称号は4つ（大会の3つと、SSランクの試験の1つ）', () => {
-    expect(TITLE_IDS.filter(id => TITLES[id].hidden)).toHaveLength(4);
+  it('隠しの称号は5つ（大会の3つと、SSランクの試験・奈落の大迷宮の踏破の2つ）', () => {
+    expect(TITLE_IDS.filter(id => TITLES[id].hidden)).toHaveLength(5);
   });
 
   it('組×順位：単体組で優勝すると、精鋭・双璧・覇者とファーストリリース（双璧は2位以内。優勝で組が上がると、もう取れなくなるため）', () => {
