@@ -143,8 +143,8 @@ function resumeBoard(j: Extract<Journey, { kind: 'wanted' | 'special' }>) {
 /** 地下迷宮の途中から：階のあいだ・部屋の中・遺物選び・ごほうび選び・戦いの途中 */
 function resumeDelve(j: Extract<Journey, { kind: 'dungeon' }>) {
   const d = j.delve;
-  // 再開した最初の画面では、変化を知らせない（前に見せた値が、別の潜りのものかもしれない）
-  markDelveSeen(null);
+  // 再開した潜りを「見せた値」にする（前に見せた値が別の潜りのものかもしれない。1問勝負の途中から戻ったあとの知らせは、ここからの差で出す）
+  markDelveSeen(d);
   if (j.step === 'between') {
     delveBetween(d, [`おかえり！ ${d.abyss ? '奈落の大迷宮' : '地下迷宮'}の途中だったよ。預かりの賞金はそのまま。帰る？ 進む？`, 'smile']);
     return;

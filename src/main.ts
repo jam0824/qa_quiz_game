@@ -146,14 +146,20 @@ const overlaps = (r: DOMRect, c: DOMRect) => r.width > 0 && r.height > 0 && r.le
 function placeSoundCorner() {
   soundCorner.style.top = '';
   soundCorner.style.right = '';
+  soundCorner.style.visibility = '';
   const g = game.getBoundingClientRect();
   // 縦長の窓の右上の角と、窓のスクロールバーに重なっていた（47回目のプレイテスト）：窓の枠とスクロールバーの内側へ
   const win = document.querySelector<HTMLElement>(CORNER_WINDOW);
   const w = win?.getBoundingClientRect();
   if (win && w && overlaps(w, soundCorner.getBoundingClientRect())) {
     const bar = win.offsetWidth - win.clientWidth;
-    soundCorner.style.top = `${w.top - g.top + 8}px`;
+    // 窓の見出しの右に置き、中身と一緒にスクロールして見えなくなる（窓の外の部品として下へずらし続けていたころは、
+    // スクロールすると窓の中を下りて、買う・売るのボタンや HP の数字に乗り、画面の外へ跳んだ。54回目のプレイテスト）
+    const top = w.top - g.top + 8 - win.scrollTop;
+    soundCorner.style.top = `${top}px`;
     soundCorner.style.right = `${g.right - w.right + bar + 8}px`;
+    if (top < w.top - g.top) soundCorner.style.visibility = 'hidden';
+    return dodgeHp();
   }
   // 闘技場の縦持ちは、時計の輪の下・席の左の空きに入れる（右上の席の点と名前を毎問隠していた。席の下へずらすと、
   // 右に寄せた実況の吹き出しの端に重なった。50回目のプレイテスト）。下は「第N問」の札まで使える。
@@ -202,6 +208,8 @@ const placeSoon = () => {
 };
 new MutationObserver(placeSoon).observe(game, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class'] });
 addEventListener('resize', placeSoon);
+// 縦に長い窓をスクロールしたら置き直す（見出しと一緒に動かす）
+document.addEventListener('scroll', placeSoon, true);
 preload().then(() => {
   // 地域・地下迷宮・世界の中心の戦闘の背景と、女神の立ち絵（表情ごとに11枚）は、始めるのを待たせないように、始めたあとで読んでおく
   // （白い空間の最初の立ち絵だけは、飛び込んでくるときに欠けないよう、先に読んである）

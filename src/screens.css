@@ -181,7 +181,8 @@
 /* ロード画面（読み込み中…）では出さない（まだ何も始まっていないので要らない。2026-12-13、ユーザー） */
 .game:has(#screen[data-screen="boot"]) > .m-sound-corner { display: none; }
 /* 迷宮の画面で、HP・預かりの賞金・次の階の効き目が変わったときの知らせ（src/delveFx.ts） */
-.m-delve-pop { position: absolute; z-index: 60; pointer-events: none; display: flex; align-items: center; gap: .2em; transform: translate(-100%, -50%); font-weight: 900; white-space: nowrap; animation: m-delve-pop 1.6s ease-out forwards; }
+/* 数字の右の端にそろえ、数字の上に浮かせる（数字に重ねて出すと、変わったあとの数字を1.6秒隠した。54回目） */
+.m-delve-pop { position: absolute; z-index: 60; pointer-events: none; display: flex; align-items: center; gap: .2em; transform: translate(-100%, -115%); font-weight: 900; white-space: nowrap; animation: m-delve-pop 1.6s ease-out forwards; }
 .m-delve-pop small { font-size: .8em; }
 .m-delve-pop.hp { font-size: 1.7em; }
 .m-delve-pop.hp.up { color: #7bea7b; -webkit-text-stroke: 4px #10461f; paint-order: stroke fill; filter: drop-shadow(0 0 .3em rgba(120, 255, 140, .8)); }
@@ -189,7 +190,8 @@
 .m-delve-pop.hp .art img { max-height: 1.2em; }
 .m-delve-pop.money { font-size: 1.4em; color: #ffe08a; -webkit-text-stroke: 4px #4a2e00; paint-order: stroke fill; }
 .m-delve-pop.money.down { color: #f0c8a0; }
-.m-delve-pop.next { transform: translate(-50%, -50%); flex-direction: column; font-size: 1.15em; padding: .35em 1em; border-radius: 10px; color: #fff; background: rgba(90, 40, 140, .92); border: 2px solid #d9b8ff; box-shadow: 0 0 1em rgba(170, 110, 255, .7); }
+.m-delve-pop.top, .m-delve-pop.next { transform: translate(-50%, -50%); }
+.m-delve-pop.next { flex-direction: column; font-size: 1.15em; padding: .35em 1em; border-radius: 10px; color: #fff; background: rgba(90, 40, 140, .92); border: 2px solid #d9b8ff; box-shadow: 0 0 1em rgba(170, 110, 255, .7); }
 .m-delve-pop.next small { font-size: .7em; color: #e8d8ff; }
 @keyframes m-delve-pop { 0% { opacity: 0; translate: 0 .6em; scale: .6; } 15% { opacity: 1; translate: 0 0; scale: 1.15; } 30% { scale: 1; } 80% { opacity: 1; translate: 0 -.6em; } 100% { opacity: 0; translate: 0 -1em; } }
 @media (prefers-reduced-motion: reduce) { .m-delve-pop { animation-duration: 2.2s; } }
@@ -474,6 +476,17 @@
    横長の画面は高さが足りないので2列に並べる（右に札が出るときは、札の幅を空けるため1列） */
 .m-dl.m-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2.2em; margin: 0; font-size: 1.05em; }
 .m-result:has(.m-extra) .m-stats { grid-template-columns: minmax(0, 1fr); }
+/* 結果画面の下の段（道具・見直し・帰る／進む）：縦持ちは今までどおり縦に積む。横長の画面では1つの段に並べる
+   （3段に積んでいたころは、表7行と知らせがそろうと、表と知らせの欄が約90pxまで縮んで流れた。54回目のプレイテスト） */
+.m-result-actions { display: contents; }
+@media (min-aspect-ratio: 1/1) {
+  .m-result-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .4em .8em; margin-top: .5em; }
+  /* 4つが1行に入るよう、横長の画面の結果の窓は少し広くする */
+  .m-result-wrap .m-result-card { width: min(94%, 52em); }
+  /* 道具の並びとボタンの並びもほどいて、4つを1行に並べる（入りきらなければ折り返す） */
+  .m-result-actions > .m-tools, .m-result-actions > .m-accept-buttons { display: contents; }
+  .m-result-actions button { margin: 0; }
+}
 /* 横長の画面で表と知らせが両方あるときは、表を2列のままにし、知らせは表の下に1行の札で並べる
    （表を1列・知らせを右に並べていたころは、PC の連戦の結果で、どちらも高さ約130pxの中だけで流れ、HP と賞金が見えなかった。53回目のプレイテスト） */
 @media (min-aspect-ratio: 1/1) {
@@ -1667,7 +1680,14 @@ small.relic-set-break, .m-relic-choice small.relic-set-break { display: block; m
   /* 注意書きと「地上へ帰る」は左の列の下へ（扉の下に置くと、窓が縦に長くなって見えなかった） */
   /* 帰る・中断のボタンは、右の列の扉の下に置く（左の列に置いていたころは、遺物が7〜8こになると左の列が伸びて、
      ボタンが窓をスクロールしないと見えなかった。53回目のプレイテスト。その前は扉の絵が大きく、扉の下だと窓が縦に長くなっていた） */
-  .m-delve-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-areas: "info pick" "act act"; grid-template-rows: auto auto; gap: 0 1em; align-items: start; }
+  .m-delve-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-areas: "info pick" "act act"; grid-template-rows: minmax(0, 1fr) auto; gap: 0 1em; align-items: start; }
+  /* 窓は流さず、左の列（遺物・効き目・道具）だけを中で流す。帰る・中断のボタンの段は、いつも窓の下に見える
+     （窓ごと流していたころは、遺物8つ・道具2つ・効き目4行がそろうと、ボタンが窓の外に出た。53・54回目のプレイテスト） */
+  .m-center.m-tall > .m-delve:has(.m-delve-cols) { display: flex; flex-direction: column; overflow: hidden; }
+  .m-delve:has(.m-delve-cols) > h2 { flex: none; }
+  .m-delve:has(.m-delve-cols) > .m-delve-cols { flex: 1 1 auto; min-height: 0; }
+  .m-delve-cols .m-delve-info { align-self: stretch; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: .3em; }
+  .m-delve-cols .m-delve-pick { align-self: stretch; min-height: 0; overflow-y: auto; }
   /* 遺物が5つ以上なら、閉じているあいだは絵だけ並べる（名前は開くと読める。縦持ちと同じ） */
   .m-relics.many:not([open]) .m-relic-chip { gap: 0; padding: 1px; font-size: 0; }
   .m-relics.many:not([open]) .m-relic-chip img { width: 22px; height: 22px; }
@@ -1821,8 +1841,9 @@ small.relic-set-break, .m-relic-choice small.relic-set-break { display: block; m
 .m-howto-page ul { grid-area: text; margin: 0; padding-left: 1.1em; font-weight: 700; line-height: 1.5; }
 .m-howto-page.locked { display: block; opacity: .7; border-style: dashed; }
 .m-howto-page.locked p { margin: .2em 0 0; color: #6b5a44; font-weight: 700; }
-.m-howto-zoom { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; padding: 2%; background: rgba(6, 4, 10, .88); cursor: zoom-out; }
-.m-howto-zoom img { max-width: 100%; max-height: 100%; border-radius: .6em; box-shadow: 0 6px 20px rgba(0, 0, 0, .6); }
+/* 絵は画面の中に収める（枠の高さを決めていなかったので、縦長の絵が元の 1280px のまま出て、下半分が切れた。54回目のプレイテスト） */
+.m-howto-zoom { position: absolute; inset: 0; z-index: 60; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding: 2%; background: rgba(6, 4, 10, .88); cursor: zoom-out; }
+.m-howto-zoom img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 6px 20px rgba(0, 0, 0, .6)); }
 /* ギルドの受付の会話の窓の右上の隅に、小さく置く入口（何度も見返すものではないので、メニューには並べず、目立たせない） */
 .m-howto-open {
   position: absolute; right: .6em; top: 0; transform: translateY(-80%); z-index: 2; display: flex; align-items: center; gap: .25em; min-height: 32px; padding: 0 .8em 0 .35em;

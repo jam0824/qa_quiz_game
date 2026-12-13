@@ -578,7 +578,11 @@ button { font: inherit; color: inherit; }
   .timer { top: calc(3% + env(safe-area-inset-top)); left: 3%; width: 4.2em; font-size: min(1em, calc((100cqh - 6px) / 4.2)); }
   /* 左上の時計とぶつからないよう、HPバーを右へ寄せる */
   .enemy-plate { width: 62%; left: 58%; top: calc(5% + env(safe-area-inset-top)); }
-  .speech { left: auto; right: 2%; top: 14%; font-size: .9em; }
+  /* 時計の右の幅で折り返す（折り返さずに左へ伸び、長い台詞の頭が左上の時計の下に入って切れた。317幅で言い張り・負け惜しみの4割。54回目のプレイテスト） */
+  .speech { left: auto; right: 2%; top: 14%; font-size: .9em; white-space: normal; width: max-content; max-width: calc(95% - 4.6em); line-height: 1.35; }
+  /* 折り返した吹き出しは左の札（技・予告）にかかるので、敵がしゃべっているあいだだけ札を薄くする（台詞が終われば戻る） */
+  .battle-tags { transition: opacity .15s; }
+  .game:has(#speech:not([hidden])) .battle-tags { opacity: .12; }
   /* 縦持ちでは右上がHPバーなので、左上の時計の下に置く */
   .battle-tags { right: auto; left: 3%; top: calc(3% + 4.8em + env(safe-area-inset-top)); align-items: flex-start; font-size: .85em; max-width: 94%; }
   /* 敵のHPバーと「敵の予告」の札のあいだの右側に置く（解説が出て戦場が縮んでも、札の裏に隠れないよう、上から測る） */

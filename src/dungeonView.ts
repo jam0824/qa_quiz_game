@@ -64,8 +64,6 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
     toggle: hasRelic(d, 'toggle'), ally: !!d.next?.pair, review: !!d.next?.review, relics: d.relics, place: `地下${d.floor}階 / ${lastFloor(d)}`,
   });
   persist({ ...countAnswers(save, out.answers), points: save.points + out.points });
-  // 戦いのあとのHPを「見せた値」にする（次の迷宮の画面で、回帰テストスイート・強敵のHP+50・主の賞金などの増えた分を知らせる）
-  markDelveSeen({ ...d, hp: out.state.playerHp });
   const noted = noteAnswers(d, out.answers, out.points);
   // 倒れた・力尽きたときの結果の表（どこまで降りたかを出す）
   const lostStats = (): Stat[] => [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['獲得した貢献度', `+ ${out.points}`, 'merit'], ['いちばん深く', `地下${d.abyss ? save.tally.abyssBest : save.tally.dungeonBest}階まで突破`]];
@@ -99,6 +97,8 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
   }
   // 品質ゲートを使ったら、この潜りではもう効かない
   const next = winFloor(out.state.gated ? { ...noted, gateUsed: true } : noted, out.state.playerHp, out.answers.map(a => a.id), out.state.streak);
+  // 結果の画面で見せる潜り（槌・回帰テストスイートの分を足したあと）を「見せた値」にする。次の迷宮の画面では、そこからの差だけを知らせる
+  markDelveSeen(next);
   persist(noteDepth(save, next));
   // 奈落の10〜40階の主：HPは全回復し（winFloor）、主の賞金を預かりに足して先へ。ここで中断もできる
   if (lord && d.abyss && d.floor < ABYSS_FLOORS) {
@@ -164,6 +164,7 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
   }
   // 遺物を全部持っていたら、強敵は遺物のかわりに HP を回復して、そう知らせる（何ももらえず、理由も出なかった。46回目のプレイテスト）
   const spare = elite ? eliteSpare(next) : next;
+  markDelveSeen(spare);
   // ごほうびを1つ選ぶ
   storeJourney({ kind: 'dungeon', step: 'reward', delve: spare });
   result(out, {
@@ -206,6 +207,8 @@ function pauseDelve(d: Delve) {
 /** 奈落の10〜40階の主を倒したとき：HPは全回復（winFloor）。主の賞金を預かりに足し、次の区切りへ（階のあいだで中断もできる） */
 export function abyssLordWon(out: Fought, next: Delve, before: typeof save) {
   const after = { ...next, money: next.money + lordMoney(next) };
+  // 全回復と主の賞金は、この結果の画面で見せる（次の階のあいだで、もう一度浮かべない）
+  markDelveSeen(after);
   storeJourney({ kind: 'dungeon', step: 'between', delve: after });
   popExamReady(before);
   const floor = next.floor - 1;
@@ -546,6 +549,8 @@ export function delveBetween(d: Delve, line: GoddessLine, armed?: number) {
   const tools = (here.tools ?? []).map((t, i) => (usable(t) ? btn(`tool${i}`, `<img src="${asset(DELVE_TOOLS[t].image)}" alt="">${armed === i ? 'もう一度押すと使う' : `${DELVE_TOOLS[t].name}を使う`}`, `m-tool-btn m-delve-tool${armed === i ? ' armed' : ''}`) : '')).join('')
     + (armedTool ? `<p class="m-delve-tool-note">${DELVE_TOOLS[armedTool].name}：${DELVE_TOOLS[armedTool].effect.replace(/^階のあいだで使う。/, '')}</p>` : '');
   const door = (r: Room, i: number) => `<button class="m-door" data-act="door${i}" data-room="${r}"><img class="m-door-art" src="${asset(doorArt(here, r))}" alt=""><span><b>${ROOMS[r].name}</b>${rule(r)}${fresh.includes(`room:${r}`) ? `<small>${ROOMS[r].note}</small>` : ''}</span></button>`;
+  // 道具の1回目の押し・応急手当で同じ画面を描き直しても、窓のスクロールはそのまま（一番上に戻り、2回目に押す場所がずれた。54回目のプレイテスト）
+  const keep = [...document.querySelectorAll<HTMLElement>('#screen .m-delve, #screen .m-delve-info')].map(el => el.scrollTop);
   render('delve', `
     ${dimBg(lordNext ? place.at.rest : place.bg)}
     ${center(`<div class="window m-card m-result-card m-delve">
@@ -588,6 +593,9 @@ export function delveBetween(d: Delve, line: GoddessLine, armed?: number) {
       if (t === 'reestimate') return delveBetween(rerollDoors(here) ?? here, ['扉を見積もり直したよ。こっちの道はどうかな？', 'point']);
       delveBetween(useStub(here) ?? here, ['スタブを置いたよ。次の敵は、本物より手ごたえが軽いはず！', 'sly']);
     }])),
+  });
+  document.querySelectorAll<HTMLElement>('#screen .m-delve, #screen .m-delve-info').forEach((el, i) => {
+    if (keep[i]) el.scrollTop = keep[i];
   });
   delveFx(here);
 }

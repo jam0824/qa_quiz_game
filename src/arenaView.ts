@@ -300,6 +300,8 @@ function resumeMatch(saved: Tournament) {
   const t = afterReload(saved);
   const lost = t.player.length > saved.player.length;
   storeMatch(t);
+  // 出ていた問題は時間切れ。ふつうの時間切れと同じく記録に残す（残していなかったので、分からない問題が出たら読み込み直して手配書を逃げられた。54回目のプレイテスト）
+  if (lost) noteArenaAnswer(t.questions[saved.player.length], false);
   const note = lost ? '読み込み直す前に出ていた問題は、時間切れです！ 大会の続きから！' : undefined;
   if (t.player.length < PRELIM_QUESTIONS) return void round(t, 'prelim', note);
   const inFinal = finalists(t).includes(PLAYER);

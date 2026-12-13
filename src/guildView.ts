@@ -17,7 +17,7 @@ import { refreshBoard, syncRecord } from './online';
 import { arenaEntry } from './arenaView';
 import { arenaOf, LEAGUES } from './arena';
 import { save, persist, toasts, screen, cardPops } from './app';
-import { render } from './screen';
+import { render, inertBehind } from './screen';
 import { mark, soundBtn, nameplate, rankBadge, coin, clerkSay, clerkStand, clerk, dimBg, backBtn } from './parts';
 import { openReview } from './reviewView';
 import { worldMap } from './mapView';
@@ -188,7 +188,20 @@ export function howtoBook() {
       const z = document.createElement('div');
       z.className = 'm-howto-zoom';
       z.innerHTML = `<img src="${el.dataset.src}" alt="">`;
-      z.addEventListener('click', () => z.remove());
+      // 開いているあいだは後ろを押せないようにし、Esc は拡大だけを閉じる（Esc でギルドまで戻った。54回目のプレイテスト）
+      const restore = inertBehind();
+      const close = () => {
+        z.remove();
+        restore();
+        removeEventListener('keydown', onKey, true);
+      };
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key !== 'Escape') return;
+        e.stopImmediatePropagation();
+        close();
+      };
+      addEventListener('keydown', onKey, true);
+      z.addEventListener('click', close);
       screen.appendChild(z);
     },
   });

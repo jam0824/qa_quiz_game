@@ -508,16 +508,23 @@ async function showQuestion() {
   renderHand();
 }
 
+/**
+ * 決着の一問の札：作戦なしと、まちがえたときに受けるダメージ（倒れるならそう言う。作戦のボタンが無いので、ラスボスで知らせなしに負けた。53回目）。
+ * リトライ・レビューのお礼を準備していれば、まちがえても答え直せるので、そう書く（作戦のボタンの印と同じ。54回目のプレイテスト）
+ */
+function finisherTag(): string {
+  const miss = state ? finisherMiss(state) : null;
+  const note = retryArmed || reviewArmed ? '・まちがえても答え直せる' : miss && miss.damage > 0 ? (miss.fatal ? '・まちがえると倒れる' : `・まちがえると −${miss.damage}`) : '';
+  return `言い負かす一問・作戦なし${note}${revenge ? '・リベンジ' : ''}`;
+}
+
 /** 問題文を打ち出し、打ち終えたら用語に点線を引いてから、答えのボタンを出して時計を動かす */
 async function askQuestion(p: PresentedQuestion, already = 0) {
   const q = p.question as QuizQuestion;
   // 前にまちがえた問題は、問題文の上にも「リベンジ」の札を付ける（作戦を選ばない戦いでも分かるように）
   showFigure(q.figure);
   // 言い負かす問題は、作戦を選ばないことを札で出したままにする（作戦のつもりで押した数字のキーが答えになった。51回目のプレイテスト）
-  // まちがえたときに受けるダメージも出す。倒れるならそう言う（作戦のボタンが無いので、ラスボスで知らせなしに負けた。53回目）
-  const miss = state ? finisherMiss(state) : null;
-  const missNote = miss && miss.damage > 0 ? (miss.fatal ? '・まちがえると倒れる' : `・まちがえると −${miss.damage}`) : '';
-  const tag = p.finisher ? `言い負かす一問・作戦なし${missNote}${revenge ? '・リベンジ' : ''}` : revenge ? 'リベンジ' : '';
+  const tag = p.finisher ? finisherTag() : revenge ? 'リベンジ' : '';
   await say(q.text, 18, tag, abbrLine(q));
   $('messageText').innerHTML = withTerms(q.text, termsFor(q, false));
   renderAnswers();
@@ -996,7 +1003,12 @@ function playItem(index: number) {
     freezeTimer();
     // 止めたことを残す（読み込み直すと時計が動き出し、使ったカードだけ減っていた。40回目のプレイテスト）
     checkpoint();
-  } else if (id === 'retry') retryArmed = true;
+  } else if (id === 'retry') {
+    retryArmed = true;
+    // 決着の一問の札を、リトライで答え直せる形に書き直す（「まちがえると倒れる」のままだった。54回目のプレイテスト）
+    const tag = messageEl.querySelector('.q-tag');
+    if (tag && state.current.finisher) tag.textContent = finisherTag();
+  }
   else if (id === 'firstaid') {
     const before = state.playerHp;
     state = healPlayer(state, FIRST_AID_HP);

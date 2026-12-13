@@ -86,6 +86,8 @@ export const DEV_JUMP: Record<string, () => void> = {
   'abyss-lord': () => delveBetween(winFloor({ ...debugDelve(), abyss: true, floor: 19, hp: 50 }, 50), ['（確認用）', 'explain']),
   'abyss-after': () => delveBetween({ ...debugDelve(), abyss: true, floor: 21, hp: 100 }, ['（確認用）', 'joy']),
   // 縦持ちでいちばん詰まる階のあいだ：遺物が枠いっぱい・応急手当あり・中断できる階
+  // いちばん重い階のあいだ：遺物8つ（槌・ゲートあり）・道具2つ・効き目4行（レビュー・ゲート・槌・技術的負債）・応急手当・中断（54回目でボタンが窓の外に出た形）
+  'abyss-heavy': () => (persist({ ...save, items: [...save.items, 'firstaid'] }), delveBetween({ ...debugDelve(), abyss: true, floor: 21, hp: 80, relics: ['hammer', 'gate', 'harness', 'assertion', 'log', 'rca', 'mock', 'smoke'], hammered: 20, maxHp: 120, tools: ['reestimate', 'stub'], next: { review: true }, debt: 1, borrowed: 130 }, ['（確認用）', 'joy'])),
   'abyss-full': () => (persist({ ...save, items: [...save.items, 'firstaid'] }), delveBetween({ ...debugDelve(), abyss: true, floor: 21, hp: 80, relics: RELIC_IDS.slice(0, RELIC_SLOTS) }, ['（確認用）', 'joy'])),
   // 遺物の持ち枠がいっぱいで、強敵の3択を選ぶところ（取ると手放す遺物を選ぶ画面へ）
   'relic-full': () => relicPick({ ...debugDelve(), relics: ['harness', 'assertion', 'log', 'mock', 'smoke', 'budget', 'hammer', 'toggle'] }, ['rca', 'gate', 'canary'], 'reward'),
@@ -119,6 +121,8 @@ export const DEV_JUMP: Record<string, () => void> = {
   won: () => wonCheck(2), wonboss: () => wonCheck(4),
   // 手配書を討伐し、あと1回の手配書もある結果（数字の欄とお知らせの欄が両方出る。53回目のプレイテストで欄が約90pxに縮んだ形）
   'won-hunt': () => wonCheck(2, true),
+  // いちばん重い結果：手配書の知らせ2つ＋カードの知らせ・応急手当のボタン・女神の台詞2行（54回目のプレイテストで欄が流れた形）
+  'won-heavy': () => wonCheck(2, true, true),
   // 倒れて、保険で1枚守り、ほかを失ったときのポップアップの確認用
   lost: () => (cardPops.push({ card: CARDS[24], mode: 'kept' }, { card: CARDS[3], mode: 'lost' }), result({ won: false, points: 20, answers: [], hunted: [], nearly: [], state: { correctCount: 2, answeredCount: 5, maxCombo: 1, maxStreak: 1, playerHp: 0, config: DEFAULT_CONFIG } } as unknown as Fought, {
     head: '討伐失敗……', notes: ['預かりの賞金 30G を<br>落としてしまった……'], line: ['ドンマイ！', 'teehee'], buttons: [['guild', 'ギルドへ戻る', '', () => guild()]],
@@ -128,13 +132,13 @@ export const DEV_JUMP: Record<string, () => void> = {
 const debugDelve = (): Delve => ({ floor: 4, hp: 70, money: 200, relics: ['harness'], missed: questionsFor('basic').slice(0, 2).map(q => q.id) });
 /** 勝った戦いの結果（確認用。answers は問題数だけ数える） */
 const fakeWin = (n: number) => ({ won: true, points: 60, answers: Array.from({ length: n }, (_, i) => ({ id: `x${i}`, correct: true })), hunted: [], nearly: [], state: { correctCount: n, answeredCount: n, maxCombo: n, maxStreak: n, playerHp: 90, config: DEFAULT_CONFIG } }) as unknown as Fought;
-const wonCheck = (next: number, hunt = false) => {
+const wonCheck = (next: number, hunt = false, heavy = false) => {
   const r = REGIONS[0];
-  result({ won: true, points: 60, answers: [], hunted: hunt ? [{ id: 'basic-1', bounty: 30, kind: 'own' }] : [], nearly: hunt ? ['basic-2'] : [], state: { correctCount: 4, answeredCount: 5, maxCombo: 3, maxStreak: 3, playerHp: 70, config: DEFAULT_CONFIG } } as unknown as Fought, {
-    head: '討伐成功！', notes: [], hp: 70,
+  result({ won: true, points: 60, answers: heavy ? [{ id: 'fl-1', correct: true }, { id: 'fl-2', correct: false }] : [], hunted: hunt ? [{ id: 'basic-1', bounty: 30, kind: 'own' }] : [], nearly: hunt ? ['basic-2'] : [], state: { correctCount: 4, answeredCount: 5, maxCombo: 3, maxStreak: 3, playerHp: 70, config: DEFAULT_CONFIG } } as unknown as Fought, {
+    head: '討伐成功！', notes: heavy ? ['次にまぼろし「完了の定義？」を倒せば、<br>カードを必ず落とす！'] : [], hp: 70,
     more: [['拾ったカード', `${next - 1}枚`, 'cards'], ['預かりの賞金', '40G（+15G）', 'coin']],
     path: routePath(next, runStages(r.genre).length, next >= r.quests.length ? `【ボス】${r.boss.name}` : r.quests[next].name),
-    line: next >= r.quests.length ? ['次はこの地域のボス、ルートコーズだよ！', 'explain'] : ['やった！ この調子で、ほかのバグもよろしくね〜。', 'point'],
+    line: heavy ? ['やった！ 手配書のバグも片づいたね。この調子で、次の相手もどんどん倒して、草原を静かにしていこうね〜。', 'point'] : next >= r.quests.length ? ['次はこの地域のボス、ルートコーズだよ！', 'explain'] : ['やった！ この調子で、ほかのバグもよろしくね〜。', 'point'],
     tools: [['aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, () => {}]],
     buttons: [['home', 'ギルドへ帰る', 'sub', () => guild()], ['next', '次へ進む', '', () => guild()]],
   });
