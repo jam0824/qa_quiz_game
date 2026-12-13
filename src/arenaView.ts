@@ -698,7 +698,7 @@ function prelimResult(t: Tournament) {
   playSe(pass ? 'examReady' : 'lose');
   render('arena-prelim', `
     ${bgPicture('prelim')}${shade()}
-    ${stand(line[1])}
+    ${stand(line[1], 'at-prelim')}
     <div class="m-center with-clerk a-result-wrap">
       <div class="window m-card a-result">
         <div class="a-result-scroll">
@@ -794,7 +794,7 @@ function result(t: Tournament, r: Settled) {
   render('arena-result', `
     ${bgPicture(r.finalist ? 'final' : 'prelim')}${shade()}
     ${champ && FX && !reducedMotion() ? confetti() : ''}
-    ${stand(lines[0][1])}
+    ${stand(lines[0][1], 'at-result')}
     <div class="m-center with-clerk a-result-wrap">
       <div class="window m-card a-result final">
         <div class="a-result-scroll">

@@ -402,6 +402,13 @@
   .a-new-titles { gap: 0; }
   .a-new-plates { gap: .15em .6em; }
   .m-center.a-result-wrap { padding: calc(1% + env(safe-area-inset-top)) 1.5% calc(var(--talk-h, 22%) + 1%); }
+  /* 結果の窓は縦に長く、立ち絵の顔がその裏に隠れるので、立ち絵をやめて会話の窓の顔のアイコンで出す（2026-12-14） */
+  .a-stand.at-result { display: none; }
+  .a-stand.at-result ~ .m-bottom .m-goddess { display: block; }
+  /* 予選の結果は窓が短いので立ち絵のまま。窓を上に寄せ、顎（絵の上から約27.5%、立ち絵の高さ 88% のうちなので画面の約24%）が会話の窓の少し上に来る高さに立たせる
+     （真ん中に置いた窓の下の縁に、キララの目が隠れていた。2026-12-14） */
+  .a-stand.at-prelim { top: calc(100% - var(--talk-h, 20%) - 26% - .3em); }
+  .a-stand.at-prelim ~ .m-center.a-result-wrap { align-items: start; }
   .a-standings li { grid-template-columns: 1.3em 1.9em 1fr auto 3.6em; gap: .35em; padding: .15em .4em; font-size: .92em; }
   .a-standings .a-face { width: 1.9em; height: 1.9em; }
   .a-word.head { height: 3em; }
