@@ -15,7 +15,9 @@ const EASY = [
   'atlas-14', 'atlas-16', 'atlas-17', 'atlas-18', 'atlas-19', 'atlas-20', 'atlas-21', 'atlas-22', 'atlas-24',
   'atlas-25', 'atlas-26', 'atlas-27', 'atlas-28', 'atlas-29', 'atlas-30', 'atlas-32', 'atlas-33', 'att-1',
   'att-2', 'att-3', 'att-7', 'att-8', 'att-9', 'att-10', 'att-11', 'att-12', 'att-13', 'att-15', 'att-16',
-  'att-17', 'att-18', 'att-19', 'att-20', 'att-21', 'att-24', 'att-25', 'att-32', 'att-33', 'att-35', 'att-36',
+  'att-17', 'att-18', 'att-19', 'att-20', 'att-21', 'att-24', 'att-25',
+  // 2026-12-13：表の推奨の強さを問う形から、場面の条件で答えが決まる形に書き直し、測り直したら常識だけで解けた
+  'att-27', 'att-28', 'att-29', 'att-30', 'att-32', 'att-33', 'att-35', 'att-36',
   'att-37', 'att-38', 'att-39', 'att-40', 'att-41', 'att-42', 'att-43', 'att-45', 'att-46', 'att-47', 'att-48',
   'att-49', 'att-51', 'att-52', 'att-53', 'att-54', 'att-55', 'att-56', 'att-57', 'att-59', 'att-61', 'att-62',
   'att-63', 'aut-1', 'aut-2', 'aut-3', 'aut-4', 'aut-6', 'aut-8', 'aut-9', 'aut-10', 'aut-11', 'aut-13',
@@ -181,7 +183,7 @@ const NORMAL = [
 
 const HARD = [
   'at-16', 'at-43', 'at-44', 'at-48', 'atlas-4', 'atlas-8', 'atlas-15', 'atlas-23', 'atlas-31', 'atlas-34',
-  'att-4', 'att-5', 'att-6', 'att-14', 'att-26', 'att-27', 'att-28', 'att-29', 'att-30', 'att-50', 'att-58',
+  'att-4', 'att-5', 'att-6', 'att-14', 'att-26', 'att-50', 'att-58',
   'aut-5', 'aut-7', 'aut-16', 'aut-17', 'aut-23', 'aut-25', 'aut-29', 'aut-30', 'aut-31', 'aut-32', 'aut-46',
   'aut-47', 'aut-57', 'aut-58', 'aut-59', 'aut-65', 'aut-67', 'aut-68', 'aut-69', 'aut-77', 'cai-12', 'cai-36',
   'cai-41', 'cai-53', 'cai-54', 'cai-55', 'cai-59', 'cai-67', 'cai-83', 'cai-89', 'cai-95', 'cai-99',
