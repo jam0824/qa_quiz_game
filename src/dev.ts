@@ -117,6 +117,8 @@ export const DEV_JUMP: Record<string, () => void> = {
   })),
   // 連戦で敵を倒した結果（道のりの図と、画面に収まるかの確認用）。wonboss は次がボス
   won: () => wonCheck(2), wonboss: () => wonCheck(4),
+  // 手配書を討伐し、あと1回の手配書もある結果（数字の欄とお知らせの欄が両方出る。53回目のプレイテストで欄が約90pxに縮んだ形）
+  'won-hunt': () => wonCheck(2, true),
   // 倒れて、保険で1枚守り、ほかを失ったときのポップアップの確認用
   lost: () => (cardPops.push({ card: CARDS[24], mode: 'kept' }, { card: CARDS[3], mode: 'lost' }), result({ won: false, points: 20, answers: [], hunted: [], nearly: [], state: { correctCount: 2, answeredCount: 5, maxCombo: 1, maxStreak: 1, playerHp: 0, config: DEFAULT_CONFIG } } as unknown as Fought, {
     head: '討伐失敗……', notes: ['預かりの賞金 30G を<br>落としてしまった……'], line: ['ドンマイ！', 'teehee'], buttons: [['guild', 'ギルドへ戻る', '', () => guild()]],
@@ -126,9 +128,9 @@ export const DEV_JUMP: Record<string, () => void> = {
 const debugDelve = (): Delve => ({ floor: 4, hp: 70, money: 200, relics: ['harness'], missed: questionsFor('basic').slice(0, 2).map(q => q.id) });
 /** 勝った戦いの結果（確認用。answers は問題数だけ数える） */
 const fakeWin = (n: number) => ({ won: true, points: 60, answers: Array.from({ length: n }, (_, i) => ({ id: `x${i}`, correct: true })), hunted: [], nearly: [], state: { correctCount: n, answeredCount: n, maxCombo: n, maxStreak: n, playerHp: 90, config: DEFAULT_CONFIG } }) as unknown as Fought;
-const wonCheck = (next: number) => {
+const wonCheck = (next: number, hunt = false) => {
   const r = REGIONS[0];
-  result({ won: true, points: 60, answers: [], hunted: [], nearly: [], state: { correctCount: 4, answeredCount: 5, maxCombo: 3, maxStreak: 3, playerHp: 70, config: DEFAULT_CONFIG } } as unknown as Fought, {
+  result({ won: true, points: 60, answers: [], hunted: hunt ? [{ id: 'basic-1', bounty: 30, kind: 'own' }] : [], nearly: hunt ? ['basic-2'] : [], state: { correctCount: 4, answeredCount: 5, maxCombo: 3, maxStreak: 3, playerHp: 70, config: DEFAULT_CONFIG } } as unknown as Fought, {
     head: '討伐成功！', notes: [], hp: 70,
     more: [['拾ったカード', `${next - 1}枚`, 'cards'], ['預かりの賞金', '40G（+15G）', 'coin']],
     path: routePath(next, runStages(r.genre).length, next >= r.quests.length ? `【ボス】${r.boss.name}` : r.quests[next].name),

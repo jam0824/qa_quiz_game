@@ -2,7 +2,7 @@
 import { DEFAULT_CONFIG } from './battle';
 import { playSe } from './audio';
 import { regionOf } from './content';
-import { examLevelOk, pickQuestions } from './pool';
+import { examLevelOk, pickQuestions, questionOf } from './pool';
 import { openToPlayer } from './forms';
 import { EXAM_MIX, nextRank, countAnswers, applyExam, examGenres, examOf, examTitles, visibleRanks, type Rank } from './progress';
 import { grantTitles } from './arena';
@@ -12,8 +12,9 @@ import { pickLine, qline } from './lines';
 import * as QL from './questLines';
 import { RANK_UP, RANK_UP_S, RANK_UP_SS } from './guildLines';
 import { save, persist, cardPops } from './app';
-import { storeJourney, clearJourney, type BattleSave } from './journey';
-import { render, fight } from './screen';
+import { storeJourney, clearJourney, savedQuestions, type BattleSave } from './journey';
+import { render, fight, type Fought } from './screen';
+import { gold } from './gold';
 import { dimBg, clerkStand, center, rankEmblem, btn, clerk } from './parts';
 import { guild } from './guildView';
 import { result } from './resultView';
@@ -51,10 +52,12 @@ export function examConfirm() {
 export async function examBattle(resume?: BattleSave) {
   const next = nextRank(save.rank)!;
   const exam = examOf(next);
+  // 続きからは、読み込み直す前と同じ問題で受ける（引き直すと、保存していた問題が見つからず第1問からになった。53回目）
+  const saved = savedQuestions(resume, questionOf);
   const out = await fight({
     resume, onCheckpoint: battle => storeJourney({ kind: 'exam', battle }),
     // 並べた順のとおりに出す（難しさを決めた枠の問題が先。混ぜて出していたので、7問で合格が決まると後ろの易しい問題や同じ分野が出ていた。37回目）
-    kind: 'exam', questions: pickQuestions(examGenres(save, next), exam.questions, Math.random, save.seen, EXAM_MIX[next], q => openToPlayer(save, q) && examLevelOk(next)(q)), inOrder: true, enemy: '', taunts: [],
+    kind: 'exam', questions: saved.length ? saved : pickQuestions(examGenres(save, next), exam.questions, Math.random, save.seen, EXAM_MIX[next], q => openToPlayer(save, q) && examLevelOk(next)(q)), inOrder: true, enemy: '', taunts: [],
     config: { ...DEFAULT_CONFIG, exam }, examTitle: `${next}ランク昇格試験`,
   });
   clearJourney();
@@ -64,7 +67,7 @@ export async function examBattle(resume?: BattleSave) {
     // SS の試験に受かったら、闘技場の称号も渡す。札のポップアップは、昇格の画面を見終えてギルドに戻ってから出す（紋章の上に重ねない）
     const titles = grantTitles(save, examTitles(next));
     if (titles.got.length) persist(titles.save);
-    rankUp(titles.got);
+    rankUp(titles.got, out);
     return;
   }
   result(out, {
@@ -77,7 +80,13 @@ export async function examBattle(resume?: BattleSave) {
 }
 
 /** titles：この昇格でもらった闘技場の称号（ギルドに戻ったときに知らせる） */
-export function rankUp(titles: readonly TitleId[] = []) {
+export function rankUp(titles: readonly TitleId[] = [], out?: Pick<Fought, 'hunted' | 'nearly'>) {
+  // 試験の問題が手配書の問題だったときの賞金・あと1回（合格の画面に出さず、知らせなしに賞金が入っていた。53回目のプレイテスト）
+  const hunt = out?.hunted.reduce((n, h) => n + h.bounty, 0) ?? 0;
+  const notes = [
+    ...(out?.hunted.length ? [`手配書の問題に正解！ 指名手配バグ ${out.hunted.length}体 討伐 +${gold(hunt)}`] : []),
+    ...(out?.nearly.length ? [`手配書の問題に正解！ あと1回で討伐 ${out.nearly.length}体`] : []),
+  ];
   // SS になるまでは、並びに SS を出さない（隠しランク）
   const ranks = visibleRanks(save.rank);
   const now = ranks.indexOf(save.rank);
@@ -90,6 +99,7 @@ export function rankUp(titles: readonly TitleId[] = []) {
       <div class="m-rankup-label">ランクアップ</div>
       ${rankEmblem(save.rank, `m-rankup-emblem r-${save.rank}`)}
       <div class="m-rank-steps">${ranks.map((r, i) => `<span class="${i < now ? 'past' : i === now ? 'now' : 'next'}">${rankEmblem(r)}</span>`).join('<i>›</i>')}</div>
+      ${notes.map(n => `<p class="m-rankup-hunt">${n}</p>`).join('')}
       ${btn('next', 'つづける', 'big-button', 'data-focus')}
     </div>`)}`, {
     next: () => {

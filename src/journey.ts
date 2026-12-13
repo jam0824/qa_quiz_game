@@ -37,6 +37,14 @@ export type BattleSave = {
 /** いまの問題で使った道具の効き目（無い・壊れた値は、何も効いていないことにする） */
 export type QuestionItems = { cut: number[]; cutUsed: boolean; frozen: boolean; wrong: number[] };
 const indices = (v: unknown): number[] => (Array.isArray(v) ? v.filter((i): i is number => Number.isInteger(i) && i >= 0) : []);
+/**
+ * 保存した戦いの問題の山を、IDから戻す（無くなった問題は除く）。問題を引き直す戦い（昇格試験）で、読み込み直す前と同じ問題で続けるため
+ * （引き直していたころは、保存していた問題が見つからず、第1問からやり直しになって正解が消えた。53回目のプレイテスト）
+ */
+export function savedQuestions<Q>(b: BattleSave | undefined, find: (id: string) => Q | undefined): Q[] {
+  return (b?.state.pool ?? []).map(find).filter((x): x is Q => x !== undefined);
+}
+
 export const questionItems = (b: BattleSave | undefined): QuestionItems => ({
   cut: indices(b?.cut), cutUsed: b?.cutUsed === true, frozen: b?.frozen === true, wrong: indices(b?.wrong),
 });

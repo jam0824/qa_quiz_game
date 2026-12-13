@@ -466,9 +466,14 @@ function relicWeight(d: Delve, r: RelicId, source: RelicSource): number {
   const partner = partnerOf(r);
   return RARITY_WEIGHT[source][rarity] * deep * (partner && hasRelic(d, partner) ? PARTNER_BIAS : 1);
 }
+/**
+ * 並べてよい遺物：まだ持っていないもの。使い終えた品質ゲートは、手放しても並べない
+ * （手放すとまた候補に出て、取っても使えなかった。53回目のプレイテスト）
+ */
+const offerable = (d: Delve, r: RelicId) => !hasRelic(d, r) && !(r === 'gate' && d.gateUsed);
 /** 選べる遺物：まだ持っていないもの（exclude も除く）から、出やすさの重みで n つまで（同じものは並べない） */
 export function relicChoices(d: Delve, rng: () => number = Math.random, n = 2, source: RelicSource = 'elite', exclude: readonly RelicId[] = []): RelicId[] {
-  let left = RELIC_IDS.filter(r => !hasRelic(d, r) && !exclude.includes(r) && relicWeight(d, r, source) > 0);
+  let left = RELIC_IDS.filter(r => offerable(d, r) && !exclude.includes(r) && relicWeight(d, r, source) > 0);
   const out: RelicId[] = [];
   while (out.length < n && left.length) {
     const r = weighted(left, x => relicWeight(d, x, source), rng);
@@ -484,7 +489,7 @@ export function relicChoices(d: Delve, rng: () => number = Math.random, n = 2, s
 export const ELITE_RELICS = 3;
 export const chestRelic = (d: Delve, rng: () => number = Math.random): RelicId | undefined => {
   // 宝箱は選べないので、呪いの遺物は出さない（断れないまま損を背負った。49回目のプレイテスト）
-  const left = RELIC_IDS.filter(r => !hasRelic(d, r) && !RELICS[r].curse);
+  const left = RELIC_IDS.filter(r => offerable(d, r) && !RELICS[r].curse);
   return left.length ? weighted(left, r => relicWeight(d, r, 'chest'), rng) : undefined;
 };
 /**
@@ -600,7 +605,10 @@ export function useStub(d: Delve): Delve | null {
 export function rerollDoors(d: Delve, rng: () => number = Math.random): Delve | null {
   const spent = d.doors ? spendTool(d, 'reestimate') : null;
   if (!spent) return null;
-  const doors = pickDoors(d, rng);
+  // 今の2つと同じ組（並びだけちがうものも）は引き直す（同じ扉がまた出て、40G が無駄になった。53回目のプレイテスト）
+  const same = (x: Room[]) => x.length === d.doors!.length && x.every(r => d.doors!.includes(r));
+  let doors = pickDoors(d, rng);
+  for (let i = 0; i < 20 && same(doors); i++) doors = pickDoors(d, rng);
   return { ...spent, doors, eliteRule: doors.includes('elite') ? eliteRuleFor(d, rng) : undefined };
 }
 /** 行商人から迷宮だけの道具を買う。足りない・持てない・売り切れなら null */
@@ -824,4 +832,22 @@ export function doorsFor(d: Delve, rng: () => number = Math.random): { doors: Ro
   // 先が見えないときは ahead を消す（前の階で見えていたこの階の扉が残ると、「地下10階の扉は」と無い扉を見せていた）
   if (!d.mapped || isLordFloor({ ...d, floor: d.floor + 1 })) return { doors, ahead: undefined, ...elite };
   return { doors, ahead: pickDoors({ ...d, floor: d.floor + 1 }, rng), ...elite };
+}
+
+// ===== 迷宮の画面で知らせる変化（src/delveFx.ts が使う） =====
+/** 次に戦う階の効き目の名前（増えたときに出す） */
+const NEXT_NAMES: Record<keyof NonNullable<Delve['next']>, string> = {
+  trap: '本番環境の罠', pair: 'ペアテストの仲間', review: 'レビューのお礼', flaky: 'フレーキーなテストを隔離', stub: 'スタブ',
+};
+/** 前に見せた潜りから、いまの潜りへの変化：HP・預かりの賞金の増減と、増えた効き目の名前 */
+export function delveChanges(prev: Delve, now: Delve): { hp: number; money: number; added: string[] } {
+  const keys = Object.keys(NEXT_NAMES) as (keyof typeof NEXT_NAMES)[];
+  return {
+    hp: now.hp - prev.hp,
+    money: now.money - prev.money,
+    added: [
+      ...keys.filter(k => now.next?.[k] && !prev.next?.[k]).map(k => NEXT_NAMES[k]),
+      ...((now.debt ?? 0) > (prev.debt ?? 0) ? ['技術的負債'] : []),
+    ],
+  };
 }

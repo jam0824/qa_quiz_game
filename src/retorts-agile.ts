@@ -111,7 +111,8 @@ export const RETORTS_AGILE: Record<string, Retort> = {
     insist: '品質はQAの担当です！ 私たちは作るだけ！',
     gloat: 'ほら、QAが見逃したんでしょ？',
     beaten: 'ひ、ひとりに……背負わせすぎた……！',
-    near: ['atlas-14', 'atlas-15', 'atlas-43', 'att-26', 'at-25', 'at-62'],
+    // atlas-m2 の解説（因果ループ図は立場の違う人を集めて作る）が、決着の一問 bossa の答えになっていた（53回目のプレイテスト）
+    near: ['atlas-14', 'atlas-15', 'atlas-43', 'att-26', 'at-25', 'at-62', 'atlas-m2'],
     questions: [
       {
         id: 'rt-agile-bossa', genre: 'agile', type: 'choice',

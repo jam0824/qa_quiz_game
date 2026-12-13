@@ -36,6 +36,12 @@ export const WORD_ART: Readonly<Record<string, string>> = {
   '問連続正解！': 'words/streak.webp',
   'リベンジ成功！': 'words/revenge.webp',
   'COMBO!': 'words/combo.webp',
+  // 決着の一問（言い負かす問題）：敵の言い張りはボスの決まりと同じピンク、プレイヤーの決め所と勝ちは金（2026-12-13、ユーザー）
+  '言い張っている！': 'words/retort_insist.webp',
+  '言い負かす一問！': 'words/retort_chance.webp',
+  '言い負かした！': 'words/retort_win.webp',
+  '言い張った': 'words/retort_insisted.webp',
+  'K.O.': 'words/knockout.webp',
 };
 
 /** 数字の絵の色：敵へのダメージは白、自分が食らったダメージは赤、回復は緑、金の字の横（コンボ・連続正解）とクリティカルのダメージは金 */

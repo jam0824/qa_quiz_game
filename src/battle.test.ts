@@ -39,6 +39,7 @@ import {
   TUNING_DEAL,
   BLAZE_DEAL,
   INCIDENT_HEAL,
+  finisherMiss,
   type IntentId,
   type BattleConfig,
   type BossRule,
@@ -1636,6 +1637,24 @@ describe('決着の一問（言い負かす問題）', () => {
     const t = answerWrongly(proceed(answerCorrectly(fight({ rule: 'echo' }))));
     expect(t.lastResult!.echo).toBeFalsy();
     expect(t.queue.map(q => q.id)).not.toContain('f1');
+  });
+
+  // 53回目のプレイテスト：まちがえると回復するボスで、決着の一問をまちがえると、言い張りの +16 のほかに回復の +12 が重なって戻っていた（表示は +16 だけ）
+  it('決着の一問にはボスの技が効かない（まちがえても、まちがえると回復するボスは回復しない）', () => {
+    const fin = proceed(answerCorrectly(fight({ rule: 'regen' })));
+    const t = answerWrongly(fin);
+    expect(t.lastResult!.regen).toBeUndefined();
+    expect(t.enemyHp).toBe(1 + t.lastResult!.insisted!);
+  });
+
+  // 53回目のプレイテスト：決着の一問は作戦を選ばないので「まちがえると倒れる」の印が出ず、ラスボスで知らせなしに負けた
+  it('決着の一問でまちがえたときに受けるダメージを、答える前に出せる（倒れるかも分かる）', () => {
+    const fin = proceed(answerCorrectly(fight()));
+    const miss = finisherMiss(fin)!;
+    expect(miss.damage).toBe(answerWrongly(fin).lastResult!.damageToPlayer);
+    expect(miss.fatal).toBe(false);
+    expect(finisherMiss({ ...fin, playerHp: miss.damage })!.fatal).toBe(true);
+    expect(finisherMiss(fight())).toBeNull();
   });
 
   it('聞き返すボスでも、ふつうの問題をまちがえたら今までどおり聞き返す', () => {

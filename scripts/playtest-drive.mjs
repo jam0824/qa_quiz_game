@@ -27,7 +27,8 @@
 // 時計を進めるには、ページの開発用の __battle() を使う（npm run dev で開いたときだけ）
 const [port, cmd, ...args] = process.argv.slice(2);
 const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-const page = targets.find(t => t.type === 'page');
+// ゲームのページ（http）を選ぶ。Edge は画面なしでも「同期の確認」のページ（edge://）を先に開くことがある
+const page = targets.find(t => t.type === 'page' && t.url.startsWith('http')) ?? targets.find(t => t.type === 'page');
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise(r => ws.addEventListener('open', r, { once: true }));
 let id = 0;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { storeJourney, loadJourney, clearJourney, stillHas, askedFor, questionItems, timedOutWhileAway, type Journey } from './journey';
+import { storeJourney, loadJourney, clearJourney, stillHas, askedFor, questionItems, timedOutWhileAway, savedQuestions, type Journey } from './journey';
 import { startRun, winStage } from './progress';
 import { startDelve } from './dungeon';
 import { createBattle, snapshotBattle, DEFAULT_CONFIG, type Question } from './battle';
@@ -159,5 +159,20 @@ describe('連戦の途中の記録', () => {
       store.raw.set('qa-isekai-quest/journey', bad);
       expect(loadJourney(store), bad).toBeNull();
     }
+  });
+});
+
+// 53回目のプレイテスト：昇格試験の途中で読み込み直すと、問題を引き直していたので保存していた問題が見つからず、第1問からやり直しになった
+describe('読み込み直したときの問題の山', () => {
+  it('保存した戦いの問題の山を、IDから戻す（無くなった問題は除く）', () => {
+    const q2: Question = { ...q, id: 'basic-z' };
+    const b = { ...battle(), state: snapshotBattle(createBattle([q, q2], DEFAULT_CONFIG, () => 0.5)) };
+    const found = savedQuestions(b, id => (id === 'basic-z' ? undefined : q));
+    expect(found.map(x => x.id)).toEqual(['basic-x']);
+    expect(savedQuestions(b, id => ({ ...q, id })).map(x => x.id).sort()).toEqual(['basic-x', 'basic-z']);
+  });
+
+  it('保存した戦いが無ければ空', () => {
+    expect(savedQuestions(undefined, () => q)).toEqual([]);
   });
 });

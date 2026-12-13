@@ -487,6 +487,12 @@ button { font: inherit; color: inherit; }
   position: absolute; z-index: 16; pointer-events: none; white-space: nowrap; font-weight: 900; font-size: 5em; letter-spacing: .04em;
   -webkit-text-stroke: 5px #4a1e06; paint-order: stroke fill;
 }
+/* 決着の一問の書き文字（絵。絵が無いときの文字の色も意味でそろえる）：言い張りはピンク、決め所・言い負かした・K.O. は金と朱 */
+.slam-text.slam-retort { font-size: 3.2em; color: #ffe08a; -webkit-text-stroke: 4px #5a1606; }
+.slam-text.slam-retort.insist { font-size: 2.6em; color: #ffd0f6; -webkit-text-stroke: 4px #4a0f45; }
+.slam-text.slam-retort.art img { max-height: 1.5em; filter: drop-shadow(0 .06em .1em rgba(0, 0, 0, .55)); }
+.slam-text.slam-retort.win.art img { max-height: 1.9em; filter: drop-shadow(0 0 .25em rgba(255, 230, 120, .95)); }
+.slam-text.slam-retort.ko.art img { max-height: 2.6em; filter: drop-shadow(0 0 .3em rgba(255, 90, 40, .9)); }
 .slam-text.slam-good { color: #fff3a8; text-shadow: 0 .06em 0 #b8741a, 0 0 .25em rgba(255, 210, 80, .95), 0 0 .6em rgba(255, 150, 40, .7); }
 .shockwave { position: absolute; z-index: 14; pointer-events: none; border-radius: 50%; border: .5em solid; box-shadow: 0 0 1.2em rgba(255, 230, 150, .8), inset 0 0 1em rgba(255, 230, 150, .6); }
 .speed-lines {

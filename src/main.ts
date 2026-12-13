@@ -138,7 +138,8 @@ syncSound();
  * 戦闘の「N COMBO」の札も避ける（ずらした先が札に重なっていた。47回目のプレイテスト）。
  * 闘技場の席も避ける（右上の席の点と名前を毎問隠していた。50回目のプレイテスト）
  */
-const CORNER_HITS = '#screen button:not(.m-sound), #screen .m-topbar > *, #enemyPlate, .battle-tags > *, #combo, #timerBox, #examSheet, .a-seat';
+// 敵の吹き出しも避ける（言い張り・負け惜しみの最後の字が隠れた。53回目のプレイテスト）
+const CORNER_HITS = '#screen button:not(.m-sound), #screen .m-topbar > *, #enemyPlate, .battle-tags > *, #combo, #timerBox, #examSheet, .a-seat, #speech:not([hidden])';
 /** 上から下まで続く縦長の窓（地下迷宮の階のあいだ・部屋・行商人の店）。下へずらすと窓の外まで行くので、窓の見出しの右に入れる */
 const CORNER_WINDOW = '.m-center.m-tall > .window';
 const overlaps = (r: DOMRect, c: DOMRect) => r.width > 0 && r.height > 0 && r.left < c.right + 4 && r.right > c.left - 4 && r.top < c.bottom + 4 && r.bottom > c.top - 4;
@@ -174,9 +175,21 @@ function placeSoundCorner() {
     const c = soundCorner.getBoundingClientRect();
     if (!c.width) return;
     const hit = [...document.querySelectorAll<HTMLElement>(CORNER_HITS)].map(el => el.getBoundingClientRect()).find(r => overlaps(r, c));
-    if (!hit) return;
+    if (!hit) return dodgeHp();
     soundCorner.style.top = `${hit.bottom - g.top + 6}px`;
   }
+  dodgeHp();
+}
+/**
+ * 自分のHPの行（横いっぱいの帯）に重なるときは、ずらす先が無いので、HPの行の右を音のボタンの幅だけ空ける
+ * （縦持ちの戦闘で、解説が出て戦場が縮むと、HPの「/ 100」が音のボタンの下に隠れた。53回目のプレイテスト）
+ */
+function dodgeHp() {
+  const hp = document.getElementById('hpBox');
+  if (!hp) return;
+  // 付け外しは変わるときだけ（クラスが変わると見張りがまた置き直しを呼ぶので、毎回付け外しすると止まらない）。右の空きは行の内側なので、行の外枠は変わらない
+  const want = overlaps(hp.getBoundingClientRect(), soundCorner.getBoundingClientRect());
+  if (hp.classList.contains('m-dodge-sound') !== want) hp.classList.toggle('m-dodge-sound', want);
 }
 // 画面が描きかわる・部品が出たり消えたりする・大きさが変わるたびに置き直す（続けて起きたら1回にまとめる。
 // 描画を待つ requestAnimationFrame は、タブが裏にあると止まるので使わない）

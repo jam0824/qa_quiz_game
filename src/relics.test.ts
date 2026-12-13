@@ -148,6 +148,15 @@ describe('新しい遺物の、迷宮の側の効き目', () => {
     expect(c.relics).toMatchObject({ canary: true, ci: true, gate: true, rca: true, pyramid: true });
   });
 
+  // 53回目のプレイテスト：使い終えた品質ゲートを手放すと、また候補に出た。取っても使えない
+  it('品質ゲートを使い終えたら、手放しても候補に並ばない（強敵・宝箱・行商人）', () => {
+    const d = at({ gateUsed: true, relics: RELIC_IDS.filter(r => r !== 'gate' && r !== 'mock') });
+    for (let i = 0; i < 30; i++) {
+      expect(relicChoices(d, Math.random, 3, 'elite')).toEqual(['mock']);
+      expect(chestRelic(d)).toBe('mock');
+    }
+  });
+
   it('品質ゲートは、潜りで一度使ったらもう渡さない', () => {
     expect(roomConfig(at({ relics: ['gate'], gateUsed: true })).relics?.gate).toBeUndefined();
   });
@@ -225,6 +234,11 @@ describe('迷宮だけの道具（行商人が売り、潜りのあいだだけ�
     expect(r.doors).not.toEqual(['enemy', 'rest']);
     expect(r.ahead).toEqual(['chest', 'shop']);
     expect(rerollDoors(at({ doors: ['enemy', 'rest'] }))).toBeNull();
+    // 53回目のプレイテスト：同じ2つの扉が並び順だけ替えて出た
+    for (let i = 0; i < 50; i++) {
+      const again = rerollDoors(at({ floor: 3, tools: ['reestimate'], doors: ['enemy', 'rest'] }))!;
+      expect([...again.doors!].sort()).not.toEqual(['enemy', 'rest']);
+    }
   });
 
   it('リファクタリング計画は、使うと1つ減る（手放して選び直す画面へ）', () => {

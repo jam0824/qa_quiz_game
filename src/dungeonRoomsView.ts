@@ -19,6 +19,7 @@ import { type Handlers, render, fight, holdClicks } from './screen';
 import { dimBg, center, btn, talk, coin, merchant, goddessStand, curseNote, rarityTag, setNote } from './parts';
 import { type Choice, actHandlers, choiceRow, statList } from './resultView';
 import { floorBattle, delveBetween, relicPick, makeRoomFor } from './dungeonView';
+import { delveFx } from './delveFx';
 
 /** 扉を開けて部屋に入る。分野の扉なら、選べる分野をここで決めて残す（書庫の用語は除く） */
 export function openRoom(d: Delve, room: Room): Delve {
@@ -68,6 +69,7 @@ function roomScreen(d: Delve, o: { head: string; body: string; line: GoddessLine
       ${choiceRow(o.buttons, 'm-room-buttons')}
     </div>`, 'm-tall')}
     ${talk(...o.line)}`, handlers);
+  delveFx(d);
   // 1問勝負の途中で読み込み直したなら、選ぶ画面で止めずに、その続きへ（auto はそのボタン）
   if (o.auto) void (handlers[o.auto] as () => unknown)();
 }
@@ -127,7 +129,6 @@ function restRoom(d: Delve) {
       }] as const] : []),
       ['rest', `休む（HP +${REST_HEAL}）`, '', () => {
         const after = restHeal(d);
-        playSe('heal');
         leaveRoom(after, n => dline('rested', DL.RESTED)(n.hp));
       }],
     ],
@@ -254,21 +255,26 @@ function shopRoom(d: Delve, said = pick(MERCHANT_HELLO), selling?: number) {
     };
   });
   const sells = save.items.length
-    ? `<div class="m-shop-sell"><div class="m-shop-sell-list"><span class="m-shop-sell-head">カードを売る<small>1枚 ${gold(SHOP_SELL_PRICE)}・預かりの賞金に入る${full ? '。持ち枠が埋まっていて買えないので、売ると空く' : ''}</small></span>${save.items.map((id, i) => `<button class="m-sell-card${selling === i ? ' selling' : ''}" data-act="sell${i}" title="${ITEMS[id].effect}"><img src="${asset(ITEMS[id].image)}" alt=""><span>${ITEMS[id].name}</span><b>+${gold(SHOP_SELL_PRICE)}</b></button>`).join('')}</div>${
+    ? `<div class="m-shop-sell"><div class="m-shop-sell-list"><span class="m-shop-sell-head">カードを売る<small>1枚 ${gold(SHOP_SELL_PRICE)}・預かりの賞金に入る${full ? '。カードの持ち枠が埋まっていて買えないので、売ると空く' : ''}</small></span>${save.items.map((id, i) => `<button class="m-sell-card${selling === i ? ' selling' : ''}" data-act="sell${i}" title="${ITEMS[id].effect}"><img src="${asset(ITEMS[id].image)}" alt=""><span>${ITEMS[id].name}</span><b>+${gold(SHOP_SELL_PRICE)}</b></button>`).join('')}</div>${
     // 確かめの一言は札の外に出す（札の文を長くすると札が次の行へ動き、2回目の押しが空振りした。49回目のプレイテスト）
     selling !== undefined && save.items[selling] ? `<p class="m-sell-confirm">${ITEMS[save.items[selling]].name}を売る？ もう一度押すと ${gold(SHOP_SELL_PRICE)} で売る</p>` : ''}</div>`
     : '';
+  // 買う・売るで描き直しても、窓のスクロールはそのまま（売るを押すたびに一番上へ戻り、2回目の押しと確かめの文が窓の外になった。53回目）
+  const scrolled = document.querySelector<HTMLElement>('.m-dshop')?.scrollTop ?? 0;
   render('shop-dungeon', `
     ${dimBg(placeBg(d))}
     <img class="m-clerk-stand m-merchant-stand" src="${asset('merchant_stand.webp')}" alt="">
     ${center(`<div class="window m-card m-result-card m-dshop">
       <h2>行商人の店</h2>
-      <p class="m-dshop-purse">${coin()}預かりの賞金 <b>${gold(d.money)}</b><span>持ち枠 <b>${save.items.length} / ${save.slots}</b></span></p>
+      <p class="m-dshop-purse">${coin()}預かりの賞金 <b>${gold(d.money)}</b><span>カードの持ち枠 <b>${save.items.length} / ${save.slots}</b></span></p>
       <div class="m-dshop-rows">${rows.join('')}</div>
       ${sells}
       <div class="m-accept-buttons">${btn('leave', '店を出る', 'big-button', 'data-focus')}</div>
     </div>`, 'with-clerk m-tall')}
     ${merchant(said)}`, handlers);
+  const win = document.querySelector<HTMLElement>('.m-dshop');
+  if (win && scrolled) win.scrollTop = scrolled;
+  delveFx(d);
 }
 
 /** イベント：女神の立ち絵で事情を話し、2つから選ぶ */

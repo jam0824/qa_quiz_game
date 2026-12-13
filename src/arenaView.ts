@@ -13,7 +13,7 @@ import * as AL from './arenaLines';
 import { wrapChunks } from './wordWrap';
 import { ANNOUNCER, ANNOUNCER_FACES, ANNOUNCER_STANDS, fill, chooseReaction, lastQuestionLine, speaker, finalEndScene, prelimEndScene, marginTier, tieBreakBy, CLOSE_GAP, type Cheer, type Line } from './arenaLines';
 import { asset, esc } from './html';
-import { relayoutBattle, type BattleOptions } from './battleView';
+import { relayoutBattle } from './battleView';
 import { DEFAULT_CONFIG } from './battle';
 import type { QuizQuestion } from './questions';
 import { countAnswers, recordAnswers } from './progress';
@@ -57,11 +57,13 @@ function preloadArena() {
 // ===== 部品 =====
 /** 出してよい問題（まだ開いていない答え方を除く） */
 const allow = (q: QuizQuestion) => openToPlayer(save, q);
-/** 戦闘の画面で大会の問題を出す。答えは記録に残す（習得率・まだ答えていない問題を先に出す順に使う） */
-async function fight(o: BattleOptions) {
-  const out = await showBattle(o);
-  persist(countAnswers(recordAnswers(save, out.answers), out.answers));
-  return out;
+/**
+ * 大会の1問の答えを、答えたその場で記録に残す（習得率・まだ答えていない問題を先に出す順・手配書に使う）。
+ * 回の終わりにまとめて残していたころは、途中で読み込み直すと、それまでに答えた問題が記録から消えた（40・53回目のプレイテスト）
+ */
+function noteArenaAnswer(id: string, correct: boolean) {
+  const a = { id, genre: questionOf(id)!.genre, correct };
+  persist(countAnswers(recordAnswers(save, [a]), [a]));
 }
 const rec = (): ArenaRecord => arenaOf(save);
 const setRec = (r: ArenaRecord) => persist({ ...save, arena: r });
@@ -416,7 +418,7 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
   const fx = FX;
   const music: MusicId = arenaMusic(kind);
   let lastLeader = roundRows(t, kind, done)[0]?.id;
-  const out = fight({
+  const out = showBattle({
     kind: 'arena', questions: ids.map(questionOf), enemy: '', taunts: [], inOrder: true,
     config: { ...DEFAULT_CONFIG, exam: { questions: ids.length, pass: 0 } },
     bg: bgFile(kind === 'final' ? 'final' : 'prelim'), music, fx,
@@ -477,6 +479,7 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
         t.player = [...t.player.slice(0, gi), mark];
         delete t.asking;
         storeMatch(t);
+        noteArenaAnswer(t.questions[gi], r.correct);
         // 全員の○×を順にめくる
         const ids = kind === 'prelim' ? t.seats : finalists(t);
         const marks = ids.map(id => [id, markOf(t, id, gi)!] as const);

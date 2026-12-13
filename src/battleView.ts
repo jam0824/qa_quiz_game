@@ -1,5 +1,5 @@
 // 戦闘の画面。runBattle で始め、決着がつくと結果を返す
-import { assertionBonus, hasSet, CI_EVERY, PYRAMID_HP, createBattle, forecast, dangerOf, healPlayer, answerQuestion, timeoutQuestion, proceed, calcRewards, isOxQuestion, isCorrect, cutChoices, chooseTactic, hidesPreview, BOSS_RULES, VOWS, INTENTS, TACTICS, TACTIC_IDS, LAST_STAND_DEAL, RAMP_HEAL, LOG_EXTRA_SECONDS, canLastStand, useLastStand, partialResponse, multiHits, snapshotBattle, restoreBattle, type Tactic, type Figure, type BattleConfig, type BattleState, type BossRule, type PresentedQuestion, type Response } from './battle';
+import { assertionBonus, hasSet, CI_EVERY, PYRAMID_HP, finisherMiss, createBattle, forecast, dangerOf, healPlayer, answerQuestion, timeoutQuestion, proceed, calcRewards, isOxQuestion, isCorrect, cutChoices, chooseTactic, hidesPreview, BOSS_RULES, VOWS, INTENTS, TACTICS, TACTIC_IDS, LAST_STAND_DEAL, RAMP_HEAL, LOG_EXTRA_SECONDS, canLastStand, useLastStand, partialResponse, multiHits, snapshotBattle, restoreBattle, type Tactic, type Figure, type BattleConfig, type BattleState, type BossRule, type PresentedQuestion, type Response } from './battle';
 import type { GenreId, QuizQuestion } from './questions';
 import { ITEMS, FIRST_AID_HP, usableInBattle, type ItemId } from './items';
 import { RELICS, type RelicId } from './dungeon';
@@ -310,8 +310,16 @@ function setSprite(pose: Pose) {
 /** ボスのルールの札：第2形態では、その問題で使う技（元のボスの名前とルール） */
 function showRuleTag() {
   if (!state || !opts) return;
+  // 決着の一問には技が効かないので、技の札は下げる（第2形態の前の問題の技が残って見えた。53回目）。ふつうの問題に戻ったら出し直す
+  if (state.current.finisher) {
+    ruleTag.hidden = true;
+    return;
+  }
   const rule = state.current.rule;
-  if (!rule) return;
+  if (!rule) {
+    if (state.config.rule && state.phase !== 'won') ruleTag.hidden = false;
+    return;
+  }
   ruleTag.hidden = false;
   ruleTag.classList.remove('spent');
   const from = opts.phase2?.from[rule];
@@ -467,10 +475,7 @@ async function showQuestion() {
     popText(pops, `${state!.streak}問連続正解！ 難問！`, c.x, c.top + c.height * 0.42, 'rule-pop streak');
   }
   // 言い負かす問題：作戦は選ばず、すぐ問題文を出す
-  if (p.finisher) {
-    const c = centerOf(field);
-    popText(pops, '言い負かす一問！', c.x, c.top + c.height * 0.42, 'rule-pop');
-  }
+  if (p.finisher) await slamChance();
   // 読み込み直す前に問題文がもう出ていたら、作戦は選び直させず（保存した作戦のまま）、残り時間から続ける
   const already = resumeAsked;
   resumeAsked = null;
@@ -509,7 +514,10 @@ async function askQuestion(p: PresentedQuestion, already = 0) {
   // 前にまちがえた問題は、問題文の上にも「リベンジ」の札を付ける（作戦を選ばない戦いでも分かるように）
   showFigure(q.figure);
   // 言い負かす問題は、作戦を選ばないことを札で出したままにする（作戦のつもりで押した数字のキーが答えになった。51回目のプレイテスト）
-  const tag = p.finisher ? `言い負かす一問・作戦なし${revenge ? '・リベンジ' : ''}` : revenge ? 'リベンジ' : '';
+  // まちがえたときに受けるダメージも出す。倒れるならそう言う（作戦のボタンが無いので、ラスボスで知らせなしに負けた。53回目）
+  const miss = state ? finisherMiss(state) : null;
+  const missNote = miss && miss.damage > 0 ? (miss.fatal ? '・まちがえると倒れる' : `・まちがえると −${miss.damage}`) : '';
+  const tag = p.finisher ? `言い負かす一問・作戦なし${missNote}${revenge ? '・リベンジ' : ''}` : revenge ? 'リベンジ' : '';
   await say(q.text, 18, tag, abbrLine(q));
   $('messageText').innerHTML = withTerms(q.text, termsFor(q, false));
   renderAnswers();
@@ -819,7 +827,7 @@ function relicButton(): string {
   const relics = opts?.relics ?? [];
   if (!relics.length || isTest()) return '';
   const plus = assertionNow();
-  return `<button class="hand-relics" data-relics aria-haspopup="dialog" title="持っている遺物">${relics.map(r => `<img src="${asset(RELICS[r].image)}" alt="" data-relic="${r}">`).join('')}<span>遺物${plus ? `<b>+${plus}</b>` : ''}</span></button>`;
+  return `<button class="hand-relics" data-relics aria-haspopup="dialog" title="持っている遺物">${relics.map(r => `<img src="${asset(RELICS[r].image)}" alt="" data-relic="${r}">`).join('')}<span>遺物${plus ? `<b>ダメージ+${plus}</b>` : ''}</span></button>`;
 }
 
 /** 遺物の一覧の、いまの様子 */
@@ -1526,7 +1534,7 @@ async function playOutcome() {
       void label.landed.then(() => big && particles.burst(e.x, e.y - e.height * 0.34, ['#ffb347', '#ff6b3d', '#fff3a8', '#ffffff'], 26, 9));
     }
     // 言い負かす問題は、残りの HP1 を削るだけなので、ダメージの数ではなく「言い負かした！」を出す
-    if (r.finished) popText(pops, '言い負かした！', e.x, e.y - e.height * 0.1, 'rule-pop');
+    if (r.finished) slamRetortWin(e, big);
     else popText(pops, String(r.damageToEnemy), e.x + e.width * 0.14, e.y - e.height * 0.1, `damage big${r.critical ? ' critical' : ''}`);
     if (r.assertion) fireRelic('assertion', `ダメージ+${r.assertion}`);
     if (r.rca) fireRelic('rca', 'ダメージ2倍');
@@ -1773,6 +1781,38 @@ async function reviveBoss() {
   setSprite('idle');
 }
 
+/**
+ * 言い負かす一問の始まり：金と朱の書き文字を叩きつけ、集中線と衝撃の輪で決め所を見せる（ただの文字だった。2026-12-13、ユーザー）
+ */
+async function slamChance() {
+  const c = centerOf(field);
+  const x = c.x;
+  const y = c.top + c.height * 0.42;
+  playSe('hard');
+  screenFlash(game, 'rgba(255, 170, 40, .45)', 380);
+  if (!reducedMotion()) speedLines(pops, x, y, Math.max(c.width, c.height) * 1.5);
+  const label = slamText(pops, '言い負かす一問！', x, y, 'slam-retort chance', 650);
+  await label.landed;
+  shockwave(pops, x, y, c.width * 0.8, 'rgba(255, 190, 70, .95)');
+  particles.burst(x, y, ['#ffd84d', '#ff7a2a', '#fff3a8', '#ffffff'], 26, 8);
+  shake(game, 10, 300);
+}
+
+/** 言い負かした：まばゆい金の書き文字を、光の輪と金の粒で決める。big はふつうの演出（遊び方の確認などでは控えめ） */
+function slamRetortWin(e: ReturnType<typeof centerOf>, big: boolean) {
+  const x = e.x;
+  const y = e.y - e.height * 0.12;
+  screenFlash(game, 'rgba(255, 246, 200, .7)', 420);
+  const label = slamText(pops, '言い負かした！', x, y, 'slam-retort win', big ? 900 : 300);
+  void label.landed.then(() => {
+    if (!big) return;
+    shockwave(pops, x, y, e.width * 1.1);
+    if (!reducedMotion()) speedLines(pops, x, y, Math.max(e.width, e.height) * 1.8);
+    particles.burst(x, y, ['#ffe14d', '#fff3a8', '#ffb347', '#ffffff'], 40, 10);
+    shake(game, 16, 420);
+  });
+}
+
 /** 言い負かす問題のある敵が、HP1 で言い張って踏みとどまる */
 async function standFirm() {
   if (!opts) return;
@@ -1783,9 +1823,12 @@ async function standFirm() {
   speech.textContent = opts.retort?.insist ?? pick(opts.taunts);
   speech.hidden = false;
   enemyImg.classList.add('glitch');
-  shake(game, 8, 300);
+  // 言い張りは、ピンクの書き文字を叩きつけ、画面をピンクに光らせて揺らす（ただの文字だった。2026-12-13、ユーザー）
+  screenFlash(game, 'rgba(232, 72, 170, .5)', 380);
+  shake(game, 14, 420);
   const plate = centerOf(enemyPlate);
-  popText(pops, '言い張っている！', plate.x, plate.y + plate.height * 1.6, 'rule-pop');
+  const said = slamText(pops, '言い張っている！', plate.x, plate.y + plate.height * 1.9, 'slam-retort insist', 700);
+  void said.landed.then(() => particles.burst(plate.x, plate.y + plate.height * 1.9, ['#ff7ad9', '#e848aa', '#ffd0f6', '#ffffff'], 22, 7));
   await say(`${quoted(opts.enemy)}が 言い張っている！ 言い負かせば たおせる！`, 22);
   enemyImg.classList.remove('glitch');
   await wait(500);
@@ -1869,7 +1912,7 @@ function showFeedback() {
   // 言い張られたときは、敵の HP が戻ったことを数で出す（バーでしか分からなかった。51回目のプレイテスト）
   const retort = r.stood ? '<span class="verdict held">言い張っている！ 次の作戦なしの一問で言い負かせ！</span>'
     : r.finished ? '<span class="verdict held">言い負かした！</span>'
-    : r.insisted ? `<span class="verdict held">言い張られた…… 敵のHP +${r.insisted}</span>` : '';
+    : r.insisted ? `<span class="verdict held">言い張られた…… 敵のHP +${r.insisted + (r.regen ?? 0)}</span>` : '';
   setMessage(`<div class="answer-line">${verdict}${held}${retort}${answerLines()}</div>
     <div class="explain">${withTerms(q.explain, termsFor(q as QuizQuestion, true))}</div>${abbrLine(q as QuizQuestion, q.explain, true)}
     <div class="source">出典：${sourceLink(q)}${reportButton(q.id)}</div>`);
@@ -1932,6 +1975,17 @@ function end(won: boolean) {
 }
 
 /** 敵を倒す演出（とどめの一撃の直後に流す）。解説を読んだあとは、そのまま結果へ進む */
+/** 言い負かして倒したときの「K.O.」：赤と金の英字を叩きつけ、ひびの入るような衝撃で揺らす */
+async function slamKnockout(e: ReturnType<typeof centerOf>) {
+  screenFlash(game, 'rgba(255, 90, 40, .55)', 420);
+  const label = slamText(pops, 'K.O.', e.x, e.y, 'slam-retort ko', 700);
+  await label.landed;
+  shockwave(pops, e.x, e.y, e.width * 1.2, 'rgba(255, 120, 60, .95)');
+  particles.burst(e.x, e.y, ['#ff5a2a', '#ffd84d', '#fff3a8', '#ffffff'], 46, 11);
+  shake(game, 22, 520);
+  await wait(reducedMotion() ? 200 : 650);
+}
+
 async function knockOut() {
   if (!state || !opts || enemyDown) return;
   enemyDown = true;
@@ -1953,6 +2007,8 @@ async function knockOut() {
   particles.dissolve(enemyImg, { x: e.x - size / 2, y: e.y - size / 2, width: size, height: size });
   enemyImg.classList.add('hidden-enemy');
   const sayLine = say(opts.fleeOnWin ? `${quoted(opts.enemy)}は 手負いで にげていった！` : `${quoted(opts.enemy)}を たおした！`);
+  // 言い負かして倒したときは、倒した書き文字の前に「K.O.」を叩きつける（音の「K.O.」に合わせる。2026-12-13、ユーザー）
+  if (state.lastResult?.finished) await slamKnockout(e);
   // 討伐成功！・ルートコーズ撃破！：後光の前に書き文字を打ち出し、着地で光をはじけさせる（ルートコーズはバグった画素も飛び散る）
   const banner = document.createElement('div');
   banner.className = `banner${boss ? ' boss' : ''}`;
@@ -2054,8 +2110,11 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   if (back && back.phase === 'question' && o.resume) resumeSave = o.resume;
   if (back && o.resume) {
     state = back;
+    // 第1形態を倒したとどめの解説で読み込み直したときは、本当の姿の場面をまだ見せていない。「次の問題へ」で流す
+    // （流さずに次の問題へ進み、第2形態の決まりの説明が出なかった。53回目のプレイテスト）
+    awakenPending = back.phase === 'feedback' && !!back.lastResult?.awakened;
     // 本当の姿になったあとの戦いを続きから始めたときは、第2形態の曲にする
-    if (back.awakenAt !== undefined && o.phase2?.music) playMusic(o.phase2.music);
+    if (back.awakenAt !== undefined && !awakenPending && o.phase2?.music) playMusic(o.phase2.music);
     answers = [...o.resume.answers];
     rampedCount = o.resume.ramped;
     lastResponse = o.resume.lastResponse;

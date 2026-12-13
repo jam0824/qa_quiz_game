@@ -6,7 +6,7 @@ import { REGIONS, DUNGEON_PLACE, ABYSS_PLACE, delvePlace } from './content';
 import { ALL_QUESTIONS } from './pool';
 import { ARENA_ONLY_QUESTIONS } from './variants';
 import { countAnswers } from './progress';
-import { delveQuestions, SPACE_GAP, eliteSpare, ELITE_SPARE_HP, abyssOpen, isLordFloor, lordOf, lastFloor, LORD_EVERY, ABYSS_FLOORS, pauseAbyss, resumeAbyss, leavePause, clearTitles, HEAL_REWARD, winFloor, rewardOptions, takeReward, noteDepth, bankDelve, ROOMS, RELICS, DEBT_HP, HAMMER_HP, HAMMER_MAX_HP, LORD_REST, roomConfig, restBeforeLord, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, hammerFrom, delvePayout, ELITE_RELICS, PREPS, PREP_IDS, VOW_STAKE, gateCost, prepareDelve, doorsFor, noteClear, FLAKY_SECONDS, rewardMoney, dropRelic, RELIC_SLOTS, relicsFull, spendTool, useStub, rerollDoors, DELVE_TOOLS, STUB_CUT, type Delve, type Reward, type Room, type RelicId, type PrepId, type ToolId, hasRelic } from './dungeon';
+import { delveQuestions, SPACE_GAP, eliteSpare, ELITE_SPARE_HP, abyssOpen, isLordFloor, lordOf, lastFloor, LORD_EVERY, ABYSS_FLOORS, pauseAbyss, resumeAbyss, leavePause, clearTitles, HEAL_REWARD, winFloor, rewardOptions, takeReward, noteDepth, bankDelve, ROOMS, RELICS, DEBT_HP, HAMMER_HP, HAMMER_MAX_HP, LORD_REST, roomConfig, restBeforeLord, dungeonVowsOpen, lordMoney, relicChoices, gainRelic, noteAnswers, delveMaxHp, hammerFrom, delvePayout, ELITE_RELICS, PREPS, PREP_IDS, VOW_STAKE, gateCost, prepareDelve, doorsFor, noteClear, FLAKY_SECONDS, rewardMoney, dropRelic, RELIC_SLOTS, REFACTOR_HAMMER_HP, relicsFull, spendTool, useStub, rerollDoors, DELVE_TOOLS, STUB_CUT, type Delve, type Reward, type Room, type RelicId, type PrepId, type ToolId, hasRelic } from './dungeon';
 import { storeJourney, clearJourney, type BattleSave } from './journey';
 import { ITEMS, FIRST_AID_HP, useItem } from './items';
 import { seeNotes, unseenNotes } from './lessons';
@@ -18,13 +18,13 @@ import { rosterTop, type Member } from './roster';
 import { save, fresh, persist, cardPops, FX, screen, game } from './app';
 import { fight, render, holdClicks, type Handlers, type Fought } from './screen';
 import { dimBg, center, btn, talk, nameOf, toggled, vowList, curseNote, rarityTag, setNote, setRows } from './parts';
-import { RELIC_SETS, setsOf } from './relicSets';
-import { healPop } from './pops';
+import { RELIC_SETS, setsOf, completesSet } from './relicSets';
 import { guild, BACK_HURT } from './guildView';
 import { worldMap } from './mapView';
 import { BOSS_GLOW } from './questView';
 import { popExamReady, result, type Choice, type Stat, routePath, statList, pauseScreen } from './resultView';
 import { goRoom, openRoom } from './dungeonRoomsView';
+import { delveFx, markDelveSeen } from './delveFx';
 import { stoneRows, dungeonRecord, abyssStoneRows, abyssRecord } from './rosterView';
 import { grantTitles } from './arena';
 import * as AL from './abyssLines';
@@ -64,6 +64,8 @@ export async function floorBattle(d: Delve, resume?: { enemy: string; battle: Ba
     toggle: hasRelic(d, 'toggle'), ally: !!d.next?.pair, review: !!d.next?.review, relics: d.relics, place: `地下${d.floor}階 / ${lastFloor(d)}`,
   });
   persist({ ...countAnswers(save, out.answers), points: save.points + out.points });
+  // 戦いのあとのHPを「見せた値」にする（次の迷宮の画面で、回帰テストスイート・強敵のHP+50・主の賞金などの増えた分を知らせる）
+  markDelveSeen({ ...d, hp: out.state.playerHp });
   const noted = noteAnswers(d, out.answers, out.points);
   // 倒れた・力尽きたときの結果の表（どこまで降りたかを出す）
   const lostStats = (): Stat[] => [['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'], ['獲得した貢献度', `+ ${out.points}`, 'merit'], ['いちばん深く', `地下${d.abyss ? save.tally.abyssBest : save.tally.dungeonBest}階まで突破`]];
@@ -250,7 +252,7 @@ export function abyssCleared(out: Fought, next: Delve, before: typeof save) {
   });
 }
 
-const FULL_SLOTS = '持ち枠が埋まっているので、<br>道具のカードは拾えない';
+const FULL_SLOTS = 'カードの持ち枠が埋まっているので、<br>道具のカードは拾えない';
 /** 階を倒したあとのごほうびのボタン。next は次の階へ進んだあと（倒した階は next.floor - 1） */
 function rewardButtons(next: Delve): Choice[] {
   const label: Record<Reward, string> = {
@@ -261,7 +263,6 @@ function rewardButtons(next: Delve): Choice[] {
   return rewardOptions(save).map(k => [k, label[k], '', () => {
     const got = takeReward(save, next, k);
     persist(got.save);
-    if (k === 'heal') playSe('heal');
     if (got.item) cardPops.push({ got: 'item', id: got.item, title: `「${ITEMS[got.item].name}」を拾った！` });
     delveBetween(got.delve, got.item
       ? dline('rewardItem', DL.REWARD_ITEM)(ITEMS[got.item].name)
@@ -280,6 +281,8 @@ let delveVowPick: VowId[] = [];
  * - 石碑には、ギルド名簿の転生者と自分の踏破の記録を並べる（踏破の価値を見せる。2026-12-08）
  */
 export function dungeonGate(said?: GoddessLine) {
+  // 前の潜りで見せた値は忘れる（新しい潜りの最初の画面で、前の潜りとの差を知らせないように）
+  markDelveSeen(null);
   const open = dungeonVowsOpen(save);
   const vows = open ? VOW_IDS.filter(v => delveVowPick.includes(v)) : [];
   const preps = PREP_IDS.filter(p => prepPick.includes(p));
@@ -347,6 +350,7 @@ export function dungeonGate(said?: GoddessLine) {
  * 主を倒したところで中断した潜りがあれば、続きから潜るか、やめて預かりの賞金を受け取るかを選ぶ（新しく潜るのは、やめてから）
  */
 export function abyssGate(said?: GoddessLine) {
+  markDelveSeen(null);
   // 奈落の背景は、入口に来てから読んでおく（開いていない人には要らない）
   for (const name of [ABYSS_PLACE.bg, ...Object.values(ABYSS_PLACE.at)]) new Image().src = asset(name);
   const paused = save.abyssPause;
@@ -477,7 +481,7 @@ function relicList(d: Delve): string {
   if (!d.relics?.length) return '';
   // 名前は閉じたままでも並べる（開かないと何を持っているか分からなかったため。21回目のプレイテスト）。効き目は開いて読む
   const chips = d.relics.map(r => `<span class="m-relic-chip r-${RELICS[r].rarity}"><img src="${asset(RELICS[r].image)}" alt="">${RELICS[r].name}</span>`).join('');
-  return `<details class="m-relics"><summary><b>遺物 ${d.relics.length}/${RELIC_SLOTS}</b>${chips}<small>効き目</small></summary>${d.relics.map(r =>
+  return `<details class="m-relics${d.relics.length >= 5 ? ' many' : ''}"><summary><b>遺物 ${d.relics.length}/${RELIC_SLOTS}</b>${chips}<small>効き目</small></summary>${d.relics.map(r =>
     `<div class="m-relic"><img src="${asset(RELICS[r].image)}" alt=""><span><b>${RELICS[r].name}${rarityTag(r)}</b><small>${RELICS[r].effect}</small>${curseNote(RELICS[r].curse)}</span></div>`).join('')}${setRows(d.relics)}</details>`;
 }
 
@@ -492,7 +496,7 @@ function delveNotes(d: Delve): string {
     ...(d.next?.stub ? [`スタブ：次に戦う階の敵のHPが${STUB_CUT * 10}割へる`] : []),
     ...(hasRelic(d, 'gate') ? [d.gateUsed ? '品質ゲート：この潜りではもう使った' : '品質ゲート：まだ使える'] : []),
     // 手に入れた直後（まだ増えていない）は「100 → 100」と出て効いていないように見えたので、矢印を出さない（48回目のプレイテスト）
-    ...(d.relics?.includes('hammer') ? [`リファクタリングの槌：最大HP ${d.hammered ? `${hammerFrom(d)} → ` : ''}${delveMaxHp(d)}（${delveMaxHp(d) >= HAMMER_MAX_HP ? 'ここが上限' : `階を突破するたびに+${HAMMER_HP}`}）`] : []),
+    ...(d.relics?.includes('hammer') ? [`リファクタリングの槌：最大HP ${d.hammered ? `${hammerFrom(d)} → ` : ''}${delveMaxHp(d)}（${delveMaxHp(d) >= HAMMER_MAX_HP ? 'ここが上限' : `階を突破するたびに+${setsOf(d.relics).includes('refactor') ? REFACTOR_HAMMER_HP : HAMMER_HP}`}）`] : []),
     ...(vowed.length ? [`誓約 ${vowed.map(v => VOWS[v].short).join('・')}：どの階にも効く。賭け金 ${gold(d.stake ?? 0)} は、踏破すれば倍で返る`] : []),
     ...(d.debt ? [`技術的負債 ${d.debt}：この先の敵のHPが${Math.round(DEBT_HP * d.debt * 100)}%多い。借りた ${gold(d.borrowed ?? 0)} は、帰るときに預かりの賞金から返す`] : []),
   ];
@@ -510,7 +514,7 @@ const repaidNote = (d: Delve): string[] => {
 };
 
 /** 階のあいだ：地上へ帰るか、次の部屋を2つの扉から選ぶ（次が10階なら迷宮の主へ）。応急手当も使える */
-export function delveBetween(d: Delve, line: GoddessLine) {
+export function delveBetween(d: Delve, line: GoddessLine, armed?: number) {
   // 出てすぐは押しを止める。ごほうび・部屋の中（休む・店を出る・イベントの2択）と階のあいだは同じ画面か幕が短く、
   // 二度目の押しが同じ場所の扉に当たり、扉を選ぶ画面を見ないまま部屋へ入った（42・43回目のプレイテスト）
   holdClicks();
@@ -521,7 +525,6 @@ export function delveBetween(d: Delve, line: GoddessLine) {
   // 迷宮の主の手前に着いたときは、休憩所で回復したあとのHPを言う台詞にする（前の階の台詞のままだと、回復前の数字やお金の話になっていた）
   if (lordNext && !d.lordRested) {
     line = d.abyss ? dline('abyssLordFront', AL.LORD_FRONT)(here.hp, here.floor) : dline('lordFront', DL.LORD_FRONT)(here.hp);
-    playSe('heal');
   }
   storeJourney({ kind: 'dungeon', step: 'between', delve: here });
   const max = delveMaxHp(here);
@@ -538,7 +541,10 @@ export function delveBetween(d: Delve, line: GoddessLine) {
   const rule = (r: Room) => (r === 'elite' && here.eliteRule ? `<em class="m-door-rule">${BOSS_RULES[here.eliteRule].tag}</em>` : '');
   // 迷宮だけの道具：使えるときだけボタンを出す（再見積りは扉があるとき・リファクタリング計画は遺物があるとき・スタブは重ねない）
   const usable = (t: ToolId) => (t === 'reestimate' ? !lordNext && doors.length > 0 : t === 'refactor' ? !!here.relics?.length : !here.next?.stub);
-  const tools = (here.tools ?? []).map((t, i) => (usable(t) ? btn(`tool${i}`, `<img src="${asset(DELVE_TOOLS[t].image)}" alt="">${DELVE_TOOLS[t].name}を使う`, 'm-tool-btn m-delve-tool', `title="${DELVE_TOOLS[t].effect}"`) : '')).join('');
+  // 1回目の押しで効き目を出し、もう一度押すと使う（1回押すと確かめなしで使い、効き目も title にしか無かった。53回目のプレイテスト）
+  const armedTool = armed !== undefined ? here.tools?.[armed] : undefined;
+  const tools = (here.tools ?? []).map((t, i) => (usable(t) ? btn(`tool${i}`, `<img src="${asset(DELVE_TOOLS[t].image)}" alt="">${armed === i ? 'もう一度押すと使う' : `${DELVE_TOOLS[t].name}を使う`}`, `m-tool-btn m-delve-tool${armed === i ? ' armed' : ''}`) : '')).join('')
+    + (armedTool ? `<p class="m-delve-tool-note">${DELVE_TOOLS[armedTool].name}：${DELVE_TOOLS[armedTool].effect.replace(/^階のあいだで使う。/, '')}</p>` : '');
   const door = (r: Room, i: number) => `<button class="m-door" data-act="door${i}" data-room="${r}"><img class="m-door-art" src="${asset(doorArt(here, r))}" alt=""><span><b>${ROOMS[r].name}</b>${rule(r)}${fresh.includes(`room:${r}`) ? `<small>${ROOMS[r].note}</small>` : ''}</span></button>`;
   render('delve', `
     ${dimBg(lordNext ? place.at.rest : place.bg)}
@@ -566,8 +572,8 @@ export function delveBetween(d: Delve, line: GoddessLine) {
       persist(useItem(save, 'firstaid'));
       const hp = Math.min(max, here.hp + FIRST_AID_HP);
       // 台詞も、使ったあとの HP を言うものにする（前の台詞のまま「HPは 64」と古い数字を言っていた。48回目のプレイテスト）
+      // 回復の知らせは、描き直した画面で delveFx が出す（HPの行から +30 を浮かせる）
       delveBetween({ ...here, hp }, dline('aidHeal', DL.REWARD_HEALED)(hp));
-      void healPop(here.hp, hp);
     },
     // 中断：続きは地図の入口から。石碑の記録が塗りかわっていたら、ここで知らせ、次の知らせはここからの差で出す
     pause: () => pauseDelve(here),
@@ -576,12 +582,14 @@ export function delveBetween(d: Delve, line: GoddessLine) {
     door0: () => goRoom(openRoom(here, doors[0])),
     door1: () => goRoom(openRoom(here, doors[1])),
     ...Object.fromEntries((here.tools ?? []).map((t, i) => [`tool${i}`, () => {
+      if (armed !== i) return delveBetween(here, line, i);
       if (t === 'refactor') return swapScreen(here, line);
       playSe('buy');
       if (t === 'reestimate') return delveBetween(rerollDoors(here) ?? here, ['扉を見積もり直したよ。こっちの道はどうかな？', 'point']);
       delveBetween(useStub(here) ?? here, ['スタブを置いたよ。次の敵は、本物より手ごたえが軽いはず！', 'sly']);
     }])),
   });
+  delveFx(here);
 }
 
 /**
@@ -606,11 +614,18 @@ function swapScreen(d: Delve, line: GoddessLine) {
  * 持っている遺物から1つ手放す画面（リファクタリング計画・持ち枠がいっぱいのときに取る）。手放すと組がくずれる遺物には、そう出す。
  * 読み込み直したら、前の画面（遺物を選ぶ・行商人・階のあいだ）に戻る（ここでは何も減らさない）
  */
-export function dropScreen(d: Delve, o: { head: string; note: string; back: string; line: GoddessLine; onBack: () => void; onDrop: (r: RelicId) => void }) {
+export function dropScreen(d: Delve, o: { head: string; note: string; back: string; line: GoddessLine; onBack: () => void; onDrop: (r: RelicId) => void; incoming?: RelicId }) {
   holdClicks();
   const relics = d.relics ?? [];
   const sets = setsOf(relics);
-  const breaks = (r: RelicId) => sets.filter(s => RELIC_SETS[s].pair.includes(r)).map(s => `<small class="relic-set-break">手放すと組「${RELIC_SETS[s].name}」がくずれる</small>`).join('');
+  // 取ろうとしている遺物と組になる相方を手放すと、取っても組がそろわない（札は「取ると組がそろう」なのに、何も言われなかった。53回目）
+  const coming = o.incoming ? completesSet(relics, o.incoming) : undefined;
+  const breaks = (r: RelicId) => [
+    ...sets.filter(s => RELIC_SETS[s].pair.includes(r)).map(s => `手放すと組「${RELIC_SETS[s].name}」がくずれる`),
+    ...(coming && RELIC_SETS[coming].pair.includes(r) ? [`手放すと、取っても組「${RELIC_SETS[coming].name}」はそろわない`] : []),
+    // 使い終えた品質ゲートは、もう効かない（手放す画面だけ「もう使った」が出ず、何が死に枠か分からなかった。53回目）
+    ...(r === 'gate' && d.gateUsed ? ['この潜りではもう使った'] : []),
+  ].map(t => `<small class="relic-set-break">${t}</small>`).join('');
   const handlers: Handlers = { back: o.onBack };
   relics.forEach((r, i) => (handlers[`drop${i}`] = () => o.onDrop(r)));
   render('relic', `
@@ -633,6 +648,7 @@ export function makeRoomFor(d: Delve, incoming: RelicId, done: (dropped: Delve) 
     line: ['もう持ちきれないね。どれを置いていく？ 組がくずれないかも見てね。', 'point'],
     onBack: back,
     onDrop: r => done(dropRelic(d, r)),
+    incoming,
   });
 }
 
@@ -701,7 +717,7 @@ export function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward
   handlers.skip = () => {
     if (reward) rewardScreen(eliteSpare(d), dline('relicSkip', DL.RELIC_SKIP));
     else if (then === 'start') void floorBattle(d);
-    else if (swapping) delveBetween(d, ['手放すのはやめたんだね。今の遺物で進もう！', 'smile']);
+    else if (swapping) delveBetween(d, ['今の遺物のまま進むんだね。計画は使っちゃったけど、手持ちも頼りになるよ！', 'smile']);
     else delveBetween(restBeforeLord(d), dline('relicSkip', DL.RELIC_SKIP));
   };
   // 遺物の決まり（この潜りのあいだだけ効く）は、初めて選ぶときだけ言う（選ぶたびに出していた。2026-12-08）
@@ -722,8 +738,9 @@ export function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward
       <h2>${swapping ? `「${RELICS[drop!].name}」のかわりに1つ選ぶ` : '遺物を1つ選ぶ'}</h2>
       ${first ? '<p class="m-note">遺物は、この潜りのあいだだけ効く</p>' : ''}
       ${!swapping && relicsFull(d) ? `<p class="m-note">遺物は${RELIC_SLOTS}つまで。取るなら1つ手放す</p>` : ''}
+      ${swapping ? '<p class="m-note">リファクタリング計画は使い切った。取らなければ、遺物はそのまま</p>' : ''}
       <div class="m-relic-choices">${offers.map((r, i) => `<button class="m-relic-choice r-${RELICS[r].rarity}${RELICS[r].curse ? ' cursed' : ''}" data-act="relic${i}"${i === 0 ? ' data-focus' : ''}><img src="${asset(RELICS[r].image)}" alt=""><b>${RELICS[r].name}${rarityTag(r)}</b><small>${RELICS[r].effect}</small>${curseNote(RELICS[r].curse)}${setNote(held, r)}</button>`).join('')}</div>
-      <div class="m-accept-buttons">${btn('skip', reward ? `取らない（かわりに HP +${ELITE_SPARE_HP}）` : swapping ? '手放さずにやめる' : '取らない', 'big-button sub')}</div>
+      <div class="m-accept-buttons">${btn('skip', reward ? `取らない（かわりに HP +${ELITE_SPARE_HP}）` : swapping ? '取らない（遺物はそのまま）' : '取らない', 'big-button sub')}</div>
       ${relicList(d)}
     </div>`, 'm-tall')}
     ${talk(...chat)}`, handlers);
@@ -742,4 +759,5 @@ export function rewardScreen(d: Delve, line: GoddessLine) {
     line,
     buttons: rewardButtons(d),
   });
+  delveFx(d);
 }

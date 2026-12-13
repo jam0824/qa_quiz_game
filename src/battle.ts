@@ -764,7 +764,8 @@ function relicHeals(state: BattleState, streak: number): { ci: number; incident:
 }
 
 /** この問題で効いているボスのルール（第2形態は問題ごとに替わる） */
-const ruleOf = (state: BattleState) => state.current.rule ?? state.config.rule;
+// 決着の一問にはボスの技を効かせない（まちがえると回復するボスで、言い張りの戻りに回復が重なり、表示と合わなかった。53回目のプレイテスト）
+const ruleOf = (state: BattleState) => (state.current.finisher ? undefined : state.current.rule ?? state.config.rule);
 
 /**
  * 正解したときに与えるダメージ（答えたときと、作戦の印の見込みで同じ式を使う）。
@@ -817,6 +818,16 @@ export function dangerOf(state: BattleState, tactic: Tactic, missSafe = false): 
   if (f.counter > 0 && !finishes && f.counter >= state.playerHp + heal) return 'counter';
   if (!missSafe && f.miss >= state.playerHp) return 'miss';
   return null;
+}
+
+/**
+ * 決着の一問をまちがえたときに受けるダメージと、それで倒れるか（決着の一問でなければ null）。
+ * 作戦を選ばない一問なので、作戦のボタンの「まちがえると倒れる」が出る場所が無く、ラスボスで知らせなしに負けた（53回目のプレイテスト）。問題の札に出す
+ */
+export function finisherMiss(state: BattleState): { damage: number; fatal: boolean } | null {
+  if (!state.current.finisher) return null;
+  const { damage } = holdOn(state, damageOf(state, state.tactic, state.current.intent).miss);
+  return { damage, fatal: damage >= state.playerHp };
 }
 
 /** 戦いの中で HP を回復する（最大 HP は超えない）。最後のルートコーズで応急手当を使ったとき */

@@ -168,6 +168,8 @@
 .mock > .m-sound { top: calc(3% + env(safe-area-inset-top)); right: 2%; z-index: 3; }
 /* どの画面でも右上に出す音のボタン（画面の上、知らせの窓の下）。画面の中に自分の音のボタンがあるタイトルとギルドでは隠す。
    ほかの部品と重なるときだけ、main.ts の placeSoundCorner がその下へずらす */
+/* 音のボタンが自分のHPの行に重なるときは、HPの行の右を空ける（src/main.ts の dodgeHp） */
+#hpBox.m-dodge-sound { padding-right: calc(max(2.2em, 36px) + 8px); }
 .m-sound-corner { position: absolute; top: calc(1.5% + env(safe-area-inset-top)); right: 1.5%; z-index: 45; width: max(2.2em, 36px); height: max(2.2em, 36px); }
 /* 小さい画面でも絵の丸を 36px より小さくしない（317幅で 25px だった。47回目のプレイテスト） */
 .m-sound-corner .m-mark { height: max(1.45em, 22px); }
@@ -176,6 +178,28 @@
 .m-center.m-tall > .window > h2:first-child { padding-inline: 28px; }
 @media (max-aspect-ratio: 1/1) { .m-center.m-tall > .window > h2:first-child { font-size: 1.35em; } }
 .game:has(#screen .m-sound) > .m-sound-corner { display: none; }
+/* ロード画面（読み込み中…）では出さない（まだ何も始まっていないので要らない。2026-12-13、ユーザー） */
+.game:has(#screen[data-screen="boot"]) > .m-sound-corner { display: none; }
+/* 迷宮の画面で、HP・預かりの賞金・次の階の効き目が変わったときの知らせ（src/delveFx.ts） */
+.m-delve-pop { position: absolute; z-index: 60; pointer-events: none; display: flex; align-items: center; gap: .2em; transform: translate(-100%, -50%); font-weight: 900; white-space: nowrap; animation: m-delve-pop 1.6s ease-out forwards; }
+.m-delve-pop small { font-size: .8em; }
+.m-delve-pop.hp { font-size: 1.7em; }
+.m-delve-pop.hp.up { color: #7bea7b; -webkit-text-stroke: 4px #10461f; paint-order: stroke fill; filter: drop-shadow(0 0 .3em rgba(120, 255, 140, .8)); }
+.m-delve-pop.hp.down { color: #ff7a7a; -webkit-text-stroke: 4px #4a0d0d; paint-order: stroke fill; }
+.m-delve-pop.hp .art img { max-height: 1.2em; }
+.m-delve-pop.money { font-size: 1.4em; color: #ffe08a; -webkit-text-stroke: 4px #4a2e00; paint-order: stroke fill; }
+.m-delve-pop.money.down { color: #f0c8a0; }
+.m-delve-pop.next { transform: translate(-50%, -50%); flex-direction: column; font-size: 1.15em; padding: .35em 1em; border-radius: 10px; color: #fff; background: rgba(90, 40, 140, .92); border: 2px solid #d9b8ff; box-shadow: 0 0 1em rgba(170, 110, 255, .7); }
+.m-delve-pop.next small { font-size: .7em; color: #e8d8ff; }
+@keyframes m-delve-pop { 0% { opacity: 0; translate: 0 .6em; scale: .6; } 15% { opacity: 1; translate: 0 0; scale: 1.15; } 30% { scale: 1; } 80% { opacity: 1; translate: 0 -.6em; } 100% { opacity: 0; translate: 0 -1em; } }
+@media (prefers-reduced-motion: reduce) { .m-delve-pop { animation-duration: 2.2s; } }
+/* 変わった行を光らせる（増えたら緑、減ったら赤） */
+.m-stat-flash.up { animation: m-stat-up 1.2s ease-out; }
+.m-stat-flash.down { animation: m-stat-down 1.2s ease-out; }
+@keyframes m-stat-up { 0%, 40% { background: rgba(90, 220, 110, .45); box-shadow: 0 0 .8em rgba(90, 220, 110, .8); } 100% { background: transparent; box-shadow: none; } }
+@keyframes m-stat-down { 0%, 40% { background: rgba(230, 70, 70, .4); } 100% { background: transparent; } }
+/* 昇格の画面：試験の問題が手配書の問題だったときの賞金 */
+.m-rankup-hunt { margin: .3em 0 0; padding: .2em .8em; border-radius: 8px; background: rgba(0, 0, 0, .45); color: #ffe08a; font-weight: 800; font-size: .9em; }
 /* 上の帯（戻るボタン・見出し・数）は、右上の音のボタンのぶんを空ける（縦持ちの地図で「ボス撃破 9 / 9」に重なっていた） */
 .mock .m-topbar { right: calc(1.5% + 2.8em); }
 /* 指で押すときは、押せる範囲を 44px 四方に広げる（絵の丸は小さいまま） */
@@ -446,6 +470,19 @@
    横長の画面は高さが足りないので2列に並べる（右に札が出るときは、札の幅を空けるため1列） */
 .m-dl.m-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2.2em; margin: 0; font-size: 1.05em; }
 .m-result:has(.m-extra) .m-stats { grid-template-columns: minmax(0, 1fr); }
+/* 横長の画面で表と知らせが両方あるときは、表を2列のままにし、知らせは表の下に1行の札で並べる
+   （表を1列・知らせを右に並べていたころは、PC の連戦の結果で、どちらも高さ約130pxの中だけで流れ、HP と賞金が見えなかった。53回目のプレイテスト） */
+@media (min-aspect-ratio: 1/1) {
+  .m-result:has(.m-extra) { grid-template-columns: minmax(0, 1fr); gap: .15em; }
+  .m-result:has(.m-extra) .m-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .m-result:has(.m-extra) .m-stats { font-size: .88em; }
+  .m-result:has(.m-extra) .m-stat { padding-block: .06em; }
+  /* 段は中身の高さのまま（縮めると札が表の下の行に重なった）。それでも入らなければ欄ごと流す */
+  .m-result-wrap .m-result:has(.m-extra) { grid-template-rows: auto auto; overflow: hidden auto; }
+  .m-result .m-extra { display: flex; flex-wrap: wrap; justify-content: center; gap: .2em .5em; overflow: visible; max-height: none; padding-right: 0; }
+  .m-result .m-extra .m-rankup { padding: .05em .6em; line-height: 1.3; font-size: .8em; border-width: 1.5px; }
+  .m-result .m-extra .m-rankup br { display: none; }
+}
 .m-stat { display: flex; align-items: center; justify-content: space-between; gap: 1.2em; padding: .18em 0; border-bottom: 1px dashed rgba(107, 90, 68, .35); animation: m-stat-in .32s calc(200ms + var(--i) * 70ms) ease-out both; }
 .m-stats dt { display: flex; align-items: center; gap: .45em; }
 .m-stats dd { text-align: right; font-variant-numeric: tabular-nums; color: #3a1c08; }
@@ -1586,7 +1623,9 @@ small.relic-set-break, .m-relic-choice small.relic-set-break { display: block; m
 .m-relic-set small { font-size: .78em; color: #2c4a30; line-height: 1.35; }
 /* 迷宮だけの道具と組み替えのボタン（階のあいだ。遺物の一覧の下の段。帰る・中断のボタンの段に混ぜると、横長の画面で段がはみ出して扉の名前にかぶった） */
 .m-delve-tools { display: flex; flex-wrap: wrap; gap: .3em .4em; margin: .25em 0; }
-.m-delve-tools .m-tool-btn { font-size: max(12px, .8em); padding: .2em .7em; min-height: 0; line-height: 1.3; }
+.m-delve-tools .m-tool-btn { font-size: max(12px, .8em); padding: .35em .8em; min-height: 34px; line-height: 1.3; }
+.m-delve-tools .m-tool-btn.armed { outline: 3px solid #ffcf6b; outline-offset: 1px; }
+.m-delve-tool-note { flex-basis: 100%; margin: 0; font-size: max(12px, .8em); font-weight: 800; color: #3b2a12; }
 .m-delve-tool { display: inline-flex; align-items: center; gap: .3em; }
 .m-delve-tool img { width: 1.4em; height: 1.4em; }
 /* 行商人の店：品を1行ずつ（絵・名前と効き目・値段のボタン） */
@@ -1622,10 +1661,16 @@ small.relic-set-break, .m-relic-choice small.relic-set-break { display: block; m
 /* 横に広い画面では、左に今の様子（道のり・HP・遺物・効き目）、右に扉のカードを並べる（縦に積むと、カードの絵を大きくできない） */
 @media (min-aspect-ratio: 1/1) {
   /* 注意書きと「地上へ帰る」は左の列の下へ（扉の下に置くと、窓が縦に長くなって見えなかった） */
-  .m-delve-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-areas: "info pick" "act pick"; grid-template-rows: auto 1fr; gap: 0 1em; align-items: start; }
+  /* 帰る・中断のボタンは、右の列の扉の下に置く（左の列に置いていたころは、遺物が7〜8こになると左の列が伸びて、
+     ボタンが窓をスクロールしないと見えなかった。53回目のプレイテスト。その前は扉の絵が大きく、扉の下だと窓が縦に長くなっていた） */
+  .m-delve-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); grid-template-areas: "info pick" "act act"; grid-template-rows: auto auto; gap: 0 1em; align-items: start; }
+  /* 遺物が5つ以上なら、閉じているあいだは絵だけ並べる（名前は開くと読める。縦持ちと同じ） */
+  .m-relics.many:not([open]) .m-relic-chip { gap: 0; padding: 1px; font-size: 0; }
+  .m-relics.many:not([open]) .m-relic-chip img { width: 22px; height: 22px; }
   .m-delve-info { grid-area: info; }
   .m-delve-pick { grid-area: pick; }
-  .m-delve-act { grid-area: act; align-self: end; }
+  .m-delve-act { grid-area: act; align-self: end; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .2em 1em; margin-top: .3em; }
+  .m-delve-act .m-delve-note { flex: 1 1 18em; }
   .m-delve-act .m-delve-note { margin: .2em 0 .4em; font-size: .78em; }
   .m-delve-act .m-accept-buttons { flex-wrap: nowrap; gap: .5em; margin-top: 0; }
   .m-delve-act .m-accept-buttons > * { font-size: .85em; white-space: nowrap; }
@@ -1635,7 +1680,7 @@ small.relic-set-break, .m-relic-choice small.relic-set-break { display: block; m
   .m-delve-info .m-stats { grid-template-columns: minmax(0, 1fr); }
   .m-delve-pick .m-door-head { margin-top: 0; }
   /* カードの絵は、窓が画面に収まる高さまで（下の「地上へ帰る」がスクロールしないと見えなかった） */
-  .m-delve-pick .m-door-art { aspect-ratio: auto; height: min(30vh, 15em); object-position: center 45%; }
+  .m-delve-pick .m-door-art { aspect-ratio: auto; height: min(26vh, 13em); object-position: center 45%; }
   .m-delve-pick .m-door small { font-size: .72em; }
 }
 /* 縦持ちの階のあいだ：扉のカード（絵・名前）と、中断・地上へ帰る・応急手当のボタンまでを、スクロールせずに一度に見せる。
