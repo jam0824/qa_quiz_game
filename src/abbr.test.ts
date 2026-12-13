@@ -178,7 +178,7 @@ describe('問題に出てくる略語', () => {
     'ON', 'OFF', 'AND', 'OR', 'IF', 'ELSE', 'WHILE', 'FOR', 'IN', 'OUT', 'NEXT', 'MUST', 'SHOULD', 'CASE', 'ToDo',
     'ISO', 'IEC', 'IEEE', 'ISO/IEC', 'ISO/IEC/IEEE', 'ISTQB', 'JSTQB', 'TC-12', 'MCD-3', 'SOVD', 'SPICE',
     // 通信のプロトコルの名前（性能テストで、使うプロトコルを並べる問題）
-    'REST', 'RESTful', 'SOAP', 'SMTP', 'IMAP', 'FTP', 'LDAP', 'ODBC', 'JDBC', 'ICA', 'OSI',
+    'REST', 'RESTful', 'SOAP', 'SMTP', 'IMAP', 'FTP', 'LDAP', 'ODBC', 'JDBC', 'ICA', 'OSI', 'WebSocket',
     'IDEAL', 'INVEST', 'SMART', 'FIRST', 'SOLID', 'SFiDPOT', 'SLICED', 'UP', 'FUN',
     'CreateUser', 'InsertUserRecord', 'PostUserRequest', 'SubmitUserForm',
   ]);
