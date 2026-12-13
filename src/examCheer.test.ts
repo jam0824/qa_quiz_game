@@ -58,12 +58,12 @@ describe('昇格試験で、答えたあとにミーナが言う場面', () => {
 });
 
 describe('ミーナの台詞', () => {
-  it('場面ごとに、かぶりにくいだけの数がある', () => {
+  it('場面ごとに、かぶりにくいだけの数がある（2026-12-13 に Codex の案で増やした）', () => {
     const min: Record<(typeof EXAM_SCENES)[number], number> = {
-      pass: 10, fail: 8, reach: 8, brink: 8, brinkSave: 8, streak: 8, recover: 8, correct: 12, miss: 12, timeout: 6,
+      pass: 20, fail: 16, reach: 17, brink: 17, brinkSave: 17, streak: 17, recover: 17, correct: 23, miss: 24, timeout: 14,
     };
     for (const s of EXAM_SCENES) expect(EL.EXAM_CHEER[s].length, s).toBeGreaterThanOrEqual(min[s]);
-    expect(EL.EXAM_START.length).toBeGreaterThanOrEqual(8);
+    expect(EL.EXAM_START.length).toBeGreaterThanOrEqual(16);
   });
 
   it('戦場の吹き出しに収まるよう、32字まで（{n} は2字、{exam} は9字と数える）', () => {
