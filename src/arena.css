@@ -129,6 +129,12 @@
 .a-seat-row.n4 .a-seat-name { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .a-seat-pts { font-family: var(--font-display); font-size: .95em; font-weight: 900; color: #fff3a8; font-variant-numeric: tabular-nums; }
 .a-seat-rank { position: absolute; left: .15em; top: .05em; font-size: .75em; font-weight: 900; color: #fff; text-shadow: 0 1px 0 #000; }
+/* 1〜4位は書き文字の数字の絵を、席の左上の角に少しはみ出して大きく出す（決勝の圏内・表彰台が一目で分かるように。2026-12-13、ユーザー） */
+.a-seat-rank.pic { left: -.5em; top: -.6em; z-index: 2; width: 2.7em; height: 2.7em; font-size: 1em; text-shadow: none; pointer-events: none; }
+.a-seat-rank.pic img { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 .08em .1em rgba(0, 0, 0, .6)); }
+.a-seat-rank.up img { animation: a-rank-up .45s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes a-rank-up { 0% { transform: scale(.4); } 60% { transform: scale(1.3); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .a-seat-rank.up img { animation: none; } }
 /* 答えたら光る（正誤はまだ見せない） */
 .a-seat-light { position: absolute; inset: -2px; border-radius: .6em; pointer-events: none; opacity: 0; box-shadow: 0 0 0 2px #fff3a8, 0 0 1em rgba(255, 240, 160, .9); }
 .a-seat.answered .a-seat-light { opacity: 1; animation: a-light .3s ease-out; }
@@ -340,7 +346,9 @@
   .a-seat.ok .a-seat-mark, .a-seat.ng .a-seat-mark { animation-name: a-mark-face; }
   /* 「回答！」の札は、顔の上（席の左上）に寄せる。席のまん中に出していたので、点の下半分と顔を隠し、答えながら順位を追えなかった（29・30回目） */
   .a-seat.answered:not(.ok):not(.ng)::before { content: '回答'; left: .1em; top: .15em; transform: none; padding: 0 .25em; font-size: 11px; }
-  .a-seat-rank { display: none; }
+  /* 縦持ちは席が小さいので、5位から下の数字は出さず、1〜4位の絵だけを席の左上の角（顔の左上）に小さく出す（右上だと点の数字にかかった） */
+  .a-seat-rank:not(.pic) { display: none; }
+  .a-seat-rank.pic { left: -.35em; top: -.45em; width: 1.3em; height: 1.3em; }
   /* 「第N問 / 8」の札は、席の段のすぐ下の左に置き、戦場はそこまで縮めない（--arena-floor は src/arenaView.ts の seatsOverlay が測る）。
      答えの欄の高い問題（2つ選ぶ・5組の組み合わせ）で戦場が 49〜70px まで縮み、札が時計の輪を覆って残り秒数が読めず、
      2段目の席（決勝では自分の席）が問題の窓の下に消えた。少し縮んだだけでも、2段目の席が左下の札に重なった（41回目のプレイテスト）。

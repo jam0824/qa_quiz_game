@@ -42,7 +42,7 @@ const SHARE_FRAME = 'arena/share_frame.webp';
 /** 先に読んでおく絵（闘技場に入ったときに読む） */
 export const ARENA_IMAGES = [
   ...Object.values(ANNOUNCER_STANDS), ...Object.values(ANNOUNCER_FACES), ...Object.values(PLATES), ...Object.values(WORDS),
-  ...LEAGUE_IDS.map(l => `arena/${LEAGUES[l].emblem}`), PLAYER_SEAT, SHARE_FRAME,
+  ...LEAGUE_IDS.map(l => `arena/${LEAGUES[l].emblem}`), PLAYER_SEAT, SHARE_FRAME, 'arena/rank_1.webp', 'arena/rank_2.webp', 'arena/rank_3.webp', 'arena/rank_4.webp',
   bgFile('prelim', false), bgFile('prelim', true), bgFile('final', false), bgFile('final', true),
 ];
 let preloaded = false;
@@ -376,11 +376,31 @@ function updateSeats(s: Seats, t: Tournament, kind: 'prelim' | 'final', upTo: nu
     const seat = s.el.querySelector<HTMLElement>(`[data-seat="${r.id}"]`);
     if (!seat) return;
     seat.querySelector('.a-seat-pts')!.textContent = String(r.points);
-    seat.querySelector('.a-seat-rank')!.textContent = upTo ? `${i + 1}` : '';
+    setRank(seat.querySelector<HTMLElement>('.a-seat-rank')!, upTo ? i + 1 : 0);
     seat.classList.toggle('lead', upTo > 0 && i === 0 && r.points > 0);
     seat.classList.toggle('cut', kind === 'prelim' && upTo > 0 && i >= FINALISTS);
   });
   return rows;
+}
+
+/** 1〜4位の順位の数字の絵（金・銀・銅・決勝の圏内の青緑）。5位から下は小さな字のまま */
+const RANK_ART: Record<number, string> = { 1: 'arena/rank_1.webp', 2: 'arena/rank_2.webp', 3: 'arena/rank_3.webp', 4: 'arena/rank_4.webp' };
+/**
+ * 席の順位を出す。1〜4位は書き文字の数字の絵にし、順位が上がったら弾ませる
+ * （白い小さな数字だけだと、予選で決勝の圏内（4位以内）にいるか、決勝で表彰台かが一目で分からなかった。2026-12-13、ユーザー）
+ */
+function setRank(el: HTMLElement, rank: number) {
+  const before = Number(el.dataset.rank ?? 0);
+  el.dataset.rank = String(rank);
+  const art = RANK_ART[rank];
+  el.classList.toggle('pic', !!art);
+  if (art) el.innerHTML = `<img src="${asset(art)}" alt="${rank}位">`;
+  else el.textContent = rank ? String(rank) : '';
+  if (FX && art && before && rank < before) {
+    el.classList.remove('up');
+    void el.offsetWidth;
+    el.classList.add('up');
+  }
 }
 
 function callout(s: Seats, [text, mood]: Line) {
