@@ -3,7 +3,7 @@ import { DEFAULT_CONFIG } from './battle';
 import { asset, esc } from './html';
 import { enemyArt } from './enemyArt';
 import { playSe } from './audio';
-import { REGIONS, battleConfigFor, type Quest, type Region } from './content';
+import { REGIONS, battleConfigFor, difficultyStars, type Quest, type Region } from './content';
 import { FL_QUESTIONS } from './questions-fl';
 import { newSave, startRun, loadSave } from './progress';
 import { loadJourney, clearJourney } from './journey';
@@ -215,7 +215,7 @@ function accept(r: Region, q: Quest) {
         <img class="m-accept-enemy" src="${asset(enemyArt(q.id))}" alt="">
         <div>
           <h2>${q.name}</h2>
-          <dl class="m-dl"><dt>ジャンル</dt><dd>${r.label}（${r.src}）</dd><dt>難しさ</dt><dd class="m-stars">${stars(q.stars)}</dd><dt>報酬</dt><dd>正解1問につき貢献度 ${c.pointsPerCorrect}、討伐で +${c.clearBonus}</dd></dl>
+          <dl class="m-dl"><dt>ジャンル</dt><dd>${r.label}（${r.src}）</dd><dt>難しさ</dt><dd class="m-stars">${stars(difficultyStars(r.level, r.quests.indexOf(q), r.quests.length + 1))}</dd><dt>報酬</dt><dd>正解1問につき貢献度 ${c.pointsPerCorrect}、討伐で +${c.clearBonus}</dd></dl>
           <p class="m-note">${q.note}</p>
         </div>
       </div>

@@ -218,6 +218,22 @@ const ATTACK: Record<Region['level'], { quest: number; boss: number }> = {
   上級: { quest: 18, boss: 25 },
 };
 
+/**
+ * 敵の★（画面に「難しさ」として出し、出す問題の難しさを決める）。地域の級と何体目か（stage は0から、stages はボスを含む数）で決める。
+ * 上の級の地域ほど★が多い（2026-12-13、ideas.md の B6。前はどの地域も ★1・2・2・3、ボス★4 で、級によらなかった）。
+ * 敵のHP・勝ったときのボーナス・賞金は、クエストの stars（強さ）のまま
+ */
+const DIFFICULTY_STARS: Record<Region['level'], readonly number[]> = {
+  入門: [1, 1, 2, 2, 3],
+  中級: [2, 2, 3, 3, 4],
+  上級: [3, 3, 4, 4, 4],
+  用語: [2, 2, 3, 3, 4],
+};
+export function difficultyStars(level: Region['level'], stage: number, stages: number): number {
+  const row = DIFFICULTY_STARS[level];
+  return stage >= stages - 1 ? row[row.length - 1] : row[Math.min(stage, row.length - 2)];
+}
+
 /** クエストは★が多いほど敵のHPが多い。ボスはさらに硬く、攻撃も痛い。勝ったときのボーナスも上がる */
 export function battleConfigFor(kind: 'quest' | 'boss' | 'final', stars: number = 1, level: Region['level'] = '入門'): BattleConfig {
   // どの敵も次の行動を予告する。ボスのルールは、戦うときにボスのデータから足す

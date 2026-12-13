@@ -2,7 +2,7 @@
 import { BOSS_RULES, VOW_IDS, isExhausted, bitingVows, type VowId } from './battle';
 import { asset, esc } from './html';
 import { enemyArt } from './enemyArt';
-import { FINAL_BOSS, FINAL_PHASE2, FINAL_BG, battleConfigFor, regionOf, type Region } from './content';
+import { FINAL_BOSS, FINAL_PHASE2, FINAL_BG, battleConfigFor, regionOf, difficultyStars, type Region } from './content';
 import { finalOrder, questPool, questionsFor, shelfMastery } from './pool';
 import { runQuestions } from './forms';
 import type { ShelfId } from './questions';
@@ -93,12 +93,12 @@ export function route(r: Region, talkAt = 0) {
         <div class="m-row${isCleared(save, q.id) ? ' done' : ''}">
           <span class="m-row-mark">${isCleared(save, q.id) ? '✔' : i + 1}</span>
           <span class="m-row-name">${q.name}${isCleared(save, q.id) && !save.huntCards.includes(q.id) ? '<small class="m-nocard">カード未入手</small>' : ''}</span>
-          <span class="m-stars">${stars(q.stars)}</span>
+          <span class="m-stars">${stars(difficultyStars(r.level, i, r.quests.length + 1))}</span>
         </div>`).join('')}
       <div class="m-row boss open${beaten ? ' done' : ''}">
         <span class="m-row-mark">${beaten ? '✔' : mark('crown', 'ボス')}</span>
         <span class="m-row-name">${r.boss.name}${beaten ? '<small>撃破ずみ</small>' : ''}</span>
-        <span class="m-stars">${stars(4)}</span>
+        <span class="m-stars">${stars(difficultyStars(r.level, r.quests.length, r.quests.length + 1))}</span>
       </div>
       ${vowPanel}
       ${handStrip()}

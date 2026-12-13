@@ -108,6 +108,9 @@ export function freshOrder<T extends { id: string }>(questions: readonly T[], se
  */
 export const spreadGenres = <T extends { genre: string }>(order: readonly T[]): T[] => takeBalanced(order, order.length, new Map());
 
+/** 出典のシラバス（出典の頭の「…（CTAL-TA）v4.0」の部分） */
+export const syllabusOf = (q: { source: string }) => q.source.match(/^.*?）\S*/)?.[0] ?? q.source;
+
 /** 最後のルートコーズで出す順：用語を除く全部の問題を、まだ答えていない・まちがえた問題を先に、分野をかわるがわる */
 export const finalOrder = (seen: Seen, rng: () => number = Math.random) =>
   spreadGenres(freshOrder(ALL_QUESTIONS.filter(q => q.genre !== 'terms'), seen, rng));
@@ -128,16 +131,14 @@ export function askedLast<T extends { id: string }>(order: readonly T[], asked: 
 }
 
 /**
- * 連戦で、敵が進むほど難しい問題を出す。stage は何体目か（0から）、stages は連戦の敵の数（ルートコーズを含む）。
- * - 1体目：「難しい」問題を後ろへ回す（入りやすくする）
- * - 最後の2体（4体目とルートコーズ）：「ふつう」「難しい」の問題を、どこまで出しても TOUGH_SHARE の割合以上になるよう混ぜる
- * - そのほか：並びを変えない
+ * 敵の★（難しさ。content.ts の difficultyStars）に合わせて問題を混ぜる。
+ * - ★1：「難しい」問題を後ろへ回す（入りやすくする）
+ * - ★2〜4：「ふつう」「難しい」の問題を、どこまで出しても TOUGH_SHARE の割合以上になるよう混ぜる
  * 同じ難しさどうしの順（まだ答えていない問題が先、など）は変えない
  */
-export function stageOrder<T extends { id: string }>(order: readonly T[], stage: number, stages: number): T[] {
-  if (stage === 0) return [...order.filter(q => difficulty(q.id) !== 'hard'), ...order.filter(q => difficulty(q.id) === 'hard')];
-  const share = TOUGH_SHARE[stages - 1 - stage];
-  if (!share) return order.slice();
+export function starOrder<T extends { id: string }>(order: readonly T[], stars: number): T[] {
+  if (stars <= 1) return [...order.filter(q => difficulty(q.id) !== 'hard'), ...order.filter(q => difficulty(q.id) === 'hard')];
+  const share = TOUGH_SHARE[Math.min(stars, 4)];
   const tough = order.filter(q => difficulty(q.id) !== 'easy');
   const easy = order.filter(q => difficulty(q.id) === 'easy');
   const out: T[] = [];
@@ -151,14 +152,14 @@ export function stageOrder<T extends { id: string }>(order: readonly T[], stage:
   return out;
 }
 
-/** 最後から何体目か（0がルートコーズ）ごとの、「ふつう」「難しい」の問題の割合の下限。何もしなければ8割近くが「易しい」になる（仮の値） */
-const TOUGH_SHARE: readonly number[] = [1 / 2, 1 / 3];
+/** ★ごとの「ふつう」「難しい」の問題の割合の下限。何もしなければ8割近くが「易しい」になる（仮の値。2026-12-13、ideas.md の B6） */
+const TOUGH_SHARE: Record<number, number> = { 2: 1 / 4, 3: 1 / 3, 4: 1 / 2 };
 
 /**
  * order から n 問を取る。分野ごとの並びは変えず、毎回、これまでに選んだ数（counts。取った分を足す）がいちばん少ない分野から取る。
  * 同じ数なら、order で先に出てくる分野から
  */
-function takeBalanced<T extends { genre: string }>(order: readonly T[], n: number, counts: Map<string, number>, used?: Set<string>, key?: (q: T) => string): T[] {
+function takeBalanced<T extends { genre: string }>(order: readonly T[], n: number, counts: Map<string, number>, used?: Set<string>, key?: (q: T) => string, syl?: { of: (q: T) => string; counts: Map<string, number>; tier: (q: T) => number }): T[] {
   const byGenre = new Map<string, T[]>();
   for (const q of order) {
     const lane = byGenre.get(q.genre);
@@ -167,8 +168,17 @@ function takeBalanced<T extends { genre: string }>(order: readonly T[], n: numbe
   }
   const lanes = [...byGenre.values()];
   const out: T[] = [];
-  // used と key を渡すと、まだ使っていない節（key）の問題を先に取る。どの分野にも無くなったら、同じ節からも取る
-  const pickable = (lane: T[], strict: boolean) => (strict && used && key ? lane.findIndex(q => !used.has(key(q))) : lane.length ? 0 : -1);
+  // used と key を渡すと、まだ使っていない節（key）の問題を先に取る。どの分野にも無くなったら、同じ節からも取る。
+  // syl を渡すと、取れる問題のうち、これまでに選んだ数がいちばん少ないシラバスの問題を取る（分野の中で1つのシラバスに偏らないように）。
+  // 選び分けるのは先頭と同じ区分（まだ答えていない・まちがえた・正解した）の問題どうしだけで、まだ答えていない問題を先に選ぶ順は崩さない
+  const pickable = (lane: T[], strict: boolean) => {
+    const ok = lane.map((q, i) => (!strict || !used || !key || !used.has(key(q)) ? i : -1)).filter(i => i >= 0);
+    if (!ok.length) return -1;
+    if (!syl) return ok[0];
+    const c = (i: number) => syl.counts.get(syl.of(lane[i])) ?? 0;
+    const same = ok.filter(i => syl.tier(lane[i]) === syl.tier(lane[ok[0]]));
+    return same.reduce((best, i) => (c(i) < c(best) ? i : best), same[0]);
+  };
   while (out.length < n) {
     let best: T[] | undefined;
     let at = -1;
@@ -185,6 +195,7 @@ function takeBalanced<T extends { genre: string }>(order: readonly T[], n: numbe
     if (!best) break;
     const [q] = best.splice(at, 1);
     counts.set(q.genre, (counts.get(q.genre) ?? 0) + 1);
+    if (syl) syl.counts.set(syl.of(q), (syl.counts.get(syl.of(q)) ?? 0) + 1);
     if (used && key) used.add(key(q));
     out.push(q);
   }
@@ -211,7 +222,7 @@ const sectionOf = (q: QuizQuestion) => q.source.replace(/（p\.[^）]*）$/, '')
  * いくつかのジャンルから、重ならないように count 問を選ぶ（昇格試験で使う）。まだ答えていない問題を先に選ぶ。
  * mix を渡すと、先に「難しい」「ふつう」の問題をその数だけ選ぶ。「難しい」が足りなければ、足りない分も「ふつう」から選ぶ。
  * allow を渡すと、それが true の問題だけから選ぶ（まだ出せない答え方の問題を除くため）。
- * 同じ節の問題は1問まで（足りないときだけ、同じ節からも取る）。並びは、難しさを決めた枠の問題を先に、難しさを問わない残りを後ろに置く
+ * 同じ節の問題は1問まで（足りないときだけ、同じ節からも取る）。分野の中では、選んだ数の少ないシラバスから取る（D の試験で7問中6問が CT-MBT だった。ideas.md の B6）。並びは、難しさを決めた枠の問題を先に、難しさを問わない残りを後ろに置く
  * （試験は合格・不合格が決まったところで終わるので、後ろの問題は出ないことが多い。36回目のプレイテストで、A の試験の最初の2問が入門の定義で、
  * B の試験に同じ節が2問出ていた）
  */
@@ -227,11 +238,12 @@ export function pickQuestions(genres: GenreId[], count: number, rng: () => numbe
   const normalGenres = new Set(of('normal').map(q => q.genre));
   const BIAS = 0.5;
   for (const g of normalGenres) counts.set(g, (counts.get(g) ?? 0) + BIAS);
-  const hard = takeBalanced(of('hard'), Math.min(mix.hard, count), counts, used, sectionOf);
+  const syl = { of: syllabusOf, counts: new Map<string, number>(), tier: (q: QuizQuestion) => (seen[q.id] ? (seen[q.id].ok ? 2 : 1) : 0) };
+  const hard = takeBalanced(of('hard'), Math.min(mix.hard, count), counts, used, sectionOf, syl);
   for (const g of normalGenres) counts.set(g, counts.get(g)! - BIAS);
-  const normal = takeBalanced(of('normal'), Math.min(mix.normal + mix.hard - hard.length, count - hard.length), counts, used, sectionOf);
+  const normal = takeBalanced(of('normal'), Math.min(mix.normal + mix.hard - hard.length, count - hard.length), counts, used, sectionOf, syl);
   const taken = new Set([...hard, ...normal]);
-  const rest = takeBalanced(order.filter(q => !taken.has(q)), count - taken.size, counts, used, sectionOf);
+  const rest = takeBalanced(order.filter(q => !taken.has(q)), count - taken.size, counts, used, sectionOf, syl);
   // 枠の中の順番は混ぜる（まちがえた問題がいつも後ろに固まらないように）
   return [...shuffle([...hard, ...normal], rng), ...shuffle(rest, rng)];
 }

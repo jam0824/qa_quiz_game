@@ -139,6 +139,19 @@ describe('統合テスト：地域の連戦に出す問題', () => {
     expect(questions[0].id).not.toBe(smallMatch[0]);
   });
 
+  it('上級の地域は1体目から★3で、どこまで出しても3問に1問以上が「ふつう」か「難しい」問題', () => {
+    const mgmt = questionsFor('mgmt');
+    const { questions } = runQuestions(newSave('a'), 'mgmt', mgmt, [], 0, stages, ['x']);
+    for (let n = 1; n <= 20; n++) expect(questions.slice(0, n).filter(x => difficulty(x.id) !== 'easy').length, `${n}問目まで`).toBeGreaterThanOrEqual(Math.ceil(n / 3));
+  });
+
+  it('入門の草原の1体目は★1で、「難しい」問題を先に出さない', () => {
+    const { questions } = runQuestions(beaten('basic'), 'basic', basic, [], 0, stages, ['x']);
+    const firstHard = questions.findIndex(x => difficulty(x.id) === 'hard');
+    expect(questions.slice(0, firstHard).some(x => difficulty(x.id) === 'hard')).toBe(false);
+    expect(firstHard).toBeGreaterThan(questions.filter(x => difficulty(x.id) !== 'hard').length - 1);
+  });
+
   describe('自分の手配書を連戦に混ぜる', () => {
     const D = 20000;
     // 正解したことのある問題は山の後ろに回るので、混ぜたかどうかが前に来たかで分かる

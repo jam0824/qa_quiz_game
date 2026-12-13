@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { ALL_QUESTIONS, questionsFor, pickQuestions, examLevelOk, advancedSource, freshOrder, questFirst, mastery, shelfMastery, askedLast, stageOrder, questPool, isRevenge, recentAnswered, spreadGenres, finalOrder } from './pool';
-import { REGIONS, FINAL_BOSS, FINAL_PHASE2, battleConfigFor } from './content';
+import { ALL_QUESTIONS, questionsFor, pickQuestions, examLevelOk, advancedSource, freshOrder, questFirst, mastery, shelfMastery, askedLast, starOrder, syllabusOf, questPool, isRevenge, recentAnswered, spreadGenres, finalOrder } from './pool';
+import { REGIONS, FINAL_BOSS, FINAL_PHASE2, battleConfigFor, difficultyStars } from './content';
 import { difficulty } from './difficulty';
 
 describe('ジャンルごとの問題の山', () => {
@@ -130,36 +130,27 @@ describe('同じ問題ばかり出ないようにする', () => {
   });
 });
 
-describe('連戦の中で、敵が進むほど難しい問題を出す', () => {
+describe('敵の★（難しさ）に合わせて問題を混ぜる', () => {
   const qs = questionsFor('mgmt');
   const tough = (q: { id: string }) => difficulty(q.id) !== 'easy';
   const ids = (a: { id: string }[]) => a.map(q => q.id);
-  const STAGES = 5; // 4体＋ルートコーズ
+  const atLeast = (out: { id: string }[], share: number) => {
+    for (let n = 1; n <= 30; n++) expect(out.slice(0, n).filter(tough).length, `${n}問目まで`).toBeGreaterThanOrEqual(Math.ceil(n * share));
+  };
 
-  it('1体目は「難しい」問題を後ろへ回す。ほかの並びは変えない', () => {
-    const out = stageOrder(qs, 0, STAGES);
+  it('★1は「難しい」問題を後ろへ回す。ほかの並びは変えない', () => {
+    const out = starOrder(qs, 1);
     const hard = qs.filter(q => difficulty(q.id) === 'hard');
     expect(hard.length).toBeGreaterThan(0);
     expect(ids(out)).toEqual([...ids(qs.filter(q => difficulty(q.id) !== 'hard')), ...ids(hard)]);
   });
 
-  it('2体目・3体目は並びを変えない', () => {
-    expect(ids(stageOrder(qs, 1, STAGES))).toEqual(ids(qs));
-    expect(ids(stageOrder(qs, 2, STAGES))).toEqual(ids(qs));
-  });
-
-  it('4体目は、どこまで出しても3問に1問以上が「ふつう」か「難しい」問題', () => {
-    const out = stageOrder(qs, 3, STAGES);
-    for (let n = 1; n <= 30; n++) expect(out.slice(0, n).filter(tough).length, `${n}問目まで`).toBeGreaterThanOrEqual(Math.ceil(n / 3));
-  });
-
-  it('ルートコーズは、どこまで出しても2問に1問以上が「ふつう」か「難しい」問題', () => {
-    const out = stageOrder(qs, 4, STAGES);
-    for (let n = 1; n <= 30; n++) expect(out.slice(0, n).filter(tough).length, `${n}問目まで`).toBeGreaterThanOrEqual(Math.ceil(n / 2));
-  });
+  it('★2は、どこまで出しても4問に1問以上が「ふつう」か「難しい」問題', () => atLeast(starOrder(qs, 2), 1 / 4));
+  it('★3は、どこまで出しても3問に1問以上が「ふつう」か「難しい」問題', () => atLeast(starOrder(qs, 3), 1 / 3));
+  it('★4は、どこまで出しても2問に1問以上が「ふつう」か「難しい」問題', () => atLeast(starOrder(qs, 4), 1 / 2));
 
   it('並べ直しても、問題は増えも減りもせず、同じ難しさどうしの順は変えない', () => {
-    const out = stageOrder(qs, 4, STAGES);
+    const out = starOrder(qs, 4);
     expect(ids(out).slice().sort()).toEqual(ids(qs).slice().sort());
     expect(ids(out.filter(tough))).toEqual(ids(qs.filter(tough)));
     expect(ids(out.filter(q => !tough(q)))).toEqual(ids(qs.filter(q => !tough(q))));
@@ -167,9 +158,27 @@ describe('連戦の中で、敵が進むほど難しい問題を出す', () => {
 
   it('「ふつう」「難しい」が足りなくなったら、残りは「易しい」問題を出す', () => {
     const few = [...qs.filter(tough).slice(0, 2), ...qs.filter(q => !tough(q)).slice(0, 6)];
-    const out = stageOrder(few, 4, STAGES);
+    const out = starOrder(few, 4);
     expect(out).toHaveLength(8);
     expect(out.slice(4).every(q => !tough(q))).toBe(true);
+  });
+});
+
+describe('敵の★（難しさ）は、地域の級と何体目かで決まる', () => {
+  it('入門は ★1・1・2・2、ボス★3', () => {
+    expect([0, 1, 2, 3, 4].map(i => difficultyStars('入門', i, 5))).toEqual([1, 1, 2, 2, 3]);
+  });
+  it('中級は ★2・2・3・3、ボス★4', () => {
+    expect([0, 1, 2, 3, 4].map(i => difficultyStars('中級', i, 5))).toEqual([2, 2, 3, 3, 4]);
+  });
+  it('上級は ★3・3・4・4、ボス★4', () => {
+    expect([0, 1, 2, 3, 4].map(i => difficultyStars('上級', i, 5))).toEqual([3, 3, 4, 4, 4]);
+  });
+  it('上の級の地域ほど、同じ何体目でも★が多いか同じ', () => {
+    for (let i = 0; i < 5; i++) {
+      expect(difficultyStars('中級', i, 5)).toBeGreaterThanOrEqual(difficultyStars('入門', i, 5));
+      expect(difficultyStars('上級', i, 5)).toBeGreaterThanOrEqual(difficultyStars('中級', i, 5));
+    }
   });
 });
 
@@ -458,5 +467,21 @@ describe('見直し（最近答えた問題）', () => {
 describe('世界地図の札の位置', () => {
   it('地域の札は地図の高さの 70% より上に置く（スマホの左右の矢印を、その下の帯に出しているので）', () => {
     for (const r of REGIONS) expect(r.y, r.genre).toBeLessThanOrEqual(70);
+  });
+});
+
+describe('昇格試験で、分野の中の1つのシラバスに偏らない', () => {
+  const design = questionsFor('design');
+  const syls = [...new Set(design.map(syllabusOf))];
+
+  it('分析・設計の地域には、シラバスが2つある（CTAL-TA と CT-MBT）', () => {
+    expect(syls).toHaveLength(2);
+  });
+
+  it('昇格試験で分析・設計から7問選ぶと、どちらのシラバスも3問以上（7問中6問が CT-MBT にならない）', () => {
+    for (let i = 0; i < 20; i++) {
+      const picked = pickQuestions(['design'], 7, () => i / 20, {}, { hard: 1, normal: 2 });
+      for (const sy of syls) expect(picked.filter(q => syllabusOf(q) === sy).length, `${i}回目 ${sy}`).toBeGreaterThanOrEqual(3);
+    }
   });
 });

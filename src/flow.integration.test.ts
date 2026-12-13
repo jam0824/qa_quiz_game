@@ -1,8 +1,8 @@
 // 統合テスト：地域の開き方・特別依頼・地下迷宮・カードが、記録を通してつながっているか
 import { describe, it, expect } from 'vitest';
 import { newSave, bankRun, startRun, winStage, defeatEnemy, runCleared, applyExam, recordAnswers, MAX_HP, EXAM_POINTS, type Save, type Run } from './progress';
-import { questFirst, questionsFor, askedLast, stageOrder } from './pool';
-import { REGIONS, battleConfigFor } from './content';
+import { questFirst, questionsFor, askedLast, starOrder } from './pool';
+import { REGIONS, battleConfigFor, difficultyStars } from './content';
 import { createBattle, answerQuestion, proceed, isExhausted, snapshotBattle, restoreBattle, type BattleState, type Response } from './battle';
 import { storeJourney, loadJourney, clearJourney, type Journey } from './journey';
 import { defeatBounty } from './wanted';
@@ -285,7 +285,7 @@ describe('統合テスト：草原を全問正解で2周しても、2周目の�
     for (const [i, enemy] of [...r.quests, r.boss].entries()) {
       const boss = i === r.quests.length;
       const config = boss ? { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule } : battleConfigFor('quest', enemy.stars, r.level);
-      let b = createBattle(askedLast(stageOrder(questFirst(questionsFor(r.genre), enemy.focus, s.seen), run.stage, 5), run.asked ?? []), config, Math.random, { keepOrder: true, playerHp: run.hp, streak: run.streak, difficultyOf: difficulty, solved: id => !!s.seen[id]?.ok, asked: run.asked });
+      let b = createBattle(askedLast(starOrder(questFirst(questionsFor(r.genre), enemy.focus, s.seen), difficultyStars(r.level, run.stage, 5)), run.asked ?? []), config, Math.random, { keepOrder: true, playerHp: run.hp, streak: run.streak, difficultyOf: difficulty, solved: id => !!s.seen[id]?.ok, asked: run.asked });
       const answered: string[] = [];
       while (b.phase === 'question') {
         if (b.current.ramped) hard.push(b.current.question.id);
@@ -323,8 +323,8 @@ describe('統合テスト：上級の連戦は、ルートコーズに近づく�
     for (const enemy of [...r.quests, r.boss]) {
       const boss = enemy === r.boss;
       const config = boss ? { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule } : battleConfigFor('quest', 4, r.level);
-      // main.ts と同じ組み立て：名前に合った問題を先に → 何体目かで難しさを並べ直す → 出した問題を後ろへ
-      const order = askedLast(stageOrder(questFirst(questionsFor(r.genre), enemy.focus, {}, () => 0.5), run.stage, r.quests.length + 1), run.asked ?? []);
+      // main.ts と同じ組み立て：名前に合った問題を先に → 敵の★で難しさを並べ直す → 出した問題を後ろへ
+      const order = askedLast(starOrder(questFirst(questionsFor(r.genre), enemy.focus, {}, () => 0.5), difficultyStars(r.level, run.stage, r.quests.length + 1)), run.asked ?? []);
       let b = createBattle(order, config, () => 0.5, { keepOrder: true, playerHp: MAX_HP, difficultyOf: difficulty, asked: run.asked });
       const answered: string[] = [];
       while (b.phase === 'question') {
