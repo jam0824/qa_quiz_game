@@ -260,6 +260,8 @@
 }
 .m-vow b { font-size: .9em; }
 .m-vow small { font-size: .7em; color: #6b5a44; font-weight: 700; }
+/* 道のりの「出発する」の段は、窓の下に貼りつける（誓約の欄と持ち物があると、317×625 で窓を 55px 流さないと見えなかった。53回目のプレイテスト。行商人の「店を出る」と同じ形） */
+.m-route > .m-accept-buttons { position: sticky; bottom: -.6em; z-index: 1; margin-bottom: -.6em; padding: .4em 0 .6em; background: linear-gradient(rgba(250, 240, 215, 0), rgba(250, 240, 215, .96) 30%); }
 /* 誓約を選べるときは、敵の一覧を詰めて「出発する」まで1画面に収める */
 .m-route.vowed { gap: .3em; }
 .m-route.vowed .m-row { padding-top: .35em; padding-bottom: .35em; }
@@ -390,7 +392,9 @@
 /* 集めるときにいちばん見る目印なので、行のほかの小さい字より小さくしない（317×625 で 8.9px だった。34回目のプレイテスト） */
 .m-row-name small.m-nocard { margin-left: .8em; font-size: max(12px, .85em); color: #a8532e; font-weight: 800; white-space: nowrap; }
 .m-row.boss { background: rgba(60, 10, 50, .85); color: #f1b6ea; border-color: #e04fd0; }
-.m-row.boss small { margin-left: 1em; font-size: .75em; color: #f1b6ea; }
+.m-row.boss small { margin-left: 1em; font-size: max(12px, .75em); color: #f1b6ea; }
+/* 撃破ずみの行の字は茶色にするが、背景の暗いボスの行は明るい字のまま（茶色だとコントラストが約1.7:1で読めなかった。53回目のプレイテスト） */
+.m-row.boss.done .m-row-name { color: #f6d3f0; }
 .m-row.boss.open { box-shadow: 0 0 0 2px #ff6b5b, 0 0 12px rgba(255, 90, 80, .8); background: rgba(90, 10, 40, .9); }
 
 .m-roster { gap: .15em; }

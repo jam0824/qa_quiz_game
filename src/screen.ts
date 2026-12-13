@@ -173,6 +173,18 @@ export async function fight(o: BattleOptions): Promise<Fought> {
 /** 開いている重ねる窓を閉じる（後ろの画面の inert を戻す）。窓を開いたまま次の窓を開くときにも使う */
 export let closeOverlay: (() => void) | null = null;
 /** いまの画面の上に重ねる窓を出す。外側を押すか Esc で閉じる。data-pop の付いたボタンを押すと、窓を閉じてから handlers の同じ名前の関数を呼ぶ */
+/**
+ * 重ねる窓を開いているあいだ、後ろの画面（#screen のほかの子）を押せず、Tab の焦点も入らないようにする。戻す関数を返す
+ * （見直しの窓・コレクションブックのカードの窓はこれを通っておらず、Tab で後ろのギルドのボタンへ抜け、Enter で別の画面へ飛んだ。40・53回目のプレイテスト）
+ */
+export function inertBehind(): () => void {
+  const behind = [...screen.children].filter((el): el is HTMLElement => el instanceof HTMLElement && !el.inert);
+  for (const el of behind) el.inert = true;
+  return () => {
+    for (const el of behind) el.inert = false;
+  };
+}
+
 export function overlay(html: string, cls: string, handlers: Record<string, () => void> = {}) {
   closeOverlay?.();
   screen.querySelector('.m-cardpop')?.remove();
@@ -181,12 +193,11 @@ export function overlay(html: string, cls: string, handlers: Record<string, () =
   pop.innerHTML = `<div class="m-cardpop-shade" data-pop="close"></div>${html}`;
   // 開いているあいだは、後ろの画面を押せず、Tab の焦点も入らないようにする
   // （交換所の招待状の窓を開いたまま、後ろの「束を買う」が押せ、Tab で焦点が窓の外へ出た。32回目のプレイテスト）
-  const behind = [...screen.children].filter((el): el is HTMLElement => el instanceof HTMLElement && !el.inert);
-  for (const el of behind) el.inert = true;
+  const restore = inertBehind();
   screen.append(pop);
   const close = () => {
     pop.remove();
-    for (const el of behind) el.inert = false;
+    restore();
     removeEventListener('keydown', onKey);
     if (closeOverlay === close) closeOverlay = null;
   };

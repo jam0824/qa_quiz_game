@@ -7,7 +7,7 @@ import { CARDS, collectionRate, ownedCards, type Card } from './cards';
 import { cluePrice, buyClue, clueText, clueProgress, cluePosted, onOwnBoard, postOwnClue, clueLine, crowCard, buyCrowCard, offerOf } from './clues';
 import { gold } from './gold';
 import { save, persist, cardPops, screen, FX } from './app';
-import { render, overlay, closeOverlay } from './screen';
+import { render, overlay, closeOverlay, inertBehind } from './screen';
 import { dimBg, backBtn, nameplate, rankBadge, mark, btn, NO, rankEmblem, informant, coin, rarityMark } from './parts';
 import { guild } from './guildView';
 import { showEnding, showTrueEnding } from './endingView';
@@ -181,6 +181,8 @@ function openCard(first: Card) {
   screen.querySelector('.m-cardpop')?.remove();
   const pop = document.createElement('div');
   pop.className = 'm-cardpop';
+  // 開いているあいだは、後ろのカード120枚とギルドのボタンを押せず、Tab の焦点も入らないようにする
+  const restore = inertBehind();
   screen.append(pop);
   let current = first;
   let closing = false;
@@ -188,6 +190,7 @@ function openCard(first: Card) {
   const close = () => {
     if (closing) return;
     closing = true;
+    restore();
     removeEventListener('keydown', onKey);
     const view = pop.querySelector<HTMLElement>('.m-cardview');
     if (!FX || !view) return pop.remove();

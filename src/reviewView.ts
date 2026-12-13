@@ -8,6 +8,7 @@ import { sourceUrlOf } from './syllabusPdf';
 import type { QuizQuestion } from './questions';
 import { correctAnswer, isReportOpen, reportButton, wireReport } from './reportView';
 import { screen } from './app';
+import { inertBehind } from './screen';
 import { btn } from './parts';
 
 /**
@@ -42,8 +43,11 @@ export function openReview(items: { question: QuizQuestion; ok: boolean }[], hea
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && !document.querySelector('.term.open') && !isReportOpen()) close();
   };
+  // 開いているあいだは、後ろの画面を押せず、Tab の焦点も入らないようにする
+  const restore = inertBehind();
   const close = () => {
     wrap.remove();
+    restore();
     removeEventListener('keydown', onKey, true);
     back?.focus({ preventScroll: true });
   };
