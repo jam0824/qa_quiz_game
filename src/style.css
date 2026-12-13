@@ -81,6 +81,35 @@ button { font: inherit; color: inherit; }
   width: max-content; max-width: min(78%, 34em); display: grid; place-items: center;
 }
 .field.has-figure .enemy-wrap { opacity: .25; transition: opacity .3s; }
+/* 昇格試験の試験官（ミーナ）：戦場の右に胸から上を立たせ、試験の紙は左へ寄せる。吹き出しは答えたあとに、ミーナの左に出す。
+   図のある問題では図を優先して引っこめる（2026-12-13） */
+.examiner { position: absolute; inset: 0; pointer-events: none; container-type: size; }
+.examiner-stand { position: absolute; right: 4%; top: 5%; height: 210%; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .45)); }
+.examiner-say {
+  position: absolute; right: calc(4% + 210cqh * 475 / 1100 * .78); bottom: 8%; max-width: 46%;
+  background: #fff; border: 3px solid var(--ink); border-radius: 12px; padding: .4em .75em;
+  font-weight: 800; line-height: 1.35; box-shadow: 3px 3px 0 var(--ink); animation: examiner-pop .18s ease-out;
+}
+.examiner-say::after {
+  content: ""; position: absolute; right: -16px; top: 40%;
+  border: 8px solid transparent; border-left: 10px solid var(--ink);
+}
+@keyframes examiner-pop { from { transform: scale(.85); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .examiner-say { animation: none; } }
+.field.has-examiner .m-exam-sheet { left: 36%; }
+@media (max-aspect-ratio: 4/5) {
+  /* 縦持ちは戦場が低いので、紙を時計の下の左に小さく寄せ、吹き出しはその下（紙の段が吹き出しに隠れないように） */
+  /* 紙の小さい見出し（「Dランク昇格試験」）は、始めに言っているので外して低くする */
+  .field.has-examiner:not(.has-figure) .m-exam-sheet {
+    left: 3%; top: calc(3% + 4.4em + env(safe-area-inset-top)); transform: none; font-size: .85em; padding: .3em 1.1em; gap: 0;
+  }
+  .field.has-examiner:not(.has-figure) .m-exam-sheet small { display: none; }
+  /* 吹き出しは下の横長の帯にして、1〜2行に収める（ミーナの胸の前にかかるが、顔は上なので隠れない）。しっぽは右上のミーナへ */
+  .examiner-say { left: 3%; right: 3%; bottom: 4%; max-width: none; font-size: .9em; }
+  .examiner-say::after { right: 22%; top: -17px; border: 8px solid transparent; border-bottom: 10px solid var(--ink); }
+}
+.field.has-figure .examiner { display: none; }
+.field.has-figure.has-examiner .m-exam-sheet { left: 50%; }
 /* 狭い戦場で、札の下に図が入りきらないときは、図を出しているあいだ札を引っこめる（battleView.ts の placeFigure） */
 .field.has-figure.figure-first :is(.battle-tags, #examSheet) { visibility: hidden; }
 /* 戦場が縮んで下の窓にかかる札は、半分見せずに引っこめる（battleView.ts の fitTags。37回目のプレイテストで、技の札や予告が半分隠れていた） */

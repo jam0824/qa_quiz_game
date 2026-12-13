@@ -12,6 +12,10 @@ export const enemyPlate = $('enemyPlate');
 export const comboEl = $('combo');
 export const pops = $('pops');
 export const sheet = $('examSheet');
+/** 昇格試験の試験官（ミーナ）の立ち絵と吹き出し */
+export const examinerEl = $('examiner');
+export const examinerImg = $<HTMLImageElement>('examinerImg');
+export const examinerSay = $('examinerSay');
 export const hintEl = $('hint');
 export const messageEl = $('messageBody');
 export const answersEl = $('answers');

@@ -3,7 +3,7 @@ import { pickLine } from './lines';
 import * as DL from './dungeonLines';
 import * as QL from './questLines';
 import { GUILD_COMPLETE, GUILD_HERO, GUILD_IDLE } from './guildLines';
-import { CLERK_MOODS } from './uiArt';
+import { CLERK_DAILY_MOODS } from './uiArt';
 
 const memoryStore = () => {
   const m = new Map<string, string>();
@@ -233,8 +233,8 @@ describe('ギルドに戻ったときの受付（ミーナ）のひと言', () =
   it('ギルドには何度も戻るので、30本以上を用意し、同じ台詞を2つ入れない', () => {
     expect(GUILD_IDLE.length).toBeGreaterThanOrEqual(30);
     expect(new Set(GUILD_IDLE.map(([text]) => text)).size).toBe(GUILD_IDLE.length);
-    // 案内ばかりの笑顔にせず、話に合わせて表情を変える
-    expect(new Set(GUILD_IDLE.map(([, mood]) => mood)).size).toBe(CLERK_MOODS.length);
+    // 案内ばかりの笑顔にせず、話に合わせて表情を変える（試験の表情はギルドでは使わない）
+    expect(new Set(GUILD_IDLE.map(([, mood]) => mood))).toEqual(new Set(CLERK_DAILY_MOODS));
   });
 
   it('依頼のたびに戻るので一周しにくいよう100本以上にする（30本では早く一周した。2026-12-12）', () => {

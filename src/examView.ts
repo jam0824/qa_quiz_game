@@ -8,6 +8,7 @@ import { EXAM_MIX, nextRank, countAnswers, applyExam, examGenres, examOf, examTi
 import { grantTitles } from './arena';
 import type { TitleId } from './arenaTitles';
 import { examClerkLine, seeNotes } from './lessons';
+import { examCheer, examStart } from './examCheer';
 import { pickLine, qline } from './lines';
 import * as QL from './questLines';
 import { RANK_UP, RANK_UP_S, RANK_UP_SS } from './guildLines';
@@ -59,6 +60,8 @@ export async function examBattle(resume?: BattleSave) {
     // 並べた順のとおりに出す（難しさを決めた枠の問題が先。混ぜて出していたので、7問で合格が決まると後ろの易しい問題や同じ分野が出ていた。37回目）
     kind: 'exam', questions: saved.length ? saved : pickQuestions(examGenres(save, next), exam.questions, Math.random, save.seen, EXAM_MIX[next], q => openToPlayer(save, q) && examLevelOk(next)(q)), inOrder: true, enemy: '', taunts: [],
     config: { ...DEFAULT_CONFIG, exam }, examTitle: `${next}ランク昇格試験`,
+    // 試験官のミーナが、始めと答えたあとに一言（2026-12-13）
+    examiner: { start: () => examStart(`${next}ランク昇格試験`), react: examCheer },
   });
   clearJourney();
   persist(countAnswers(save, out.answers));

@@ -5,7 +5,8 @@ import { ITEMS, FIRST_AID_HP, usableInBattle, type ItemId } from './items';
 import { RELICS, type RelicId } from './dungeon';
 import { RELIC_SETS, type RelicSetId } from './relicSets';
 import { enemyArt, type Pose } from './enemyArt';
-import { UI_ART } from './uiArt';
+import { UI_ART, CLERK_STANDS, type ClerkLine } from './uiArt';
+import type { ExamAnswered } from './examCheer';
 import { sourceUrlOf } from './syllabusPdf';
 import { reportButton, wireReport } from './reportView';
 import { difficulty } from './difficulty';
@@ -23,7 +24,7 @@ import { artPieces, digitColorFor } from './wordArt';
 import { asset, esc } from './html';
 import { pick } from './lines';
 import { curseNote, setRows } from './parts';
-import { $, figureEl, field, enemyImg, ruleTag, messageEl, hintEl, sheet, timerBox, answersEl, pops, relicPanel, intentEl, handEl, cardPanel, game, enemyWrap, comboEl, speech, enemyPlate, vowTag, placeTag, bgImg } from './battleDom';
+import { $, figureEl, field, enemyImg, ruleTag, messageEl, hintEl, sheet, timerBox, answersEl, pops, relicPanel, intentEl, handEl, cardPanel, game, enemyWrap, comboEl, speech, enemyPlate, vowTag, placeTag, bgImg, examinerEl, examinerImg, examinerSay } from './battleDom';
 import { placeFigure, makeRoomForText, placeHint, centerOf, fitMatchText, fitChoices } from './battleLayout';
 import { justLinked, type MatchLink } from './tapGuard';
 
@@ -140,6 +141,8 @@ export type BattleOptions = {
   onCheckpoint?: (b: BattleSave) => void;
   /** 闘技場の大会（kind が 'arena' のとき） */
   arena?: ArenaHooks;
+  /** 昇格試験の試験官（ミーナ）：始めの一言と、答えたあとの一言（examCheer.ts）。戦場の右に立たせ、吹き出しで言う */
+  examiner?: { start: () => ClerkLine; react: (c: ExamAnswered) => ClerkLine };
   /** 言い負かす問題（config.finisher）のある敵の台詞：言い張る・まちがえたときに勝ち誇る・言い負かされて倒れる */
   retort?: { insist: string; gloat: string; beaten: string };
 };
@@ -410,6 +413,13 @@ function updateSheet() {
   // 「第4問 / 10」と「合格まで あと5問」は途中で折らない。狭い画面では「―」の所でだけ2行に分ける
   sheet.innerHTML = `<small>${esc(opts.examTitle ?? '昇格試験')}</small><b>第${n}問 <span>/ ${exam.questions}</span></b><span class="m-exam-status"><span>正解 ${state.correctCount}問 ―</span> <span>${status}</span></span>`;
 }
+/** 試験官（ミーナ）の表情と吹き出し。line が null なら吹き出しを消し、試験官の顔に戻す */
+function examinerSays(line: ClerkLine | null) {
+  if (!opts?.examiner) return;
+  examinerImg.src = asset(CLERK_STANDS[line?.[1] ?? 'exam']);
+  examinerSay.hidden = !line;
+  examinerSay.textContent = line?.[0] ?? '';
+}
 function drawTimer(left: number, limit: number) {
   $('timeRing').style.strokeDashoffset = String(100 * (1 - left / limit));
   $('timeText').textContent = String(Math.ceil(left));
@@ -459,6 +469,8 @@ async function showQuestion() {
   answersEl.className = 'window answers';
   showFigure();
   resetQuestionState();
+  // 試験官の一言は、次の問題が出たら消す（1問目は、始めの一言を答えるまで残す）
+  if (state.answeredCount > 0) examinerSays(null);
   timerBox.classList.remove('frozen');
   drawTimer(p.timeLimit, p.timeLimit);
   // 時計は動き出すときに出す（作戦を選ぶあいだに、残り秒数から問題の長さが透けないように）
@@ -1494,6 +1506,14 @@ async function playOutcome() {
   }
   // 試験と適性検査は、敵がいないので〇×の判定だけ見せる
   if (isTest()) {
+    // 昇格試験は、判定と同時に試験官（ミーナ）が一言（押して送る手間は足さない）
+    const exam = state.config.exam;
+    if (opts.examiner && exam) {
+      examinerSays(opts.examiner.react({
+        questions: exam.questions, pass: exam.pass, correct: state.correctCount, answered: state.answeredCount,
+        lastCorrect: r.correct, timedOut: r.timedOut, streak: r.combo, prevCorrect: answers.length >= 2 ? answers[answers.length - 2].correct : null,
+      }));
+    }
     if (r.correct) await slamCorrect(big);
     else {
       playSe(r.timedOut ? 'timeout' : 'wrong');
@@ -2155,6 +2175,8 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
   enemyWrap.style.filter = o.tint && o.tint !== 'none' ? o.tint : '';
   enemyWrap.hidden = isTest();
   sheet.hidden = !isTest();
+  examinerEl.hidden = !o.examiner;
+  field.classList.toggle('has-examiner', !!o.examiner);
   enemyPlate.hidden = true;
   timerBox.hidden = true;
   $('hpBox').style.visibility = isTest() || o.kind === 'wanted' ? 'hidden' : '';
@@ -2167,6 +2189,12 @@ export async function runBattle(o: BattleOptions): Promise<BattleOutcome> {
 
   if (isTest()) {
     updateSheet();
+    if (o.examiner) {
+      // 表情を替えたときに絵の読み込みで間が空かないよう、先に読んでおく
+      for (const src of new Set(Object.values(CLERK_STANDS))) new Image().src = asset(src);
+      // 続きからのときは、始めの一言は言わない（途中の問題で「はじめます」と言ってしまう）
+      examinerSays(back ? null : o.examiner.start());
+    }
     await say(o.kind === 'check' ? '水晶に手をかざすと、問題が浮かんできた……！' : o.arena ? o.arena.intro : `${o.examTitle ?? '昇格試験'}、はじめ！`);
     await wait(400);
   } else {

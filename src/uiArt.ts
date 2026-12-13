@@ -80,8 +80,14 @@ export const GODDESS_STANDS = byMood(m => `goddess_stand_${m}.webp`);
  */
 export const FACE_ICONS = { ...byMood(m => `face_goddess_${m}.webp`), clerk: 'face_clerk.webp', merchant: 'face_merchant.webp' };
 
-/** 受付（ミーナ）の表情：ふだんの笑顔・喜ぶ・心配・照れ・驚く */
-export const CLERK_MOODS = ['smile', 'joy', 'worry', 'shy', 'surprise'] as const;
+/** 受付（ミーナ）のふだんの表情：笑顔・喜ぶ・心配・照れ・驚く */
+export const CLERK_DAILY_MOODS = ['smile', 'joy', 'worry', 'shy', 'surprise'] as const;
+/**
+ * 昇格試験で使う表情（2026-12-13、Nano Banana 3 で描いた）：試験官（眼鏡をかけて板とペンを構える）・祈る・悔しがる・大はしゃぎ。
+ * 試験官のほかは眼鏡が頭の上のままなので、喜んだり悔しがったりすると試験官の顔が崩れて見える
+ */
+export const CLERK_EXAM_MOODS = ['exam', 'pray', 'vexed', 'hooray'] as const;
+export const CLERK_MOODS = [...CLERK_DAILY_MOODS, ...CLERK_EXAM_MOODS] as const;
 export type ClerkMood = (typeof CLERK_MOODS)[number];
 /** 受付の台詞：言葉と表情の組。表情を省いた台詞（文字だけ）は、ふだんの笑顔 */
 export type ClerkLine = readonly [string, ClerkMood];
@@ -89,10 +95,12 @@ export type ClerkLine = readonly [string, ClerkMood];
 /** 受付の全身の立ち絵（表情ごとにポーズも描き分けた）。笑顔は最初に描いた絵 */
 export const CLERK_STANDS: Record<ClerkMood, string> = {
   smile: 'receptionist_stand.webp', joy: 'clerk_stand_joy.webp', worry: 'clerk_stand_worry.webp', shy: 'clerk_stand_shy.webp', surprise: 'clerk_stand_surprise.webp',
+  exam: 'clerk_stand_exam.webp', pray: 'clerk_stand_pray.webp', vexed: 'clerk_stand_vexed.webp', hooray: 'clerk_stand_hooray.webp',
 };
 /** 受付の会話の窓の顔のアイコン（胸から上の絵の、同じ場所を切り抜いた） */
 export const CLERK_FACES: Record<ClerkMood, string> = {
   smile: FACE_ICONS.clerk, joy: 'face_clerk_joy.webp', worry: 'face_clerk_worry.webp', shy: 'face_clerk_shy.webp', surprise: 'face_clerk_surprise.webp',
+  exam: 'face_clerk_exam.webp', pray: 'face_clerk_pray.webp', vexed: 'face_clerk_vexed.webp', hooray: 'face_clerk_hooray.webp',
 };
 
 /** 文の横に置く小さな記号。絵文字は端末ごとに絵が違い、塗りの画風から浮くので絵にする */
