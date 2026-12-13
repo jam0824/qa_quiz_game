@@ -90,7 +90,7 @@ export function clueLine(s: Save, c: Card): string {
  * 勝ったら、そのカードの問題があと何問か（全部正解ならそう言う）。負けたら、問題は自分の手配書に移っていて、そこから取り返せる
  */
 export function clueHuntLine(s: Save, id: string, won: boolean): string {
-  if (!won) return '手がかりの手配書ははがされて、自分の手配書に移ったよ。解説を読んだら、取り返しに行こう！';
+  if (!won) return '手がかりの手配書ははがされて、あしたから自分の手配書に貼られるよ。解説を読んで、取り返そう！';
   const c = CARDS.find(x => x.kind === 'answer' && x.questions!.includes(id));
   const left = c ? c.questions!.filter(q => !s.seen[q]?.ok).length : 0;
   return left ? `つかまえた！ 手がかりの問題は、あと${left}問だよ。` : 'つかまえた！ 手がかりの問題は、これで全部正解だよ。';

@@ -5,7 +5,7 @@ import { ALL_QUESTIONS, questionOf, type Seen } from '../pool';
 import { LEAGUE_IDS, bookOf, tooClose, startTournament, questionOf as arenaQuestionOf } from '../arena';
 import { sourceUrlOf } from '../syllabusPdf';
 import { ownWanted } from '../wanted';
-import { newSave } from '../progress';
+import { newSave, recordAnswers } from '../progress';
 import type { QuizQuestion } from '../questions';
 
 /** 本編の問題を全部答えたことにした記録（まだ答えていない問題を先に出すので、闘技場だけの問題が選ばれやすくなる） */
@@ -29,8 +29,9 @@ describe('闘技場だけの問題の置き場', () => {
     const s = newSave('テスト');
     const missed = ARENA_ONLY_QUESTIONS[0].id;
     const main = ALL_QUESTIONS.find(q => q.genre !== 'terms')!.id;
-    const save = { ...s, seen: { [main]: { n: 1, ok: false }, [missed]: { n: 2, ok: false } } };
-    expect(ownWanted(save)).toEqual([main]);
+    // 闘技場も、答えた問題は recordAnswers で記録する。まちがえた問題は翌日から貼られる
+    const save = recordAnswers(s, [{ id: main, correct: false }, { id: missed, correct: false }], 20000);
+    expect(ownWanted(save, 20001)).toEqual([main]);
   });
 });
 

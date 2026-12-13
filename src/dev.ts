@@ -10,6 +10,7 @@ import { specialsOpen, takeNews } from './unlock';
 import { startDelve, startAbyss, pauseAbyss, winFloor, ROOM_IDS, RELIC_IDS, relicChoices, ELITE_RELICS, type Delve, type DungeonEvent } from './dungeon';
 import { ITEMS, FIRST_AID_HP } from './items';
 import { refillGuildWanted } from './wanted';
+import { dayOf } from './review';
 import { heardRouteTalk, seeNotes } from './lessons';
 import { COACH, coachLearn, type CoachId } from './coach';
 import { VOID_TALK } from './goddess';
@@ -95,31 +96,31 @@ export const DEV_JUMP: Record<string, () => void> = {
   'arena-match': () => arenaDebug.match(), 'arena-system': () => arenaDebug.match('system'), 'arena-prelim': () => arenaDebug.prelim(), 'arena-out': () => arenaDebug.prelim(false),
   'arena-win': () => arenaDebug.win(), 'arena-win-system': () => arenaDebug.win('system'),
   // 札がたくさん出たボス撃破の結果（画面に収まるかの確認用）
-  clear: () => (cardPops.push({ card: CARDS[5], mode: 'got' }, { news: 'はじまりの草原のバグが止まった！', image: 'bg_field.png' }, { news: '世界の中心への道が開いた！', image: 'pop_world_center.webp' }, { card: CARDS.find(c => c.kind === 'cond')!, mode: 'got' }, { exam: 'E', points: 100 }), result({ won: true, points: 150, answers: [], hunted: [{ id: 'x', bounty: 5 }], state: { correctCount: 5, answeredCount: 5, maxCombo: 5, maxStreak: 5, playerHp: 100, config: DEFAULT_CONFIG } } as unknown as Fought, {
+  clear: () => (cardPops.push({ card: CARDS[5], mode: 'got' }, { news: 'はじまりの草原のバグが止まった！', image: 'bg_field.png' }, { news: '世界の中心への道が開いた！', image: 'pop_world_center.webp' }, { card: CARDS.find(c => c.kind === 'cond')!, mode: 'got' }, { exam: 'E', points: 100 }), result({ won: true, points: 150, answers: [], hunted: [{ id: 'x', bounty: 5 }], nearly: [], state: { correctCount: 5, answeredCount: 5, maxCombo: 5, maxStreak: 5, playerHp: 100, config: DEFAULT_CONFIG } } as unknown as Fought, {
     head: 'ルートコーズ撃破！', bounty: 120,
     notes: [],
     line: ['はじまりの草原、静かになったね……。ほかの地域にも、ワタシの「やらかし」が眠ってるの。', 'teehee'],
     buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['map', '世界地図へ', '', () => worldMap()]],
   })),
   // 特別依頼を達成して、港町が開いた結果
-  wonspecial: () => (cardPops.push(regionPop('domain')), result({ won: true, points: 50, answers: [], hunted: [], state: { correctCount: 3, answeredCount: 3, maxCombo: 3, maxStreak: 3, playerHp: 80, config: DEFAULT_CONFIG } } as unknown as Fought, {
+  wonspecial: () => (cardPops.push(regionPop('domain')), result({ won: true, points: 50, answers: [], hunted: [], nearly: [], state: { correctCount: 3, answeredCount: 3, maxCombo: 3, maxStreak: 3, playerHp: 80, config: DEFAULT_CONFIG } } as unknown as Fought, {
     head: '依頼達成！', notes: ['<b>船の切符</b>を手に入れた！'], line: ['船の切符……！ これで港町に行けるね。', 'joy'],
     buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['map', '港町を見に行く', '', () => worldMap('domain')]],
   })),
   // 連戦で敵を倒した結果（道のりの図と、画面に収まるかの確認用）。wonboss は次がボス
   won: () => wonCheck(2), wonboss: () => wonCheck(4),
   // 倒れて、保険で1枚守り、ほかを失ったときのポップアップの確認用
-  lost: () => (cardPops.push({ card: CARDS[24], mode: 'kept' }, { card: CARDS[3], mode: 'lost' }), result({ won: false, points: 20, answers: [], hunted: [], state: { correctCount: 2, answeredCount: 5, maxCombo: 1, maxStreak: 1, playerHp: 0, config: DEFAULT_CONFIG } } as unknown as Fought, {
+  lost: () => (cardPops.push({ card: CARDS[24], mode: 'kept' }, { card: CARDS[3], mode: 'lost' }), result({ won: false, points: 20, answers: [], hunted: [], nearly: [], state: { correctCount: 2, answeredCount: 5, maxCombo: 1, maxStreak: 1, playerHp: 0, config: DEFAULT_CONFIG } } as unknown as Fought, {
     head: '討伐失敗……', notes: ['預かりの賞金 30G を<br>落としてしまった……'], line: ['ドンマイ！', 'teehee'], buttons: [['guild', 'ギルドへ戻る', '', () => guild()]],
   })),
 };
 /** 部屋の確認用の潜り：地下4階・HP70・預かり200G・遺物1つ・この潜りでまちがえた問題2つ */
 const debugDelve = (): Delve => ({ floor: 4, hp: 70, money: 200, relics: ['harness'], missed: questionsFor('basic').slice(0, 2).map(q => q.id) });
 /** 勝った戦いの結果（確認用。answers は問題数だけ数える） */
-const fakeWin = (n: number) => ({ won: true, points: 60, answers: Array.from({ length: n }, (_, i) => ({ id: `x${i}`, correct: true })), hunted: [], state: { correctCount: n, answeredCount: n, maxCombo: n, maxStreak: n, playerHp: 90, config: DEFAULT_CONFIG } }) as unknown as Fought;
+const fakeWin = (n: number) => ({ won: true, points: 60, answers: Array.from({ length: n }, (_, i) => ({ id: `x${i}`, correct: true })), hunted: [], nearly: [], state: { correctCount: n, answeredCount: n, maxCombo: n, maxStreak: n, playerHp: 90, config: DEFAULT_CONFIG } }) as unknown as Fought;
 const wonCheck = (next: number) => {
   const r = REGIONS[0];
-  result({ won: true, points: 60, answers: [], hunted: [], state: { correctCount: 4, answeredCount: 5, maxCombo: 3, maxStreak: 3, playerHp: 70, config: DEFAULT_CONFIG } } as unknown as Fought, {
+  result({ won: true, points: 60, answers: [], hunted: [], nearly: [], state: { correctCount: 4, answeredCount: 5, maxCombo: 3, maxStreak: 3, playerHp: 70, config: DEFAULT_CONFIG } } as unknown as Fought, {
     head: '討伐成功！', notes: [], hp: 70,
     more: [['拾ったカード', `${next - 1}枚`, 'cards'], ['預かりの賞金', '40G（+15G）', 'coin']],
     path: routePath(next, runStages(r.genre).length, next >= r.quests.length ? `【ボス】${r.boss.name}` : r.quests[next].name),
@@ -139,7 +140,8 @@ export function devSeed() {
     s = bankRun(s, { genre: g, stage: 1, loot: [`${g}-1`], hp: MAX_HP, money: 0, fromStart: false });
   }
   s = { ...s, clearedQuests: [...s.huntCards] };
-  s = recordAnswers(s, questionsFor('basic').slice(0, 8).map((q, i) => ({ id: q.id, correct: i % 2 === 0 })));
+  // 途中まで遊んだ記録なので、答えたのは前の日にする（まちがえた問題が自分の手配書に貼られた状態で始める）
+  s = recordAnswers(s, questionsFor('basic').slice(0, 8).map((q, i) => ({ id: q.id, correct: i % 2 === 0 })), dayOf() - 1);
   s = refillGuildWanted({ ...s, money: 480, items: ['cut', 'debugger', 'retry', 'firstaid', 'insurance'] }, () => 0.5);
   persist(applyExam(s, true));
   // ?seed=clear：最後のルートコーズまで倒した記録（闘技場の確認用）。賞金はクリアのころの残りに近い 600G
@@ -154,7 +156,7 @@ export function devSeed() {
     const missQs = CARDS.find(c => c.name === '対の組み札')!.questions!;
     const missHunt = 'auto-2';
     const all = ALL_QUESTIONS.filter(q => q.genre !== 'terms');
-    let e = recordAnswers(save, all.map(q => ({ id: q.id, correct: !missQs.includes(q.id) })));
+    let e = recordAnswers(save, all.map(q => ({ id: q.id, correct: !missQs.includes(q.id) })), dayOf() - 1);
     const stats = { ...e.stats };
     for (const q of all) {
       const st = stats[q.genre] ?? { answered: 0, correct: 0 };
@@ -185,7 +187,7 @@ export function devSeed() {
       return qs.filter((_, i) => i % Math.max(1, Math.floor(qs.length / 24)) === 0).slice(0, 24);
     };
     const answers = [...beaten, 'terms' as GenreId].flatMap(g => asked(g).slice(0, g === 'terms' ? 10 : 24)).map((q, i) => ({ id: q.id, genre: q.genre, correct: i % 6 !== 5 }));
-    let m = recordAnswers(newSave('テスト太郎'), answers);
+    let m = recordAnswers(newSave('テスト太郎'), answers, dayOf() - 1);
     m = countAnswers(m, answers);
     const regions = REGIONS.filter(r => beaten.includes(r.genre));
     const enemies = regions.flatMap(r => [...r.quests.map(q => q.id), `${r.genre}-boss`]);

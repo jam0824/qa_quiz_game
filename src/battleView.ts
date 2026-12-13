@@ -70,6 +70,8 @@ export type BattleOptions = {
   config: BattleConfig;
   /** 敵の呼び名（「〇〇の 開き直り！」などに使う） */
   enemy: string;
+  /** 勝っても倒しきらず、逃げていく（自分の手配書の1回目の正解。討伐は別の日にもう1回正解したとき） */
+  fleeOnWin?: boolean;
   taunts: string[];
   /** 敵の絵（enemyArt の敵のID）。省略すると「仕様です」 */
   art?: string;
@@ -1915,11 +1917,11 @@ async function knockOut() {
   const size = Math.min(box.width, box.height); // object-fit: contain で表示される正方形の大きさ
   particles.dissolve(enemyImg, { x: e.x - size / 2, y: e.y - size / 2, width: size, height: size });
   enemyImg.classList.add('hidden-enemy');
-  const sayLine = say(`${quoted(opts.enemy)}を たおした！`);
+  const sayLine = say(opts.fleeOnWin ? `${quoted(opts.enemy)}は 手負いで にげていった！` : `${quoted(opts.enemy)}を たおした！`);
   // 討伐成功！・ルートコーズ撃破！：後光の前に書き文字を打ち出し、着地で光をはじけさせる（ルートコーズはバグった画素も飛び散る）
   const banner = document.createElement('div');
   banner.className = `banner${boss ? ' boss' : ''}`;
-  setText(banner, boss ? 'ルートコーズ撃破！' : '討伐成功！', 'banner');
+  setText(banner, boss ? 'ルートコーズ撃破！' : opts.fleeOnWin ? 'あと1回！' : '討伐成功！', 'banner');
   banner.insertAdjacentHTML('afterbegin', '<i class="banner-rays" aria-hidden="true"></i>');
   game.appendChild(banner);
   banner.animate(

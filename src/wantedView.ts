@@ -10,7 +10,7 @@ import { CARDS } from './cards';
 import { regionOpen, specialsOpen, specialQuestions, winSpecial, type Special } from './unlock';
 import { storeJourney, clearJourney, type BattleSave } from './journey';
 import { clueHuntLine } from './clues';
-import { BOUNTY, ownWanted, refillGuildWanted } from './wanted';
+import { BOUNTY, lastOne, ownWanted, refillGuildWanted, waitingWanted } from './wanted';
 import { difficulty } from './difficulty';
 import { pickLine, qline } from './lines';
 import * as QL from './questLines';
@@ -42,6 +42,7 @@ export function wantedBoard(toClue = false) {
   const guildIds = save.guildWanted.filter(id => questionOf(id));
   const clueIds = save.clueWanted.filter(id => questionOf(id) && !save.guildWanted.includes(id));
   const own = ownPosters();
+  const waiting = waitingWanted(save);
   // 西部劇の手配書のつくり：大きな WANTED、真ん中に似顔絵、罪状、いちばん下に大きく賞金、発行元の印。紙ごと押すと討伐に行く
   const poster = (id: string) => {
     const r = regionOf(questionOf(id)!.genre);
@@ -61,7 +62,8 @@ export function wantedBoard(toClue = false) {
     const q = questionOf(id)!;
     const r = regionOf(q.genre);
     const text = q.text.length > 40 ? q.text.slice(0, 40) + '…' : q.text;
-    const reward = save.clueWanted.includes(id) ? `${NO(clueCardOf(id)!.no)} の手がかり` : gold(BOUNTY.own);
+    // 自分の手配書は別の日に2回続けて正解して討伐。1回正解したものには「あと1回」の札を付ける
+    const reward = save.clueWanted.includes(id) ? `${NO(clueCardOf(id)!.no)} の手がかり` : `${lastOne(save, id) ? '<small class="m-own-last">あと1回</small>' : ''}${gold(BOUNTY.own)}`;
     return `<div class="m-own-row"><i class="m-lv lv-${LEVEL_CLASS[r.level]}">${r.label}</i><span>${esc(text)}</span><b>${reward}</b>${btn('hunt', '討伐', 'm-tool-btn', `data-id="${id}"`)}</div>`;
   };
   // 特別依頼は、掲示板のいちばん上に「特別」の印つきで貼る
@@ -86,7 +88,8 @@ export function wantedBoard(toClue = false) {
       ${boardHead('自分の手配書')}
       ${own.length
         ? `<div class="m-own">${own.slice(0, OWN_SHOWN).map(row).join('')}</div>${own.length > OWN_SHOWN ? `<p class="m-note">ほか ${own.length - OWN_SHOWN}件（新しくまちがえた順に ${OWN_SHOWN}件まで出す）</p>` : ''}`
-        : '<p class="m-note">まちがえた問題が、ここに貼られる</p>'}
+        : waiting ? '' : '<p class="m-note">まちがえた問題が、次の日にここに貼られる</p>'}
+      ${waiting ? `<p class="m-note">あした貼る手配書：${waiting}枚</p>` : ''}
     </div></div>`, {
     back: () => guild(),
     hunt: el => void hunt(el.dataset.id!),
@@ -152,7 +155,8 @@ export async function specialBattle(x: Special, resume?: BattleSave) {
 }
 
 /**
- * 手配書の討伐：その問題1問だけの勝負。まちがえても何も失わない（自分の手配書は貼られたまま。ギルドの手配書ははがされ、自分の手配書に移る）。
+ * 手配書の討伐：その問題1問だけの勝負。まちがえても何も失わない（自分の手配書は翌日に貼り直す。ギルドの手配書ははがされ、翌日から自分の手配書に貼られる）。
+ * 自分の手配書は、別の日に2回続けて正解して討伐（1回目は「あと1回」）。
  * resume は読み込み直す前の戦いの途中（タイトルの「つづきから」で続きから戦う）
  */
 export async function hunt(id: string, resume?: BattleSave) {
@@ -161,22 +165,26 @@ export async function hunt(id: string, resume?: BattleSave) {
   const r = regionOf(q.genre);
   const fromGuild = save.guildWanted.includes(id);
   const fromClue = !fromGuild && save.clueWanted.includes(id);
+  // 自分の手配書で、まだ1回も正解していなければ、正解しても倒しきらない（別の日にもう1回で討伐）
+  const half = !fromGuild && !fromClue && !lastOne(save, id);
   const before = save;
   const out = await fight({
     resume, onCheckpoint: battle => storeJourney({ kind: 'wanted', id, battle }),
     kind: 'wanted', questions: [q], inOrder: true,
     config: { ...DEFAULT_CONFIG, oneShot: true, enemyMaxHp: 1, enemyAttack: 0, clearBonus: 0 },
-    enemy: fromGuild ? 'ギルド手配のバグ' : fromClue ? '手がかりのバグ' : '手配中のバグ', art: wantedArtId(id, q.genre), taunts: [], bg: r.bg,
+    enemy: fromGuild ? 'ギルド手配のバグ' : fromClue ? '手がかりのバグ' : '手配中のバグ', fleeOnWin: half, art: wantedArtId(id, q.genre), taunts: [], bg: r.bg,
   });
   clearJourney();
   persist(applyBattle(save, battleResult(out, q.genre)));
   popExamReady(before);
   result(out, {
-    head: out.won ? '討伐成功！' : '取り逃がした……',
+    head: out.won && half ? '討伐まであと1回！' : out.won ? '討伐成功！' : '取り逃がした……',
     stats: [['手配書', fromGuild ? 'ギルド' : fromClue ? '手がかり' : '自分'], ['ジャンル', r.label], ['獲得した貢献度', `+ ${out.points}`, 'merit']],
     notes: [],
     noHuntNote: true,
-    line: out.won
+    line: out.won && half
+      ? ['いいね！ 別の日にもう一度正解したら討伐だよ。', 'point']
+      : out.won
       ? fromClue
         ? [clueHuntLine(save, id, true), 'joy']
         : fromGuild ? qline('wantedGuild', QL.WANTED_WON_GUILD) : qline('wantedOwn', QL.WANTED_WON_OWN)
@@ -184,8 +192,8 @@ export async function hunt(id: string, resume?: BattleSave) {
       : [qline('wantedLost', QL.WANTED_LOST_LEAD) + (fromClue
         ? clueHuntLine(save, id, false)
         : fromGuild
-        ? 'ギルドの手配書ははがされて、自分の手配書に移ったよ。解説を読んだら、取り返しに行こう！'
-        : '解説を読んだら、また挑もう！ 手配書は貼られたままだよ。'), 'worry'],
+        ? 'ギルドの手配書ははがされて、あしたから自分の手配書に貼られるよ。解説を読んで、取り返そう！'
+        : 'この手配書は、あした貼り直すね。解説を読んで、取り返そう！'), 'worry'],
     buttons: [['guild', 'ギルドへ', 'sub', () => guild()], ['board', '手配書へ戻る', '', () => wantedBoard()]],
   });
 }

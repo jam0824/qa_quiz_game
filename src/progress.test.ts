@@ -605,6 +605,19 @@ describe('保存と読み込み', () => {
     expect(loadSave(store)!.unseenCards).toEqual([]);
   });
 
+  it('復習の予定が無い前の保存データは、最後にまちがえた問題をすぐ自分の手配書に貼る', () => {
+    const store = memory();
+    const { reviews: _r, ...old } = { ...newSave('a'), seen: { 'fl-1': { n: 1, ok: false }, 'fl-2': { n: 2, ok: true } } };
+    store.setItem('qa-isekai-quest/save', JSON.stringify(old));
+    expect(loadSave(store)!.reviews).toEqual({ 'fl-1': { due: 0, streak: 0 } });
+  });
+
+  it('復習の予定は、日と回数が数のものだけを読み込む', () => {
+    const store = memory();
+    store.setItem('qa-isekai-quest/save', JSON.stringify({ ...newSave('a'), reviews: { a: { due: 3, streak: 1 }, b: { due: 'x', streak: 0 }, c: null } }));
+    expect(loadSave(store)!.reviews).toEqual({ a: { due: 3, streak: 1 } });
+  });
+
   it('図鑑でまだ見ていないカードの記録は、番号だけを読み込む', () => {
     const store = memory();
     store.setItem('qa-isekai-quest/save', JSON.stringify({ ...newSave('a'), unseenCards: [3, 'x', null, 7] }));

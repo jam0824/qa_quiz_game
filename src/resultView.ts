@@ -145,7 +145,12 @@ export function result(out: Fought, o: ResultOpts) {
   ];
   const still = shownResult === out;
   shownResult = out;
-  const notes = [...(out.hunted.length && !o.noHuntNote ? [`手配書の問題に正解！<br>指名手配バグ ${out.hunted.length}体 討伐<br>+${gold(hunt)}`] : []), ...o.notes];
+  const notes = [
+    ...(out.hunted.length && !o.noHuntNote ? [`手配書の問題に正解！<br>指名手配バグ ${out.hunted.length}体 討伐<br>+${gold(hunt)}`] : []),
+    // 自分の手配書は、別の日に2回続けて正解して討伐。1回目の正解も知らせる（数に入ったことが分からないと、復習した手応えが無い）
+    ...(out.nearly.length && !o.noHuntNote ? [`手配書の問題に正解！<br>あと1回で討伐 ${out.nearly.length}体`] : []),
+    ...o.notes,
+  ];
   // 勝てば勝利の曲（1回だけ）。負けたら曲を止めて、倒れた音
   if (out.won) playMusic('victory');
   else {

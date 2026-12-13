@@ -139,6 +139,30 @@ describe('統合テスト：地域の連戦に出す問題', () => {
     expect(questions[0].id).not.toBe(smallMatch[0]);
   });
 
+  describe('自分の手配書を連戦に混ぜる', () => {
+    const D = 20000;
+    // 正解したことのある問題は山の後ろに回るので、混ぜたかどうかが前に来たかで分かる
+    const id = basic.filter(x => difficulty(x.id) === 'easy').at(-1)!.id;
+    const posted = (due: number) => ({ ...beaten('basic'), seen: { [id]: { n: 1, ok: true } }, reviews: { [id]: { due, streak: 1 } } });
+
+    it('出発して1体目の2問目に、その地域の貼られている手配書の問題を1問だけ出す', () => {
+      expect(runQuestions(posted(D), 'basic', basic, [], 0, stages, [], D).questions[1].id).toBe(id);
+    });
+
+    it('出発して2体目からは混ぜない（1回の出発で1問だけ）', () => {
+      expect(runQuestions(posted(D), 'basic', basic, [], 1, stages, ['x'], D).questions[1].id).not.toBe(id);
+    });
+
+    it('まだ貼られていない（翌日に貼る）問題は混ぜない', () => {
+      expect(runQuestions(posted(D + 1), 'basic', basic, [], 0, stages, [], D).questions[1].id).not.toBe(id);
+    });
+
+    it('草原の1周目は混ぜない（答え方を順に教えているため）', () => {
+      const s = { ...posted(D), bosses: [] };
+      expect(runQuestions(s, 'basic', basic, [], 0, stages, [], D).questions[1]?.id).not.toBe(id);
+    });
+  });
+
   it('草原のボスを倒したあとは、計算も出し、1問目も決めない', () => {
     const { questions, fixedFirst } = runQuestions(beaten('basic'), 'basic', basic, [], 2, stages);
     expect(questions.some(q => formOf(q) === 'calc')).toBe(true);

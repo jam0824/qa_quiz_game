@@ -7,6 +7,7 @@ import type { GenreId, QuizQuestion } from './questions';
 import type { Save } from './progress';
 import { askedLast, questFirst, stageOrder, type Seen } from './pool';
 import { REGIONS } from './content';
+import { dayOf, isPosted } from './review';
 
 export type Form = 'ox' | 'choice' | 'calc' | 'match' | 'order' | 'multi';
 
@@ -92,12 +93,21 @@ export function unseenForms(seen: Seen, pool: readonly Question[]): Form[] {
 /**
  * 地域の連戦（クエストとボス）に出す問題。まだ出せない答え方を除き、名前に合った問題・まだ答えていない問題を先に、
  * 敵が進むほど難しい問題を混ぜ、同じ連戦で出た問題は後ろへ回す。草原の1周目は、その敵で出せる答え方に絞る。
+ * 出発して最初の敵（asked が空）では、その敵の問題のうち自分の手配書に貼られているものを1問、2問目に出す（日をおいた復習。
+ * 掲示板へ行かない人にも、まちがえた問題が戻ってくるように）。草原の1周目は答え方を順に教えているので混ぜない。
  * fixedFirst は、1問目を決めて出す（難問に差し替えない）か
  */
 export function runQuestions(
-  s: Save, genre: GenreId, questions: readonly QuizQuestion[], focus: string[], stage: number, stages: number, asked: readonly string[] = [],
+  s: Save, genre: GenreId, questions: readonly QuizQuestion[], focus: string[], stage: number, stages: number, asked: readonly string[] = [], today = dayOf(),
 ): { questions: QuizQuestion[]; fixedFirst: boolean } {
   const order = askedLast(stageOrder(questFirst(questions.filter(q => openToPlayer(s, q)), focus, s.seen), stage, stages), asked);
-  if (genre !== 'basic' || !firstLap(s)) return { questions: order, fixedFirst: false };
+  if (genre !== 'basic' || !firstLap(s)) return { questions: asked.length ? order : withReview(order, s, today), fixedFirst: false };
   return { questions: firstLapStage(order, stage), fixedFirst: leadsWithNewForm(stage) };
+}
+
+/** 自分の手配書に貼られている問題を1問、2問目へ移す（1問目に来ていれば、そのまま） */
+function withReview(order: QuizQuestion[], s: Save, today: number): QuizQuestion[] {
+  const i = order.findIndex(q => isPosted(s.reviews, q.id, today));
+  if (i <= 1) return order;
+  return [order[0], order[i], ...order.slice(1, i), ...order.slice(i + 1)];
 }

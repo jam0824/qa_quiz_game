@@ -2,6 +2,7 @@
 import type { GenreId, ShelfId } from './questions';
 import { REGIONS } from './content';
 import type { DifficultyMix, Seen } from './pool';
+import { dayOf, missReview, reviewsFromSeen, type Reviews } from './review';
 import type { ItemId } from './items';
 import { bitingVows, type VowId } from './battle';
 import type { ArenaRecord } from './arena';
@@ -124,6 +125,8 @@ export type Save = {
   stats: Record<GenreId, { answered: number; correct: number }>;
   /** 答えた問題の記録（同じ問題ばかり出さないため） */
   seen: Seen;
+  /** 自分の手配書の予定：まちがえた問題を、いつ貼るかと、貼られてから続けて正解した回数（src/review.ts） */
+  reviews: Reviews;
   /** 賞金（貢献度とは別。道具のカードを買うのに使う） */
   money: number;
   /** 持っている道具のカード（同じ種類も1枚ずつ。持ち枠の数まで） */
@@ -173,6 +176,7 @@ export function newSave(name: string): Save {
     finalDefeated: false,
     stats: Object.fromEntries(ALL_GENRES.map(g => [g, { answered: 0, correct: 0 }])) as Save['stats'],
     seen: {},
+    reviews: {},
     money: 0,
     items: [],
     slots: SLOTS.start,
@@ -410,12 +414,19 @@ export function countAnswers(s: Save, answers: { genre: GenreId; correct: boolea
   return { ...s, stats };
 }
 
-/** 答えた問題を、答えた順番と正解したかとともに記録する。同じ問題は新しい結果で上書きする */
-export function recordAnswers(s: Save, answers: { id: string; correct: boolean }[]): Save {
+/**
+ * 答えた問題を、答えた順番と正解したかとともに記録する。同じ問題は新しい結果で上書きする。
+ * まちがえた問題は、翌日に自分の手配書に貼る予定にする（正解を討伐に数えるのは、賞金を払う payBounties）
+ */
+export function recordAnswers(s: Save, answers: { id: string; correct: boolean }[], today = dayOf()): Save {
   let n = Math.max(0, ...Object.values(s.seen).map(v => v.n));
   const seen = { ...s.seen };
-  for (const a of answers) seen[a.id] = { n: ++n, ok: a.correct };
-  return { ...s, seen };
+  let reviews = s.reviews;
+  for (const a of answers) {
+    seen[a.id] = { n: ++n, ok: a.correct };
+    if (!a.correct) reviews = missReview(reviews, a.id, today);
+  }
+  return { ...s, seen, reviews };
 }
 
 /** 最後のルートコーズとの戦いの結果。答えた数は、出題された問題のジャンルごとに渡す */
@@ -497,8 +508,12 @@ export function loadSave(store: Store = localStorage): Save | null {
     const huntMiss = Object.fromEntries(
       Object.entries(d.huntMiss && typeof d.huntMiss === 'object' && !Array.isArray(d.huntMiss) ? d.huntMiss : {}).filter(([, v]) => typeof v === 'number' && v > 0),
     ) as Record<string, number>;
+    // 自分の手配書の予定も後から足した。無い記録では、最後にまちがえた問題をすぐ貼る
+    const reviews = d.reviews && typeof d.reviews === 'object' && !Array.isArray(d.reviews)
+      ? Object.fromEntries(Object.entries(d.reviews as Record<string, { due?: unknown; streak?: unknown } | null>).filter(([, v]) => typeof v?.due === 'number' && typeof v?.streak === 'number'))
+      : reviewsFromSeen(seen);
     return {
-      ...d, seen, slots, stats,
+      ...d, seen, reviews, slots, stats,
       items: items.slice(0, slots),
       money: num(d.money, 0) + extra * SELL_PRICE,
       guildWanted: Array.isArray(d.guildWanted) ? d.guildWanted.filter((x: unknown) => typeof x === 'string') : [],

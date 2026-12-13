@@ -119,7 +119,8 @@ function showToasts() {
 }
 
 /** 戦いの結果と、その戦いで討伐した手配書 */
-export type Fought = BattleOutcome & { hunted: Hunt[] };
+/** hunted は討伐した手配書、nearly は正解して、あと1回で討伐になった自分の手配書（src/wanted.ts の payBounties） */
+export type Fought = BattleOutcome & { hunted: Hunt[]; nearly: string[] };
 
 /** いちばん最後に戦った場所の背景（結果画面の後ろに出す） */
 export let lastBg = 'bg_field.png';
@@ -155,7 +156,7 @@ export async function fight(o: BattleOptions): Promise<Fought> {
       solved: id => !!save.seen[id]?.ok, missed: id => save.seen[id]?.ok === false, onUseItem: id => persist(useItem(save, id)),
     };
   });
-  if (o.kind === 'check') return { ...out, hunted: [] };
+  if (o.kind === 'check') return { ...out, hunted: [], nearly: [] };
   // 手配書の問題に正解していたら賞金を払う（前にまちがえたかを見るので、答えを記録する前に）
   const paid = payBounties(save, out.answers);
   // 答えた問題を覚えておき、次からはまだ答えていない問題を先に出す。条件つきのカードのために戦いの記録も足す
@@ -166,7 +167,7 @@ export async function fight(o: BattleOptions): Promise<Fought> {
     perfect: out.state.correctCount === out.state.answeredCount,
     hunts: paid.hunted.length, guildHunts: paid.hunted.filter(h => h.kind === 'guild').length,
   }));
-  return { ...out, hunted: paid.hunted };
+  return { ...out, hunted: paid.hunted, nearly: paid.nearly };
 }
 
 /** 開いている重ねる窓を閉じる（後ろの画面の inert を戻す）。窓を開いたまま次の窓を開くときにも使う */

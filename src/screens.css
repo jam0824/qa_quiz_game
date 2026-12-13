@@ -1136,6 +1136,8 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 .m-own-row span { font-weight: 700; font-size: .9em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-own-row b { white-space: nowrap; color: #7a1f16; font-size: .9em; }
 .m-own-row .m-lv { white-space: nowrap; background: #7a4a12; }
+/* 自分の手配書の「あと1回」：別の日にもう1回正解すると討伐 */
+.m-own-last { display: inline-block; margin-right: .4em; padding: .05em .45em; border-radius: 999px; background: #2f6b3a; color: #fff; font-size: .8em; font-weight: 700; vertical-align: .1em; }
 
 @media (max-aspect-ratio: 4/5) {
   .m-center.m-shop-wrap { padding: 12% 0 34%; }
