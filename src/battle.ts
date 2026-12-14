@@ -576,8 +576,9 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   const shown = state.current.shownIntent;
   const lied = shown !== 'unknown' && shown !== state.current.intent;
   if (!correct) {
-    // 時間切れは答えていないので、作戦では増えも減りもしない（作戦の倍率を使わず、ふつうと同じ）
-    const { damage: damageToPlayer, heldOn, gated } = holdOn(state, c.exam ? 0 : damageOf(state, timedOut ? 'normal' : state.tactic, state.current.intent).miss);
+    // 時間切れも、まちがえたときと同じく作戦の「ミス −N」を受ける（作戦のボタンの数字どおり。
+    // 前は時間切れに作戦を効かせず、守るの「ミス −5」を見ていた人が −10 を受けて驚いた。55回目のプレイテスト）
+    const { damage: damageToPlayer, heldOn, gated } = holdOn(state, c.exam ? 0 : damageOf(state, state.tactic, state.current.intent).miss);
     const canary = canaryOn(state) && damageToPlayer > 0;
     // まちがえると自動で直って回復するボス
     const regen = rule === 'regen' && state.enemyHp > 0 ? Math.min(REGEN_HP, c.enemyMaxHp - state.enemyHp) : 0;

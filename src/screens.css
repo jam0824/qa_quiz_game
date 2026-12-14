@@ -1642,7 +1642,6 @@ small.relic-set-break, .m-relic-choice small.relic-set-break { display: block; m
 .m-delve-tools { display: flex; flex-wrap: wrap; gap: .3em .4em; margin: .25em 0; }
 .m-delve-tools .m-tool-btn { font-size: max(12px, .8em); padding: .35em .8em; min-height: 34px; line-height: 1.3; }
 .m-delve-tools .m-tool-btn.armed { outline: 3px solid #ffcf6b; outline-offset: 1px; }
-.m-delve-tool-note { flex-basis: 100%; margin: 0; font-size: max(12px, .8em); font-weight: 800; color: #3b2a12; }
 .m-delve-tool { display: inline-flex; align-items: center; gap: .3em; }
 .m-delve-tool img { width: 1.4em; height: 1.4em; }
 /* 行商人の店：品を1行ずつ（絵・名前と効き目・値段のボタン） */

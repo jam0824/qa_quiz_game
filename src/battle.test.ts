@@ -555,11 +555,15 @@ describe('制限時間（問題の長さで決まる）', () => {
     expect(p.paceLimit).toBeLessThan(plainLimit(matchQ('1')));
   });
 
-  it('時間切れのダメージは、作戦で増えも減りもしない（答えていないので）', () => {
+  it('時間切れのダメージも、まちがえたときと同じく作戦の「ミス −N」になる（守ると減り、攻めると増える）', () => {
+    // 55回目のプレイテスト：守るの「ミス −5」を見て時間切れになり、−10 を受けて表示と違うと感じた（4人）
     const s = withIntent(start([choiceQ('1')], { intents: true }), 'strike');
-    expect(timeoutQuestion(chooseTactic(s, 'attack')).lastResult!.damageToPlayer).toBe(config.enemyAttack);
-    expect(timeoutQuestion(chooseTactic(s, 'guard')).lastResult!.damageToPlayer).toBe(config.enemyAttack);
-    expect(answerWrongly(chooseTactic(s, 'attack')).lastResult!.damageToPlayer).toBe(config.enemyAttack * 2);
+    for (const t of ['guard', 'normal', 'attack'] as const) {
+      const c = chooseTactic(s, t);
+      expect(timeoutQuestion(c).lastResult!.damageToPlayer, t).toBe(answerWrongly(c).lastResult!.damageToPlayer);
+    }
+    expect(timeoutQuestion(chooseTactic(s, 'guard')).lastResult!.damageToPlayer).toBeLessThan(config.enemyAttack);
+    expect(timeoutQuestion(chooseTactic(s, 'attack')).lastResult!.damageToPlayer).toBe(config.enemyAttack * 2);
   });
 });
 

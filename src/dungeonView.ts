@@ -519,6 +519,9 @@ const repaidNote = (d: Delve): string[] => {
   return repaid ? [`技術的負債の ${gold(repaid)} を<br>返した`] : [];
 };
 
+/** 階のあいだで初めての説明を出した階と、出した説明（同じ階を描き直すあいだは出し続ける） */
+let freshShown: { floor: number; abyss: boolean; notes: string[] } | null = null;
+
 /** 階のあいだ：地上へ帰るか、次の部屋を2つの扉から選ぶ（次が10階なら迷宮の主へ）。応急手当も使える */
 export function delveBetween(d: Delve, line: GoddessLine, armed?: number) {
   // 出てすぐは押しを止める。ごほうび・部屋の中（休む・店を出る・イベントの2択）と階のあいだは同じ画面か幕が短く、
@@ -538,8 +541,12 @@ export function delveBetween(d: Delve, line: GoddessLine, armed?: number) {
   const doors = here.doors ?? [];
   // 部屋の説明と、倒れたときに失うものの説明は、初めてのときだけ出す（毎階出していて、同じ説明を何十回も読ませていた。2026-12-08）。
   // 扉の絵と部屋の名前で、何の部屋かは分かる
-  const fresh = unseenNotes(save, [...doors.map(r => `room:${r}`), 'delve-risk']);
+  // 道具・応急手当で同じ階を描き直すあいだは、さっき出した説明も出し続ける（描き直すたびに既読にして、読んでいる途中で短い文に変わった。55回目のプレイテスト）
+  const noteIds = [...doors.map(r => `room:${r}`), 'delve-risk'];
+  const again = !!document.querySelector('#screen .m-delve-cols') && freshShown?.floor === here.floor && freshShown.abyss === !!here.abyss;
+  const fresh = [...new Set([...(again ? freshShown!.notes.filter(n => noteIds.includes(n)) : []), ...unseenNotes(save, noteIds)])];
   persist(seeNotes(save, fresh));
+  freshShown = { floor: here.floor, abyss: !!here.abyss, notes: fresh };
   // 扉は、開いた扉の向こうに部屋の中身が見える絵のカードにする（小さな印と文字だけでは、選ぶ楽しさが無かった）
   // 奈落は、主を倒したすぐあと（区切りのはじめ）だけ中断できる（1〜2時間の潜りのあいだ、ほかの場所で遊べるように）
   const canPause = !!here.abyss && here.floor > 1 && (here.floor - 1) % LORD_EVERY === 0;
@@ -547,13 +554,14 @@ export function delveBetween(d: Delve, line: GoddessLine, armed?: number) {
   const rule = (r: Room) => (r === 'elite' && here.eliteRule ? `<em class="m-door-rule">${BOSS_RULES[here.eliteRule].tag}</em>` : '');
   // 迷宮だけの道具：使えるときだけボタンを出す（再見積りは扉があるとき・リファクタリング計画は遺物があるとき・スタブは重ねない）
   const usable = (t: ToolId) => (t === 'reestimate' ? !lordNext && doors.length > 0 : t === 'refactor' ? !!here.relics?.length : !here.next?.stub);
-  // 1回目の押しで効き目を出し、もう一度押すと使う（1回押すと確かめなしで使い、効き目も title にしか無かった。53回目のプレイテスト）
-  const armedTool = armed !== undefined ? here.tools?.[armed] : undefined;
-  const tools = (here.tools ?? []).map((t, i) => (usable(t) ? btn(`tool${i}`, `<img src="${asset(DELVE_TOOLS[t].image)}" alt="">${armed === i ? 'もう一度押すと使う' : `${DELVE_TOOLS[t].name}を使う`}`, `m-tool-btn m-delve-tool${armed === i ? ' armed' : ''}`) : '')).join('')
-    + (armedTool ? `<p class="m-delve-tool-note">${DELVE_TOOLS[armedTool].name}：${DELVE_TOOLS[armedTool].effect.replace(/^階のあいだで使う。/, '')}</p>` : '');
+  // 1回目の押しで効き目を出し、もう一度押すと使う（1回押すと確かめなしで使い、効き目も title にしか無かった。53回目のプレイテスト）。
+  // 効き目は女神が言う（窓の中に行を足すと、流した窓の下に隠れたり、押す場所がずれたりした。55回目のプレイテスト）
+  const tools = (here.tools ?? []).map((t, i) => (usable(t) ? btn(`tool${i}`, `<img src="${asset(DELVE_TOOLS[t].image)}" alt="">${armed === i ? 'もう一度押すと使う' : `${DELVE_TOOLS[t].name}を使う`}`, `m-tool-btn m-delve-tool${armed === i ? ' armed' : ''}`) : '')).join('');
   const door = (r: Room, i: number) => `<button class="m-door" data-act="door${i}" data-room="${r}"><img class="m-door-art" src="${asset(doorArt(here, r))}" alt=""><span><b>${ROOMS[r].name}</b>${rule(r)}${fresh.includes(`room:${r}`) ? `<small>${ROOMS[r].note}</small>` : ''}</span></button>`;
   // 道具の1回目の押し・応急手当で同じ画面を描き直しても、窓のスクロールはそのまま（一番上に戻り、2回目に押す場所がずれた。54回目のプレイテスト）
   const keep = [...document.querySelectorAll<HTMLElement>('#screen .m-delve, #screen .m-delve-info')].map(el => el.scrollTop);
+  // 遺物の一覧を開いていたら、開いたままにする（閉じて窓が縮み、スクロールが一番上に戻った。55回目のプレイテスト）
+  const relicsOpen = !!document.querySelector<HTMLDetailsElement>('#screen .m-delve-cols details.m-relics')?.open;
   render('delve', `
     ${dimBg(lordNext ? place.at.rest : place.bg)}
     ${center(`<div class="window m-card m-result-card m-delve">
@@ -590,13 +598,15 @@ export function delveBetween(d: Delve, line: GoddessLine, armed?: number) {
     door0: () => goRoom(openRoom(here, doors[0])),
     door1: () => goRoom(openRoom(here, doors[1])),
     ...Object.fromEntries((here.tools ?? []).map((t, i) => [`tool${i}`, () => {
-      if (armed !== i) return delveBetween(here, line, i);
+      if (armed !== i) return delveBetween(here, [`${DELVE_TOOLS[t].name}：${DELVE_TOOLS[t].effect.replace(/^階のあいだで使う。/, '')}。もう一度押すと使うよ`, 'point'], i);
       if (t === 'refactor') return swapScreen(here, line);
       playSe('buy');
       if (t === 'reestimate') return delveBetween(rerollDoors(here) ?? here, ['扉を見積もり直したよ。こっちの道はどうかな？', 'point']);
       delveBetween(useStub(here) ?? here, ['スタブを置いたよ。次の敵は、本物より手ごたえが軽いはず！', 'sly']);
     }])),
   });
+  const relics = document.querySelector<HTMLDetailsElement>('#screen .m-delve-cols details.m-relics');
+  if (relics && relicsOpen) relics.open = true;
   document.querySelectorAll<HTMLElement>('#screen .m-delve, #screen .m-delve-info').forEach((el, i) => {
     if (keep[i]) el.scrollTop = keep[i];
   });
