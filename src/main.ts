@@ -4,7 +4,7 @@
 import '@fontsource/m-plus-rounded-1c/800.css';
 import { asset } from './html';
 import { BATTLE_IMAGES } from './battleView';
-import { audioOn, audioPrefs, audioPrefsForQuery, installAudioUnlock, playSe, setAudioPrefs, toggleAudio } from './audio';
+import { audioOn, audioPrefs, audioPrefsForQuery, installAudioUnlock, playSe, setAudioPrefs, setPageHidden, toggleAudio } from './audio';
 import { REGIONS, DUNGEON_BG, DUNGEON_PLACE_BG, FINAL_BG } from './content';
 import { loadSave } from './progress';
 import { FACE_ICONS, GODDESS_STANDS, MARKS, MENU_ICONS, RARITY_MARKS, STAT_ICONS, UI_ART } from './uiArt';
@@ -59,6 +59,9 @@ function preload() {
 if (import.meta.env.DEV && QUERY.has('seed')) devSeed();
 // 二度押しの二度目が、同じ場所に入れかわりで出てきた別のボタンに当たらないようにする（src/tapGuard.ts）
 installTapGuard();
+// ゲームが見えていない（ほかのアプリ・タブへ切り替えた、画面を消した）あいだは音を止め、見えたら続きから鳴らす（src/audio.ts の setPageHidden）
+setPageHidden(document.hidden);
+document.addEventListener('visibilitychange', () => setPageHidden(document.hidden));
 // スマホのホーム画面に置く案内：ブラウザが追加の確認を出せるようになったら、タイトルの1行を描き直す
 watchInstall(fillInstall);
 // ブラウザの「戻る」で古いページが戻ってきた・ほかのタブが記録を書きかえたら、読み込み直す（古い記録で上書きしないように。src/stale.ts）

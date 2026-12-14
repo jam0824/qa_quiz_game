@@ -161,6 +161,10 @@ let wanted: MusicId | null = null;
 let playing: { id: MusicId; el: HTMLAudioElement } | null = null;
 /** ファンファーレが鳴り終わる時刻（performance.now）。それまでは曲を小さくしておく */
 let duckUntil = 0;
+/** ゲームが見えていない（ほかのアプリ・タブへ切り替えた、画面を消した）あいだは音を止める */
+let hidden = false;
+/** 隠れたときに止めた曲（見えたら続きから鳴らす。流れ終わって止まっていた曲は入れない） */
+let pausedByHide: HTMLAudioElement | null = null;
 
 export const audioPrefs = () => prefsNow();
 export const audioOn = () => prefsNow().bgm || prefsNow().se;
@@ -223,7 +227,7 @@ export function installAudioUnlock(target: Window = window) {
 }
 
 export function playSe(id: SoundId) {
-  if (!prefsNow().se || !unlocked) return;
+  if (!prefsNow().se || !unlocked || hidden) return;
   const c = context();
   if (!c) return;
   void load(id).then(buf => {
@@ -283,7 +287,7 @@ function fadeOut() {
 }
 
 function startWanted() {
-  if (!unlocked || !prefsNow().bgm || !wanted || typeof Audio === 'undefined') return;
+  if (!unlocked || hidden || !prefsNow().bgm || !wanted || typeof Audio === 'undefined') return;
   if (playing?.id === wanted && !playing.el.paused) return;
   fadeOut();
   const m = MUSIC[wanted];
@@ -293,4 +297,28 @@ function startWanted() {
   playing = { id: wanted, el };
   // ファンファーレの最中に曲が替わったら、小さいまま始める（鳴り終わったら duckMusic が元に戻す）
   void el.play().then(() => fade(el, musicLevel(m.volume, performance.now(), duckUntil), FADE_MS)).catch(() => undefined);
+}
+
+/**
+ * ゲームが見えなくなった・また見えた（main.ts が visibilitychange で呼ぶ）。
+ * 見えなくなったら曲と効果音をすぐ止める（ほかのアプリに切り替えても、曲が鳴り続けた。2026-12-14、ユーザー）。
+ * 曲の音量を変える fade は requestAnimationFrame で動き、隠れているあいだは止まるので、ゆっくり消さずにその場で止める。
+ * また見えたら、隠れたときに鳴っていた曲は続きから、隠れているあいだに替わった曲は始めから鳴らす。
+ * 流れ終わって止まっていた1回だけの曲（勝ったときの曲）は鳴らし直さない。音楽を切っていれば鳴らさない
+ */
+export function setPageHidden(h: boolean) {
+  if (hidden === h) return;
+  hidden = h;
+  if (h) {
+    pausedByHide = playing && !playing.el.paused ? playing.el : null;
+    playing?.el.pause();
+    void ctx?.suspend();
+    return;
+  }
+  if (unlocked) void ctx?.resume();
+  const resume = pausedByHide;
+  pausedByHide = null;
+  if (!prefsNow().bgm || !wanted) return;
+  if (playing?.id !== wanted) startWanted();
+  else if (resume && playing.el === resume) void resume.play().catch(() => undefined);
 }
