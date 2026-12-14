@@ -1,5 +1,5 @@
 // 戦闘の画面。runBattle で始め、決着がつくと結果を返す
-import { assertionBonus, hasSet, CI_EVERY, PYRAMID_HP, finisherMiss, createBattle, forecast, dangerOf, healPlayer, answerQuestion, timeoutQuestion, proceed, calcRewards, isOxQuestion, isCorrect, cutChoices, chooseTactic, hidesPreview, BOSS_RULES, VOWS, INTENTS, TACTICS, TACTIC_IDS, LAST_STAND_DEAL, RAMP_HEAL, LOG_EXTRA_SECONDS, canLastStand, useLastStand, partialResponse, multiHits, snapshotBattle, restoreBattle, type Tactic, type Figure, type BattleConfig, type BattleState, type BossRule, type PresentedQuestion, type Response } from './battle';
+import { assertionBonus, hasSet, CI_EVERY, PYRAMID_HP, finisherLabel, createBattle, forecast, dangerOf, healPlayer, answerQuestion, timeoutQuestion, proceed, calcRewards, isOxQuestion, isCorrect, cutChoices, chooseTactic, hidesPreview, BOSS_RULES, VOWS, INTENTS, TACTICS, TACTIC_IDS, LAST_STAND_DEAL, RAMP_HEAL, LOG_EXTRA_SECONDS, canLastStand, useLastStand, partialResponse, multiHits, snapshotBattle, restoreBattle, type Tactic, type Figure, type BattleConfig, type BattleState, type BossRule, type PresentedQuestion, type Response } from './battle';
 import type { GenreId, QuizQuestion } from './questions';
 import { ITEMS, FIRST_AID_HP, usableInBattle, type ItemId } from './items';
 import { RELICS, type RelicId } from './dungeon';
@@ -520,14 +520,15 @@ async function showQuestion() {
   renderHand();
 }
 
-/**
- * 決着の一問の札：作戦なしと、まちがえたときに受けるダメージ（倒れるならそう言う。作戦のボタンが無いので、ラスボスで知らせなしに負けた。53回目）。
- * リトライ・レビューのお礼を準備していれば、まちがえても答え直せるので、そう書く（作戦のボタンの印と同じ。54回目のプレイテスト）
- */
+/** 決着の一問の札の文（リトライ・レビューのお礼の準備があれば「まちがえても答え直せる」。battle.ts の finisherLabel） */
 function finisherTag(): string {
-  const miss = state ? finisherMiss(state) : null;
-  const note = retryArmed || reviewArmed ? '・まちがえても答え直せる' : miss && miss.damage > 0 ? (miss.fatal ? '・まちがえると倒れる' : `・まちがえると −${miss.damage}`) : '';
-  return `言い負かす一問・作戦なし${note}${revenge ? '・リベンジ' : ''}`;
+  return state ? finisherLabel(state, { answerAgain: retryArmed || reviewArmed, revenge }) : '';
+}
+
+/** 出ている決着の一問の札を、いまの準備に合わせて書き直す（準備したときと、使い切ったとき） */
+function refreshFinisherTag() {
+  const tag = messageEl.querySelector('.q-tag');
+  if (tag && state?.current.finisher) tag.textContent = finisherTag();
 }
 
 /** 問題文を打ち出し、打ち終えたら用語に点線を引いてから、答えのボタンを出して時計を動かす */
@@ -1018,8 +1019,7 @@ function playItem(index: number) {
   } else if (id === 'retry') {
     retryArmed = true;
     // 決着の一問の札を、リトライで答え直せる形に書き直す（「まちがえると倒れる」のままだった。54回目のプレイテスト）
-    const tag = messageEl.querySelector('.q-tag');
-    if (tag && state.current.finisher) tag.textContent = finisherTag();
+    refreshFinisherTag();
   }
   else if (id === 'firstaid') {
     const before = state.playerHp;
@@ -1334,6 +1334,8 @@ async function submit(response: Response, chosen: HTMLButtonElement | null) {
       retryArmed = false;
       opts?.onUseItem?.('retry');
     }
+    // 使い切ったら、札を受けるダメージに戻す（「答え直せる」のまま残り、2回目のまちがいでダメージを受けた。55回目のプレイテスト）
+    refreshFinisherTag();
     const c = centerOf(field);
     playSe('guard');
     popText(pops, `${by}！ ダメージなし`, c.left + c.width * 0.2, c.top + c.height * 0.45, 'item-pop');

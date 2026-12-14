@@ -40,6 +40,7 @@ import {
   BLAZE_DEAL,
   INCIDENT_HEAL,
   finisherMiss,
+  finisherLabel,
   type IntentId,
   type BattleConfig,
   type BossRule,
@@ -1655,6 +1656,15 @@ describe('決着の一問（言い負かす問題）', () => {
     expect(miss.fatal).toBe(false);
     expect(finisherMiss({ ...fin, playerHp: miss.damage })!.fatal).toBe(true);
     expect(finisherMiss(fight())).toBeNull();
+  });
+
+  it('決着の一問の札：答え直せる準備があるあいだだけ「まちがえても答え直せる」と書き、使い切ったら受けるダメージに戻す', () => {
+    const fin = proceed(answerCorrectly(fight()));
+    const miss = finisherMiss(fin)!;
+    expect(finisherLabel(fin, { answerAgain: true, revenge: false })).toBe('言い負かす一問・作戦なし・まちがえても答え直せる');
+    // リトライ・レビューのお礼を使い切ったあと（55回目のプレイテストで「答え直せる」のまま残り、2回目のまちがいでダメージを受けた）
+    expect(finisherLabel(fin, { answerAgain: false, revenge: false })).toBe(`言い負かす一問・作戦なし・まちがえると −${miss.damage}`);
+    expect(finisherLabel({ ...fin, playerHp: miss.damage }, { answerAgain: false, revenge: true })).toBe('言い負かす一問・作戦なし・まちがえると倒れる・リベンジ');
   });
 
   it('聞き返すボスでも、ふつうの問題をまちがえたら今までどおり聞き返す', () => {
