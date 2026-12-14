@@ -166,7 +166,7 @@ const EASY = [
   'etm-20', 'rt-tech-3a', 'rt-basic-4b', 'pt-4', 'rt-mgmt-3a', 'fl-65', 'tm-58', 'tta-51', 'rt-auto-4a',
   'fl-43', 'rt-basic-2b', 'game-31', 'rt-terms-3b', 'rt-mgmt-4a', 'at-5', 'rt-ai-2b', 'rt-terms-2b', 'etm-76',
   'tta-10', 'cai-125', 'ta-39', 'cai-36', 'aut-61', 'tta-11', 'rt-design-1b', 'rt-tech-2b', 'rt-basic-1b',
-  'rt-mgmt-2a', 'pt-39', 'ta-35', 'rt-auto-2a', 'aut-32', 'fl-61', 'rt-agile-1b', 'etm-61', 'att-34', 'tta-89',
+  'rt-mgmt-2a', 'pt-39', 'ta-35', 'rt-auto-2a', 'aut-32', 'fl-61', 'rt-agile-1b', 'att-34', 'tta-89',
   'tae-56', 'rt-agile-4b', 'tae-37', 'rt-domain-3a', 'rt-terms-2a', 'tae-41', 'rt-ai-3b', 'rt-auto-4b',
   'rt-mgmt-2b', 'cai-56', 'rt-auto-1a', 'rt-design-3b', 'rt-basic-2a', 'rt-tech-2a', 'atlas-8', 'mbt-50',
   'rt-basic-3b', 'rt-mgmt-3b', 'rt-auto-2b', 'rt-ai-2a', 'at-43', 'rt-mgmt-4b', 'rt-tech-1b', 'rt-design-2b',
@@ -213,6 +213,7 @@ const EASY = [
 ];
 
 const NORMAL = [
+  'tae-6', 'etm-94', 'etm-77', 'etm-89', 'etm-61',
   'tae-m4', 'agile-4', 'at-12', 'at-21', 'at-24', 'at-26', 'at-34', 'atlas-5', 'att-22', 'att-23', 'att-31',
   'att-44', 'att-60', 'att-m1', 'aut-12', 'aut-35', 'aut-38', 'aut-40', 'aut-45', 'aut-50', 'aut-51', 'aut-52',
   'aut-55', 'aut-60', 'aut-71', 'cai-3', 'cai-4', 'cai-6', 'cai-9', 'cai-10', 'cai-20', 'cai-29', 'cai-31',
@@ -267,7 +268,7 @@ const HARD = [
   'att-26', 'att-58', 'aut-5', 'aut-7', 'aut-17', 'aut-23', 'aut-29', 'aut-46', 'aut-47',
   'aut-67', 'aut-68', 'aut-69', 'aut-77', 'cai-12', 'cai-53', 'cai-54', 'cai-55', 'cai-83', 'cai-89',
   'cai-118', 'cai-119', 'cai-126', 'design-1', 'etm-9', 'etm-13', 'etm-22', 'etm-40', 'etm-46',
-  'etm-57', 'etm-69', 'etm-77', 'etm-89', 'etm-94', 'etm-96', 'etm-98', 'etm-99', 'etm-101', 'etm-113',
+  'etm-57', 'etm-69', 'etm-96', 'etm-98', 'etm-99', 'etm-101', 'etm-113',
   'etm-120', 'etm-133', 'fl-16', 'fl-48', 'fl-49', 'fl-51', 'fl-53', 'game-27', 'game-33', 'game-37',
   'game-54', 'game-57', 'game-58', 'game-68', 'genai-35', 'mat-10', 'mat-24',
   'mat-27', 'mat-62', 'mat-69', 'mat-72', 'mbt-5', 'mbt-10', 'mbt-37', 'mbt-43', 'pt-36', 'ta-11',
@@ -279,7 +280,7 @@ const HARD = [
   'cai-m4', 'etm-m10', 'etm-m11', 'fl-m8', 'game-m2', 'game-m3', 'game-m5', 'mbt-m2',
   'mbt-m9', 'pt-m2', 'pt-m8', 'pt-m9', 'ta-m2', 'ta-m9', 'ta-m11', 'tae-m5', 'tae-m6', 'tae-m8', 'tm-m1',
   'tm-m5', 'tm-m8', 'tta-m1', 'tta-m5', 'tta-m9', 'term-mgmt-31', 'game-17', 'term-ai-104',
-  'game-m1', 'tta-m8', 'cai-m11', 'mbt-32', 'term-design-24', 'tta-78', 'term-tech-39', 'pt-60', 'tae-6',
+  'game-m1', 'tta-m8', 'cai-m11', 'mbt-32', 'term-design-24', 'tta-78', 'term-tech-39', 'pt-60',
   'mat-51', 'term-mgmt-16', 'rt-agile-1a', 'rt-design-1a', 'att-25', 'atlas-m5', 'genai-54', 'etm-m9',
   'aut-73', 'cai-131', 'aut-m3', 'att-21', 'etm-m1', 'etm-125', 'att-49', 'etm-119', 'tm-81',
   'att-m8', 'etm-m2', 'mbt-m7',
@@ -339,6 +340,7 @@ const ARENA_EASY = [
   'arena-om-425',
 ];
 const ARENA_NORMAL = [
+  'arena-om-314',
   'arena-gr-20', 'arena-mp-16', 'arena-om-4', 'arena-tr-206', 'arena-om-413', 'arena-ex-8',
   'arena-mp-4', 'arena-om-220', 'arena-gl-1', 'arena-om-221', 'arena-tr-104', 'arena-ex-111', 'arena-om-2',
   'arena-ex-15', 'arena-om-24', 'arena-mp-115', 'arena-om-217', 'arena-om-208',
@@ -352,7 +354,7 @@ const ARENA_HARD = [
   'arena-mp-113', 'arena-mp-114', 'arena-mp-118', 'arena-mp-119', 'arena-om-6', 'arena-om-9', 'arena-om-11',
   'arena-om-16', 'arena-om-21', 'arena-om-116', 'arena-om-120',
   'arena-om-213',
-  'arena-om-314', 'arena-om-325', 'arena-om-402',
+  'arena-om-325', 'arena-om-402',
   'arena-om-412', 'arena-tr-24', 'arena-tr-202',
   'arena-ex-211', 'arena-mp-17', 'arena-gd-17', 'arena-om-13', 'arena-om-421', 'arena-ex-3', 'arena-mp-6',
   'arena-gr-13', 'arena-om-309', 'arena-ex-105', 'arena-gm-16', 'arena-mp-112', 'arena-gm-19', 'arena-om-125',
