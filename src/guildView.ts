@@ -27,6 +27,7 @@ import { shop, itemsView } from './shopView';
 import { ownPosters, wantedBoard } from './wantedView';
 import { roster } from './rosterView';
 import { book, card } from './bookView';
+import { installEnv, installHint, installSteps, installStepsBody } from './install';
 
 /** 昇格試験まで足りないものを短く：「あと 660・ボス あと1体」（HTML）。1つずつは途中で折らず、狭いときは「・」のあとで折る。そろっていれば空 */
 function examShort(s: Save): string {
@@ -170,6 +171,16 @@ export function guild(said?: string | ClerkLine, calm = false) {
 }
 
 /**
+ * 遊び方の本の最後に、ホーム画面に追加する手順を絵なしの1ページで足す。スマホのブラウザで開いているときだけ（PC・ホーム画面から開いているときは要らない）。
+ * タイトルを見ずに遊び始めた人や、あとで全画面にしたくなった人が見つけられるように
+ */
+function installPage(): string {
+  const env = installEnv();
+  if (!installHint(env)) return '';
+  return `<section class="m-howto-page plain"><h3>${installSteps(env.ios).head}</h3>${installStepsBody(env.ios)}</section>`;
+}
+
+/**
  * 遊び方の本：その場の案内で教えたことを、画面の絵（案内の画面をそのまま撮ったもの）＋2行で見返す。
  * 案内を済ませたページから開く（docs/teach_in_place.md。絵は scripts/capture-howto.mjs で撮る）
  */
@@ -181,7 +192,7 @@ export function howtoBook() {
   render('howto', `
     ${dimBg('bg_guild.png')}
     <div class="m-topbar">${backBtn('back', 'ギルドへ戻る')}<div class="m-heading">遊び方</div></div>
-    <div class="window m-list m-howto-book">${HOWTO.map(page).join('')}</div>`, {
+    <div class="window m-list m-howto-book">${HOWTO.map(page).join('')}${installPage()}</div>`, {
     back: () => guild(),
     // 絵は小さく並べ、押すと画面いっぱいに大きく見る（押すと戻る）
     zoom: el => {

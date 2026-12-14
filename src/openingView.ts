@@ -15,13 +15,13 @@ import { nameAllowed } from './shared/names';
 import { clearArenaMatch } from './arenaView';
 import { DEBUG, save, resetSave, persist, cardPops } from './app';
 import { keepPops, loadPops } from './popStore';
-import { render, transition, fight } from './screen';
+import { render, transition, fight, overlay } from './screen';
 import { btn, soundBtn, nameOf, tapNext, skipBtn, goddessStand, talk, dimBg, clerkStand, center, clerk, rankBadge, stars } from './parts';
 import { guild } from './guildView';
 import { nextStage } from './questView';
 import { resumeJourney } from './resumeView';
 import { showEnding, showTrueEnding } from './endingView';
-import { installEnv, installHint, promptInstall } from './install';
+import { installEnv, installHint, installSteps, installStepsBody, promptInstall } from './install';
 
 // ===== 1 タイトル =====
 export function title() {
@@ -64,11 +64,29 @@ export function fillInstall() {
   if (!el) return;
   const hint = installHint(installEnv());
   el.hidden = !hint;
-  el.innerHTML = hint ? `<p>${hint.text}</p>${hint.button ? btn('install', 'ホーム画面に追加', 'm-tool-btn') : ''}` : '';
-  el.querySelector('button')?.addEventListener('click', () => {
+  // 追加の確認を出せないとき（iPhone など）は、1行を押すと手順の窓を出す（1行だけでは、共有メニューの場所で迷う）
+  el.innerHTML = !hint ? '' : hint.howto
+    ? `<button class="m-install-line" data-install="howto">${hint.text}<span aria-hidden="true">▶</span></button>`
+    : `<p>${hint.text}</p>${btn('install', 'ホーム画面に追加', 'm-tool-btn')}`;
+  el.querySelector('[data-act="install"]')?.addEventListener('click', () => {
     playSe('select');
     void promptInstall();
   });
+  el.querySelector('[data-install="howto"]')?.addEventListener('click', () => {
+    playSe('select');
+    showInstallSteps();
+  });
+}
+
+/** ホーム画面に追加する手順の窓（タイトルの1行を押したとき） */
+function showInstallSteps() {
+  const ios = installEnv().ios;
+  overlay(`
+    <div class="window m-hintview m-install-pop">
+      <h2>${installSteps(ios).head}</h2>
+      ${installStepsBody(ios)}
+      <div class="m-accept-buttons"><button class="big-button" data-pop="close" data-focus>閉じる</button></div>
+    </div>`, '');
 }
 
 function confirmNew() {

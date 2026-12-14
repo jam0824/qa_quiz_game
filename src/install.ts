@@ -15,12 +15,37 @@ export type InstallEnv = {
   installed: boolean;
 };
 
-/** タイトルに出す1行と、追加のボタンを出すか。出さないときは null */
-export function installHint(env: InstallEnv): { text: string; button: boolean } | null {
+/**
+ * タイトルに出す1行と、追加のボタンを出すか・1行を押すと手順の窓を出すか。出さないときは null。
+ * 追加の確認を出せるブラウザはボタンを押せば済む。出せないとき（iPhone など）は、1行を押すと手順の窓を出す（1行だけでは、共有メニューの場所で迷う）
+ */
+export function installHint(env: InstallEnv): { text: string; button: boolean; howto: boolean } | null {
   if (env.standalone || env.installed || !env.touch) return null;
-  if (env.canPrompt) return { text: 'ホーム画面に追加すると、全画面で遊べます', button: true };
-  if (env.ios) return { text: '共有の「ホーム画面に追加」で、全画面で遊べます', button: false };
-  return { text: 'メニューの「ホーム画面に追加」で、全画面で遊べます', button: false };
+  return { text: 'ホーム画面に追加すると、全画面で遊べます', button: env.canPrompt, howto: !env.canPrompt };
+}
+
+/** 手順の中身の HTML（タイトルの窓と、遊び方の本のページで使う）。番号つきの手順と、注意の1行 */
+export function installStepsBody(ios: boolean): string {
+  const s = installSteps(ios);
+  return `<ol class="m-install-steps">${s.steps.map(t => `<li>${t}</li>`).join('')}</ol>${s.note ? `<p class="m-note m-install-note">${s.note}</p>` : ''}`;
+}
+
+/**
+ * ホーム画面に追加する手順（タイトルの窓と、遊び方の本のページ）。
+ * iPhone は Apple の案内（Safari の「…」から共有 → ホーム画面に追加 → 追加）、Android の Chrome は版で項目の名前が変わる（ホーム画面に追加・アプリをインストール）。
+ * iPhone でホーム画面から開くと記録が Safari と別になる（WebKit の不具合報告で昔からある動き。2026-12-14 に調べた）ので、窓には書く
+ */
+export function installSteps(ios: boolean): { head: string; steps: string[]; note?: string } {
+  if (ios) return {
+    head: 'ホーム画面に追加する（iPhone・iPad）',
+    steps: ['Safari の「…」か共有ボタン（□に↑）から、共有を開く', '下へ流して「ホーム画面に追加」を選ぶ', '「追加」を押し、ホーム画面のアイコンから開く'],
+    // タイトルでも、遊び始めたあとの遊び方の本でも読むので、「始める前に」とは言わず、引き継がれないことだけを言う
+    note: 'ホーム画面から開くと、記録は Safari とは別になる（いまの記録は引き継がれない）',
+  };
+  return {
+    head: 'ホーム画面に追加する',
+    steps: ['ブラウザの右上の︙（メニュー）を開く', '「ホーム画面に追加」か「アプリをインストール」を選ぶ', '「追加」か「インストール」を押し、ホーム画面のアイコンから開く'],
+  };
 }
 
 /** ブラウザの追加の確認（beforeinstallprompt の event）。型は標準の lib に無いので、使う所だけ書く */
