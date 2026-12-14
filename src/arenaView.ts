@@ -14,7 +14,7 @@ import { wrapChunks } from './wordWrap';
 import { ANNOUNCER, ANNOUNCER_FACES, ANNOUNCER_STANDS, fill, chooseReaction, lastQuestionLine, speaker, finalEndScene, prelimEndScene, marginTier, tieBreakBy, CLOSE_GAP, waitingCheer, type Cheer, type Line } from './arenaLines';
 import { asset, esc } from './html';
 import { relayoutBattle } from './battleView';
-import { DEFAULT_CONFIG } from './battle';
+import { DEFAULT_CONFIG, isOxQuestion } from './battle';
 import type { QuizQuestion } from './questions';
 import { countAnswers, recordAnswers } from './progress';
 import { openToPlayer } from './forms';
@@ -506,8 +506,9 @@ async function round(t: Tournament, kind: 'prelim' | 'final', note?: string) {
             const cheer = figure ? null : waitingCheer({ others, correct: live.correct, wrong: live.wrong, elapsedRatio: at / (limit * 1000), said: live.said });
             if (!cheer) return;
             live.said = true;
-            const list = { first: AL.WAIT_FIRST, all: AL.WAIT_ALL, hard: AL.WAIT_HARD }[cheer];
-            callout(seats, pick(`wait-${cheer}`, list, { who: playerName() }));
+            const q = questionOf(t.questions[gi]);
+            const ox = !!q && isOxQuestion(q);
+            callout(seats, pick(`wait-${cheer}${ox ? '-ox' : ''}`, AL.waitLines(cheer, ox), { who: playerName() }));
           }, at));
         }
       },

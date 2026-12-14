@@ -14,7 +14,7 @@ import { ITEMS, FIRST_AID_HP, useItem, fallWithInsurance } from './items';
 import { VOW_BOUNTY, defeatBounty } from './wanted';
 import { ROUTE_LINES, firstQuestConfig, heardRouteTalk, routeStand, routeTalkDue, seeNotes, unseenNotes } from './lessons';
 import type { GoddessLine } from './goddess';
-import { qline, withNote } from './lines';
+import { qline } from './lines';
 import * as QL from './questLines';
 import { gold } from './gold';
 import { save, FX, persist, cardPops, earn } from './app';
@@ -225,9 +225,7 @@ async function questBattle(r: Region, run: Run, first = false, resume?: BattleSa
         ['拾ったカード', `${pending.length}枚`, 'cards'], ['預かりの賞金', `${gold(next.money)}（+${gold(bounty)}）`, 'coin'],
       ],
       ...(first ? {} : { path: routePath(next.stage, runStages(r.genre).length, bossNext ? `【ボス】${r.boss.name}` : r.quests[next.stage].name) }),
-      line: bossNext
-          ? withNote(next.hp <= MAX_HP / 2 ? qline('bossNextHurt', QL.BOSS_NEXT_HURT)(next.hp) : qline('bossNext', QL.BOSS_NEXT), bossFrontNote())
-          : line,
+      line: bossNext ? bossNextLine(next.hp) : line,
       tools: stopTools(next, first, choose),
       buttons: stopButtons(r, next, first),
     });
@@ -266,8 +264,19 @@ export function bossFrontNote(): string {
   persist(seeNotes(save, ['boss-front']));
   if (!fresh) return '';
   return save.items.includes('snapshot')
-    ? `ふつうに帰ると、次はまた1体目から。${ITEMS.snapshot.name}を残して帰れば、ルートコーズの前から出発できるよ。`
-    : `ふつうに帰ると、次はまた1体目から。ルートコーズの前から出直したいなら、交換所の${ITEMS.snapshot.name}を持っておこう。`;
+    ? `帰ると次は1体目から。${ITEMS.snapshot.name}を残して帰れば、ボスの前から出発できるよ。`
+    : `帰ると次は1体目から。交換所の${ITEMS.snapshot.name}があれば、ボスの前から出直せるよ。`;
+}
+
+/**
+ * ボスの手前の結果画面の台詞。初めての案内（帰ると1体目から）が付くときは、前の台詞を短い一言にする
+ * （ふつうの台詞に案内を足すと7行になり、317×625 では結果の表が押しつぶされて、残りHPが見えなかった。56回目のプレイテスト）
+ */
+function bossNextLine(hp: number): GoddessLine {
+  const note = bossFrontNote();
+  const hurt = hp <= MAX_HP / 2;
+  if (note) return [`${hurt ? `HP ${hp} で` : '次は'}ボスのルートコーズだよ！<br>${note}`, hurt ? 'worry' : 'explain'];
+  return hurt ? qline('bossNextHurt', QL.BOSS_NEXT_HURT)(hp) : qline('bossNext', QL.BOSS_NEXT);
 }
 
 /** スナップショットを1枚使い、次の出発をこの続きの敵から始められるようにして帰る */

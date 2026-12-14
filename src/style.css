@@ -100,8 +100,9 @@ button { font: inherit; color: inherit; }
 @media (max-aspect-ratio: 4/5) {
   /* 縦持ちは戦場が低いので、紙を時計の下の左に小さく寄せ、吹き出しはその下（紙の段が吹き出しに隠れないように） */
   /* 紙の小さい見出し（「Dランク昇格試験」）は、始めに言っているので外して低くする */
+  /* 紙はミーナの立ち絵より手前に出す（317 幅では立ち絵が紙の右半分にかかり、「/ 10」「あと7問」が隠れた。56回目のプレイテスト） */
   .field.has-examiner:not(.has-figure) .m-exam-sheet {
-    left: 3%; top: calc(3% + 4.4em + env(safe-area-inset-top)); transform: none; font-size: .85em; padding: .3em 1.1em; gap: 0;
+    left: 3%; top: calc(3% + 4.4em + env(safe-area-inset-top)); transform: none; font-size: .85em; padding: .3em 1.1em; gap: 0; z-index: 1;
   }
   .field.has-examiner:not(.has-figure) .m-exam-sheet small { display: none; }
   /* 吹き出しは下の横長の帯にして、1〜2行に収める（ミーナの胸の前にかかるが、顔は上なので隠れない）。しっぽは右上のミーナへ */

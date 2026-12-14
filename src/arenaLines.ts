@@ -512,6 +512,17 @@ export function waitingCheer(c: WaitingCtx): 'all' | 'hard' | 'first' | null {
   if (c.correct === 1 && c.elapsedRatio < WAIT_FIRST_RATIO) return 'first';
   return null;
 }
+/** ○×の問題で使う声かけ（場面ごとに1回だけ作る） */
+const waitOx: Partial<Record<'all' | 'hard' | 'first', Line[]>> = {};
+/**
+ * 場面の声かけの台詞。○×の問題では、相手の正解を「○」「まる」と言う台詞を除く
+ * （正解が×の問題で「えっ、もう○！？ つられて押さないで！」が「○を押すな」と読めた。56回目のプレイテスト）
+ */
+export function waitLines(scene: 'all' | 'hard' | 'first', ox: boolean): Line[] {
+  const all = { first: WAIT_FIRST, all: WAIT_ALL, hard: WAIT_HARD }[scene];
+  if (!ox) return all;
+  return (waitOx[scene] ??= all.filter(([t]) => !/○|まる/.test(t)));
+}
 export const WAIT_FIRST: Line[] = [
   ['もう正解者が出ました！ {who}、焦らずいきましょう！', 'surprise'],
   ['早い！ もう正解が出ています！ {who}、落ち着いて！', 'shout'],

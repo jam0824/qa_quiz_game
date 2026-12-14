@@ -624,6 +624,17 @@ describe('答えているあいだのプレイヤーへの声かけ', () => {
     expect(AL.waitingCheer(wait({ correct: 7, said: true }))).toBeNull();
   });
 
+  it('○×の問題では、相手の正解を「○」「まる」と言う声かけを使わない（選択肢の○と取り違える）', () => {
+    // 56回目のプレイテスト：正解が×の問題で「えっ、もう○！？ つられて押さないで！」が「○を押すな」と読めた
+    for (const scene of ['first', 'all', 'hard'] as const) {
+      const ox = AL.waitLines(scene, true);
+      expect(ox.length, scene).toBeGreaterThanOrEqual(15);
+      for (const [t] of ox) expect(t, t).not.toMatch(/○|まる/);
+      expect(AL.waitLines(scene, false).length, scene).toBeGreaterThan(ox.length - 1);
+    }
+    expect(AL.waitLines('first', false)).toBe(AL.WAIT_FIRST);
+  });
+
   it('台詞はどれもプレイヤーの名前（{who}）を呼び、ほかの人の名前は出さない', () => {
     for (const list of [AL.WAIT_FIRST, AL.WAIT_ALL, AL.WAIT_HARD]) {
       expect(list.length).toBeGreaterThanOrEqual(30);

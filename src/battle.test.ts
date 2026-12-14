@@ -1426,10 +1426,12 @@ describe('作戦の、そのまま倒れる見込み（作戦のボタンに印�
     expect(dangerOf({ ...s, playerHp: f.miss + 1 }, 'attack')).toBeNull();
   });
 
-  it('まちがいを答え直せるとき（リトライ・レビューのお礼）は、ミスでは倒れないので印を出さない', () => {
+  it('まちがいを答え直せるとき（リトライ・レビューのお礼）は、まちがいでは倒れないが、時間切れでは倒れるので「timeout」', () => {
+    // リトライは時間切れを守らない。印を消していて、ラスボスで答え直せると思ったまま時間切れで倒れた（56回目のプレイテスト）
     const s = fight();
     const f = forecast(s, 'attack')!;
-    expect(dangerOf({ ...s, playerHp: f.miss }, 'attack', true)).toBeNull();
+    expect(dangerOf({ ...s, playerHp: f.miss }, 'attack', true)).toBe('timeout');
+    expect(dangerOf({ ...s, playerHp: f.miss + 1 }, 'attack', true)).toBeNull();
   });
 
   it('予告が見えないときは出さない', () => {
@@ -1669,6 +1671,8 @@ describe('決着の一問（言い負かす問題）', () => {
     // リトライ・レビューのお礼を使い切ったあと（55回目のプレイテストで「答え直せる」のまま残り、2回目のまちがいでダメージを受けた）
     expect(finisherLabel(fin, { answerAgain: false, revenge: false })).toBe(`言い負かす一問・作戦なし・まちがえると −${miss.damage}`);
     expect(finisherLabel({ ...fin, playerHp: miss.damage }, { answerAgain: false, revenge: true })).toBe('言い負かす一問・作戦なし・まちがえると倒れる・リベンジ');
+    // 答え直せても、時間切れは守らないので、倒れるならそう書く（56回目のプレイテスト）
+    expect(finisherLabel({ ...fin, playerHp: miss.damage }, { answerAgain: true, revenge: false })).toBe('言い負かす一問・作戦なし・時間切れだけは倒れる');
   });
 
   it('聞き返すボスでも、ふつうの問題をまちがえたら今までどおり聞き返す', () => {

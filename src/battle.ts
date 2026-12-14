@@ -804,7 +804,7 @@ function hitOf(state: BattleState, tactic: Tactic, intentId: IntentId, critical:
  * 難問の回復は反撃より先なので数に入れる。missSafe は、まちがいを答え直せるとき（リトライ・レビューのお礼）。
  * 作戦のボタンに印を出す（HP 2 で「守る 反撃 −5」しか無く、正解しても倒れるのに引き算しないと分からなかった。48回目のプレイテスト）
  */
-export function dangerOf(state: BattleState, tactic: Tactic, missSafe = false): 'counter' | 'miss' | null {
+export function dangerOf(state: BattleState, tactic: Tactic, missSafe = false): 'counter' | 'miss' | 'timeout' | null {
   const f = forecast(state, tactic);
   if (!f) return null;
   // 背水で守るなら、反撃でもミスでも HP1 で踏みとどまる（背水のときに見込みを丸ごと出さず、ふつうのミスで倒れるのも分からなかった。49回目）
@@ -817,7 +817,8 @@ export function dangerOf(state: BattleState, tactic: Tactic, missSafe = false): 
   // （とどめを刺せる作戦にも「正解しても力尽きる」を出していた。49回目のプレイテスト）
   const finishes = hitOf(state, tactic, state.current.shownIntent === 'unknown' ? state.current.intent : state.current.shownIntent, false).damage >= state.enemyHp;
   if (f.counter > 0 && !finishes && f.counter >= state.playerHp + heal) return 'counter';
-  if (!missSafe && f.miss >= state.playerHp) return 'miss';
+  // 答え直せても、時間切れは守らない（リトライが時間切れを守らないのを知らずに、ラスボスで倒れた。56回目のプレイテスト）
+  if (f.miss >= state.playerHp) return missSafe ? 'timeout' : 'miss';
   return null;
 }
 
@@ -837,7 +838,9 @@ export function finisherMiss(state: BattleState): { damage: number; fatal: boole
  */
 export function finisherLabel(state: BattleState, opts: { answerAgain: boolean; revenge: boolean }): string {
   const miss = finisherMiss(state);
-  const note = opts.answerAgain ? '・まちがえても答え直せる' : miss && miss.damage > 0 ? (miss.fatal ? '・まちがえると倒れる' : `・まちがえると −${miss.damage}`) : '';
+  // 答え直せても、時間切れは守らないので、時間切れで倒れるならそう書く（56回目のプレイテスト）。
+  // 「まちがえても答え直せる」と並べると 317 幅で2行に折れて切れたので、「だけは」でまちがいは守られることを言う（準備したことは手札の印で見える）
+  const note = opts.answerAgain ? (miss?.fatal ? '・時間切れだけは倒れる' : '・まちがえても答え直せる') : miss && miss.damage > 0 ? (miss.fatal ? '・まちがえると倒れる' : `・まちがえると −${miss.damage}`) : '';
   return `言い負かす一問・作戦なし${note}${opts.revenge ? '・リベンジ' : ''}`;
 }
 

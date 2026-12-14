@@ -521,6 +521,16 @@ const repaidNote = (d: Delve): string[] => {
 
 /** 階のあいだで初めての説明を出した階と、出した説明（同じ階を描き直すあいだは出し続ける） */
 let freshShown: { floor: number; abyss: boolean; notes: string[] } | null = null;
+/** 同じ階のあいだへ、確かめの画面（地上へ帰る？・リファクタリング計画）から戻るところ（説明を出し続ける） */
+let backToSameFloor = false;
+/** 階のあいだの女神の台詞のうち、道具の1回目の押し（「もう一度押すと使うよ」）ではないもの。確かめの画面から戻るときに使う */
+let calmLine: GoddessLine | null = null;
+
+/** 確かめの画面から、同じ階のあいだへ戻る */
+function returnToBetween(d: Delve, line: GoddessLine) {
+  backToSameFloor = true;
+  delveBetween(d, line);
+}
 
 /** 階のあいだ：地上へ帰るか、次の部屋を2つの扉から選ぶ（次が10階なら迷宮の主へ）。応急手当も使える */
 export function delveBetween(d: Delve, line: GoddessLine, armed?: number) {
@@ -543,7 +553,9 @@ export function delveBetween(d: Delve, line: GoddessLine, armed?: number) {
   // 扉の絵と部屋の名前で、何の部屋かは分かる
   // 道具・応急手当で同じ階を描き直すあいだは、さっき出した説明も出し続ける（描き直すたびに既読にして、読んでいる途中で短い文に変わった。55回目のプレイテスト）
   const noteIds = [...doors.map(r => `room:${r}`), 'delve-risk'];
-  const again = !!document.querySelector('#screen .m-delve-cols') && freshShown?.floor === here.floor && freshShown.abyss === !!here.abyss;
+  // 確かめの画面をはさんで戻ったときも、同じ階なら出し続ける（戻ると説明が消えた。56回目のプレイテスト）
+  const again = (backToSameFloor || !!document.querySelector('#screen .m-delve-cols')) && freshShown?.floor === here.floor && freshShown.abyss === !!here.abyss;
+  backToSameFloor = false;
   const fresh = [...new Set([...(again ? freshShown!.notes.filter(n => noteIds.includes(n)) : []), ...unseenNotes(save, noteIds)])];
   persist(seeNotes(save, fresh));
   freshShown = { floor: here.floor, abyss: !!here.abyss, notes: fresh };
@@ -553,6 +565,9 @@ export function delveBetween(d: Delve, line: GoddessLine, armed?: number) {
   // 強敵の扉には、その強敵のルールを出す（進む前に相手が見える。2026-12-12、ユーザー）
   const rule = (r: Room) => (r === 'elite' && here.eliteRule ? `<em class="m-door-rule">${BOSS_RULES[here.eliteRule].tag}</em>` : '');
   // 迷宮だけの道具：使えるときだけボタンを出す（再見積りは扉があるとき・リファクタリング計画は遺物があるとき・スタブは重ねない）
+  // 道具の1回目の押しの台詞は、確かめの画面から戻ったときに残さない（「もう一度押すと使うよ」と言ったまま、ボタンは戻っていた。56回目のプレイテスト）
+  if (armed === undefined) calmLine = line;
+  const calm = armed === undefined ? line : calmLine ?? line;
   const usable = (t: ToolId) => (t === 'reestimate' ? !lordNext && doors.length > 0 : t === 'refactor' ? !!here.relics?.length : !here.next?.stub);
   // 1回目の押しで効き目を出し、もう一度押すと使う（1回押すと確かめなしで使い、効き目も title にしか無かった。53回目のプレイテスト）。
   // 効き目は女神が言う（窓の中に行を足すと、流した窓の下に隠れたり、押す場所がずれたりした。55回目のプレイテスト）
@@ -593,13 +608,13 @@ export function delveBetween(d: Delve, line: GoddessLine, armed?: number) {
     },
     // 中断：続きは地図の入口から。石碑の記録が塗りかわっていたら、ここで知らせ、次の知らせはここからの差で出す
     pause: () => pauseDelve(here),
-    home: () => confirmHome(here, line, canPause),
+    home: () => confirmHome(here, calm, canPause),
     down: () => void floorBattle(here),
     door0: () => goRoom(openRoom(here, doors[0])),
     door1: () => goRoom(openRoom(here, doors[1])),
     ...Object.fromEntries((here.tools ?? []).map((t, i) => [`tool${i}`, () => {
       if (armed !== i) return delveBetween(here, [`${DELVE_TOOLS[t].name}：${DELVE_TOOLS[t].effect.replace(/^階のあいだで使う。/, '')}。もう一度押すと使うよ`, 'point'], i);
-      if (t === 'refactor') return swapScreen(here, line);
+      if (t === 'refactor') return swapScreen(here, calm);
       playSe('buy');
       if (t === 'reestimate') return delveBetween(rerollDoors(here) ?? here, ['扉を見積もり直したよ。こっちの道はどうかな？', 'point']);
       delveBetween(useStub(here) ?? here, ['スタブを置いたよ。次の敵は、本物より手ごたえが軽いはず！', 'sly']);
@@ -623,7 +638,7 @@ function swapScreen(d: Delve, line: GoddessLine) {
     note: '選んだ遺物を手放して、かわりに3つから1つ選ぶ',
     back: 'やめる',
     line: ['リファクタリング計画だね。どの遺物を手放す？ 今の戦い方に合わないものがいいかも。', 'point'],
-    onBack: () => delveBetween(d, line),
+    onBack: () => returnToBetween(d, line),
     onDrop: r => {
       const spent = spendTool(d, 'refactor') ?? d;
       relicPick(spent, relicChoices(dropRelic(spent, r), Math.random, ELITE_RELICS, 'elite', [r]), 'swap', r);
@@ -700,7 +715,7 @@ function confirmHome(here: Delve, line: GoddessLine, canPause: boolean) {
         clearJourney();
         guild(`おかえりなさい！ ${here.abyss ? '奈落の' : ''}地下${here.floor - 1}階まで降りたんですね。${repaid ? `借りていた ${gold(repaid)} はお返ししておきました。` : ''}${paid ? `${gold(paid)}、たしかに受け取りました。` : ''}`);
       }],
-      ['keep', 'やめない', '', () => delveBetween(here, line)],
+      ['keep', 'やめない', '', () => returnToBetween(here, line)],
     ],
   });
 }
@@ -727,7 +742,7 @@ export function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward
       // ごほうびの画面が続いて出るので、「ごほうびも1つ持っていける」とは言わない（毎回同じ文末だった。28回目）
       if (reward) rewardScreen(got, [line, 'joy']);
       else if (then === 'start') void floorBattle(got);
-      else if (swapping) delveBetween(got, [line, 'joy']);
+      else if (swapping) returnToBetween(got, [line, 'joy']);
       else delveBetween(restBeforeLord(got), [line, 'joy']);
     };
     // 持ち枠がいっぱいなら、手放す遺物を選んでから取る（やめたら、この画面に戻る）
@@ -738,7 +753,7 @@ export function relicPick(d: Delve, offers: RelicId[], then: 'between' | 'reward
   handlers.skip = () => {
     if (reward) rewardScreen(eliteSpare(d), dline('relicSkip', DL.RELIC_SKIP));
     else if (then === 'start') void floorBattle(d);
-    else if (swapping) delveBetween(d, ['今の遺物のまま進むんだね。計画は使っちゃったけど、手持ちも頼りになるよ！', 'smile']);
+    else if (swapping) returnToBetween(d, ['今の遺物のまま進むんだね。計画は使っちゃったけど、手持ちも頼りになるよ！', 'smile']);
     else delveBetween(restBeforeLord(d), dline('relicSkip', DL.RELIC_SKIP));
   };
   // 遺物の決まり（この潜りのあいだだけ効く）は、初めて選ぶときだけ言う（選ぶたびに出していた。2026-12-08）

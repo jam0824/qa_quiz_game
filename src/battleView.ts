@@ -525,6 +525,15 @@ function finisherTag(): string {
   return state ? finisherLabel(state, { answerAgain: retryArmed || reviewArmed, revenge }) : '';
 }
 
+/** 出ている作戦のボタンの説明と倒れる印を、いまの状態（背水・HP・リトライの準備）に合わせて書き直す */
+function refreshTactics() {
+  answersEl.querySelectorAll<HTMLElement>('[data-tactic]').forEach(b => {
+    b.querySelector('small')!.textContent = tacticNote(b.dataset.tactic as Tactic);
+    b.querySelector('.tactic-danger')?.remove();
+    b.querySelector('small')!.insertAdjacentHTML('afterend', tacticDanger(b.dataset.tactic as Tactic));
+  });
+}
+
 /** 出ている決着の一問の札を、いまの準備に合わせて書き直す（準備したときと、使い切ったとき） */
 function refreshFinisherTag() {
   const tag = messageEl.querySelector('.q-tag');
@@ -698,7 +707,7 @@ async function coachAt(scenes: CoachScene[]) {
 /** そのまま倒れる作戦の印（正解しても力尽きる・まちがえると倒れる。正解した反撃で尽きたときは「力尽きて帰還」で、預かりの賞金は持ち帰れるので言い分ける）。リトライ・レビューのお礼があれば、まちがいでは倒れない */
 function tacticDanger(id: Tactic): string {
   const d = state ? dangerOf(state, id, retryArmed || reviewArmed) : null;
-  return d ? `<em class="tactic-danger">${d === 'counter' ? '正解しても力尽きる' : 'まちがえると倒れる'}</em>` : '';
+  return d ? `<em class="tactic-danger">${d === 'counter' ? '正解しても力尽きる' : d === 'timeout' ? '時間切れは倒れる' : 'まちがえると倒れる'}</em>` : '';
 }
 
 function tacticNote(id: Tactic): string {
@@ -790,7 +799,7 @@ function toggleChips(): string {
   // 切り替えた先で倒れるなら印を出す（作戦の画面には印があるのに、トグルで攻めるにすると警告なしで倒れる圏に入れた。49回目）
   const mark = (t: Tactic) => {
     const d = dangerOf(state!, t, retryArmed || reviewArmed);
-    return d ? `<em class="toggle-danger">${d === 'counter' ? '正解でも力尽きる' : 'ミスで倒れる'}</em>` : '';
+    return d ? `<em class="toggle-danger">${d === 'counter' ? '正解でも力尽きる' : d === 'timeout' ? '時間切れで倒れる' : 'ミスで倒れる'}</em>` : '';
   };
   return `<span class="hand-toggle"><small>トグル</small>${others.map(t => `<button class="t-${t}" data-toggle="${t}">${TACTICS[t].name}${mark(t)}</button>`).join('')}</span>`;
 }
@@ -1018,8 +1027,9 @@ function playItem(index: number) {
     checkpoint();
   } else if (id === 'retry') {
     retryArmed = true;
-    // 決着の一問の札を、リトライで答え直せる形に書き直す（「まちがえると倒れる」のままだった。54回目のプレイテスト）
+    // 決着の一問の札を、リトライで答え直せる形に書き直す（「まちがえると倒れる」のままだった。54回目のプレイテスト）。作戦を選んでいるところなら作戦の印も
     refreshFinisherTag();
+    refreshTactics();
   }
   else if (id === 'firstaid') {
     const before = state.playerHp;
@@ -1030,15 +1040,14 @@ function playItem(index: number) {
     // 満タンを超えた分は出さない（実際に増えた分）
     popText(pops, `+${state.playerHp - before}`, hp.left + hp.width * 0.3, hp.y - hp.height * 1.5, 'heal-pop');
     updateBars();
+    // HP が増えたので、作戦のボタンの倒れる印と決着の一問の札を付け直す（「力尽きる」のまま残った。56回目のプレイテスト）
+    refreshTactics();
+    refreshFinisherTag();
   } else if (id === 'laststand') {
     state = useLastStand(state);
     checkpoint();
     // 作戦のボタンの説明を、背水の効き目に書き換える
-    answersEl.querySelectorAll<HTMLElement>('[data-tactic]').forEach(b => {
-      b.querySelector('small')!.textContent = tacticNote(b.dataset.tactic as Tactic);
-      b.querySelector('.tactic-danger')?.remove();
-      b.querySelector('small')!.insertAdjacentHTML('afterend', tacticDanger(b.dataset.tactic as Tactic));
-    });
+    refreshTactics();
   }
   renderHand();
 }
