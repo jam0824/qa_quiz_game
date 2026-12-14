@@ -594,7 +594,7 @@ export function delveBetween(d: Delve, line: GoddessLine, armed?: number) {
           : `<div class="m-delve-pick"><p class="m-door-head">地下${here.floor}階：進む扉を選ぶ</p><div class="m-doors">${doors.map(door).join('')}</div>${here.ahead ? `<p class="m-ahead">迷宮の地図：地下${here.floor + 1}階の扉は ${here.ahead.map(r => `<b>${ROOMS[r].name}</b>`).join('・')}</p>` : ''}</div>`}
         <div class="m-delve-act">
           <p class="m-note m-delve-note">${fresh.includes('delve-risk') ? '倒れると預かりの賞金はなくなる（正解して力尽きたときは持ち帰れる）。帰れば受け取れる（次はまた地下1階から）' : '倒れると預かりの賞金を失う（正解して力尽きたら持ち帰れる）'}</p>
-          <div class="m-accept-buttons">${canAid ? btn('aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, 'm-tool-btn') : ''}${canPause ? btn('pause', '中断してギルドへ', 'big-button pause') : ''}${btn('home', '地上へ帰る', 'big-button sub')}${lordNext ? btn('down', d.abyss ? '主に挑む' : '迷宮の主に挑む', 'big-button', 'data-focus') : ''}</div>
+          <div class="m-accept-buttons">${canAid ? btn('aid', `${ITEMS.firstaid.name}を使う<span class="m-nowrap">（HP +${FIRST_AID_HP}）</span>`, 'm-tool-btn') : ''}${canPause ? btn('pause', '中断してギルドへ', 'big-button pause') : ''}${btn('home', '地上へ帰る', 'big-button sub')}${lordNext ? btn('down', d.abyss ? '主に挑む' : '迷宮の主に挑む', 'big-button', 'data-focus') : ''}</div>
         </div>
       </div>
     </div>`, 'm-tall')}

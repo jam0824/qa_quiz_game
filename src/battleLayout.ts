@@ -13,6 +13,21 @@ const FIGURE_GAP = 6;
  * それでも入らないぶんは図の中を流す。縦持ちでは、まん中の図が第2形態の技の札や予告を隠していた（35回目のプレイテスト）
  */
 export function placeFigure() {
+  const inner = figureEl.firstElementChild as HTMLElement | null;
+  if (inner) inner.style.fontSize = '';
+  arrangeFigure();
+  if (inner && !figureEl.hidden) shrinkFigure(inner);
+}
+/** 図の字を小さくする下限（これより小さいと読めない。入りきらなければ図の中を流す） */
+const FIGURE_MIN_SCALE = 0.8;
+/**
+ * 置き方を工夫しても図が切れるときは、字を少しずつ小さくして収める
+ * （317×625 で手札の列が出ると戦場が低くなり、答えを決めるのに要る表の最後の行が切れて、図の中を流さないと見えなかった。57回目のプレイテスト）
+ */
+function shrinkFigure(inner: HTMLElement) {
+  for (let s = 0.95; inner.scrollHeight > inner.clientHeight + 1 && s >= FIGURE_MIN_SCALE - 0.001; s -= 0.05) inner.style.fontSize = `${s.toFixed(2)}em`;
+}
+function arrangeFigure() {
   fitTags();
   Object.assign(figureEl.style, { left: '', top: '', maxWidth: '' });
   field.classList.remove('figure-first');

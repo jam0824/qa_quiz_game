@@ -1434,9 +1434,15 @@ describe('作戦の、そのまま倒れる見込み（作戦のボタンに印�
     expect(dangerOf({ ...s, playerHp: f.miss + 1 }, 'attack', true)).toBeNull();
   });
 
-  it('予告が見えないときは出さない', () => {
-    const s = withIntent({ ...fight(), playerHp: 1 }, 'heavy', 'unknown');
-    expect(dangerOf(s, 'attack')).toBeNull();
+  it('予告が見えないときは、どの予告でも必ず倒れるときだけ「まちがえると倒れる」を出す（いちばん軽い予告で見る）', () => {
+    // 57回目のプレイテスト：第2形態の「予告が見えない」技で HP 16、守るでもミスは −20 以上なのに印が出なかった
+    const s = withIntent(fight(), 'heavy', 'unknown');
+    const lightest = forecast(withIntent(s, 'strike'), 'guard')!.miss;
+    expect(dangerOf({ ...s, playerHp: lightest }, 'guard')).toBe('miss');
+    expect(dangerOf({ ...s, playerHp: lightest + 1 }, 'guard')).toBeNull();
+    expect(dangerOf({ ...s, playerHp: lightest }, 'guard', true)).toBe('timeout');
+    // 反撃は「身構える」なら来ないので、予告が見えないときは「正解しても力尽きる」を出さない
+    expect(dangerOf({ ...s, playerHp: 1 }, 'attack')).toBe('miss');
   });
 });
 

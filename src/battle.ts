@@ -806,11 +806,17 @@ function hitOf(state: BattleState, tactic: Tactic, intentId: IntentId, critical:
  */
 export function dangerOf(state: BattleState, tactic: Tactic, missSafe = false): 'counter' | 'miss' | 'timeout' | null {
   const f = forecast(state, tactic);
-  if (!f) return null;
+  if (!f && (!state.config.intents || state.current.shownIntent !== 'unknown')) return null;
   // 背水で守るなら、反撃でもミスでも HP1 で踏みとどまる（背水のときに見込みを丸ごと出さず、ふつうのミスで倒れるのも分からなかった。49回目）
   if (state.lastStand && tactic === 'guard') return null;
   // 品質ゲートがまだ使えるなら、倒れる一撃も HP1 で止まる
   if (gateReady(state)) return null;
+  // 予告が見えないときは、いちばん軽い予告でもミスで倒れるときだけ印を出す（どの予告でも倒れるのに印が無かった。57回目のプレイテスト）。
+  // 反撃は「身構える」なら来ないので、正解しても力尽きるとは言い切れない
+  if (!f) {
+    const least = Math.min(...INTENT_IDS.map(i => damageOf(state, tactic, i).miss));
+    return least >= state.playerHp ? (missSafe ? 'timeout' : 'miss') : null;
+  }
   const relicHeal = relicHeals(state, state.streak + 1);
   const heal = (state.current.ramped ? RAMP_HEAL : 0) + relicHeal.ci + relicHeal.incident;
   // クリティカルでなくても倒しきれるなら、反撃は来ない（起き上がるボスも、起き上がるときは反撃しない）

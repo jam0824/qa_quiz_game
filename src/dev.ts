@@ -133,13 +133,15 @@ const debugDelve = (): Delve => ({ floor: 4, hp: 70, money: 200, relics: ['harne
 /** 勝った戦いの結果（確認用。answers は問題数だけ数える） */
 const fakeWin = (n: number) => ({ won: true, points: 60, answers: Array.from({ length: n }, (_, i) => ({ id: `x${i}`, correct: true })), hunted: [], nearly: [], state: { correctCount: n, answeredCount: n, maxCombo: n, maxStreak: n, playerHp: 90, config: DEFAULT_CONFIG } }) as unknown as Fought;
 const wonCheck = (next: number, hunt = false, heavy = false) => {
+  // ボスの手前は、いちばん重い形にする（手札のボタン2つ・「最大連続正解（前の戦いから）」・初めての案内つきの台詞。317×625 で表が流れた。57回目）
+  const boss = next >= REGIONS[0].quests.length;
   const r = REGIONS[0];
-  result({ won: true, points: 60, answers: heavy ? [{ id: 'fl-1', correct: true }, { id: 'fl-2', correct: false }] : [], hunted: hunt ? [{ id: 'basic-1', bounty: 30, kind: 'own' }] : [], nearly: hunt ? ['basic-2'] : [], state: { correctCount: 4, answeredCount: 5, maxCombo: 3, maxStreak: 3, playerHp: 70, config: DEFAULT_CONFIG } } as unknown as Fought, {
+  result({ won: true, points: 60, answers: heavy ? [{ id: 'fl-1', correct: true }, { id: 'fl-2', correct: false }] : [], hunted: hunt ? [{ id: 'basic-1', bounty: 30, kind: 'own' }] : [], nearly: hunt ? ['basic-2'] : [], state: { correctCount: 4, answeredCount: 5, maxCombo: 3, maxStreak: boss ? 8 : 3, playerHp: 70, config: DEFAULT_CONFIG } } as unknown as Fought, {
     head: '討伐成功！', notes: heavy ? ['次にまぼろし「完了の定義？」を倒せば、<br>カードを必ず落とす！'] : [], hp: 70,
     more: [['拾ったカード', `${next - 1}枚`, 'cards'], ['預かりの賞金', '40G（+15G）', 'coin']],
     path: routePath(next, runStages(r.genre).length, next >= r.quests.length ? `【ボス】${r.boss.name}` : r.quests[next].name),
-    line: heavy ? ['やった！ 手配書のバグも片づいたね。この調子で、次の相手もどんどん倒して、草原を静かにしていこうね〜。', 'point'] : next >= r.quests.length ? ['次はこの地域のボス、ルートコーズだよ！', 'explain'] : ['やった！ この調子で、ほかのバグもよろしくね〜。', 'point'],
-    tools: [['aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, () => {}]],
+    line: heavy ? ['やった！ 手配書のバグも片づいたね。この調子で、次の相手もどんどん倒して、草原を静かにしていこうね〜。', 'point'] : boss ? ['次はボスのルートコーズだよ！<br>帰ると次は1体目から。スナップショットを残して帰れば、ボスの前から出発できるよ。', 'explain'] : ['やった！ この調子で、ほかのバグもよろしくね〜。', 'point'],
+    tools: [['aid', `${ITEMS.firstaid.name}を使う<span class="m-nowrap">（HP +${FIRST_AID_HP}）</span>`, () => {}], ...(boss ? [['snap', `${ITEMS.snapshot.name}を残して帰る`, () => {}] as const] : [])],
     buttons: [['home', 'ギルドへ帰る', 'sub', () => guild()], ['next', '次へ進む', '', () => guild()]],
   });
 };

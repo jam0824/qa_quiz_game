@@ -486,6 +486,8 @@
   /* 道具の並びとボタンの並びもほどいて、4つを1行に並べる（入りきらなければ折り返す） */
   .m-result-actions > .m-tools, .m-result-actions > .m-accept-buttons { display: contents; }
   .m-result-actions button { margin: 0; }
+  /* 手札のボタンが2つ以上なら小さめにして、帰る・進むと1行に並べる（「次へ進む」だけ2行目に落ちて、表の欄が詰まった。57回目） */
+  .m-result-actions:has(.m-tools > :nth-child(2)) .m-tool-btn { font-size: .85em; padding: .25em .75em; }
 }
 /* 横長の画面で表と知らせが両方あるときは、表を2列のままにし、知らせは表の下に1行の札で並べる
    （表を1列・知らせを右に並べていたころは、PC の連戦の結果で、どちらも高さ約130pxの中だけで流れ、HP と賞金が見えなかった。53回目のプレイテスト） */
@@ -505,6 +507,9 @@
 .m-stats dd { text-align: right; font-variant-numeric: tabular-nums; color: #3a1c08; }
 .m-stats dd[data-count] { color: #a0520c; }
 .m-stat-icon { flex: none; width: 1.45em; height: 1.45em; object-fit: contain; }
+.m-stat-sub { font-size: .72em; margin-left: -.35em; }
+/* ボタンの「（HP +30）」をかっこの途中で折らない（317 幅で「（HP」「+30）」に分かれた） */
+.m-nowrap { white-space: nowrap; }
 @keyframes m-stat-in { from { opacity: 0; translate: -.6em 0; } }
 .m-stats.still .m-stat { animation: none; }
 @media (prefers-reduced-motion: reduce) { .m-stat { animation: none; } }
@@ -738,6 +743,9 @@
   .m-result { grid-template-columns: 1fr; gap: .6em; }
   /* 縦持ちは表と知らせが縦に2段になる。1段目だけ縮んでよい行にしていたので、表が押しつぶされて知らせの枠が「預かりの賞金」の行に重なっていた（35回目のプレイテスト）。段は縮めず、欄ごとスクロールする */
   .m-result-wrap .m-result { grid-template-rows: none; }
+  /* 手札のボタンが2つ以上なら1行に並べて、表の場所を空ける（応急手当とスナップショットが縦に並び、317×625 で表が流れて残りHPが見えなかった。57回目） */
+  .m-result-wrap .m-tools:has(> :nth-child(2)) { flex-wrap: nowrap; gap: .4em; }
+  .m-result-wrap .m-tools:has(> :nth-child(2)) > .m-tool-btn { flex: 1 1 0; min-width: 0; font-size: .82em; padding: .35em .5em; line-height: 1.25; }
   .m-result:has(.m-extra) .m-stat { padding-block: .12em; } /* 知らせがあるときは、表の行を詰めて知らせの枠まで収める */
 
   .m-license { top: 11%; width: 94%; grid-template-columns: 1fr; gap: .6em; overflow: auto; }

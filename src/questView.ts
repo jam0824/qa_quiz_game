@@ -236,7 +236,7 @@ async function questBattle(r: Region, run: Run, first = false, resume?: BattleSa
 export function stopTools(run: Run, first: boolean, reshow: (healed: Run) => void): Tool[] {
   if (first) return [];
   return [
-    ...(save.items.includes('firstaid') && run.hp < MAX_HP ? [['aid', `${ITEMS.firstaid.name}を使う（HP +${FIRST_AID_HP}）`, () => {
+    ...(save.items.includes('firstaid') && run.hp < MAX_HP ? [['aid', `${ITEMS.firstaid.name}を使う<span class="m-nowrap">（HP +${FIRST_AID_HP}）</span>`, () => {
       persist(useItem(save, 'firstaid'));
       const healed = healRun(run, FIRST_AID_HP);
       reshow(healed);

@@ -131,17 +131,20 @@ type ResultOpts = {
 export function result(out: Fought, o: ResultOpts) {
   const hunt = out.hunted.reduce((n, h) => n + h.bounty, 0);
   const money = (o.bounty ?? 0) + hunt;
+  const hpRow: Stat[] = out.won && !out.state.config.exam ? [['残りHP', `${o.hp ?? out.state.playerHp} / ${o.maxHp ?? out.state.config.playerMaxHp}`, 'heart']] : [];
+  const fought: Stat[] = [
+    ['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'],
+    // 連続正解は前の戦いから続けて数えるので、この戦いの正解数より大きいことがある。そのときは前から続いていると見出しで分ける
+    // （「正解数 6 / 8」で「最大連続正解 15」と出て、数がおかしく見えた。48回目のプレイテスト）
+    // 出すのは途切れる前も含めた最大の数なので、どちらも「最大」と書く（「連続正解（前の戦いから）」だと、いま続いている数に読めた。54回目）
+    // 「（前の戦いから）」は小さい字にして、317 幅でも見出しを1行に収める（2行に折れて表が流れた。57回目）
+    [out.state.maxStreak > out.state.correctCount ? '最大連続正解<small class="m-stat-sub">（前の戦いから）</small>' : '最大連続正解', String(out.state.maxStreak), 'flame'],
+    ['獲得した貢献度', `+ ${out.points}`, 'merit'],
+  ];
   const stats: Stat[] = [
-    ...(o.stats ?? [
-      ['正解数', `${out.state.correctCount} / ${out.state.answeredCount}`, 'check'],
-      // 連続正解は前の戦いから続けて数えるので、この戦いの正解数より大きいことがある。そのときは前から続いていると見出しで分ける
-      // （「正解数 6 / 8」で「最大連続正解 15」と出て、数がおかしく見えた。48回目のプレイテスト）
-      // 出すのは途切れる前も含めた最大の数なので、どちらも「最大」と書く（「連続正解（前の戦いから）」だと、いま続いている数に読めた。54回目）
-      [out.state.maxStreak > out.state.correctCount ? '最大連続正解（前の戦いから）' : '最大連続正解', String(out.state.maxStreak), 'flame'],
-      ['獲得した貢献度', `+ ${out.points}`, 'merit'],
-      ...(out.won && !out.state.config.exam ? [['残りHP', `${o.hp ?? out.state.playerHp} / ${o.maxHp ?? out.state.config.playerMaxHp}`, 'heart'] as const] : []),
-      ...(o.more ?? []),
-    ] satisfies Stat[]),
+    // 連戦・迷宮の途中で止まる画面（預かりの賞金などを出すとき）は、帰るか進むかを決めるのに要る残りHPと預かりを先に出す
+    // （317×625 で手札のボタンが出ると表が流れ、ボスの手前で残りHPが見えなかった。57回目のプレイテスト）
+    ...(o.stats ?? (o.more ? [...hpRow, ...o.more, ...fought] : [...fought, ...hpRow])),
     ...(money ? [['獲得した賞金', `+ ${gold(money)}`, 'coin'] as const] : []),
   ];
   const still = shownResult === out;
