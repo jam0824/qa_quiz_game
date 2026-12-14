@@ -13,7 +13,8 @@ import { DIGITS, DIGIT_COLORS, WORD_ART, digitArt } from './wordArt';
 import { QUERY, screen, game } from './app';
 import { transition } from './screen';
 import { soundIcon } from './parts';
-import { title } from './openingView';
+import { title, fillInstall } from './openingView';
+import { watchInstall } from './install';
 import { mapArt } from './mapView';
 import { devSeed, DEV_JUMP } from './dev';
 import { watchStale } from './stale';
@@ -58,6 +59,8 @@ function preload() {
 if (import.meta.env.DEV && QUERY.has('seed')) devSeed();
 // 二度押しの二度目が、同じ場所に入れかわりで出てきた別のボタンに当たらないようにする（src/tapGuard.ts）
 installTapGuard();
+// スマホのホーム画面に置く案内：ブラウザが追加の確認を出せるようになったら、タイトルの1行を描き直す
+watchInstall(fillInstall);
 // ブラウザの「戻る」で古いページが戻ってきた・ほかのタブが記録を書きかえたら、読み込み直す（古い記録で上書きしないように。src/stale.ts）
 // 読み込み直しが始まるまでのあいだも押せないようにする（通信が遅いと、そのあいだに答えて解説まで見られた。44回目のプレイテスト）
 // キーも止める（inert は押しと焦点しか止めず、数字キーで答えて解説まで見られた。45回目のプレイテスト）

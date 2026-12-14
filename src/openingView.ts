@@ -21,6 +21,7 @@ import { guild } from './guildView';
 import { nextStage } from './questView';
 import { resumeJourney } from './resumeView';
 import { showEnding, showTrueEnding } from './endingView';
+import { installEnv, installHint, promptInstall } from './install';
 
 // ===== 1 タイトル =====
 export function title() {
@@ -34,6 +35,7 @@ export function title() {
       <div class="m-title-buttons">
         ${hasSave ? btn('cont', 'つづきから', 'big-button', 'data-focus') + btn('new', 'はじめから', 'big-button sub') : btn('new', 'はじめから', 'big-button', 'data-focus')}
       </div>
+      <div class="m-install" aria-live="polite"></div>
     </div>
     ${soundBtn()}
     ${DEBUG ? `<div class="m-debug"><b>デバッグ</b>${btn('dbgEnding', 'エンディング', 'm-debug-btn')}${btn('dbgTrue', '真のエンディング', 'm-debug-btn')}</div>` : ''}`, {
@@ -50,6 +52,22 @@ export function title() {
       else guild();
     },
     new: () => (hasSave ? confirmNew() : prologue()),
+  }, fillInstall);
+}
+
+/**
+ * タイトルのホーム画面の案内（スマホのブラウザだけ。src/install.ts）。追加の確認を出せるようになったとき（タイトルを出したあとのこともある）にも呼ぶ。
+ * iPhone でホーム画面から開くと記録が Safari と別になるので、遊び始める前のタイトルで知らせる
+ */
+export function fillInstall() {
+  const el = document.querySelector<HTMLElement>('#screen .m-install');
+  if (!el) return;
+  const hint = installHint(installEnv());
+  el.hidden = !hint;
+  el.innerHTML = hint ? `<p>${hint.text}</p>${hint.button ? btn('install', 'ホーム画面に追加', 'm-tool-btn') : ''}` : '';
+  el.querySelector('button')?.addEventListener('click', () => {
+    playSe('select');
+    void promptInstall();
   });
 }
 

@@ -127,6 +127,11 @@
 @media (prefers-reduced-motion: reduce) { .m-title-goddess, .m-logo img { animation: none; } }
 .m-sub { justify-self: center; color: #fff; font-weight: 800; font-size: 1.1em; padding: .3em 1.2em; border-radius: 999px; background: rgba(20, 14, 32, .62); text-wrap: balance; }
 .m-title-buttons { display: flex; gap: 1em; justify-content: center; margin-top: 1.4em; }
+/* スマホのホーム画面に置く案内（src/install.ts）。ボタンの下に小さく1行 */
+.m-install { display: grid; justify-items: center; gap: .4em; margin-top: .4em; }
+.m-install p { margin: 0 1em; padding: .2em .9em; border-radius: 999px; background: rgba(20, 14, 32, .62); font-size: .82em; font-weight: 800; color: #fff; }
+.m-install .m-tool-btn { font-size: .85em; min-height: 40px; }
+.m-install[hidden] { display: none; }
 
 /* 5 ギルド登録（名前の入力） */
 .m-input {
@@ -697,6 +702,7 @@
   .m-title-buttons { flex-direction: column; align-items: center; }
   .m-title { inset: 0; place-content: stretch; grid-template-rows: auto auto 1fr auto; padding: calc(3% + env(safe-area-inset-top)) 0 calc(6% + env(safe-area-inset-bottom)); }
   .m-title-buttons { grid-row: 4; margin-top: .4em; }
+  .m-install { grid-row: 5; }
   .mock > .m-sound { top: auto; right: 3%; bottom: calc(3% + env(safe-area-inset-bottom)); }
   /* 顔が説明文の帯に隠れないよう、足元を画面の下へはみ出させて下げる */
   .m-title-goddess { left: 50%; right: auto; bottom: -9%; height: 70%; transform: translateX(-50%); }
