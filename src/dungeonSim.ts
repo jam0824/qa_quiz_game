@@ -69,13 +69,13 @@ export type DelveRun = {
   peakMoney: number;
 };
 
-function correctResponse(q: QuizQuestion): Response {
+export function correctResponse(q: QuizQuestion): Response {
   if (q.type === 'order') return { type: 'order', sequence: q.items };
   if (q.type === 'match') return { type: 'match', pairs: q.pairs };
   if (q.type === 'multi') return { type: 'multi', indices: q.answers };
   return { type: 'choice', index: q.answer };
 }
-function wrongResponse(q: QuizQuestion): Response {
+export function wrongResponse(q: QuizQuestion): Response {
   if (q.type === 'order') return { type: 'order', sequence: [...q.items].reverse() };
   if (q.type === 'match') return { type: 'match', pairs: q.pairs.map(([l], i) => [l, q.pairs[(i + 1) % q.pairs.length][1]]) };
   if (q.type === 'multi') return { type: 'multi', indices: [q.answers[0], q.choices.findIndex((_, i) => !q.answers.includes(i))] };
