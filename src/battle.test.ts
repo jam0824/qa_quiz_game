@@ -1673,12 +1673,13 @@ describe('決着の一問（言い負かす問題）', () => {
   it('決着の一問の札：答え直せる準備があるあいだだけ「まちがえても答え直せる」と書き、使い切ったら受けるダメージに戻す', () => {
     const fin = proceed(answerCorrectly(fight()));
     const miss = finisherMiss(fin)!;
-    expect(finisherLabel(fin, { answerAgain: true, revenge: false })).toBe('言い負かす一問・作戦なし・まちがえても答え直せる');
+    expect(finisherLabel(fin, { answerAgain: true })).toBe('言い負かす一問・作戦なし・まちがえても答え直せる');
     // リトライ・レビューのお礼を使い切ったあと（55回目のプレイテストで「答え直せる」のまま残り、2回目のまちがいでダメージを受けた）
-    expect(finisherLabel(fin, { answerAgain: false, revenge: false })).toBe(`言い負かす一問・作戦なし・まちがえると −${miss.damage}`);
-    expect(finisherLabel({ ...fin, playerHp: miss.damage }, { answerAgain: false, revenge: true })).toBe('言い負かす一問・作戦なし・まちがえると倒れる・リベンジ');
+    expect(finisherLabel(fin, { answerAgain: false })).toBe(`言い負かす一問・作戦なし・まちがえると −${miss.damage}`);
+    // 「リベンジ」はこの札に足さず、別の札にする（足すと 317 幅で2行に折れて切れた。57回目のプレイテスト）
+    expect(finisherLabel({ ...fin, playerHp: miss.damage }, { answerAgain: false })).toBe('言い負かす一問・作戦なし・まちがえると倒れる');
     // 答え直せても、時間切れは守らないので、倒れるならそう書く（56回目のプレイテスト）
-    expect(finisherLabel({ ...fin, playerHp: miss.damage }, { answerAgain: true, revenge: false })).toBe('言い負かす一問・作戦なし・時間切れだけは倒れる');
+    expect(finisherLabel({ ...fin, playerHp: miss.damage }, { answerAgain: true })).toBe('言い負かす一問・作戦なし・時間切れだけは倒れる');
   });
 
   it('聞き返すボスでも、ふつうの問題をまちがえたら今までどおり聞き返す', () => {

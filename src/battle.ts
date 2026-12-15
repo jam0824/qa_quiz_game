@@ -842,12 +842,13 @@ export function finisherMiss(state: BattleState): { damage: number; fatal: boole
  * 決着の一問の札の文：作戦なしと、まちがえたときに受けるダメージ（倒れるならそう言う。作戦のボタンが無いので、ラスボスで知らせなしに負けた。53回目）。
  * リトライ・レビューのお礼の準備があるあいだは、まちがえても答え直せるので、そう書く（54回目）。使い切ったら受けるダメージに戻す（55回目）
  */
-export function finisherLabel(state: BattleState, opts: { answerAgain: boolean; revenge: boolean }): string {
+export function finisherLabel(state: BattleState, opts: { answerAgain: boolean }): string {
   const miss = finisherMiss(state);
   // 答え直せても、時間切れは守らないので、時間切れで倒れるならそう書く（56回目のプレイテスト）。
   // 「まちがえても答え直せる」と並べると 317 幅で2行に折れて切れたので、「だけは」でまちがいは守られることを言う（準備したことは手札の印で見える）
   const note = opts.answerAgain ? (miss?.fatal ? '・時間切れだけは倒れる' : '・まちがえても答え直せる') : miss && miss.damage > 0 ? (miss.fatal ? '・まちがえると倒れる' : `・まちがえると −${miss.damage}`) : '';
-  return `言い負かす一問・作戦なし${note}${opts.revenge ? '・リベンジ' : ''}`;
+  // 前にまちがえた問題の「リベンジ」は、この札に足さず別の札にする（足すと 317 幅で2行に折れて切れた。57回目のプレイテスト）
+  return `言い負かす一問・作戦なし${note}`;
 }
 
 /** 戦いの中で HP を回復する（最大 HP は超えない）。最後のルートコーズで応急手当を使ったとき */

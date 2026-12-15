@@ -326,7 +326,10 @@ function showRuleTag() {
   ruleTag.hidden = false;
   ruleTag.classList.remove('spent');
   const from = opts.phase2?.from[rule];
-  ruleTag.textContent = `${from ? `${quoted(from)}の技：` : ''}${BOSS_RULES[rule].tag}`;
+  // 「…」の技：と決まりを別の塊にして、狭い画面では塊の境目で折り返す（1行のままだと 317 幅で8つのうち5つが右へはみ出し、
+  // 「まちがえると敵が回復」の「回復」が切れた。58回目のプレイテスト）
+  const part = (t: string) => Object.assign(document.createElement('span'), { textContent: t });
+  ruleTag.replaceChildren(...(from ? [part(`${quoted(from)}の技：`)] : []), part(BOSS_RULES[rule].tag));
 }
 
 /** その敵の3枚の絵を読みこんでおく（攻撃・やられに切り替えたときに、絵が消えないように） */
@@ -351,9 +354,9 @@ const quoted = (name: string) => (name.includes('「') ? name : `「${name}」`)
 const LONG_TEXT = 70;
 const XLONG_TEXT = 95;
 
-async function say(text: string, msPerChar = 28, tag = '', note = '') {
+async function say(text: string, msPerChar = 28, tags: string[] = [], note = '') {
   const size = text.length > XLONG_TEXT ? ' class="xlong"' : text.length > LONG_TEXT ? ' class="long"' : '';
-  setMessage(`${tag ? `<span class="q-tag">${tag}</span>` : ''}<p id="messageText"${size}></p>${note}`);
+  setMessage(`${tags.map(t => `<span class="q-tag">${t}</span>`).join(' ')}<p id="messageText"${size}></p>${note}`);
   // 打ち終わったときの長さで場所を取っておく（打っている途中で戦場が縮むと、画面が揺れる）
   $('messageText').textContent = text;
   makeRoomForText();
@@ -522,7 +525,7 @@ async function showQuestion() {
 
 /** 決着の一問の札の文（リトライ・レビューのお礼の準備があれば「まちがえても答え直せる」。battle.ts の finisherLabel） */
 function finisherTag(): string {
-  return state ? finisherLabel(state, { answerAgain: retryArmed || reviewArmed, revenge }) : '';
+  return state ? finisherLabel(state, { answerAgain: retryArmed || reviewArmed }) : '';
 }
 
 /** 出ている作戦のボタンの説明と倒れる印を、いまの状態（背水・HP・リトライの準備）に合わせて書き直す */
@@ -546,8 +549,10 @@ async function askQuestion(p: PresentedQuestion, already = 0) {
   // 前にまちがえた問題は、問題文の上にも「リベンジ」の札を付ける（作戦を選ばない戦いでも分かるように）
   showFigure(q.figure);
   // 言い負かす問題は、作戦を選ばないことを札で出したままにする（作戦のつもりで押した数字のキーが答えになった。51回目のプレイテスト）
-  const tag = p.finisher ? finisherTag() : revenge ? 'リベンジ' : '';
-  await say(q.text, 18, tag, abbrLine(q));
+  // 決着の一問でリベンジなら、札を2枚に分ける（1枚に並べると 317 幅で2行に折れて切れた。57回目のプレイテスト）。
+  // 狭ければ「リベンジ」の札だけが次の行へ回る
+  const tags = [...(p.finisher ? [finisherTag()] : []), ...(revenge ? ['リベンジ'] : [])];
+  await say(q.text, 18, tags, abbrLine(q));
   $('messageText').innerHTML = withTerms(q.text, termsFor(q, false));
   renderAnswers();
   const items = resumeItems;

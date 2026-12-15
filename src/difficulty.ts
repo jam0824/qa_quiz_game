@@ -213,7 +213,7 @@ const EASY = [
 ];
 
 const NORMAL = [
-  'tae-6', 'etm-94', 'etm-77', 'etm-89', 'etm-61', 'tm-62',
+  'tae-6', 'etm-94', 'etm-77', 'etm-89', 'etm-61', 'tm-62', 'ta-16', 'etm-m9',
   'tae-m4', 'agile-4', 'at-12', 'at-21', 'at-24', 'at-26', 'at-34', 'atlas-5', 'att-22', 'att-23', 'att-31',
   'att-44', 'att-60', 'att-m1', 'aut-12', 'aut-35', 'aut-38', 'aut-40', 'aut-45', 'aut-50', 'aut-51', 'aut-52',
   'aut-55', 'aut-60', 'aut-71', 'cai-3', 'cai-4', 'cai-6', 'cai-9', 'cai-10', 'cai-20', 'cai-29', 'cai-31',
@@ -272,7 +272,7 @@ const HARD = [
   'etm-120', 'etm-133', 'fl-16', 'fl-48', 'fl-49', 'fl-51', 'fl-53', 'game-27', 'game-33', 'game-37',
   'game-54', 'game-57', 'game-58', 'game-68', 'genai-35', 'mat-10', 'mat-24',
   'mat-27', 'mat-62', 'mat-69', 'mat-72', 'mbt-5', 'mbt-10', 'mbt-37', 'mbt-43', 'pt-36', 'ta-11',
-  'ta-16', 'ta-26', 'ta-28', 'ta-33', 'tae-30', 'tae-36', 'tae-45', 'tas-13', 'tas-18', 'tas-21',
+  'ta-26', 'ta-28', 'ta-33', 'tae-30', 'tae-36', 'tae-45', 'tas-13', 'tas-18', 'tas-21',
   'tas-28', 'tas-34', 'tas-57', 'term-agile-26', 'term-agile-29', 'term-agile-34', 'term-ai-76',
   'term-auto-8', 'term-auto-20', 'term-basic-24', 'term-domain-17', 'term-mgmt-19', 'term-mgmt-25',
   'term-mgmt-35', 'term-tech-43', 'tm-12', 'tm-49', 'tm-67', 'tm-72', 'tta-14', 'tta-16', 'tta-17',
@@ -281,7 +281,7 @@ const HARD = [
   'mbt-m9', 'pt-m2', 'pt-m8', 'pt-m9', 'ta-m2', 'ta-m9', 'ta-m11', 'tae-m5', 'tae-m6', 'tae-m8', 'tm-m1',
   'tm-m5', 'tm-m8', 'tta-m1', 'tta-m5', 'tta-m9', 'term-mgmt-31', 'game-17', 'term-ai-104',
   'game-m1', 'tta-m8', 'cai-m11', 'mbt-32', 'term-design-24', 'tta-78', 'term-tech-39', 'pt-60',
-  'mat-51', 'term-mgmt-16', 'rt-agile-1a', 'rt-design-1a', 'att-25', 'atlas-m5', 'genai-54', 'etm-m9',
+  'mat-51', 'term-mgmt-16', 'rt-agile-1a', 'rt-design-1a', 'att-25', 'atlas-m5', 'genai-54',
   'aut-73', 'cai-131', 'aut-m3', 'att-21', 'etm-m1', 'etm-125', 'att-49', 'etm-119', 'tm-81',
   'att-m8', 'etm-m2', 'mbt-m7',
   // 2026-12-13：K3・K4 の学習目標に足した難問。伏せて測ったら常識では外し、詳しい人が当てはめ・計算で解いた

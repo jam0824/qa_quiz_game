@@ -163,6 +163,8 @@ button { font: inherit; color: inherit; }
   padding: .1em .8em; border-radius: 999px; border: 2px solid #e04fd0;
   background: rgba(90, 16, 84, .9); color: #ffe4fb; font-weight: 900; font-size: .8em; white-space: nowrap;
 }
+/* 第2形態の技の札は「「…」の技：」と決まりの2つの塊。縦持ちでは塊の境目で折り返す（下の縦持ちの節） */
+.rule-tag > span { display: inline-block; }
 /* 起き上がったあとのボスのルール（もう起き上がらない） */
 .rule-tag.spent { border-color: #ff6b5b; background: rgba(110, 20, 20, .92); color: #ffd9d4; animation: intent-pop .35s ease-out; }
 /* いまどこで戦っているか（地下迷宮の階） */
@@ -721,6 +723,9 @@ button { font: inherit; color: inherit; }
   .message .window-body p.abbr-note { font-size: max(12px, .78em); }
   /* 戦闘の上の帯（作戦・階・HP・遺物）も 12px 以上（317幅で 9.1〜11px だった。49回目） */
   .hand-tactic, .hand-tactic small, .place-tag, .rule-tag, .hand-relics, .status #hpText { font-size: max(12px, .8em); }
+  /* 第2形態の技の札は、入りきらなければ「「…」の技：」と決まりの境目で2行にする（1行のままだと 317 幅で右へはみ出し、
+     「まちがえると敵が回復」の「回復」が切れた。58回目のプレイテスト）。2行でも角の字が枠にかからないよう、丸みを小さくする */
+  .rule-tag:has(> span) { white-space: normal; border-radius: .8em; }
 }
 .hand-toggle .t-guard { background: #2f5fa8; }
 .hand-toggle .t-normal { background: #4a4f5c; }
