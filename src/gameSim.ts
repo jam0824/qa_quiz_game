@@ -79,6 +79,24 @@ export type SimResult = {
   timeline: { answered: number; cards: number; rank: Rank; mastery: number; money: number; clues: number; points: number; accuracy: number }[];
   /** 地下迷宮で答えた数 */
   dungeonQuestions: number;
+  /** 地域ごとの、ボスを初めて倒すまでの道のり（最後のルートコーズは final） */
+  regions: Partial<Record<GenreId | 'final', RegionLog>>;
+};
+
+/** ボスを初めて倒すまでの、その地域での記録（倒したあとは数えない） */
+export type RegionLog = {
+  /** 出発した回数 */
+  runs: number;
+  /** クエストの敵（1〜4体目）に負けた回数 */
+  questLost: number[];
+  /** HPが減って、ボスの前で持ち帰った回数 */
+  wentHome: number;
+  /** ボスに挑んだ回数（勝った1回を含む） */
+  bossTries: number;
+  /** この地域で答えた数 */
+  questions: number;
+  /** 初めて倒したときに、全部で答えていた数（倒していなければ null） */
+  wonAt: number | null;
 };
 
 type Answer = { id: string; genre: GenreId; correct: boolean };
@@ -103,9 +121,11 @@ export function simulateGame(p: SimPlayer, rng: () => number, o: { maxQuestions:
   const today = () => startDay + Math.floor(answered / p.perDay);
   const res: SimResult = {
     player: p.name, answered: 0, correct: 0, rankAt: {}, cardsAtRank: {}, finalAt: null, allAnswerAt: null, halfMoonAt: null, fountainAt: null, completeAt: null,
-    cards: 0, missing: [], lastCards: [], timeline: [], dungeonQuestions: 0,
+    cards: 0, missing: [], lastCards: [], timeline: [], dungeonQuestions: 0, regions: {},
   };
   const owned = () => ownedCards(s);
+  /** 地域ごとの、倒れた・力尽きた回数（昇格に要るボスの地域が複数あれば、負けの少ない地域から回る） */
+  const losses: Partial<Record<GenreId, number>> = {};
   const order: number[] = [];
   let nextMark = 100;
 
@@ -178,8 +198,15 @@ export function simulateGame(p: SimPlayer, rng: () => number, o: { maxQuestions:
   };
 
   /** 地域の連戦：ルートコーズまで進むか、HPが減ったら持ち帰る。first は最初の依頼（1体だけ） */
+  /** ボスをまだ倒していない地域の記録（倒したあとは数えないので、undefined を返す） */
+  const logOf = (g: GenreId | 'final'): RegionLog | undefined => {
+    if (g === 'final' ? s.finalDefeated : s.bosses.includes(g)) return undefined;
+    return (res.regions[g] ??= { runs: 0, questLost: [0, 0, 0, 0], wentHome: 0, bossTries: 0, questions: 0, wonAt: null });
+  };
   const regionRun = (r: Region, vows: VowId[] = [], shelves?: ShelfId[], first = false) => {
     let run: Run = startRun(r.genre, 0, vows, shelves);
+    const log = first ? undefined : logOf(r.genre);
+    if (log) log.runs++;
     const stageQs = () => (r.genre === 'terms' ? shelfQuestions(s, run.shelves) : questionsFor(r.genre));
     for (;;) {
       useOne();
@@ -191,7 +218,13 @@ export function simulateGame(p: SimPlayer, rng: () => number, o: { maxQuestions:
         playerHp: run.hp, streak: run.streak, ramp: !first, asked: [...(run.asked ?? []), ...pendingNear(enemy.id, s.seen)], fixedFirst: ord.fixedFirst,
       });
       s = applied(b, r.genre);
+      if (log) {
+        log.questions += b.answers.length;
+        if (boss) log.bossTries++;
+        else if (!b.won) log.questLost[run.stage]++;
+      }
       if (!b.won) {
+        losses[r.genre] = (losses[r.genre] ?? 0) + 1;
         s = isExhausted(b.state) ? bankRun(s, run) : fallWithInsurance(s, run).save;
         return settle();
       }
@@ -202,10 +235,12 @@ export function simulateGame(p: SimPlayer, rng: () => number, o: { maxQuestions:
       settle();
       if (boss || first) {
         s = bankRun(s, run);
+        if (boss && log) log.wonAt = answered;
         return settle();
       }
       const bossNext = run.stage >= r.quests.length;
       if (run.hp <= p.homeHp || (bossNext && run.hp < p.bossHomeHp)) {
+        if (log) log.wentHome++;
         s = bankRun(s, run);
         return settle();
       }
@@ -223,9 +258,16 @@ export function simulateGame(p: SimPlayer, rng: () => number, o: { maxQuestions:
   };
 
   const finalBattle = () => {
+    const log = logOf('final');
     const b = battle('final', deferNear(finalOrder(s.seen, rng), FINAL_BOSS.id, s.seen), withRetort(FINAL_BOSS.id, { ...battleConfigFor('final'), rule: FINAL_BOSS.rule }, s.seen), {
       ramp: true, asked: pendingNear(FINAL_BOSS.id, s.seen),
     });
+    if (log) {
+      log.runs++;
+      log.bossTries++;
+      log.questions += b.answers.length;
+      if (b.won) log.wonAt = answered;
+    }
     s = applyFinal(s, b.won, b.points, b.answers);
     if (b.won) s = { ...s, money: s.money + defeatBounty('final') };
     settle();
@@ -297,7 +339,8 @@ export function simulateGame(p: SimPlayer, rng: () => number, o: { maxQuestions:
     const byLevel = (a: Region, b: Region) => lv(a) - lv(b);
     // 1. 次の昇格試験に要るボス
     if (examNeeds(s)?.bosses) {
-      const r = open.filter(r => MAIN_REGIONS.includes(r.genre) && !s.bosses.includes(r.genre)).sort(byLevel)[0];
+      const lost = (r: Region) => losses[r.genre] ?? 0;
+      const r = open.filter(r => MAIN_REGIONS.includes(r.genre) && !s.bosses.includes(r.genre)).sort((a, b) => byLevel(a, b) || lost(a) - lost(b))[0];
       if (r) return regionRun(r);
     }
     // 2. 最後のルートコーズ（A ランクから S に上がるのに要る）
