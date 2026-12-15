@@ -437,11 +437,13 @@ describe('昇格試験とランク', () => {
       expect(canTakeExam(at('E', EXAM_POINTS.E! - 1, ['basic', 'agile']))).toBe(false);
     });
 
-    it('本筋の地域のボスの数で決める：D→C は4体、C→B は5体、B→A は6体。港町・水晶の森・書庫のボスは数えない', () => {
-      expect(EXAM_BOSSES).toEqual({ F: 0, E: 2, D: 4, C: 5, B: 6, A: 6, S: 0, SS: 0 });
-      expect(canTakeExam(at('D', 5000, ['basic', 'agile', 'design', 'domain', 'ai', 'terms']))).toBe(false);
-      expect(canTakeExam(at('D', 5000, ['basic', 'agile', 'design', 'mgmt']))).toBe(true);
-      expect(canTakeExam(at('C', 5000, ['basic', 'agile', 'design', 'mgmt', 'auto']))).toBe(true);
+    it('本筋の地域のボスの数で決める：上級のボスを1ランクに1体ずつ（D→C は3体、C→B は4体、B→A は5体）。港町・水晶の森・書庫のボスは数えない', () => {
+      expect(EXAM_BOSSES).toEqual({ F: 0, E: 2, D: 3, C: 4, B: 5, A: 6, S: 0, SS: 0 });
+      expect(canTakeExam(at('D', 5000, ['basic', 'agile', 'domain', 'ai', 'terms']))).toBe(false);
+      expect(canTakeExam(at('D', 5000, ['basic', 'agile', 'design']))).toBe(true);
+      expect(canTakeExam(at('C', 5000, ['basic', 'agile', 'design']))).toBe(false);
+      expect(canTakeExam(at('C', 5000, ['basic', 'agile', 'design', 'auto']))).toBe(true);
+      expect(canTakeExam(at('B', 5000, ['basic', 'agile', 'design', 'mgmt', 'auto']))).toBe(true);
     });
 
     it('A→S は、最後のルートコーズを倒すまで受けられない', () => {
@@ -463,7 +465,7 @@ describe('昇格試験とランク', () => {
 
     it('名札の王冠：条件のボスの数と、そのうち倒した数（前のランクで倒したぶんも数える。本筋でない地域のボスは数えない）', () => {
       expect(examBossMarks(at('E', 0, ['basic']))).toEqual({ total: 2, beaten: 1 });
-      expect(examBossMarks(at('D', 0, ['basic', 'agile', 'domain', 'ai', 'terms']))).toEqual({ total: 4, beaten: 2 });
+      expect(examBossMarks(at('D', 0, ['basic', 'agile', 'domain', 'ai', 'terms']))).toEqual({ total: 3, beaten: 2 });
     });
 
     it('地図：まだ倒していない地域のボスが、昇格試験のボスに数えるか（本筋の6地域だけ。ボスが足りているとき・倒した地域は null）', () => {

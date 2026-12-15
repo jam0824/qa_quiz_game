@@ -1,5 +1,6 @@
-// ゲーム全体の試算を表で出す。使い方: node scripts/run-ts.mjs scripts/game-sim.ts [回数] [遊び手の名前,…] [答える数の上限]
+// ゲーム全体の試算を表で出す。使い方: node scripts/run-ts.mjs scripts/game-sim.ts [回数] [遊び手の名前,…] [答える数の上限] [昇格に要るボスの数を変える]
 // 例: node scripts/run-ts.mjs scripts/game-sim.ts 40 7割,9割 8000
+// 例: node scripts/run-ts.mjs scripts/game-sim.ts 30 7割 8000 D:4,C:5,B:6 （2026-12-15 より前の決まり：上級を D→C で2体まとめて求める）
 import { SIM_PLAYERS, summarizeGame } from '../src/gameSim';
 import { seededRng } from '../src/shared/rng';
 import { EXAM_BOSSES, type Rank } from '../src/progress';
