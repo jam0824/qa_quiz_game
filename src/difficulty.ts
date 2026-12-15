@@ -213,7 +213,7 @@ const EASY = [
 ];
 
 const NORMAL = [
-  'tae-6', 'etm-94', 'etm-77', 'etm-89', 'etm-61',
+  'tae-6', 'etm-94', 'etm-77', 'etm-89', 'etm-61', 'tm-62',
   'tae-m4', 'agile-4', 'at-12', 'at-21', 'at-24', 'at-26', 'at-34', 'atlas-5', 'att-22', 'att-23', 'att-31',
   'att-44', 'att-60', 'att-m1', 'aut-12', 'aut-35', 'aut-38', 'aut-40', 'aut-45', 'aut-50', 'aut-51', 'aut-52',
   'aut-55', 'aut-60', 'aut-71', 'cai-3', 'cai-4', 'cai-6', 'cai-9', 'cai-10', 'cai-20', 'cai-29', 'cai-31',
@@ -275,7 +275,7 @@ const HARD = [
   'ta-16', 'ta-26', 'ta-28', 'ta-33', 'tae-30', 'tae-36', 'tae-45', 'tas-13', 'tas-18', 'tas-21',
   'tas-28', 'tas-34', 'tas-57', 'term-agile-26', 'term-agile-29', 'term-agile-34', 'term-ai-76',
   'term-auto-8', 'term-auto-20', 'term-basic-24', 'term-domain-17', 'term-mgmt-19', 'term-mgmt-25',
-  'term-mgmt-35', 'term-tech-43', 'tm-12', 'tm-49', 'tm-62', 'tm-67', 'tm-72', 'tta-14', 'tta-16', 'tta-17',
+  'term-mgmt-35', 'term-tech-43', 'tm-12', 'tm-49', 'tm-67', 'tm-72', 'tta-14', 'tta-16', 'tta-17',
   'tta-65', 'at-m7', 'atlas-m1', 'atlas-m3', 'att-m4', 'att-m7', 'aut-m6',
   'cai-m4', 'etm-m10', 'etm-m11', 'fl-m8', 'game-m2', 'game-m3', 'game-m5', 'mbt-m2',
   'mbt-m9', 'pt-m2', 'pt-m8', 'pt-m9', 'ta-m2', 'ta-m9', 'ta-m11', 'tae-m5', 'tae-m6', 'tae-m8', 'tm-m1',
@@ -340,7 +340,7 @@ const ARENA_EASY = [
   'arena-om-425',
 ];
 const ARENA_NORMAL = [
-  'arena-om-314',
+  'arena-om-314', 'arena-mp-114',
   'arena-gr-20', 'arena-mp-16', 'arena-om-4', 'arena-tr-206', 'arena-om-413', 'arena-ex-8',
   'arena-mp-4', 'arena-om-220', 'arena-gl-1', 'arena-om-221', 'arena-tr-104', 'arena-ex-111', 'arena-om-2',
   'arena-ex-15', 'arena-om-24', 'arena-mp-115', 'arena-om-217', 'arena-om-208',
@@ -351,7 +351,7 @@ const ARENA_HARD = [
   'arena-ex-6', 'arena-ex-18', 'arena-ex-112', 'arena-gd-12', 'arena-gl-4', 'arena-gl-16',
   'arena-gm-2', 'arena-gm-14', 'arena-gm-23', 'arena-gr-9', 'arena-gr-10', 'arena-gr-21', 'arena-gu-11',
   'arena-gu-19', 'arena-mp-3', 'arena-mp-5', 'arena-mp-8', 'arena-mp-109', 'arena-mp-110',
-  'arena-mp-113', 'arena-mp-114', 'arena-mp-118', 'arena-mp-119', 'arena-om-6', 'arena-om-9', 'arena-om-11',
+  'arena-mp-113', 'arena-mp-118', 'arena-mp-119', 'arena-om-6', 'arena-om-9', 'arena-om-11',
   'arena-om-16', 'arena-om-21', 'arena-om-116', 'arena-om-120',
   'arena-om-213',
   'arena-om-325', 'arena-om-402',

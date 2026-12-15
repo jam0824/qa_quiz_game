@@ -165,6 +165,8 @@ let duckUntil = 0;
 let hidden = false;
 /** 隠れたときに止めた曲（見えたら続きから鳴らす。流れ終わって止まっていた曲は入れない） */
 let pausedByHide: HTMLAudioElement | null = null;
+/** 小さくしながら止めている途中の曲（隠れたらその場で止める。裏では fade が進まず、鳴り続けた。58回目のプレイテスト） */
+const fadingOut = new Set<HTMLAudioElement>();
 
 export const audioPrefs = () => prefsNow();
 export const audioOn = () => prefsNow().bgm || prefsNow().se;
@@ -283,7 +285,21 @@ function fade(el: HTMLAudioElement, to: number, ms: number, done?: () => void) {
 function fadeOut() {
   const old = playing;
   playing = null;
-  if (old) fade(old.el, 0, FADE_MS, () => old.el.pause());
+  if (!old) return;
+  fadingOut.add(old.el);
+  fade(old.el, 0, FADE_MS, () => {
+    fadingOut.delete(old.el);
+    old.el.pause();
+  });
+}
+
+/**
+ * 曲を鳴らし、鳴り始めたら決めた大きさまで上げる（ファンファーレの最中なら小さいまま。鳴り終わったら duckMusic が元に戻す）。
+ * 鳴り始める前に隠れて止まると play() は失敗するので、見えたときもこれで鳴らし直して大きさを上げる
+ * （続きから鳴らすだけだと、音量0のまま流れた。58回目のプレイテスト）
+ */
+function playUp(el: HTMLAudioElement, id: MusicId) {
+  void el.play().then(() => fade(el, musicLevel(MUSIC[id].volume, performance.now(), duckUntil), FADE_MS)).catch(() => undefined);
 }
 
 function startWanted() {
@@ -295,14 +311,14 @@ function startWanted() {
   el.loop = m.loop;
   el.volume = 0;
   playing = { id: wanted, el };
-  // ファンファーレの最中に曲が替わったら、小さいまま始める（鳴り終わったら duckMusic が元に戻す）
-  void el.play().then(() => fade(el, musicLevel(m.volume, performance.now(), duckUntil), FADE_MS)).catch(() => undefined);
+  playUp(el, wanted);
 }
 
 /**
  * ゲームが見えなくなった・また見えた（main.ts が visibilitychange で呼ぶ）。
  * 見えなくなったら曲と効果音をすぐ止める（ほかのアプリに切り替えても、曲が鳴り続けた。2026-12-14、ユーザー）。
- * 曲の音量を変える fade は requestAnimationFrame で動き、隠れているあいだは止まるので、ゆっくり消さずにその場で止める。
+ * 曲の音量を変える fade は requestAnimationFrame で動き、隠れているあいだは止まるので、ゆっくり消さずにその場で止める
+ * （小さくしながら止めている途中の前の曲も止める）。
  * また見えたら、隠れたときに鳴っていた曲は続きから、隠れているあいだに替わった曲は始めから鳴らす。
  * 流れ終わって止まっていた1回だけの曲（勝ったときの曲）は鳴らし直さない。音楽を切っていれば鳴らさない
  */
@@ -312,6 +328,8 @@ export function setPageHidden(h: boolean) {
   if (h) {
     pausedByHide = playing && !playing.el.paused ? playing.el : null;
     playing?.el.pause();
+    for (const el of fadingOut) el.pause();
+    fadingOut.clear();
     void ctx?.suspend();
     return;
   }
@@ -320,5 +338,5 @@ export function setPageHidden(h: boolean) {
   pausedByHide = null;
   if (!prefsNow().bgm || !wanted) return;
   if (playing?.id !== wanted) startWanted();
-  else if (resume && playing.el === resume) void resume.play().catch(() => undefined);
+  else if (resume && playing.el === resume) playUp(resume, playing.id);
 }

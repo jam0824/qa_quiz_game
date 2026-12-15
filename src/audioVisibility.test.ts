@@ -11,13 +11,23 @@ class FakeAudio {
   constructor(public src: string) {
     FakeAudio.made.push(this);
   }
+  /** 鳴り始める前に pause されると、本物と同じく play() の約束が破れる（AbortError） */
+  private starting: { ok: () => void; ng: (e: Error) => void } | null = null;
   play() {
     this.paused = false;
     this.plays++;
-    return Promise.resolve();
+    return new Promise<void>((ok, ng) => {
+      this.starting = { ok, ng };
+      setTimeout(() => {
+        this.starting = null;
+        ok();
+      }, 0);
+    });
   }
   pause() {
     this.paused = true;
+    this.starting?.ng(new Error('AbortError'));
+    this.starting = null;
   }
 }
 class FakeContext {
@@ -105,6 +115,48 @@ describe('ゲームが見えていないあいだは音を止める', () => {
     // 切ったときは 0.5秒かけて小さくしてから止める
     await new Promise(r => setTimeout(r, 700));
     A.setPageHidden(true);
+    A.setPageHidden(false);
+    await tick();
+    expect(FakeAudio.made.filter(a => !a.paused)).toHaveLength(0);
+    A.setAudioPrefs({ bgm: true, se: true });
+  });
+
+  it('曲が替わって鳴り始める前に隠れても、見えたら新しい曲が聞こえる大きさで鳴る', async () => {
+    A.playMusic('guild');
+    await tick();
+    // 地図へ移った直後（新しい曲の play() が終わる前）に、ほかのアプリへ切り替えた
+    A.playMusic('map');
+    A.setPageHidden(true);
+    A.setPageHidden(false);
+    await new Promise(r => setTimeout(r, 700));
+    const el = FakeAudio.made.at(-1)!;
+    expect(el.src).toContain(A.MUSIC.map.file);
+    expect(el.paused).toBe(false);
+    expect(el.volume).toBeCloseTo(A.MUSIC.map.volume);
+  });
+
+  it('曲が替わって前の曲が小さくなっていく途中で隠れたら、前の曲もその場で止める', async () => {
+    A.playMusic('guild');
+    await new Promise(r => setTimeout(r, 700));
+    const old = FakeAudio.made.at(-1)!;
+    expect(old.src).toContain(A.MUSIC.guild.file);
+    A.playMusic('map');
+    expect(old.paused).toBe(false);
+    A.setPageHidden(true);
+    expect(old.paused).toBe(true);
+    A.setPageHidden(false);
+    await tick();
+    // 見えても、消えていく途中だった前の曲は鳴らし直さない
+    expect(old.paused).toBe(true);
+  });
+
+  it('音楽を切って曲が小さくなっていく途中で隠れたら、その場で止める', async () => {
+    A.playMusic('guild');
+    await new Promise(r => setTimeout(r, 700));
+    const el = FakeAudio.made.at(-1)!;
+    A.setAudioPrefs({ bgm: false, se: true });
+    A.setPageHidden(true);
+    expect(el.paused).toBe(true);
     A.setPageHidden(false);
     await tick();
     expect(FakeAudio.made.filter(a => !a.paused)).toHaveLength(0);
