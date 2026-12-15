@@ -1,5 +1,5 @@
 // 戦闘の画面。runBattle で始め、決着がつくと結果を返す
-import { assertionBonus, hasSet, CI_EVERY, PYRAMID_HP, finisherLabel, createBattle, forecast, dangerOf, healPlayer, answerQuestion, timeoutQuestion, proceed, calcRewards, isOxQuestion, isCorrect, cutChoices, chooseTactic, hidesPreview, BOSS_RULES, VOWS, INTENTS, TACTICS, TACTIC_IDS, LAST_STAND_DEAL, RAMP_HEAL, LOG_EXTRA_SECONDS, canLastStand, useLastStand, partialResponse, multiHits, snapshotBattle, restoreBattle, type Tactic, type Figure, type BattleConfig, type BattleState, type BossRule, type PresentedQuestion, type Response } from './battle';
+import { readMs, correctStreakNote, assertionBonus, hasSet, CI_EVERY, PYRAMID_HP, finisherLabel, createBattle, forecast, dangerOf, healPlayer, answerQuestion, timeoutQuestion, proceed, calcRewards, isOxQuestion, isCorrect, cutChoices, chooseTactic, hidesPreview, BOSS_RULES, VOWS, INTENTS, TACTICS, TACTIC_IDS, LAST_STAND_DEAL, RAMP_HEAL, LOG_EXTRA_SECONDS, canLastStand, useLastStand, partialResponse, multiHits, snapshotBattle, restoreBattle, type Tactic, type Figure, type BattleConfig, type BattleState, type BossRule, type PresentedQuestion, type Response } from './battle';
 import type { GenreId, QuizQuestion } from './questions';
 import { ITEMS, FIRST_AID_HP, usableInBattle, type ItemId } from './items';
 import { RELICS, type RelicId } from './dungeon';
@@ -1582,14 +1582,15 @@ async function playOutcome() {
       void label.landed.then(() => big && particles.burst(e.x, e.y - e.height * 0.34, ['#ffb347', '#ff6b3d', '#fff3a8', '#ffffff'], 26, 9));
     }
     // 言い負かす問題は、残りの HP1 を削るだけなので、ダメージの数ではなく「言い負かした！」を出す
-    if (r.finished) slamRetortWin(e, big);
-    else popText(pops, String(r.damageToEnemy), e.x + e.width * 0.14, e.y - e.height * 0.1, `damage big${r.critical ? ' critical' : ''}`);
+    // 言い負かした文字が消えてから、敵の最後の台詞を出す（同時に出すと、台詞の吹き出しに文字がかぶって読めなかった。59回目のプレイテスト）
+    const slammed = r.finished ? slamRetortWin(e, big) : Promise.resolve();
+    if (!r.finished) popText(pops, String(r.damageToEnemy), e.x + e.width * 0.14, e.y - e.height * 0.1, `damage big${r.critical ? ' critical' : ''}`);
     if (r.assertion) fireRelic('assertion', `ダメージ+${r.assertion}`);
     if (r.rca) fireRelic('rca', 'ダメージ2倍');
     if (state.config.relics?.smoke && state.correctCount === 1 && !r.finished && !r.blocked) fireRelic('smoke', 'ダメージ2倍');
     if (r.blocked) {
       playSe('guard');
-      popText(pops, '効いてない！ 2問続けて正解しよう', e.x, e.y + e.height * 0.12, 'rule-pop');
+      popText(pops, '効いてない！ もう1問続けて正解しよう', e.x, e.y + e.height * 0.12, 'rule-pop');
     }
     // 一度だけ起き上がるボス・第2形態になるボスは、いったんHPを0まで減らして見せてから起き上がらせる
     if (r.revived || r.awakened) setBar('enemyFill', 'enemyLag', 0);
@@ -1607,7 +1608,8 @@ async function playOutcome() {
       if (r.ci) fireRelic('ci', `HP+${r.ci}`);
       if (r.incident) fireSet('incident', `HP+${r.incident}`);
     }
-    showCombo(r.streak);
+    // 2問続けて正解でダメージのボスに効かなかったときは、前の戦いからの連続正解（COMBO）を出さない（「7 COMBO!」と「効いてない！」が並んだ。59回目）
+    showCombo(r.blocked ? 0 : r.streak);
     if (r.revived) {
       await Promise.all([attackLine, verdictDone, wait(big ? 500 : 250)]);
       await reviveBoss();
@@ -1621,7 +1623,7 @@ async function playOutcome() {
     }
     // とどめの一撃なら、解説を待たずにその場で倒れる。言い負かしたときは、倒れる前に負け惜しみを言わせる
     if (state.enemyHp <= 0) {
-      await Promise.all([attackLine, wait(big ? 420 : 200)]);
+      await Promise.all([attackLine, slammed, wait(big ? 420 : 200)]);
       if (r.finished && opts.retort) {
         // 図（仕様書の表など）が敵の絵を隠しているので、負け惜しみと倒れるところが見えるように片づける
         showFigure();
@@ -1629,7 +1631,7 @@ async function playOutcome() {
         comboEl.hidden = true;
         speech.textContent = opts.retort.beaten;
         speech.hidden = false;
-        await wait(big ? 1400 : 700);
+        await wait(readMs(opts.retort.beaten, big ? 1400 : 700));
         speech.hidden = true;
       }
       await knockOut();
@@ -1847,7 +1849,7 @@ async function slamChance() {
 }
 
 /** 言い負かした：まばゆい金の書き文字を、光の輪と金の粒で決める。big はふつうの演出（遊び方の確認などでは控えめ） */
-function slamRetortWin(e: ReturnType<typeof centerOf>, big: boolean) {
+function slamRetortWin(e: ReturnType<typeof centerOf>, big: boolean): Promise<void> {
   const x = e.x;
   const y = e.y - e.height * 0.12;
   screenFlash(game, 'rgba(255, 246, 200, .7)', 420);
@@ -1859,6 +1861,7 @@ function slamRetortWin(e: ReturnType<typeof centerOf>, big: boolean) {
     particles.burst(x, y, ['#ffe14d', '#fff3a8', '#ffb347', '#ffffff'], 40, 10);
     shake(game, 16, 420);
   });
+  return label.done;
 }
 
 /** 言い負かす問題のある敵が、HP1 で言い張って踏みとどまる */
@@ -1952,7 +1955,7 @@ function showFeedback() {
   const r = state.lastResult;
   const q = state.current.question;
   const verdict = r.correct
-    ? `<span class="verdict good">正解！${revenge ? ' リベンジ成功！' : ''}${r.healed ? ` 難問クリアでHP+${r.healed}` : ''}${r.critical && !isTest() ? ' クリティカル！' : ''}${r.streak >= 2 && !isTest() ? ` ${r.streak}問連続正解！` : ''}</span>`
+    ? `<span class="verdict good">正解！${revenge ? ' リベンジ成功！' : ''}${r.healed ? ` 難問クリアでHP+${r.healed}` : ''}${r.critical && !isTest() ? ' クリティカル！' : ''}${!isTest() && correctStreakNote(r) ? ` ${correctStreakNote(r)}` : ''}</span>`
     : `<span class="verdict bad">${r.timedOut ? '時間切れ…' : '不正解…'}</span>`;
   // 背水で守って、HPが尽きるところを踏みとどまった（演出の文字はすぐ消えるので、解説の行にも残す）
   const held = r.heldOn ? '<span class="verdict held">背水で踏みとどまった！</span>' : r.gated ? '<span class="verdict held">品質ゲートで踏みとどまった！</span>' : '';

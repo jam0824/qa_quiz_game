@@ -851,6 +851,24 @@ export function finisherLabel(state: BattleState, opts: { answerAgain: boolean }
   return `言い負かす一問・作戦なし${note}`;
 }
 
+/** 1字を読む時間（ミリ秒）。1秒に約9字 */
+const READ_MS_PER_CHAR = 110;
+/**
+ * 台詞を出しておく長さ：短い台詞は base、長い台詞は字数に合わせて読み切れる長さ。
+ * 言い負かした敵の最後の台詞が、20字ほどでも1.4秒で消えて読めなかった（59回目のプレイテスト）
+ */
+export const readMs = (text: string, base: number) => Math.max(base, 500 + text.length * READ_MS_PER_CHAR);
+
+/**
+ * 正解したときの解説の行に足す、連続正解の書き方。
+ * 「2問続けて正解でダメージ」のボスに効かなかったときは、前の戦いから続く連続正解を書かず、あと何問かを書く
+ * （ボスの決まりはこの戦いの中の連続で数えるので、「7問連続正解！」と「効いてない！」が並んだ。59回目のプレイテスト）
+ */
+export function correctStreakNote(r: { streak: number; blocked?: boolean }): string {
+  if (r.blocked) return 'この相手には、もう1問続けて正解でダメージ';
+  return r.streak >= 2 ? `${r.streak}問連続正解！` : '';
+}
+
 /** 戦いの中で HP を回復する（最大 HP は超えない）。最後のルートコーズで応急手当を使ったとき */
 export function healPlayer(state: BattleState, amount: number): BattleState {
   return { ...state, playerHp: Math.min(state.config.playerMaxHp, state.playerHp + amount) };

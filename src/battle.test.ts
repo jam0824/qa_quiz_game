@@ -41,6 +41,8 @@ import {
   INCIDENT_HEAL,
   finisherMiss,
   finisherLabel,
+  readMs,
+  correctStreakNote,
   type IntentId,
   type BattleConfig,
   type BossRule,
@@ -1844,5 +1846,26 @@ describe('遺物の組（2つそろうと効く）の、戦いの側の効き目
     const r = answerCorrectly(proceed(missed));
     expect(r.lastResult!.incident).toBe(INCIDENT_HEAL);
     expect(r.playerHp).toBe(missed.playerHp + INCIDENT_HEAL);
+  });
+});
+
+describe('言い負かした敵の最後の台詞を読む時間', () => {
+  it('短い台詞は決まった長さで出す', () => {
+    expect(readMs('ぐぬぬ……', 1400)).toBe(1400);
+  });
+  it('長い台詞は、字数に合わせて読み切れる長さにする（20字ほどが1.4秒では読めなかった。59回目のプレイテスト）', () => {
+    const line = '「あとでいっか」が……すべての、始まり……！';
+    expect(readMs(line, 1400)).toBeGreaterThanOrEqual(line.length * 110);
+    expect(readMs(line, 1400)).toBeGreaterThan(1400);
+  });
+});
+
+describe('正解したときの連続正解の書き方', () => {
+  it('2問以上続けて正解したら「N問連続正解！」と書く', () => {
+    expect(correctStreakNote({ streak: 3, blocked: false })).toBe('3問連続正解！');
+    expect(correctStreakNote({ streak: 1, blocked: false })).toBe('');
+  });
+  it('2問続けて正解でダメージのボスに効かなかったときは、前の戦いからの連続正解を書かず、あと何問かを書く（「7問連続正解！」と「効いてない！」が並んだ。59回目）', () => {
+    expect(correctStreakNote({ streak: 7, blocked: true })).toBe('この相手には、もう1問続けて正解でダメージ');
   });
 });

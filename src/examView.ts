@@ -13,6 +13,7 @@ import { pickLine, qline } from './lines';
 import * as QL from './questLines';
 import { RANK_UP, RANK_UP_S, RANK_UP_SS } from './guildLines';
 import { save, persist, cardPops } from './app';
+import { keepPops } from './popStore';
 import { storeJourney, clearJourney, savedQuestions, type BattleSave } from './journey';
 import { render, fight, type Fought } from './screen';
 import { gold } from './gold';
@@ -90,6 +91,11 @@ export function rankUp(titles: readonly TitleId[] = [], out?: Pick<Fought, 'hunt
     ...(out?.hunted.length ? [`手配書の問題に正解！ 指名手配バグ ${out.hunted.length}体 討伐 +${gold(hunt)}`] : []),
     ...(out?.nearly.length ? [`手配書の問題に正解！ あと1回で討伐 ${out.nearly.length}体`] : []),
   ];
+  // 合格で手に入れたカード（ランクの章など）の知らせも、昇格の画面を見終えてギルドに戻ってから出す
+  // （画面を描いてすぐ出すと、昇格の紋章の上にカードが重なり、レア度の「A」が「Bランクに昇格！」と並んで見えた。59回目のプレイテスト）
+  const later = cardPops.splice(0);
+  // 昇格の画面で読み込み直しても、預かった知らせは「つづきから」で出す
+  keepPops(later);
   // SS になるまでは、並びに SS を出さない（隠しランク）
   const ranks = visibleRanks(save.rank);
   const now = ranks.indexOf(save.rank);
@@ -106,6 +112,7 @@ export function rankUp(titles: readonly TitleId[] = [], out?: Pick<Fought, 'hunt
       ${btn('next', 'つづける', 'big-button', 'data-focus')}
     </div>`)}`, {
     next: () => {
+      cardPops.push(...later);
       for (const id of titles) cardPops.push({ badge: id });
       guild(save.rank === 'S' ? RANK_UP_S : save.rank === 'SS' ? RANK_UP_SS : pickLine('guild.rankUp', RANK_UP)(save.rank));
     },
