@@ -215,6 +215,16 @@ export function examNeeds(s: Save): { points: number; bosses: number; final: boo
 }
 
 /**
+ * 地図で、まだ倒していない地域のボスが、次の昇格試験のボスの条件に数えるか（本筋の地域なら true、港町・水晶の森・書庫は false）。
+ * ボスの条件が無い・もう足りている・その地域のボスを倒してあるときは null（何も言わない）。
+ * ギルドは「ボス あと1体」とだけ言い、どの地域のボスが数えるか分からず、数えない地域で回り道をしていた（60回目のプレイテスト）
+ */
+export function bossCountsForExam(s: Save, genre: GenreId): boolean | null {
+  if (!examNeeds(s)?.bosses || s.bosses.includes(genre)) return null;
+  return MAIN_REGIONS.includes(genre);
+}
+
+/**
  * 名札のバーの横に並べる王冠：条件にした本筋のボスの数（total）と、そのうち倒した数（beaten。前のランクで倒したぶんも数える）。
  * A→S は、最後のルートコーズを倒したか（final）も返す。ボスの条件が無い F と、試験の無い S は null
  */

@@ -58,6 +58,20 @@ export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
  * 地域の連戦では使えない（HPが戦いをまたいで回復しないので「帰るか進むか」を迷う。どの戦いでも回復できると、その迷いが薄くなる）。38回目のプレイテスト
  */
 export const usableInBattle = (id: ItemId, kind: string) => ITEMS[id].timing === 'battle' || (id === 'firstaid' && kind === 'final');
+/**
+ * 戦闘の手札の並び：使えるカードを、同じ種類は1つのボタンにまとめる（i は最初の1枚の位置、n は枚数）。
+ * 1枚ずつ並べると、持ち枠6つで縦持ちの手札が2段になり、そのぶん戦場が低くなって、答えに要る図が切れた（60回目のプレイテスト）
+ */
+export function battleHand(hand: ItemId[], kind: string): { id: ItemId; i: number; n: number }[] {
+  const groups: { id: ItemId; i: number; n: number }[] = [];
+  hand.forEach((id, i) => {
+    if (!usableInBattle(id, kind)) return;
+    const g = groups.find(x => x.id === id);
+    if (g) g.n++;
+    else groups.push({ id, i, n: 1 });
+  });
+  return groups;
+}
 
 /** 応急手当で回復するHP */
 export const FIRST_AID_HP = 30;

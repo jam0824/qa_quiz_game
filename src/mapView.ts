@@ -2,7 +2,7 @@
 import { asset } from './html';
 import { REGIONS, regionOf, type Region } from './content';
 import type { GenreId, ShelfId } from './questions';
-import { finalUnlocked, MAIN_REGIONS, regionCards } from './progress';
+import { finalUnlocked, MAIN_REGIONS, regionCards, bossCountsForExam, examNeeds, nextRank } from './progress';
 import { regionOpen, regionHint, openShelves, dungeonOpen } from './unlock';
 import { save, screen } from './app';
 import { render } from './screen';
@@ -50,9 +50,19 @@ export function worldMap(selected: MapPin = mapSelected) {
   // 最後のルートコーズを倒したあとは、まだボスを倒していない地域（たいていは言の葉の書庫）の札を光らせて「ボスまだ」と出す。
   // 上の「ボス撃破 8 / 9」の残り1体がどこか、地図で分からなかったため（36・37回目のプレイテスト）
   const remain = (g: Region) => save.finalDefeated && bossState(g) !== 'cleared';
+  // 次の昇格試験のボスに数える地域には、ギルドの名札と同じ王冠を付け、選んだときに数えるかどうかを1行で言う
+  // （ギルドは「ボス あと1体」とだけ言い、数えない港町・水晶の森で回り道をしていた。60回目のプレイテスト）
+  const examBoss = (g: Region) => bossCountsForExam(save, g.genre);
+  const examNote = (g: Region) => {
+    const counts = examBoss(g);
+    if (counts === null) return '';
+    return counts
+      ? `<p class="m-note">${mark('crown')}ここのボスは、${nextRank(save.rank)}ランクの昇格試験のボスに数える（あと${examNeeds(save)!.bosses}体）</p>`
+      : '<p class="m-note">ここのボスは、昇格試験のボスには数えない</p>';
+  };
   const pin = (g: Region) => regionOpen(save, g.genre)
     ? `<button class="m-pin ${bossState(g)}${remain(g) ? ' remain' : ''}${g.genre === selected ? ' selected' : ''}" style="left:${g.x}%;top:${g.y}%" data-act="pin" data-genre="${g.genre}">
-        <span class="m-pin-genre"><i class="m-lv lv-${LEVEL_CLASS[g.level]}">${g.level}</i>${g.genre === 'terms' ? g.place : g.label}</span>
+        <span class="m-pin-genre"><i class="m-lv lv-${LEVEL_CLASS[g.level]}">${g.level}</i>${g.genre === 'terms' ? g.place : g.label}${examBoss(g) ? `<span class="m-pin-crown" role="img" aria-label="昇格試験のボス">${mark('crown')}</span>` : ''}</span>
         <span class="m-pin-state">${g.genre === 'terms' ? `棚 ${openShelves(save).length} / ${SHELF_IDS.length}・` : ''}${bossState(g) === 'cleared' ? '✔ ボス撃破' : remain(g) ? 'ボスまだ' : `カード ${cards(g)} / 4`}</span>
       </button>`
     : `<i class="m-fog" style="left:${g.x}%;top:${g.y}%"></i><button class="m-pin fog${g.genre === selected ? ' selected' : ''}" style="left:${g.x}%;top:${g.y}%" data-act="pin" data-genre="${g.genre}">
@@ -69,12 +79,14 @@ export function worldMap(selected: MapPin = mapSelected) {
       <h3>${r.place}</h3>
       <div class="m-side-place">シラバスの用語が集まる書庫</div>
       <dl class="m-dl"><dt>難しさ</dt><dd>${LEVEL_NOTE[r.level]}</dd><dt>出題</dt><dd>${r.src}</dd><dt>棚</dt><dd>${openShelves(save).length} / ${SHELF_IDS.length}（地域が開くと増える）</dd><dt>カード</dt><dd>クエストの敵 ${cards(r)} / 4</dd><dt>ボス</dt><dd>${bossState(r) === 'cleared' ? '撃破' : 'まだ'}</dd></dl>
+      ${examNote(r)}
       ${btn('go', 'この書庫へ', 'big-button', 'data-focus')}`;
     if (r) return `
       <div class="m-side-label">選んでいる地域</div>
       <h3>${r.label}</h3>
       <div class="m-side-place">${r.place}</div>
       <dl class="m-dl"><dt>難しさ</dt><dd>${LEVEL_NOTE[r.level]}</dd><dt>出題</dt><dd>${r.src}</dd><dt>カード</dt><dd>クエストの敵 ${cards(r)} / 4</dd><dt>ボス</dt><dd>${bossState(r) === 'cleared' ? '撃破' : 'まだ'}</dd></dl>
+      ${examNote(r)}
       ${r.level !== '入門' && !save.bosses.includes('basic') ? '<p class="m-note">はじめてなら、まずは「テストの基礎」がおすすめ</p>' : ''}
       ${btn('go', 'この地域へ', 'big-button', 'data-focus')}`;
     if (selected === 'dungeon') return `

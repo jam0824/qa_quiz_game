@@ -429,4 +429,10 @@
 /* 縦持ちは戦場が低く、図が戦場の下まで伸びて、左下の「第N問 / 8」の札にかぶった。札の右の空いたところに出す（29回目） */
 @media (max-aspect-ratio: 4/5) {
   .field:has(> .a-seats) .figure { left: calc(var(--sheet-right, 30%) + .4em); right: 1.5%; width: auto; max-width: none; transform: none; }
+  /* 席の段の下では図が切れるとき（src/battleLayout.ts が .figure-first を付ける）は、答えるあいだだけ席の段を引っこめ、図を戦場の上から出す。
+     図は答えるのに要る。相手の○×は答えたあとの解説で全員分めくるので、そこで席の段に戻す（「2つ選ぶ」で、コード7行のうち2〜3行しか見えなかった。60回目のプレイテスト） */
+  .game:has(.answers:not(.feedback)) .field.has-figure.figure-first > .a-seats { visibility: hidden; }
+  .game:has(.answers:not(.feedback)) .field.has-figure.figure-first:has(> .a-seats) .figure { top: calc(3% + env(safe-area-inset-top)); }
 }
+/* 闘技場の「第N問 / 8」の札は図と重ならない所にあるので、図を先に出すときも出したままにする */
+.field.has-figure.figure-first:has(> .a-seats) #examSheet { visibility: visible; }

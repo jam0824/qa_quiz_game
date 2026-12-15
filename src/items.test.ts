@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ITEMS, ITEM_IDS, PACK, SELL_PRICE, SLOTS, buyPack, buySlot, drawItem, sellItems, slotPrice, useItem, fallWithInsurance, startArrange, moveCard, leftInTray, toSell, finishArrange, fillEmpty, autoArrange, usableInBattle } from './items';
+import { ITEMS, ITEM_IDS, PACK, SELL_PRICE, SLOTS, buyPack, buySlot, drawItem, sellItems, slotPrice, useItem, fallWithInsurance, startArrange, moveCard, leftInTray, toSell, finishArrange, fillEmpty, autoArrange, usableInBattle, battleHand } from './items';
 import { newSave, startRun, winStage, MAX_HP, type Save } from './progress';
 import { cardOf } from './cards';
 
@@ -240,5 +240,24 @@ describe('最後のルートコーズでは、応急手当を戦いの中で使�
   it('応急手当の説明に、最後のルートコーズでは戦いの中で使えることを書く', () => {
     expect(ITEMS.firstaid.effect).toContain('最後のルートコーズ');
     expect(ITEMS.firstaid.effect).toContain('戦いの中');
+  });
+});
+
+describe('battleHand（戦闘の手札の並び）', () => {
+  it('同じカードは1つにまとめ、枚数と最初の位置を持つ', () => {
+    expect(battleHand(['debugger', 'cut', 'retry', 'debugger', 'cut', 'retry'], 'quest')).toEqual([
+      { id: 'debugger', i: 0, n: 2 },
+      { id: 'cut', i: 1, n: 2 },
+      { id: 'retry', i: 2, n: 2 },
+    ]);
+  });
+  it('戦闘で使えないカードは並べない（応急手当は最後のルートコーズだけ）', () => {
+    expect(battleHand(['insurance', 'firstaid', 'cut'], 'quest')).toEqual([{ id: 'cut', i: 2, n: 1 }]);
+    expect(battleHand(['insurance', 'firstaid', 'cut'], 'final')).toEqual([{ id: 'firstaid', i: 1, n: 1 }, { id: 'cut', i: 2, n: 1 }]);
+  });
+  it('持ち枠が6つでも、並ぶボタンは戦闘で使える種類の数（5つ）までになる', () => {
+    const kinds = ITEM_IDS.filter(id => usableInBattle(id, 'final'));
+    expect(kinds.length).toBeLessThanOrEqual(5);
+    expect(battleHand([...kinds, ...kinds].slice(0, SLOTS.max), 'final').length).toBeLessThanOrEqual(5);
   });
 });

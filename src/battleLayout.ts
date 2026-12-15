@@ -14,7 +14,7 @@ const FIGURE_GAP = 6;
  */
 export function placeFigure() {
   const inner = figureEl.firstElementChild as HTMLElement | null;
-  if (inner) inner.style.fontSize = '';
+  if (inner) Object.assign(inner.style, { fontSize: '', paddingBlock: '' });
   arrangeFigure();
   if (inner && !figureEl.hidden) shrinkFigure(inner);
 }
@@ -25,6 +25,8 @@ const FIGURE_MIN_SCALE = 0.8;
  * （317×625 で手札の列が出ると戦場が低くなり、答えを決めるのに要る表の最後の行が切れて、図の中を流さないと見えなかった。57回目のプレイテスト）
  */
 function shrinkFigure(inner: HTMLElement) {
+  // 先に上下の余白を詰める（字を縮めずに済むことがある。317×625 で、表の凡例の行の下の余白が4px 切れていた。60回目のプレイテスト）
+  if (inner.scrollHeight > inner.clientHeight + 1) inner.style.paddingBlock = '.2em';
   for (let s = 0.95; inner.scrollHeight > inner.clientHeight + 1 && s >= FIGURE_MIN_SCALE - 0.001; s -= 0.05) inner.style.fontSize = `${s.toFixed(2)}em`;
 }
 function arrangeFigure() {
@@ -32,8 +34,14 @@ function arrangeFigure() {
   Object.assign(figureEl.style, { left: '', top: '', maxWidth: '' });
   field.classList.remove('figure-first');
   const inner = figureEl.firstElementChild;
-  // 闘技場の大会は、席の段の下（縦持ちは問題の札の右）に図の場所を arena.css で決めてある
-  if (figureEl.hidden || !inner || field.querySelector(':scope > .a-seats')) return;
+  if (figureEl.hidden || !inner) return;
+  // 闘技場の大会は、席の段の下（縦持ちは問題の札の右）に図の場所を arena.css で決めてある。
+  // そこで切れるなら、答えるあいだは席の段を引っこめて、戦場の上から出す（arena.css の .figure-first。解説では席に戻す）。
+  // 縦持ちの「2つ選ぶ」で戦場が低くなり、コード7行のうち2〜3行しか見えなかった（60回目のプレイテスト）
+  if (field.querySelector(':scope > .a-seats')) {
+    if (inner.scrollHeight > inner.clientHeight) field.classList.add('figure-first');
+    return;
+  }
   const f = field.getBoundingClientRect();
   const rects = (els: Element[]) => els.filter(el => !(el as HTMLElement).hidden && el.getClientRects().length > 0).map(el => el.getBoundingClientRect());
   // 札：左上の技・予告などと、昇格試験・適性検査の「第N問」の紙（どちらも図を出しているあいだは引っこめてよい）
@@ -90,7 +98,7 @@ export function makeRoomForText() {
   if (shrunk) choiceButtons().forEach(b => { b.style.fontSize = ''; b.style.lineHeight = ''; });
   game.style.setProperty('--room', '0px');
   const lack = Math.max(0, messageEl.scrollHeight - messageEl.clientHeight) + answersLack();
-  if (lack > 1) game.style.setProperty('--room', `${lack + 2}px`);
+  if (lack > 0) game.style.setProperty('--room', `${lack + 2}px`);
   if (shrunk) fitChoices(answersEl);
 }
 

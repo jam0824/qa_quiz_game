@@ -28,6 +28,7 @@ import {
   EXAM_POINTS,
   EXAM_BOSSES,
   examNeeds,
+  bossCountsForExam,
   examBossMarks,
   EXAM,
   EXAM_SS,
@@ -463,6 +464,17 @@ describe('昇格試験とランク', () => {
     it('名札の王冠：条件のボスの数と、そのうち倒した数（前のランクで倒したぶんも数える。本筋でない地域のボスは数えない）', () => {
       expect(examBossMarks(at('E', 0, ['basic']))).toEqual({ total: 2, beaten: 1 });
       expect(examBossMarks(at('D', 0, ['basic', 'agile', 'domain', 'ai', 'terms']))).toEqual({ total: 4, beaten: 2 });
+    });
+
+    it('地図：まだ倒していない地域のボスが、昇格試験のボスに数えるか（本筋の6地域だけ。ボスが足りているとき・倒した地域は null）', () => {
+      const d = at('D', 0, ['basic', 'agile']);
+      expect(bossCountsForExam(d, 'design')).toBe(true);
+      expect(bossCountsForExam(d, 'domain')).toBe(false);
+      expect(bossCountsForExam(d, 'ai')).toBe(false);
+      expect(bossCountsForExam(d, 'terms')).toBe(false);
+      expect(bossCountsForExam(d, 'basic')).toBeNull();
+      expect(bossCountsForExam(at('D', 0, ['basic', 'agile', 'design', 'mgmt']), 'tech')).toBeNull();
+      expect(bossCountsForExam(at('F', 0), 'basic')).toBeNull();
     });
 
     it('名札の王冠：条件より多く倒していても、倒した数は条件の数まで', () => {

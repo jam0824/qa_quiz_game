@@ -26,8 +26,8 @@ export const GLOSSARY_QUESTIONS: GlossaryQuestion[] = [
   {
     id: 'arena-gl-4', genre: 'terms', shelf: 'design', type: 'choice', terms: ['欠陥検出率'],
     text: 'あるテストレベルとそれより後のレベルで見つかった欠陥の合計のうち、そのレベル自身で見つけた欠陥が占める割合は？',
-    choices: ['欠陥除去効率（DRE）', '欠陥検出率（DDP）', 'フェーズ内封じ込め有効性（PCE）', '欠陥密度'], answer: 1,
-    explain: 'DDPは、テストレベルごとに、後へ流さずそのレベルで捕らえた欠陥の割合を見る。後で見つかった欠陥は、そのレベルで見つけられたはずのものだけを数える。DREはテストレベルごとではなく、リリース前に除去した欠陥の、総数に対する割合。',
+    choices: ['欠陥除去効率（DRE）', '欠陥検出率（DDP）', '欠陥の再オープン率', '欠陥密度'], answer: 1,
+    explain: 'DDPは、テストレベルごとに、後へ流さずそのレベルで捕らえた欠陥の割合を見る。後で見つかった欠陥は、そのレベルで見つけられたはずのものだけを数える。DREは主に、リリース前に除去した欠陥の、リリース後を含む総数に対する割合で見る。',
     source: `${GL} 欠陥検出率（defect detection percentage）`, sourceUrl: `${GL_URL}defect-detection-percentage`,
   },
   {

@@ -213,7 +213,7 @@ const EASY = [
 ];
 
 const NORMAL = [
-  'tae-6', 'etm-94', 'etm-77', 'etm-89', 'etm-61', 'tm-62', 'ta-16', 'etm-m9', 'cai-m4', 'pt-m2',
+  'tae-6', 'etm-94', 'etm-77', 'etm-89', 'etm-61', 'tm-62', 'ta-16', 'etm-m9', 'cai-m4', 'pt-m2', 'game-57',
   'tae-m4', 'agile-4', 'at-12', 'at-21', 'at-24', 'at-26', 'at-34', 'atlas-5', 'att-22', 'att-23', 'att-31',
   'att-44', 'att-60', 'att-m1', 'aut-12', 'aut-35', 'aut-38', 'aut-40', 'aut-45', 'aut-50', 'aut-51', 'aut-52',
   'aut-55', 'aut-60', 'aut-71', 'cai-3', 'cai-4', 'cai-6', 'cai-9', 'cai-10', 'cai-20', 'cai-29', 'cai-31',
@@ -270,7 +270,7 @@ const HARD = [
   'cai-118', 'cai-119', 'cai-126', 'design-1', 'etm-9', 'etm-13', 'etm-22', 'etm-40', 'etm-46',
   'etm-57', 'etm-69', 'etm-96', 'etm-98', 'etm-99', 'etm-101', 'etm-113',
   'etm-120', 'etm-133', 'fl-16', 'fl-48', 'fl-49', 'fl-51', 'fl-53', 'game-27', 'game-33', 'game-37',
-  'game-54', 'game-57', 'game-58', 'game-68', 'genai-35', 'mat-10', 'mat-24',
+  'game-54', 'game-58', 'game-68', 'genai-35', 'mat-10', 'mat-24',
   'mat-27', 'mat-62', 'mat-69', 'mat-72', 'mbt-5', 'mbt-10', 'mbt-37', 'mbt-43', 'pt-36', 'ta-11',
   'ta-26', 'ta-28', 'ta-33', 'tae-30', 'tae-36', 'tae-45', 'tas-13', 'tas-18', 'tas-21',
   'tas-28', 'tas-34', 'tas-57', 'term-agile-26', 'term-agile-29', 'term-agile-34', 'term-ai-76',
@@ -340,7 +340,7 @@ const ARENA_EASY = [
   'arena-om-425',
 ];
 const ARENA_NORMAL = [
-  'arena-om-314', 'arena-mp-114',
+  'arena-om-314', 'arena-mp-114', 'arena-gl-4',
   'arena-gr-20', 'arena-mp-16', 'arena-om-4', 'arena-tr-206', 'arena-om-413', 'arena-ex-8',
   'arena-mp-4', 'arena-om-220', 'arena-gl-1', 'arena-om-221', 'arena-tr-104', 'arena-ex-111', 'arena-om-2',
   'arena-ex-15', 'arena-om-24', 'arena-mp-115', 'arena-om-217', 'arena-om-208',
@@ -348,7 +348,7 @@ const ARENA_NORMAL = [
   'arena-om-321',
 ];
 const ARENA_HARD = [
-  'arena-ex-6', 'arena-ex-18', 'arena-ex-112', 'arena-gd-12', 'arena-gl-4', 'arena-gl-16',
+  'arena-ex-6', 'arena-ex-18', 'arena-ex-112', 'arena-gd-12', 'arena-gl-16',
   'arena-gm-2', 'arena-gm-14', 'arena-gm-23', 'arena-gr-9', 'arena-gr-10', 'arena-gr-21', 'arena-gu-11',
   'arena-gu-19', 'arena-mp-3', 'arena-mp-5', 'arena-mp-8', 'arena-mp-109', 'arena-mp-110',
   'arena-mp-113', 'arena-mp-118', 'arena-mp-119', 'arena-om-6', 'arena-om-9', 'arena-om-11',

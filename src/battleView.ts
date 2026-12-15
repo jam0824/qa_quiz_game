@@ -1,7 +1,7 @@
 // 戦闘の画面。runBattle で始め、決着がつくと結果を返す
 import { readMs, correctStreakNote, assertionBonus, hasSet, CI_EVERY, PYRAMID_HP, finisherLabel, createBattle, forecast, dangerOf, healPlayer, answerQuestion, timeoutQuestion, proceed, calcRewards, isOxQuestion, isCorrect, cutChoices, chooseTactic, hidesPreview, BOSS_RULES, VOWS, INTENTS, TACTICS, TACTIC_IDS, LAST_STAND_DEAL, RAMP_HEAL, LOG_EXTRA_SECONDS, canLastStand, useLastStand, partialResponse, multiHits, snapshotBattle, restoreBattle, type Tactic, type Figure, type BattleConfig, type BattleState, type BossRule, type PresentedQuestion, type Response } from './battle';
 import type { GenreId, QuizQuestion } from './questions';
-import { ITEMS, FIRST_AID_HP, usableInBattle, type ItemId } from './items';
+import { ITEMS, FIRST_AID_HP, battleHand, type ItemId } from './items';
 import { RELICS, type RelicId } from './dungeon';
 import { RELIC_SETS, type RelicSetId } from './relicSets';
 import { enemyArt, type Pose } from './enemyArt';
@@ -767,7 +767,7 @@ function canUse(id: ItemId): boolean {
 
 /** 戦闘で使える道具のカードを、HPの横に並べる。押すと使う */
 function renderHand() {
-  const cards = hand.map((id, i) => ({ id, i })).filter(c => usableInBattle(c.id, opts?.kind ?? ''));
+  const cards = battleHand(hand, opts?.kind ?? '');
   const lastStand = !!state?.lastStand;
   const tactic = tacticChip();
   const relics = relicButton();
@@ -775,8 +775,9 @@ function renderHand() {
   handEl.innerHTML =
     cards
       // 背水は使えるときだけ光らせる（使える場面が「HPが少なく、作戦を選ぶあいだ」に限られ、見落としやすいので）
-      .map(({ id, i }) => `<button class="hand-card${id === 'laststand' && canUse(id) ? ' ready' : ''}${canUse(id) ? '' : ' off'}" data-hand="${i}" aria-haspopup="dialog" aria-label="${esc(ITEMS[id].name)}" title="${esc(ITEMS[id].effect)}">
-        <img src="${asset(ITEMS[id].image)}" alt=""><span>${esc(ITEMS[id].name)}</span></button>`)
+      // 同じカードは1つにまとめ、2枚以上なら枚数を右上に出す（押すと最初の1枚を使う）
+      .map(({ id, i, n }) => `<button class="hand-card${id === 'laststand' && canUse(id) ? ' ready' : ''}${canUse(id) ? '' : ' off'}" data-hand="${i}" aria-haspopup="dialog" aria-label="${esc(ITEMS[id].name)}${n > 1 ? `（${n}枚）` : ''}" title="${esc(ITEMS[id].effect)}">
+        <img src="${asset(ITEMS[id].image)}" alt=""><span>${esc(ITEMS[id].name)}</span>${n > 1 ? `<b class="hand-count">×${n}</b>` : ''}</button>`)
       .join('') +
     (retryArmed ? '<span class="hand-armed">リトライ準備OK</span>' : '') +
     (reviewArmed ? '<span class="hand-armed">レビュー</span>' : '') +
