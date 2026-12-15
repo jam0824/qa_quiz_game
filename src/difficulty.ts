@@ -213,7 +213,7 @@ const EASY = [
 ];
 
 const NORMAL = [
-  'tae-6', 'etm-94', 'etm-77', 'etm-89', 'etm-61', 'tm-62', 'ta-16', 'etm-m9',
+  'tae-6', 'etm-94', 'etm-77', 'etm-89', 'etm-61', 'tm-62', 'ta-16', 'etm-m9', 'cai-m4',
   'tae-m4', 'agile-4', 'at-12', 'at-21', 'at-24', 'at-26', 'at-34', 'atlas-5', 'att-22', 'att-23', 'att-31',
   'att-44', 'att-60', 'att-m1', 'aut-12', 'aut-35', 'aut-38', 'aut-40', 'aut-45', 'aut-50', 'aut-51', 'aut-52',
   'aut-55', 'aut-60', 'aut-71', 'cai-3', 'cai-4', 'cai-6', 'cai-9', 'cai-10', 'cai-20', 'cai-29', 'cai-31',
@@ -277,7 +277,7 @@ const HARD = [
   'term-auto-8', 'term-auto-20', 'term-basic-24', 'term-domain-17', 'term-mgmt-19', 'term-mgmt-25',
   'term-mgmt-35', 'term-tech-43', 'tm-12', 'tm-49', 'tm-67', 'tm-72', 'tta-14', 'tta-16', 'tta-17',
   'tta-65', 'at-m7', 'atlas-m1', 'atlas-m3', 'att-m4', 'att-m7', 'aut-m6',
-  'cai-m4', 'etm-m10', 'etm-m11', 'fl-m8', 'game-m2', 'game-m3', 'game-m5', 'mbt-m2',
+  'etm-m10', 'etm-m11', 'fl-m8', 'game-m2', 'game-m3', 'game-m5', 'mbt-m2',
   'mbt-m9', 'pt-m2', 'pt-m8', 'pt-m9', 'ta-m2', 'ta-m9', 'ta-m11', 'tae-m5', 'tae-m6', 'tae-m8', 'tm-m1',
   'tm-m5', 'tm-m8', 'tta-m1', 'tta-m5', 'tta-m9', 'term-mgmt-31', 'game-17', 'term-ai-104',
   'game-m1', 'tta-m8', 'cai-m11', 'mbt-32', 'term-design-24', 'tta-78', 'term-tech-39', 'pt-60',
