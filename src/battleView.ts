@@ -2312,4 +2312,5 @@ window.addEventListener('keydown', e => {
 export const BATTLE_IMAGES = [...OX_MARKS, 'bg_field.png', 'bg_guild.png', 'bg_library.png'];
 
 // 開発中だけ：通しの確認で正解を押せるよう、いまの戦闘の状態を見られるようにする（本番のビルドには入らない）
-if (import.meta.env.DEV) (window as unknown as { __battle: () => BattleState | null }).__battle = () => state;
+// 問題の難しさも見せる（プレイテストの道具が、正答率を決めたペルソナの「知っている／知らない」を振るのに使う）
+if (import.meta.env.DEV) Object.assign(window, { __battle: () => state, __difficulty: difficulty });

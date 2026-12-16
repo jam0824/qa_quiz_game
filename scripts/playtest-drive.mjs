@@ -11,6 +11,13 @@
 //   shot PATH [W H]  スクリーンショットを保存（PNG）
 //   eval JS          JavaScript を評価して結果を出す
 //   viewport W H     画面の大きさを決める（以後のコマンドでも使う。viewport off で戻す）
+//   skill NAME       ペルソナの知識を決める（7割・6割・9割。skill off で戻す。引数なしで今の値と、出た目の数を出す）
+//
+// skill を決めると、戦闘で選択肢が出るたびに、その問題を「知っている／知らない」をサイコロで決めて see に出す。
+// 確率は試算（src/gameSim.ts の SIM_PLAYERS）と同じ：難しさごとの正答率、前に正解した問題は known、前にまちがえた問題は +relearn。
+// AI のテスターは正答率が9割5分あり、ふつうの遊び手よりずっと高いので、7割の遊び手の遊び方を見るために使う（2026-12-16）。
+// 目は作戦を選んだあと（選択肢が出てから）に出す。先に出すと、作戦を答えの当たり外れで選べてしまう。
+// 同じ問題に答えているあいだは同じ目（読み込み直しても振り直さない）。
 //
 // 制限時間は「プレイ時間」で進める。エージェントが考えている実時間は数えず（コマンドの外ではページの時計を止める）、
 // 戦闘で答えを押すたびに、人がその問題を読んで答えるのにかかる時間だけ、ページの時計を進めてから押す：
@@ -28,7 +35,9 @@
 const [port, cmd, ...args] = process.argv.slice(2);
 const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
 // ゲームのページ（http）を選ぶ。Edge は画面なしでも「同期の確認」のページ（edge://）を先に開くことがある
-const page = targets.find(t => t.type === 'page' && t.url.startsWith('http')) ?? targets.find(t => t.type === 'page');
+// 拡張（広告ブロックなど）が自分のページを http で開くこともあるので、手元の開発サーバーのページを先に探す
+const page = targets.find(t => t.type === 'page' && /^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(t.url))
+  ?? targets.find(t => t.type === 'page' && t.url.startsWith('http')) ?? targets.find(t => t.type === 'page');
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise(r => ws.addEventListener('open', r, { once: true }));
 let id = 0;
@@ -57,6 +66,41 @@ const CLOCK = `(() => {
     };
     performance.now = () => (frozenAt !== null ? frozenAt : real()) - off;
   }
+})()`;
+
+const SKILL_KEY = '__pt_skill';
+const FATE_KEY = '__pt_fate';
+/** 試算の遊び手（src/gameSim.ts の SIM_PLAYERS と同じ値。変えたらこちらも合わせる） */
+const SKILLS = {
+  '7割': { accuracy: { easy: 0.75, normal: 0.65, hard: 0.5 }, known: 0.85, relearn: 0.05 },
+  '6割': { accuracy: { easy: 0.66, normal: 0.56, hard: 0.42 }, known: 0.8, relearn: 0.05 },
+  '9割': { accuracy: { easy: 0.95, normal: 0.9, hard: 0.8 }, known: 0.97, relearn: 0.05 },
+};
+/**
+ * 選択肢が出ていれば、その問題を知っているかをサイコロで決めて（決めてあればそれを）1行で返す。出ていなければ空文字。
+ * 目は localStorage に問題と戦いの何問目かで覚えておく（同じ問題のあいだは振り直さない）
+ */
+const FATE = `(() => {
+  const skill = JSON.parse(localStorage.getItem('${SKILL_KEY}') || 'null');
+  const b = window.__battle?.();
+  const a = document.getElementById('answers');
+  if (!skill || !b || b.phase !== 'question' || !a || a.classList.contains('tactics') || !a.querySelector('button')) return '';
+  const q = b.current.question;
+  const key = [q.id, b.answeredCount, b.correctCount, b.pool.length].join(':');
+  const st = JSON.parse(localStorage.getItem('${FATE_KEY}') || '{"key":"","fate":"","know":0,"miss":0}');
+  if (st.key !== key) {
+    const seen = JSON.parse(localStorage.getItem('qa-isekai-quest/save') || '{}').seen?.[q.id];
+    const diff = window.__difficulty?.(q.id) ?? 'normal';
+    const base = skill.model.accuracy[diff];
+    const chance = seen?.ok ? Math.max(base, skill.model.known) : seen ? Math.min(1, base + skill.model.relearn) : base;
+    st.key = key;
+    st.fate = Math.random() < chance ? 'know' : 'miss';
+    st[st.fate]++;
+    localStorage.setItem('${FATE_KEY}', JSON.stringify(st));
+  }
+  return st.fate === 'know'
+    ? '=== ペルソナの知識（' + skill.name + '）：この問題は「知っている」。自分の知識で答える ===\\n'
+    : '=== ペルソナの知識（' + skill.name + '）：この問題は「知らない」。正解だと思う答えは選ばず、迷ったすえに、まちがいの中でいちばんそれらしい答えを選ぶ（2つ選ぶ・並べ替え・組み合わせは、少なくとも1か所まちがえる）。迷った時間は +S で足す。切り分け・リトライで選択肢が減ったあとは、目は使わず残りから当てずっぽうに選ぶ ===\\n';
 })()`;
 
 const PACE_KEY = '__pt_pace';
@@ -152,7 +196,7 @@ async function spendTime(think, log, item = false) {
   return alive;
 }
 
-const SEE = `(() => {
+const SEE_SCREEN = `(() => {
   const vis = el => el.offsetParent !== null || getComputedStyle(el).position === 'fixed';
   document.querySelectorAll('[data-pt]').forEach(e => e.removeAttribute('data-pt'));
   // ○×は画像なので、alt を見えない文字として横に置いて読めるようにする
@@ -185,6 +229,8 @@ const SEE = `(() => {
   const popText = pop ? '=== 画面の上のポップアップ（これを閉じるまで後ろの画面はさわれない）===\\n' + pop.innerText.replace(/\\n{2,}/g, '\\n').trim() + '\\n' : '';
   return popText + (toast.length ? '=== 画面の上のお知らせ ===\\n' + toast.join('\\n') + '\\n' : '') +'=== 画面の文字 ===\\n' + text + '\\n=== 押せるもの ===\\n' + [...list, ...dis, ...inputs, ...drags, ...drops].join('\\n');
 })()`;
+/** 画面の文字と押せるもの。skill を決めていて選択肢が出ていれば、頭にペルソナの知識の目を付ける */
+const SEE = `${FATE} + ${SEE_SCREEN}`;
 
 async function press(key) {
   const code = key.length === 1 ? (/\d/.test(key) ? 'Digit' + key : 'Key' + key.toUpperCase()) : key;
@@ -244,6 +290,13 @@ try {
   } else if (cmd === 'pace') {
     if (args.length) await evaluate(`localStorage.setItem('${PACE_KEY}', ${JSON.stringify(JSON.stringify({ cps: Number(args[0]), base: Number(args[1] ?? PACE_DEFAULT.base) }))})`);
     console.log('読む速さ：', await evaluate(`localStorage.getItem('${PACE_KEY}') || '（決めていない：${JSON.stringify(PACE_DEFAULT)}）'`));
+  } else if (cmd === 'skill') {
+    if (args[0] === 'off') await evaluate(`localStorage.removeItem('${SKILL_KEY}')`);
+    else if (args[0] && !SKILLS[args[0]]) console.log(`知らない名前だよ：${args[0]}（${Object.keys(SKILLS).join('・')}）`);
+    else if (args[0]) await evaluate(`localStorage.setItem('${SKILL_KEY}', ${JSON.stringify(JSON.stringify({ name: args[0], model: SKILLS[args[0]] }))})`);
+    const st = JSON.parse((await evaluate(`localStorage.getItem('${FATE_KEY}')`)) || '{"know":0,"miss":0}');
+    console.log('ペルソナの知識：', await evaluate(`localStorage.getItem('${SKILL_KEY}') || '（決めていない：自分の知識だけで答える）'`));
+    console.log(`これまでの目：知っている ${st.know}・知らない ${st.miss}`);
   } else if (cmd === 'drag') {
     // drag d1 t3：つかめるカード d1 を、置ける場所 t3 へマウスでドラッグする
     const center = sel => evaluate(`(() => { const e = document.querySelector('${sel}'); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
@@ -287,7 +340,7 @@ try {
     (await import('node:fs')).writeFileSync(args[0], Buffer.from(m.result.data, 'base64'));
     console.log('saved ' + args[0]);
   } else if (cmd === 'eval') console.log(JSON.stringify(await evaluate(args.join(' ')), null, 1));
-  else console.log('commands: see | click N [+S] | keys [+S] K1 K2 .. | drag dN tM | pace CPS BASE | type TEXT | wait MS | shot PATH | eval JS');
+  else console.log('commands: see | click N [+S] | keys [+S] K1 K2 .. | drag dN tM | pace CPS BASE | skill NAME | type TEXT | wait MS | shot PATH | eval JS');
 } finally {
   try { await evaluate(CLOCK); await evaluate('window.__ptc.freeze()'); } catch {}
   ws.close();
