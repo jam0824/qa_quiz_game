@@ -325,6 +325,8 @@ button { font: inherit; color: inherit; }
 .report-link:hover { color: #3d6fa8; }
 .report-link:focus-visible { outline: 2px solid #e0a21c; outline-offset: 1px; }
 .report-pop { position: absolute; inset: 0; z-index: 70; display: grid; place-items: center; background: rgba(20, 14, 32, .7); }
+/* テストプレイのメモ（src/playlogView.ts）は、戦闘の女神の案内（.coach）より上に出す（案内の幕の下に入って薄く見えた） */
+.memo-pop { z-index: 210; }
 .report-card { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto auto; width: min(92%, 34em); max-height: 92%; padding: 1em 1.2em 1.2em; }
 .report-card h2 { margin: 0 0 .4em; font-size: 1.4em; text-align: center; }
 /* 問題・正解・解説は、長ければこの中だけを動かす（書く欄と送るボタンはいつも見える） */

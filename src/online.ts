@@ -6,6 +6,7 @@ import { arenaOf, LEAGUE_IDS, type ArenaRecord, type LeagueId } from './arena';
 import { TITLES, type TitleId } from './arenaTitles';
 import type { Ranker } from './arenaRanking';
 import { collectionRate } from './cards';
+import { deviceId, dropSent, logOn, takeBatch } from './playlog';
 import { checkUpload, FORM_IDS, GENRE_IDS, REPORT_TEXT_MAX, type BoardRow, type GhostData, type Pair, type Upload } from './shared/record';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -267,4 +268,37 @@ export async function sendReport(qid: string, text: string, net: Net = defaultNe
   if (res.ok) return 'sent';
   const reason = ((await res.json().catch(() => null)) as { reason?: unknown } | null)?.reason;
   return REPORT_REJECTS.find(r => r === reason) ?? 'failed';
+}
+
+// ===== テストプレイの記録（src/playlog.ts） =====
+export type PlaylogResult = 'off' | 'empty' | 'sent' | 'closed' | 'failed' | 'busy';
+let playlogBusy = false;
+
+/**
+ * 送る箱の頭から1回ぶんを置き場へ送り、送れたら箱から消す。closed は置き場の受け取りの期限が過ぎた。
+ * keepalive は、ページを離れる・隠れるときに送り切るため（fetch の keepalive は 64KB まで。1回ぶんはそれより小さい）
+ */
+export async function sendPlaylog(net: Net = defaultNet(), build = BUILD, ua = navigator.userAgent, keepalive = false): Promise<PlaylogResult> {
+  if (!net.api || !logOn(net.store)) return 'off';
+  if (playlogBusy) return 'busy';
+  const batch = takeBatch(net.store);
+  if (!batch.count) return 'empty';
+  playlogBusy = true;
+  try {
+    if (!batch.entries.length) {
+      dropSent(net.store, batch.count);
+      return 'empty';
+    }
+    const ver = build.toLowerCase().replace(/[^0-9a-z]/g, '').slice(0, 12) || 'dev';
+    const body = JSON.stringify({ device: deviceId(net.store), build: ver, ua: ua.slice(0, 200), entries: batch.entries });
+    const res = await request(net, '/playlog', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body, ...(keepalive ? { keepalive: true } : {}) });
+    if (res?.ok) {
+      dropSent(net.store, batch.count);
+      return 'sent';
+    }
+    const reason = res ? ((await res.json().catch(() => null)) as { reason?: unknown } | null)?.reason : undefined;
+    return reason === 'closed' ? 'closed' : 'failed';
+  } finally {
+    playlogBusy = false;
+  }
 }

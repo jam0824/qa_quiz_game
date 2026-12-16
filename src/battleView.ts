@@ -27,6 +27,7 @@ import { curseNote, setRows } from './parts';
 import { $, figureEl, field, enemyImg, ruleTag, messageEl, hintEl, sheet, timerBox, answersEl, pops, relicPanel, intentEl, handEl, cardPanel, game, enemyWrap, comboEl, speech, enemyPlate, vowTag, placeTag, bgImg, examinerEl, examinerImg, examinerSay } from './battleDom';
 import { placeFigure, makeRoomForText, placeHint, centerOf, fitMatchText, fitChoices } from './battleLayout';
 import { justLinked, type MatchLink } from './tapGuard';
+import { answerEntry, battleEntry, logNow } from './playlog';
 
 // ===== 素材 =====
 
@@ -1332,11 +1333,18 @@ function checkpoint() {
   opts.onCheckpoint({ state: snapshotBattle(state), answers: [...answers], ramped: rampedCount, lastResponse, ...(used.length ? { used } : {}), ...asking, ...items });
 }
 
-function record() {
+/** 答えた問題を覚える。sec はかかった秒（テストプレイの記録に残す。src/playlog.ts） */
+function record(sec: number) {
   if (!state?.lastResult) return;
   const q = state.current.question as QuizQuestion;
   answers.push({ id: q.id, genre: q.genre, correct: state.lastResult.correct });
+  const o = opts;
+  const s = state;
+  if (o) logNow(() => answerEntry(s, o, lastResponse, sec, Date.now()));
 }
+
+/** いま戦っている問題の ID（戦いの外なら無い）。テストプレイのメモに付ける */
+export const battleQuestionId = (): string | undefined => (state && finish ? state.current.question.id : undefined);
 
 async function submit(response: Response, chosen: HTMLButtonElement | null) {
   if (!state || busy || state.phase !== 'question') return;
@@ -1383,7 +1391,7 @@ async function submit(response: Response, chosen: HTMLButtonElement | null) {
   lastResponse = response;
   state = answerQuestion(state, response, elapsed);
   renderHand();
-  record();
+  record(elapsed);
   checkpoint();
   if (state.current.question.type === 'order') renderAnswers();
   markAnswers(chosen);
@@ -1421,7 +1429,7 @@ async function timeUp() {
   lastResponse = partialResponse(state.current.question, orderPicked, [...matchLinks], multiPicked);
   state = timeoutQuestion(state);
   renderHand();
-  record();
+  record(state.current.timeLimit);
   checkpoint();
   markAnswers(null);
   await playOutcome();
@@ -2055,6 +2063,9 @@ function end(won: boolean) {
   showFigure();
   // 戦闘の画面は次の画面の下に残るので、押せるボタンを片づけておく（キーボードで触れないように）
   answersEl.innerHTML = '';
+  const o = opts;
+  const s = state;
+  if (o) logNow(() => battleEntry(s, o, won, Date.now()));
   done({ won, state, points: calcRewards(state).points, answers, ramped: rampedCount });
 }
 

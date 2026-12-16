@@ -19,6 +19,7 @@ import { mapArt } from './mapView';
 import { devSeed, DEV_JUMP } from './dev';
 import { watchStale } from './stale';
 import { installTapGuard } from './tapGuard';
+import { installPlaylog, playlogScreen } from './playlogView';
 
 // 枠の素材（角の飾りは左上の絵を反転して4隅に使う）
 const UI_IMAGES = {
@@ -119,6 +120,8 @@ addEventListener('keydown', e => {
 });
 // 音のオン・オフ：画面の中のボタン（タイトル・ギルド）と、どの画面でも右上に出すボタン（戦闘・迷宮・エンディングなど、ほかの場面でも切れるように。2026-12-12、ユーザー）
 const soundCorner = document.getElementById('soundCorner') as HTMLButtonElement;
+// テストプレイの記録（?playlog でオン。src/playlogView.ts）。音のボタンの長押しでメモを開くので、音を切りかえる click より先に付ける
+installPlaylog(soundCorner, QUERY);
 /** 音のボタンの絵と状態を、いまの設定にそろえる（片方で切りかえたら、もう片方もそろえる） */
 const syncSound = () => document.querySelectorAll<HTMLButtonElement>('.m-sound').forEach(b => {
   b.innerHTML = soundIcon();
@@ -224,6 +227,7 @@ preload().then(() => {
   for (const name of [...Object.values(GODDESS_STANDS), ...REGIONS.map(r => r.bg), DUNGEON_BG, ...Object.values(DUNGEON_PLACE_BG), FINAL_BG, ...wordArts]) new Image().src = asset(name);
   // 確認用の入口は開発中だけ（本番でも #arena-win などで記録に優勝やお金を何度でも書けた。44回目のプレイテスト）
   const jump = import.meta.env.DEV ? DEV_JUMP[location.hash.slice(1)] : undefined;
-  if (jump && loadSave()) jump();
+  if (QUERY.has('playlog')) playlogScreen();
+  else if (jump && loadSave()) jump();
   else title();
 });

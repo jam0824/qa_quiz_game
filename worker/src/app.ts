@@ -12,6 +12,8 @@ export interface Env {
   OFF?: string;
   /** 報告を読む口の合言葉（wrangler secret put REPORT_TOKEN）。空なら読む口を閉じる */
   REPORT_TOKEN?: string;
+  /** テストプレイの記録を受け取る期限（ISO 8601 の時刻）。空・過ぎたら受け取らない */
+  PLAYLOG_UNTIL?: string;
 }
 /** 返したあとの仕事を頼む先（ExecutionContext の waitUntil だけを使う） */
 export type Ctx = { waitUntil(p: Promise<unknown>): void };
@@ -66,6 +68,8 @@ export async function handle(req: Request, env: Env, ctx: Ctx, now: number): Pro
     if (route === 'GET /reports') return await listReports(req, env, reply);
     const markId = req.method === 'POST' ? /^\/reports\/(\d{1,9})$/.exec(url.pathname)?.[1] : undefined;
     if (markId) return await markReport(req, env, Number(markId), now, reply);
+    if (route === 'POST /playlog') return await postPlaylog(req, env, now, reply);
+    if (route === 'GET /playlog') return await listPlaylog(req, url, env, reply);
     return reply(404, { ok: false, reason: 'not-found' });
   } catch (e) {
     console.error(e);
@@ -276,4 +280,42 @@ async function getGhosts(url: URL, env: Env, reply: Reply): Promise<Response> {
   // 点が近くに固まって足りなかったら（人が少ないときに起きやすい）、索引の頭から足す
   if (ghosts.length < GHOST_SEATS) take((await env.DB.prepare(GHOST_FILL_SQL).bind(league, GHOST_SEATS * 2).all<GhostRow>()).results);
   return reply(200, { ghosts });
+}
+
+// ===== テストプレイの記録（src/playlog.ts） =====
+/** 1つの束の行の数の上限 */
+export const PLAYLOG_BATCH_MAX = 200;
+/** 表の行（束）の数の上限。数えずに済むよう、いちばん大きい ID で見る */
+export const PLAYLOG_ROWS_MAX = 50_000;
+/** 読む口が一度に返す束の数 */
+const PLAYLOG_PAGE = 500;
+const DEVICE = /^[0-9a-f-]{36}$/;
+const UA_MAX = 200;
+
+async function postPlaylog(req: Request, env: Env, now: number, reply: Reply): Promise<Response> {
+  const until = Date.parse(env.PLAYLOG_UNTIL ?? '');
+  if (!(now < until)) return reply(403, { ok: false, reason: 'closed' });
+  const body = await readBody(req);
+  if (body === null) return reply(413, { ok: false, reason: 'too-large' });
+  const { device, build, ua, entries } = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const okEntry = (e: unknown) => !!e && typeof e === 'object' && typeof (e as { t?: unknown }).t === 'string' && Number.isFinite((e as { at?: unknown }).at);
+  if (typeof device !== 'string' || !DEVICE.test(device) || typeof build !== 'string' || !BUILD.test(build) || typeof ua !== 'string'
+    || !Array.isArray(entries) || !entries.length || entries.length > PLAYLOG_BATCH_MAX || !entries.every(okEntry)) {
+    return reply(400, { ok: false, reason: 'shape' });
+  }
+  const last = await env.DB.prepare('SELECT MAX(id) AS id FROM playlog').first<{ id: number | null }>();
+  if ((last?.id ?? 0) >= PLAYLOG_ROWS_MAX) return reply(503, { ok: false, reason: 'full' });
+  await env.DB.prepare('INSERT INTO playlog (device, build, ua, body, n, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)')
+    .bind(device, build, ua.slice(0, UA_MAX), JSON.stringify(entries), entries.length, now).run();
+  return reply(200, { ok: true });
+}
+
+/** 束を古い順に返す（合言葉は報告の読む口と同じ）。?after=ID でその後から。中身の JSON は D1 の中で組む（Worker の CPU を使わない） */
+async function listPlaylog(req: Request, url: URL, env: Env, reply: Reply): Promise<Response> {
+  if (!(await authorized(req, env))) return reply(401, { ok: false, reason: 'token' });
+  const after = Number(url.searchParams.get('after') ?? 0);
+  if (!Number.isInteger(after) || after < 0) return reply(400, { ok: false, reason: 'shape' });
+  const r = await env.DB.prepare(`SELECT json_group_array(json_object('id', id, 'device', device, 'build', build, 'ua', ua, 'at', created_at, 'entries', json(body))) AS rows
+    FROM (SELECT * FROM playlog WHERE id > ?1 ORDER BY id LIMIT ?2)`).bind(after, PLAYLOG_PAGE).first<{ rows: string }>();
+  return reply(200, `{"rows":${r?.rows ?? '[]'}}`);
 }

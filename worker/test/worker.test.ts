@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { getPlatformProxy } from 'wrangler';
-import { handle, GHOST_SQL, GHOST_FILL_SQL, REPORT_OPEN_MAX, type Env } from '../src/app';
+import { handle, GHOST_SQL, GHOST_FILL_SQL, REPORT_OPEN_MAX, PLAYLOG_ROWS_MAX, type Env } from '../src/app';
 import { HIDDEN_NAME, type Upload } from '../../src/shared/record';
 
 const PAGES = 'https://jam0824.github.io';
@@ -18,8 +18,8 @@ afterAll(async () => {
   await proxy.dispose();
 });
 beforeEach(async () => {
-  env = { ...proxy.env, ALLOW_ORIGINS: `${PAGES},http://localhost:5173`, OFF: '', REPORT_TOKEN: TOKEN };
-  for (const t of ['players', 'board', 'reports']) await env.DB.prepare(`DROP TABLE IF EXISTS ${t}`).run();
+  env = { ...proxy.env, ALLOW_ORIGINS: `${PAGES},http://localhost:5173`, OFF: '', REPORT_TOKEN: TOKEN, PLAYLOG_UNTIL: '1970-01-02T00:00:00Z' };
+  for (const t of ['players', 'board', 'reports', 'playlog']) await env.DB.prepare(`DROP TABLE IF EXISTS ${t}`).run();
   const sql = readFileSync(fileURLToPath(new URL('../schema.sql', import.meta.url).href), 'utf8').replace(/--.*$/gm, '');
   for (const stmt of sql.split(';').map(s => s.trim()).filter(Boolean)) await env.DB.prepare(stmt).run();
 });
@@ -278,6 +278,53 @@ describe('問題のまちがいの報告（/reports）', () => {
   it('止めるとき（OFF）も報告は受け取る', async () => {
     env = { ...env, OFF: '1' };
     expect((await report()).status).toBe(200);
+  });
+});
+
+describe('テストプレイの記録（/playlog）', () => {
+  const DEVICE = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  const entries = [{ t: 'open', at: 1, build: '', view: '390x660' }, { t: 'answer', at: 2, q: 'fl-1', ok: true }];
+  const post = (over: Record<string, unknown> = {}, o: { now?: number } = {}) =>
+    call('POST', '/playlog', { body: { device: DEVICE, build: 'abc1234', ua: 'Android Chrome', entries, ...over }, ...o });
+  const read = (q = '', token = TOKEN) => call('GET', `/playlog${q}`, { token });
+
+  it('送った束を1行に残し、合言葉で読むと、端末・版・時刻・中身を古い順に返す', async () => {
+    expect((await post({}, { now: 1_000 })).json).toEqual({ ok: true });
+    await post({ entries: [{ t: 'memo', at: 3, text: 'ここで迷った' }] }, { now: 2_000 });
+    const r = await read();
+    expect(r.status).toBe(200);
+    expect(r.json.rows).toEqual([
+      { id: expect.any(Number), device: DEVICE, build: 'abc1234', ua: 'Android Chrome', at: 1_000, entries },
+      { id: expect.any(Number), device: DEVICE, build: 'abc1234', ua: 'Android Chrome', at: 2_000, entries: [{ t: 'memo', at: 3, text: 'ここで迷った' }] },
+    ]);
+  });
+  it('after を付けると、その ID より後だけを返す', async () => {
+    await post();
+    await post();
+    const first = (await read()).json.rows[0].id;
+    expect((await read(`?after=${first}`)).json.rows).toHaveLength(1);
+  });
+  it('合言葉が無い・ちがうと読めない', async () => {
+    await post();
+    expect((await call('GET', '/playlog')).status).toBe(401);
+    expect((await read('', 'wrong')).status).toBe(401);
+  });
+  it('期限（PLAYLOG_UNTIL）を過ぎたら・期限が無ければ受け取らない', async () => {
+    expect((await post({}, { now: 86_400_000 })).json).toEqual({ ok: false, reason: 'closed' });
+    env = { ...env, PLAYLOG_UNTIL: '' };
+    expect((await post()).status).toBe(403);
+    expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM playlog').first<{ n: number }>())!.n).toBe(0);
+  });
+  it('形のおかしい束ははじく（端末の印・中身が空・多すぎ・時刻や種類の無い行）', async () => {
+    expect((await post({ device: 'x' })).status).toBe(400);
+    expect((await post({ entries: [] })).status).toBe(400);
+    expect((await post({ entries: Array.from({ length: 201 }, (_, i) => ({ t: 'memo', at: i, text: '' })) })).status).toBe(400);
+    expect((await post({ entries: [{ t: 'memo', text: '時刻が無い' }] })).status).toBe(400);
+    expect((await post({ entries: [{ at: 1 }] })).status).toBe(400);
+  });
+  it('行が上限まで溜まったら受け取らない', async () => {
+    await env.DB.prepare("INSERT INTO playlog (id, device, build, ua, body, n, created_at) VALUES (?1, 'd', 'b', '', '[]', 0, 0)").bind(PLAYLOG_ROWS_MAX).run();
+    expect((await post()).json).toEqual({ ok: false, reason: 'full' });
   });
 });
 

@@ -8,6 +8,8 @@ compatibility_date = "2026-11-01"
 ALLOW_ORIGINS = "https://jam0824.github.io"
 # "1" にすると、名簿の一覧とゴーストを空で返す（ゲームを出し直さずに止める）
 OFF = ""
+# テストプレイの記録（POST /playlog）を受け取る期限。リリースの日（2026-12-24）の0時に閉じる。延ばすときはここを変えて出し直す
+PLAYLOG_UNTIL = "2026-12-24T00:00:00+09:00"
 
 [[d1_databases]]
 binding = "DB"

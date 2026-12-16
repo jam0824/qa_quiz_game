@@ -4,7 +4,8 @@ import { newArena, arenaOf } from './arena';
 import { rankingRows } from './arenaRanking';
 import { OTHERS, rosterRows, rosterTop, type Member } from './roster';
 import { CARD_TOTAL } from './cards';
-import { boardOthers, boardRankers, fetchGhosts, meState, refreshBoard, sendReport, setShare, syncRecord, uploadOf, type Net } from './online';
+import { boardOthers, boardRankers, fetchGhosts, meState, refreshBoard, sendPlaylog, sendReport, setShare, syncRecord, uploadOf, type Net } from './online';
+import { appendLog, deviceId, pendingCount, setLogOn } from './playlog';
 import { checkUpload, REPORT_TEXT_MAX, type BoardRow } from './shared/record';
 
 function memStore() {
@@ -295,5 +296,49 @@ describe('問題のまちがいを報告する', () => {
     await sendReport('fl-1', 'x', net, 'ABCDEF1234567890abcdef1234567890ABCDEF12');
     await sendReport('fl-1', 'x', net, '');
     expect(calls.map(c => JSON.parse(String(c.init?.body)).build)).toEqual(['abcdef123456', 'dev']);
+  });
+});
+
+describe('テストプレイの記録を置き場へ送る（統合テスト：書き足し → 送る → 箱が空く）', () => {
+  const memo = (at: number) => ({ t: 'memo' as const, at, text: 'メモ' });
+  it('箱の行を端末の印・版・ブラウザの名乗りと一緒に POST /playlog へ送り、送れたら箱を空ける', async () => {
+    const { net, calls } = fakeNet(() => new Response('{"ok":true}'));
+    setLogOn(net.store, true);
+    appendLog(net.store, memo(1));
+    appendLog(net.store, memo(2));
+    expect(await sendPlaylog(net, 'abc1234', 'Android Chrome')).toBe('sent');
+    expect(calls[0].url).toBe('https://api.test/playlog');
+    expect(calls[0].init?.method).toBe('POST');
+    expect((calls[0].init?.headers as Record<string, string>)['Content-Type']).toBe('text/plain');
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ device: deviceId(net.store), build: 'abc1234', ua: 'Android Chrome', entries: [memo(1), memo(2)] });
+    expect(pendingCount(net.store)).toBe(0);
+  });
+  it('版が無いとき（手元で動かしたとき）は dev として送る', async () => {
+    const { net, calls } = fakeNet(() => new Response('{"ok":true}'));
+    setLogOn(net.store, true);
+    appendLog(net.store, memo(1));
+    await sendPlaylog(net, '', 'ua');
+    expect(JSON.parse(String(calls[0].init?.body)).build).toBe('dev');
+  });
+  it('送れなかったら箱に残す', async () => {
+    const { net } = fakeNet(() => new Response('{"ok":false}', { status: 500 }));
+    setLogOn(net.store, true);
+    appendLog(net.store, memo(1));
+    expect(await sendPlaylog(net, 'abc1234', 'ua')).toBe('failed');
+    expect(pendingCount(net.store)).toBe(1);
+  });
+  it('期限を過ぎて閉じていたら closed を返す', async () => {
+    const { net } = fakeNet(() => new Response('{"ok":false,"reason":"closed"}', { status: 403 }));
+    setLogOn(net.store, true);
+    appendLog(net.store, memo(1));
+    expect(await sendPlaylog(net, 'abc1234', 'ua')).toBe('closed');
+  });
+  it('置き場が無い・記録をとっていない・箱が空なら送らない', async () => {
+    const { net, calls } = fakeNet();
+    expect(await sendPlaylog({ ...net, api: '' }, 'abc1234', 'ua')).toBe('off');
+    expect(await sendPlaylog(net, 'abc1234', 'ua')).toBe('off');
+    setLogOn(net.store, true);
+    expect(await sendPlaylog(net, 'abc1234', 'ua')).toBe('empty');
+    expect(calls).toHaveLength(0);
   });
 });

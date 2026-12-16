@@ -27,6 +27,7 @@ import { battleResult, popExamReady, result, routePath, type Tool, type Choice }
 import { firstEnding } from './endingView';
 import { toSaved } from './popStore';
 import { RETORTS, withRetort, deferNear, pendingNear } from './retorts';
+import { logNow } from './playlog';
 
 // ===== 10 地域（連戦の道のり） =====
 // 地域の連戦：クエスト1→2→3→4→ルートコーズの順に戦う。倒すたびに、持ち帰るか進むかを選ぶ
@@ -297,6 +298,7 @@ function carried(run: Run): string {
 /** ギルドへ帰る：拾ったカードと賞金を持ち帰る（HPはギルドで満タンに戻る） */
 function goHome(run: Run, line?: string) {
   const note = carried(run);
+  logNow({ t: 'step', at: Date.now(), what: 'home', genre: run.genre, stage: run.stage });
   persist(bankRun(save, run));
   clearJourney();
   guild(line ?? (note ? `おかえりなさい！ ${note}` : undefined));

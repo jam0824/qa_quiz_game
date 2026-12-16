@@ -8,6 +8,7 @@ import { fxSetting } from './transition';
 import type { ItemId } from './items';
 import type { GoddessLine } from './goddess';
 import type { TitleId } from './arenaTitles';
+import { logNow, steps } from './playlog';
 
 export const game = document.getElementById('game')!;
 export const screen = document.getElementById('screen')!;
@@ -46,9 +47,13 @@ export const resetSave = () => {
 export const persist = (s: Save) => {
   const e = earnCards(s);
   for (const no of e.cards.filter(n => !s.cards.includes(n))) cardPops.push({ card: CARDS[no - 1], mode: 'got' });
+  const before = save;
   // 初めて手に入れたカードには、図鑑で見るまで NEW の印を付ける
   save = noteNewCards(save, e);
   storeSave(save);
+  // テストプレイの記録：ランク・ボス・カードの枚数などの節目（src/playlog.ts）
+  const after = save;
+  logNow(() => steps(before, after).map(step => ({ t: 'step' as const, at: Date.now(), ...step })));
 };
 
 /** 演出（画面の切り替えのフェード・カードの動きなど）を出すか。?fx=off で切れる */
