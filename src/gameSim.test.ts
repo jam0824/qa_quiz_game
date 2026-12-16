@@ -55,7 +55,7 @@ describe('ゲーム全体の試算（まっさらから真のエンディング�
       const base = simulateGame(player('7割'), seededRng(7), { maxQuestions: 1000 });
       const more = simulateGame(player('7割'), seededRng(7), { maxQuestions: 1000, weights: { firstaid: 200 } });
       expect(more.tools.firstaid).toBeGreaterThan(base.tools.firstaid);
-      expect(ITEMS.firstaid.weight).toBe(16);
+      expect(ITEMS.firstaid.weight).toBe(24);
     }, 120_000);
   });
 

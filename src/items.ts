@@ -20,6 +20,9 @@ export type Item = {
   image: string;
 };
 
+// 応急手当 16→24・スナップショット 8→12（2026-12-16、ユーザー）。正答率7割の遊び手は上級の地域の連戦で HP が持たず、
+// 立て直しの道具が束からほとんど出なかった（62・63回目のプレイテスト）。試算では上級の地域1つの出発が 8.5→7.3回。
+// これより上げても、持ち枠とお金で持ちきれず、ほとんど変わらない
 export const ITEMS: Record<ItemId, Item> = {
   cut: {
     name: '切り分け', timing: 'battle', weight: 24, image: 'items/cut.webp',
@@ -38,7 +41,7 @@ export const ITEMS: Record<ItemId, Item> = {
     effect: 'HPが3割以下のとき、作戦を選ぶ前に使う。その1問だけ、守ると倒れずにHP1で踏みとどまり、攻めると与えるダメージが3倍になる',
   },
   firstaid: {
-    name: '応急手当', timing: 'between', weight: 16, image: 'items/firstaid.webp',
+    name: '応急手当', timing: 'between', weight: 24, image: 'items/firstaid.webp',
     effect: 'HPが30回復する。最後のルートコーズとの戦いでは、戦いの中で使える',
   },
   insurance: {
@@ -46,7 +49,7 @@ export const ITEMS: Record<ItemId, Item> = {
     effect: '連戦で倒れたとき、拾ったカードのうちレア度がいちばん高い1枚を守って持ち帰る',
   },
   snapshot: {
-    name: 'スナップショット', timing: 'home', weight: 8, image: 'items/snapshot.webp',
+    name: 'スナップショット', timing: 'home', weight: 12, image: 'items/snapshot.webp',
     effect: '連戦の途中で帰っても、次の出発をその続きの敵から始められる',
   },
 };
