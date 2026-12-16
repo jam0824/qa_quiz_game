@@ -13,8 +13,9 @@ const FIGURE_GAP = 6;
  * それでも入らないぶんは図の中を流す。縦持ちでは、まん中の図が第2形態の技の札や予告を隠していた（35回目のプレイテスト）
  */
 export function placeFigure() {
+  if (figureEl.hidden) clearFigureRoom();
   const inner = figureEl.firstElementChild as HTMLElement | null;
-  if (inner) Object.assign(inner.style, { fontSize: '', paddingBlock: '' });
+  if (inner) Object.assign(inner.style, { fontSize: '', paddingBlock: '', lineHeight: '' });
   arrangeFigure();
   if (inner && !figureEl.hidden) shrinkFigure(inner);
 }
@@ -27,6 +28,8 @@ const FIGURE_MIN_SCALE = 0.8;
 function shrinkFigure(inner: HTMLElement) {
   // 先に上下の余白を詰める（字を縮めずに済むことがある。317×625 で、表の凡例の行の下の余白が4px 切れていた。60回目のプレイテスト）
   if (inner.scrollHeight > inner.clientHeight + 1) inner.style.paddingBlock = '.2em';
+  // 次に行の間を詰める（字を縮めるより読みやすい。縦持ちの「2つ選ぶ」で、コード7行のうち5行しか見えなかった。61回目のプレイテスト）
+  if (inner.scrollHeight > inner.clientHeight + 1) inner.style.lineHeight = '1.25';
   for (let s = 0.95; inner.scrollHeight > inner.clientHeight + 1 && s >= FIGURE_MIN_SCALE - 0.001; s -= 0.05) inner.style.fontSize = `${s.toFixed(2)}em`;
 }
 function arrangeFigure() {
@@ -71,9 +74,14 @@ function arrangeFigure() {
     // 札の下に、切れずに入るか
     below([...tags, ...others]);
     if (!cut()) return;
-    field.classList.add('figure-first');
   }
   below(others);
+  if (!cut()) return;
+  // それでも切れるときは、答えるあいだだけ札・敵の HP の棒・COMBO を引っこめ、時計の高さから図を出す（style.css の .figure-first）。
+  // 時計は残す。HP の棒の下に置くと、縦持ちの「2つ選ぶ」で図の上に約30px の空きができていた（61回目のプレイテスト）
+  field.classList.add('figure-first');
+  // 解説のあいだは HP の棒を見せる（ダメージが減っていくのを見る）ので、HP の棒の下に置いたまま、図の中を流す
+  if (!answersEl.classList.contains('feedback')) below(rects([timerBox]));
 }
 /**
  * 左上の札（技・予告など）のうち、縮んだ戦場の下にはみ出すものを引っこめる（半分だけ見えると崩れて見える）。
@@ -97,10 +105,94 @@ export function makeRoomForText() {
   const shrunk = choiceButtons().some(b => b.style.fontSize);
   if (shrunk) choiceButtons().forEach(b => { b.style.fontSize = ''; b.style.lineHeight = ''; });
   game.style.setProperty('--room', '0px');
+  clearFigureRoom();
   const lack = Math.max(0, messageEl.scrollHeight - messageEl.clientHeight) + answersLack();
   if (lack > 0) game.style.setProperty('--room', `${lack + 2}px`);
   if (shrunk) fitChoices(answersEl);
+  makeRoomForFigure();
 }
+
+/**
+ * 図のある問題で、図が戦場に入りきらないときは、答えのボタンと問題文が入るぶんまで戦場を高くして図に回す
+ * （答えるのに要る図は、ボタンの余った高さより大事）。高くしても入らないぶんは、placeFigure が図の字を縮める。
+ * それでも入らなければ、選択肢の字を縮めて（2行に折れた選択肢が1行になり、ボタンが低くなる）、もう一度高くする。
+ * ふつうの戦いの「2つ選ぶ」で、縦持ちの戦場が 74〜87px に縮み、コード7行の図が 4〜5px しか見えなかった。
+ * 4択でも、317・390 幅で表の最後の行（答えに要る行）が切れていた（61回目のプレイテスト）。
+ * 闘技場は戦場に席の段があるので、席の段を引っこめて図を出す（arrangeFigure）
+ */
+function makeRoomForFigure() {
+  const inner = figureEl.firstElementChild as HTMLElement | null;
+  if (figureEl.hidden || !inner || field.querySelector(':scope > .a-seats')) return;
+  if (!answersEl.querySelector('button') || answersEl.classList.contains('feedback') || answersEl.classList.contains('tactics')) return;
+  const cut = () => inner.scrollHeight > inner.clientHeight + 1;
+  /** 戦場を h にして図を置き直す。shrink なら、図の字も縮めてみる */
+  const tryHeight = (h: number, shrink = false) => {
+    game.style.setProperty('--figure-floor', `${h}px`);
+    Object.assign(inner.style, { fontSize: '', paddingBlock: '', lineHeight: '' });
+    arrangeFigure();
+    if (shrink) shrinkFigure(inner);
+  };
+  clearFigureRoom();
+  Object.assign(inner.style, { fontSize: '', paddingBlock: '', lineHeight: '' });
+  arrangeFigure();
+  if (!cut()) return;
+  const base = Math.ceil(field.getBoundingClientRect().height);
+  // 答えのボタンと問題文が、いまより入らなくならない（いまでも入りきらない分は --room が戦場から取ってある）
+  const textLack = () => Math.max(0, messageEl.scrollHeight - messageEl.clientHeight);
+  const answers0 = answersLack();
+  const text0 = textLack();
+  /** 答えと問題文が入る、いちばん高い戦場 */
+  const highest = () => {
+    let lo = base;
+    let hi = base + Math.ceil((inner.scrollHeight - inner.clientHeight) * 1.5) + 8;
+    const fits = (h: number) => {
+      tryHeight(h);
+      return answersLack() <= answers0 && textLack() <= text0;
+    };
+    if (fits(hi)) return hi;
+    while (hi - lo > 1) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (fits(mid)) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  };
+  let high = highest();
+  // 図の字を縮めても切れるなら、選択肢の字を 12px まで縮めて、もう一度いちばん高い戦場を探す
+  // （ボタンごとの字ではなく欄の印で縮める。答えの欄の大きさが変わるたびに fitChoices がボタンの字を元に戻して測り直すため）
+  const font = parseFloat(getComputedStyle(choiceButtons()[0] ?? answersEl).fontSize);
+  for (let step = 1; step <= 4; step++) {
+    tryHeight(high, true);
+    if (!cut() || font * (1 - (step - 1) * 0.05) <= MIN_FIGURE_CHOICE_PX) break;
+    answersEl.classList.add('figure-squeeze');
+    answersEl.style.setProperty('--figure-choice-font', `${Math.max(MIN_FIGURE_CHOICE_PX, font * (1 - step * 0.05)).toFixed(1)}px`);
+    high = Math.max(high, highest());
+  }
+  // 図が元の字の大きさで入るなら、そこまでのいちばん低い戦場（モンスターを少しでも見せる）
+  tryHeight(high);
+  let h = high;
+  if (!cut()) {
+    let low = base;
+    while (h - low > 1) {
+      const mid = Math.floor((low + h) / 2);
+      tryHeight(mid);
+      if (cut()) low = mid;
+      else h = mid;
+    }
+  }
+  if (h <= base) game.style.removeProperty('--figure-floor');
+  else game.style.setProperty('--figure-floor', `${h}px`);
+  // 戦場の高さが変わらなかったときは置き直しが呼ばれないので、ここで置き直して図の字を縮める
+  placeFigure();
+}
+/** 図のために高くした戦場と、縮めた選択肢の字を元に戻す */
+function clearFigureRoom() {
+  game.style.removeProperty('--figure-floor');
+  answersEl.classList.remove('figure-squeeze');
+  answersEl.style.removeProperty('--figure-choice-font');
+}
+/** 図を入れるために選択肢の字を縮める下限（スマホで 12px より小さいと、選択肢が読みにくい。39回目のプレイテスト） */
+const MIN_FIGURE_CHOICE_PX = 12;
 
 /** 縦持ちの4択のボタンの、指で押せる高さ（docs/game_uiux.md の 44px） */
 const TAP_PX = 44;
@@ -125,15 +217,26 @@ function answersLack(): number {
   const match = answersEl.classList.contains('match');
   const btns = match ? [...answersEl.querySelectorAll<HTMLElement>('.match-item')] : choiceButtons();
   const rows = match ? Math.max(0, ...[...answersEl.querySelectorAll('.match-col')].map(c => c.querySelectorAll('.match-item').length)) : btns.length;
-  // 縦持ちの4択（1列に4つ並ぶ）は、文が入るだけでなく、指で押せる高さも要る。2つ選べ（5つと「決める」）は、入る高さに合わせて縮める決まりのまま
-  const tap = !match && portrait() && !answersEl.classList.contains('multi') && !answersEl.classList.contains('order') ? TAP_PX : 0;
+  // 縦持ちの4択（1列に4つ並ぶ）は、文が入るだけでなく、指で押せる高さも要る。2つ選べ（5つと「決める」）は、入る高さに合わせて縮める決まりのまま。
+  // 図のある問題は、ボタンを中身の高さ（指で押せる 44px 以上）まで詰める並べ方なので（style.css の .has-figure）、ボタンは縮まず、はみ出しを下で数える
+  const figure = field.classList.contains('has-figure');
+  const tap = !match && portrait() && !figure && !answersEl.classList.contains('multi') && !answersEl.classList.contains('order') ? TAP_PX : 0;
   let worst = 0;
   for (const btn of btns) {
     const cs = getComputedStyle(btn);
     const need = Math.max(tap, (btn.lastElementChild as HTMLElement).offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom));
     worst = Math.max(worst, need - btn.clientHeight);
   }
-  return worst > 1 ? Math.ceil(worst * rows) : 0;
+  // ボタンを中身の高さより縮めない並べ方（図のある問題）では、ボタンは縮まずに欄の下からはみ出すので、はみ出した高さも数える
+  return Math.max(worst > 1 ? Math.ceil(worst * rows) : 0, answersOverflow());
+}
+/** 答えの欄の中身が、欄の下の縁からはみ出している高さ（ボタンの枠の飾りは数えない） */
+function answersOverflow(): number {
+  const last = answersEl.lastElementChild;
+  if (!last) return 0;
+  const cs = getComputedStyle(answersEl);
+  const over = last.getBoundingClientRect().bottom - (answersEl.getBoundingClientRect().bottom - parseFloat(cs.paddingBottom) - parseFloat(cs.borderBottomWidth));
+  return over > 1 ? Math.ceil(over) : 0;
 }
 /**
  * 作戦の欄が入りきらない高さ（見出し・敵の予告の説明・3つのボタンの、縮める前の高さの合計と比べる）。
