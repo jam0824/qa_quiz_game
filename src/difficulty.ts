@@ -259,6 +259,7 @@ const NORMAL = [
   // 2026-12-13：ボスと最後のルートコーズの言い負かす問題（ideas.md の B2）。伏せて測った
   'rt-ai-bossb', 'rt-ai-bossc', 'rt-auto-bossb', 'rt-auto-bossc', 'rt-design-bossa', 'rt-design-bossc',
   'rt-domain-bossa', 'rt-final-bossb', 'rt-final-bossc', 'rt-tech-bossa',
+  'mbt-10',
 ];
 
 const HARD = [
@@ -271,7 +272,7 @@ const HARD = [
   'etm-57', 'etm-69', 'etm-96', 'etm-98', 'etm-99', 'etm-101', 'etm-113',
   'etm-120', 'etm-133', 'fl-16', 'fl-48', 'fl-49', 'fl-51', 'fl-53', 'game-27', 'game-33', 'game-37',
   'game-54', 'game-58', 'game-68', 'genai-35', 'mat-10', 'mat-24',
-  'mat-27', 'mat-62', 'mat-69', 'mat-72', 'mbt-5', 'mbt-10', 'mbt-37', 'mbt-43', 'pt-36', 'ta-11',
+  'mat-27', 'mat-62', 'mat-69', 'mat-72', 'mbt-5', 'mbt-37', 'mbt-43', 'pt-36', 'ta-11',
   'ta-26', 'ta-28', 'ta-33', 'tae-30', 'tae-36', 'tae-45', 'tas-13', 'tas-18', 'tas-21',
   'tas-28', 'tas-34', 'tas-57', 'term-agile-26', 'term-agile-29', 'term-agile-34', 'term-ai-76',
   'term-auto-8', 'term-auto-20', 'term-basic-24', 'term-domain-17', 'term-mgmt-19', 'term-mgmt-25',
@@ -346,12 +347,14 @@ const ARENA_NORMAL = [
   'arena-ex-15', 'arena-om-24', 'arena-mp-115', 'arena-om-217', 'arena-om-208',
   'arena-gu-12', 'arena-om-202', 'arena-ex-19', 'arena-tr-106', 'arena-gm-22', 'arena-om-311',
   'arena-om-321',
+  'arena-mp-119',
+  'arena-ex-18',
 ];
 const ARENA_HARD = [
-  'arena-ex-6', 'arena-ex-18', 'arena-ex-112', 'arena-gd-12', 'arena-gl-16',
+  'arena-ex-6', 'arena-ex-112', 'arena-gd-12', 'arena-gl-16',
   'arena-gm-2', 'arena-gm-14', 'arena-gm-23', 'arena-gr-9', 'arena-gr-10', 'arena-gr-21', 'arena-gu-11',
   'arena-gu-19', 'arena-mp-3', 'arena-mp-5', 'arena-mp-8', 'arena-mp-109', 'arena-mp-110',
-  'arena-mp-113', 'arena-mp-118', 'arena-mp-119', 'arena-om-6', 'arena-om-9', 'arena-om-11',
+  'arena-mp-113', 'arena-mp-118', 'arena-om-6', 'arena-om-9', 'arena-om-11',
   'arena-om-16', 'arena-om-21', 'arena-om-116', 'arena-om-120',
   'arena-om-213',
   'arena-om-325', 'arena-om-402',

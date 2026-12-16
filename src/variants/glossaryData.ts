@@ -24,7 +24,7 @@ export const GLOSSARY_DATA: GlossaryQuestion[] = [
   {
     id: 'arena-gd-4', genre: 'terms', shelf: 'ai', type: 'choice', terms: ['データ一貫性'], group: 'data-quality-degree',
     text: 'データが、ほかのデータと食い違わず、それ自身にも矛盾がない度合いは？',
-    choices: ['データ正確性', 'インテグリティ', '相互運用性', 'データ一貫性'], answer: 3,
+    choices: ['データ正確性', '可用性', '相互運用性', 'データ一貫性'], answer: 3,
     explain: 'データ一貫性は、データが矛盾せず、ほかのデータと整合している度合い。データ正確性は、データが現実の世界の値を正しく表している度合いで、データどうしが整合していても現実とずれていれば低い。',
     source: `${GL} データ一貫性`, sourceUrl: `${GL_URL}-153`,
   },
