@@ -1632,7 +1632,7 @@ async function playOutcome() {
         comboEl.hidden = true;
         speech.textContent = opts.retort.beaten;
         speech.hidden = false;
-        await wait(readMs(opts.retort.beaten, big ? 1400 : 700));
+        await waitOrSkip(readMs(opts.retort.beaten, big ? 1400 : 700));
         speech.hidden = true;
       }
       await knockOut();
@@ -1767,6 +1767,36 @@ async function sayAndWait(text: string) {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') finish(e); };
     addEventListener('keydown', onKey, true);
     game.addEventListener('pointerdown', arm, true);
+    game.addEventListener('click', onClick, true);
+  });
+}
+
+/**
+ * ms だけ待つ。そのあいだに戦闘の画面を押すか Enter・スペースを押せば、すぐ進む（言い負かした敵の負け惜しみ。
+ * 毎戦の決着で待ちが長かったので、読み終えた人は飛ばせるようにした。2026-12-16、ユーザー）。
+ * 押した click は手札のカードなどに届かないよう、ここで止める
+ */
+function waitOrSkip(ms: number): Promise<void> {
+  return new Promise<void>(done => {
+    const finish = () => {
+      clearTimeout(timer);
+      removeEventListener('keydown', onKey, true);
+      game.removeEventListener('click', onClick, true);
+      done();
+    };
+    const onClick = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      finish();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      e.stopPropagation();
+      finish();
+    };
+    const timer = setTimeout(finish, ms);
+    addEventListener('keydown', onKey, true);
     game.addEventListener('click', onClick, true);
   });
 }

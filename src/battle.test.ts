@@ -1869,8 +1869,11 @@ describe('言い負かした敵の最後の台詞を読む時間', () => {
   });
   it('長い台詞は、字数に合わせて読み切れる長さにする（20字ほどが1.4秒では読めなかった。59回目のプレイテスト）', () => {
     const line = '「あとでいっか」が……すべての、始まり……！';
-    expect(readMs(line, 1400)).toBeGreaterThanOrEqual(line.length * 110);
+    expect(readMs(line, 1400)).toBeGreaterThanOrEqual(line.length * 80);
     expect(readMs(line, 1400)).toBeGreaterThan(1400);
+  });
+  it('負け惜しみのふつうの長さ（18字）は2秒より短い（約2.5秒では待ちが長かった。2026-12-16、ユーザー。押せば飛ばせる）', () => {
+    expect(readMs('か'.repeat(18), 1400)).toBeLessThan(2000);
   });
 });
 

@@ -856,13 +856,15 @@ export function finisherLabel(state: BattleState, opts: { answerAgain: boolean }
   return `言い負かす一問・作戦なし${note}`;
 }
 
-/** 1字を読む時間（ミリ秒）。1秒に約9字 */
-const READ_MS_PER_CHAR = 110;
+/** 1字を読む時間（ミリ秒）。1秒に約12字 */
+const READ_MS_PER_CHAR = 80;
 /**
  * 台詞を出しておく長さ：短い台詞は base、長い台詞は字数に合わせて読み切れる長さ。
- * 言い負かした敵の最後の台詞が、20字ほどでも1.4秒で消えて読めなかった（59回目のプレイテスト）
+ * 言い負かした敵の最後の台詞が、20字ほどでも1.4秒で消えて読めなかった（59回目のプレイテスト）。
+ * そこで 0.5秒＋1字0.11秒にしたが、18字で約2.5秒止まり、毎戦の決着で待ちが長かった（2026-12-16、ユーザー）。
+ * 0.3秒＋1字0.08秒（18字で約1.7秒）にし、押せば飛ばせるようにした（battleView.ts の waitOrSkip）
  */
-export const readMs = (text: string, base: number) => Math.max(base, 500 + text.length * READ_MS_PER_CHAR);
+export const readMs = (text: string, base: number) => Math.max(base, 300 + text.length * READ_MS_PER_CHAR);
 
 /**
  * 正解したときの解説の行に足す、連続正解の書き方。
