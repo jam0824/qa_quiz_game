@@ -1,7 +1,7 @@
 // 地域の開き方・特別依頼（特殊クエスト）・古い地図
 // ランクで開く地域は「その難しさに挑んでいいか」、アイテムで開く場所は「寄り道を見つけたごほうび」
 import type { GenreId, QuizQuestion, ShelfId } from './questions';
-import { RANKS, START_REGIONS, type KeyId, type Rank, type Save } from './progress';
+import { RANKS, START_REGIONS, playedRegion, type KeyId, type Rank, type Save } from './progress';
 import { REGIONS } from './content';
 import { questionsFor } from './pool';
 import { difficulty } from './difficulty';
@@ -13,7 +13,7 @@ const RANK_OPEN: Partial<Record<GenreId, Rank>> = { design: 'D', mgmt: 'D', tech
 const KEY_OPEN: Partial<Record<GenreId, KeyId>> = { domain: 'ticket', ai: 'crystal' };
 
 /** 前の記録で、その地域を遊んでいたか（決まりができる前の記録では、開いたままにする） */
-const played = (s: Save, genre: GenreId) => s.bosses.includes(genre) || s.clearedQuests.some(id => id.startsWith(`${genre}-`));
+const played = playedRegion;
 
 export function regionOpen(s: Save, genre: GenreId): boolean {
   // 言の葉の書庫は、はじめから開いている（棚は openShelves で増える）

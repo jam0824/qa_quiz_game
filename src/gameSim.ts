@@ -46,10 +46,11 @@ export type SimPlayer = {
 
 const NORMAL_TACTIC = PLAYERS.find(p => p.name === 'ふつう')!.tactic;
 export const SIM_PLAYERS: SimPlayer[] = [
-  // 本番の記録（まつ・リザベータ）は正答率 72〜74%（2026-12-15）。易しい・ふつう・難しいで分け、平均がそのくらいになるようにする
-  { name: '7割', accuracy: { easy: 0.75, normal: 0.65, hard: 0.5 }, known: 0.85, relearn: 0.05, critical: 0.3, tactic: NORMAL_TACTIC, perDay: 60, homeHp: 25, bossHomeHp: 35 },
-  { name: '6割', accuracy: { easy: 0.66, normal: 0.56, hard: 0.42 }, known: 0.8, relearn: 0.05, critical: 0.2, tactic: NORMAL_TACTIC, perDay: 60, homeHp: 25, bossHomeHp: 35 },
-  { name: '9割', accuracy: { easy: 0.95, normal: 0.9, hard: 0.8 }, known: 0.97, relearn: 0.05, critical: 0.6, tactic: NORMAL_TACTIC, perDay: 60, homeHp: 20, bossHomeHp: 30 },
+  // 本番の記録（まつ・リザベータ）は正答率 72〜74%（2026-12-15）。易しい・ふつう・難しいで分け、平均がそのくらいになるようにする。
+  // 人は学ぶので、まちがえて解説を読んだ問題は、次に出たとき正解しやすい（relearn。2026-12-16、ユーザー。+0.05 から上げた）
+  { name: '7割', accuracy: { easy: 0.75, normal: 0.65, hard: 0.5 }, known: 0.85, relearn: 0.2, critical: 0.3, tactic: NORMAL_TACTIC, perDay: 60, homeHp: 25, bossHomeHp: 35 },
+  { name: '6割', accuracy: { easy: 0.66, normal: 0.56, hard: 0.42 }, known: 0.8, relearn: 0.2, critical: 0.2, tactic: NORMAL_TACTIC, perDay: 60, homeHp: 25, bossHomeHp: 35 },
+  { name: '9割', accuracy: { easy: 0.95, normal: 0.9, hard: 0.8 }, known: 0.97, relearn: 0.1, critical: 0.6, tactic: NORMAL_TACTIC, perDay: 60, homeHp: 20, bossHomeHp: 30 },
   { name: '完璧', accuracy: { easy: 1, normal: 1, hard: 1 }, known: 1, relearn: 0, critical: 0.9, tactic: NORMAL_TACTIC, perDay: 60, homeHp: 20, bossHomeHp: 30 },
 ];
 

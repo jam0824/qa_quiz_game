@@ -456,13 +456,19 @@ export const isCleared = (s: Save, questId: string) => s.clearedQuests.includes(
 
 export const finalUnlocked = (s: Save) => MAIN_REGIONS.every(g => s.bosses.includes(g));
 
+/** その地域で遊んだか：ボスか、連戦の敵を1体でも倒した */
+export const playedRegion = (s: Pick<Save, 'bosses' | 'clearedQuests'>, genre: GenreId) =>
+  s.bosses.includes(genre) || s.clearedQuests.some(id => id.startsWith(`${genre}-`));
+
 /**
  * 昇格試験の出題に使うジャンル：遊んだことのある地域のジャンル（書庫の用語は出さない）。まだ無ければテストの基礎。
+ * 手配書・迷宮・闘技場・試験で答えただけのジャンルは入れない（手配書は全部の分野の難問を貼るので、まだ行っていない
+ * 地域の分野が試験に出て、練習のしようがなかった。62回目のプレイテスト）。
  * SS ランクの試験は、全部の分野（言の葉の書庫も）から出す
  */
 export function examGenres(s: Save, next?: Rank): GenreId[] {
   if (next === 'SS') return ALL_GENRES;
-  const played = GENRES.filter(g => s.stats[g].answered > 0);
+  const played = GENRES.filter(g => playedRegion(s, g));
   return played.length ? played : ['basic'];
 }
 
@@ -503,7 +509,7 @@ export function loadSave(store: Store = localStorage): Save | null {
     const extra = Math.max(0, items.length - slots);
     const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x: unknown) => typeof x === 'string') : []);
     // 鍵・記録・カード・知らせも後から足した。前の記録で遊んでいた地域は、もう知っている地域として扱う
-    const played = GENRES.filter(g => d.bosses.includes(g) || d.clearedQuests.some((id: string) => id.startsWith(`${g}-`)));
+    const played = GENRES.filter(g => playedRegion(d, g));
     const tally = newTally();
     for (const k of Object.keys(tally) as (keyof Tally)[]) tally[k] = num(d.tally?.[k], 0);
     // 言の葉の書庫は後から足したので、答えた数が無ければ0から

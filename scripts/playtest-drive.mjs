@@ -72,9 +72,9 @@ const SKILL_KEY = '__pt_skill';
 const FATE_KEY = '__pt_fate';
 /** 試算の遊び手（src/gameSim.ts の SIM_PLAYERS と同じ値。変えたらこちらも合わせる） */
 const SKILLS = {
-  '7割': { accuracy: { easy: 0.75, normal: 0.65, hard: 0.5 }, known: 0.85, relearn: 0.05 },
-  '6割': { accuracy: { easy: 0.66, normal: 0.56, hard: 0.42 }, known: 0.8, relearn: 0.05 },
-  '9割': { accuracy: { easy: 0.95, normal: 0.9, hard: 0.8 }, known: 0.97, relearn: 0.05 },
+  '7割': { accuracy: { easy: 0.75, normal: 0.65, hard: 0.5 }, known: 0.85, relearn: 0.2 },
+  '6割': { accuracy: { easy: 0.66, normal: 0.56, hard: 0.42 }, known: 0.8, relearn: 0.2 },
+  '9割': { accuracy: { easy: 0.95, normal: 0.9, hard: 0.8 }, known: 0.97, relearn: 0.1 },
 };
 /**
  * 選択肢が出ていれば、その問題を知っているかをサイコロで決めて（決めてあればそれを）1行で返す。出ていなければ空文字。

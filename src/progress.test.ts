@@ -563,16 +563,27 @@ describe('昇格試験とランク', () => {
     expect(applyExam(newSave('a'), true).rank).toBe('F');
   });
 
-  it('試験の出題は、遊んだことのあるジャンルから。まだ何も遊んでいなければテストの基礎から', () => {
+  it('試験の出題は、敵を倒したことのある地域のジャンルから。まだ何も倒していなければテストの基礎から', () => {
     expect(examGenres(newSave('a'))).toEqual(['basic']);
-    const s = applyBattle(applyBattle(newSave('a'), quest()), quest({ genre: 'ai' }));
-    expect(examGenres(s)).toEqual(['basic', 'ai']);
+    expect(examGenres({ ...newSave('a'), clearedQuests: ['basic-1', 'ai-2'] })).toEqual(['basic', 'ai']);
+  });
+
+  it('ボスだけ倒した地域も、試験に入る', () => {
+    expect(examGenres({ ...newSave('a'), clearedQuests: ['basic-1'], bosses: ['agile'] })).toEqual(['basic', 'agile']);
+  });
+
+  it('手配書・迷宮・闘技場・試験で答えただけのジャンルは、試験に入れない（その地域でまだ練習していない）', () => {
+    // 62回目のプレイテスト：E ランクで手配書に答えた技術・自動化・AI・分野別が、D の試験に出た
+    const s = countAnswers({ ...newSave('a'), clearedQuests: ['basic-1', 'agile-1'] }, [
+      { genre: 'tech', correct: true }, { genre: 'auto', correct: false }, { genre: 'ai', correct: true }, { genre: 'domain', correct: false },
+    ]);
+    expect(examGenres(s)).toEqual(['basic', 'agile']);
   });
 
   it('言の葉の書庫で遊んでも、試験には用語の問題を出さない（シラバスの章の問題から出す）', () => {
-    const s = applyBattle(newSave('a'), quest({ genre: 'terms' }));
+    const s = { ...newSave('a'), clearedQuests: ['terms-1'] };
     expect(examGenres(s)).toEqual(['basic']);
-    expect(examGenres(applyBattle(s, quest({ genre: 'mgmt' })))).toEqual(['mgmt']);
+    expect(examGenres({ ...s, clearedQuests: ['terms-1', 'mgmt-1'] })).toEqual(['mgmt']);
   });
 });
 
