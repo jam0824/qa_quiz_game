@@ -84,3 +84,21 @@ ATT の表（att-27・28・29・30・66）は理由で決まる形。記号・�
 中（担当の見込み）: rt-final-bossa（誤答B「ストーリーを書くとき画面の設計をレビューする」が正解Cと同じ早さ。TA p.41→「スプリントレビューで画面の設計を見る」）、rt-domain-1a（誤答B「圏外のとき使えない機能とその理由が示される」は接続性テストの条件そのもの。MAT p.28-29→替える）、rt-domain-3a（誤答B「電力消費とバッテリーの状態のテスト」が充電の場面で自然。MAT p.25-26→場面に「入力中に起きた出来事で消えた」）
 低: rt-agile-1a 誤答D、rt-tech-4a 誤答B、rt-domain-3b 解説が誤答Dの理由を言わない、rt-mgmt-2a 出典に 1.3.3 p.31 を足す、rt-basic-3b が 3a の答えを明かす、易しすぎ rt-basic-3a・mgmt-3a・auto-3a・auto-bossb・ai-2a・domain-2a・domain-bossa
 問題なし86問
+
+## 2回目（2026-12-16、Codex）
+
+1回目で直したあとの全部の問題（約2,700問）を、Codex（gpt-6.3-astra、考える深さ high）にも読ませた。9つに分けて並列で走らせた（1 fl・地域の最初の問題・rt／2 etm・tm／3 ta・mbt・用語 basic/mgmt/design／4 tta・pt・用語 tech/auto／5 tae・tas・用語 agile/domain／6 at・atlas・att・用語 ai／7 cai・genai／8 aut・game・mat／9 闘技場）。途中で Codex の利用枠が切れ、回復を待って続きから再開させた。
+Codex は厳しめに付けた（高294・中480）。そこで、Claude のエージェント9人が、高・中の774件を1件ずつ問題の実物とシラバスに照らして確かめ、一つの基準で付け直した（基準は1回目と同じ）。結果は**高55・中217・低355・当たらない147**。
+
+- 当たらないの多くは「略語に説明が無い」という指摘。一覧の略語は src/abbr.ts で正式名の注が自動で出る（答える前に出ることも確かめた）。エージェントの1人が中にしていた略語の指摘（att-44・att-61・att-m2・term-ai-51・term-ai-59・term-ai-60）も、ここに入れた
+- Codex の高で中・低に下げたものの多くは、正解がいちばんよいことは画面で決まり、誤答は「劣るが誤りではない」程度のもの
+- 中から高に上げたもの：tm-27・tta-33・arena-om-209（誤答が実務でふつうに正しい）、aut-5（○×の答えが一文の暗記）、解説の誤り5問（fl-107〈1円を無効側と書く。1回目では低にしていた〉・term-agile-23〈ATLaS に無いことを書く〉・tta-40〈運用中は測れないと書く〉・arena-gl-4〈解説が問題文と食いちがう〉・arena-ex-214〈ASPICE の判定の決まりと合わない〉）
+- 計算の問題（ta-66・ta-71・ta-51・ta-28・ta-65・tm-88・etm-136・etm-90・tas-58 など）は計算し直して、正解は全部合っていた
+
+**高（55問）**：fl-57・fl-59・fl-61・fl-107／tm-49・tm-27・etm-22・etm-69・etm-98・etm-134・etm-m4・etm-61／ta-13・ta-64・mbt-7・mbt-37／tta-33・tta-m9・tta-40・pt-71・pt-m2・pt-m3・pt-m6・pt-m8／tae-30・tae-37・tae-60・tae-m5・tae-m9・tas-28・tas-34・term-agile-23／at-16／cai-128・cai-m8・genai-77・genai-m3／mat-31・mat-m4・mat-m7・aut-5・aut-17・aut-23・aut-29・aut-61・game-95・game-m2・game-m4／arena-om-4・om-7・om-120・om-209・arena-mp-17・arena-gl-4・arena-ex-214
+
+いちばん多い型は1回目と同じく、誤答が実務や一般の言い方で正しく読める（etm-22・etm-61・mbt-7・pt-m8・tae-30・mat-m4・mat-m7・aut-23 など）。ほかに、一覧・言い回し・表の暗記で決まる（fl-57・tm-49・etm-134・pt-m3・pt-m6・tas-34・cai-128・cai-m8・aut-17・aut-29・aut-61）、並べ替えの段が入れ替えて読める（fl-59・at-16）、答えを決める前提が問題文に無い（pt-71・tae-37・tae-60・tas-28・mat-31・arena-om-120）、段階の名前だけでは一般の語感で別の順に読める（arena-om-4・om-7）、解説の誤り（fl-107・term-agile-23・tta-40・game-95・arena-gl-4・arena-ex-214）。aut-29 と arena-gl-4 は1回目や61回目に直した問題で、直した形にまだ残っている。
+
+**中（217問）**：詳しい表（何が問題か・直し方の案）は [question_review_codex.md](question_review_codex.md)。分野ごとの数：fl・地域の最初 9／etm・tm 43／ta・mbt・用語 15／tta・pt・用語 17／tae・tas・用語 12／at・atlas・att 18／cai・genai 26／aut・game・mat 39／闘技場 38。多いのは、正解は決まるが誤答も実務で選ばれそうで迷う型と、解説が正解の理由を言わない・言い過ぎ（mbt-61・mbt-64・genai-58・atlas-36 など）。
+
+**低（355問）**：易しすぎる誤答、続けて出ると答えを明かす組、表記のゆれ、解説の言い切りが少し強い程度のもの。一つずつは記録していない。
