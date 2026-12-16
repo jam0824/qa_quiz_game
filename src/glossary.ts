@@ -3,6 +3,7 @@
 import type { QuizQuestion } from './questions';
 import { MEANINGS } from './meanings';
 import { ASKED_TERMS } from './meanings/asked';
+import { namedIn, termHead } from './abbr';
 
 /** 用語と、その1行の意味（シラバスを写さず、自分の言葉で書いたもの） */
 export const GLOSSARY: Record<string, string> = MEANINGS;
@@ -62,8 +63,11 @@ export function termsFor(
   if (answered) return dict;
   if (q.genre === 'terms') return {};
   const parts = answerParts(q);
+  // 「確立（改善の計画を立て、…）」の形の選択肢は、括弧の前の用語も見る（IDEAL の意味に段階の順番が出ていた。arena-om-4）
+  const heads = parts.map(termHead).filter(Boolean);
   const asked = new Set([...(q.terms ?? []), ...(askedTerms[q.id] ?? [])]);
   return Object.fromEntries(
-    Object.entries(dict).filter(([term, meaning]) => !asked.has(term) && !parts.some(p => p.includes(term) || meaning.includes(p))),
+    Object.entries(dict).filter(([term, meaning]) =>
+      !asked.has(term) && !parts.some(p => p.includes(term) || meaning.includes(p)) && !heads.some(h => namedIn(meaning, h))),
   );
 }

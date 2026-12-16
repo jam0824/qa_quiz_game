@@ -52,6 +52,15 @@ describe('その問題で意味を出してよい用語', () => {
     expect(Object.keys(termsFor(choiceQ(), false, DICT))).toEqual(expect.arrayContaining(['スプリント', 'リスク']));
   });
 
+  // arena-om-4：選択肢を「確立（改善の計画を立て、…）」の形にしたら、IDEAL の意味「開始・診断・確立・行動・学習…」が答える前に出て、順番が読めた
+  it('選択肢が「用語（説明）」の形なら、括弧の前の用語が意味の文に入っている用語は出さない', () => {
+    const dict = { IDEAL: '開始・診断・確立・行動・学習の5段階', KPI: '重要業績評価指標' };
+    const q = choiceQ({ text: 'IDEAL で診断の次は？ KPI も見る', choices: ['行動（計画を実装する）', '確立（改善の計画を立てる）', '評価（合うか分析する）'] });
+    const d = termsFor(q, false, dict);
+    expect(d).not.toHaveProperty('IDEAL');
+    expect(d).toHaveProperty('KPI'); // 「評価」は熟語の一部で、答えのヒントにならない
+  });
+
   it('答える前は、選択肢に出てくる用語は出さない（答えの候補なので）', () => {
     const d = termsFor(choiceQ(), false, DICT);
     expect(d).not.toHaveProperty('テスト条件');

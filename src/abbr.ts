@@ -197,6 +197,10 @@ export function withoutAnswerOnly(notes: [string, string][], q: { text: string; 
   // 正解が文（ひらがなを含む）なら、略語の注は用語を言い当てるヒントにならないので伏せない
   // （「TASの欠陥か、目に見えない不一致」「少ない種類のMRで…」に注が無く、答える前に読めなかった。33回目のプレイテスト）
   const answer = q.choices[q.answer] ?? '';
+  // 正解が「確立（改善の計画を立て、…）」のように説明を添えた形なら、括弧の前の用語が正式名に1語として入っている注は伏せる
+  // （説明のひらがなで下の判定を抜け、IDEAL の注に順番が出ていた）
+  const head = termHead(answer);
+  if (head) notes = notes.filter(([, full]) => !namedIn(full, head));
   if (/\p{Script=Hiragana}/u.test(answer)) return notes;
   // 正式名に正解の言葉そのものが入っている注は伏せる（「IDEAL＝開始・診断・確立・行動・学習」で「診断の次」が読めた。50回目のプレイテスト）
   if (answer.length >= 2) notes = notes.filter(([, full]) => !full.includes(answer));
@@ -204,6 +208,18 @@ export function withoutAnswerOnly(notes: [string, string][], q: { text: string; 
   // 正解の略語だけを伏せると、注の無い選択肢が答えだと分かる（HiL・SiL に注があり、正解の MiL にだけ無かった。26回目）。
   // そのときは、選択肢にしか出てこない略語をそろって伏せ、問題文に出てくる略語だけ説明する
   return notes.filter(([abbr]) => q.text.includes(abbr));
+}
+
+/** 「確立（改善の計画を立て、…）」のように説明を添えた選択肢の、括弧の前の用語。説明が無い・用語が1字なら空 */
+export function termHead(choice: string): string {
+  const head = choice.split('（')[0].trim();
+  return head !== choice && head.length >= 2 ? head : '';
+}
+
+/** 用語が文の中に1語として出てくるか。漢字の熟語の一部（重要業績評価指標 の 評価）は数えない */
+export function namedIn(text: string, term: string): boolean {
+  const esc = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<!\\p{Script=Han})${esc}(?!\\p{Script=Han})`, 'u').test(text);
 }
 
 /** 正式名の言い回しが問題文に重なるか：正式名の2字のかたまり（かな・漢字）が、問題文に2つ以上出てくる */

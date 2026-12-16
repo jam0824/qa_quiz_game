@@ -94,6 +94,17 @@ describe('略語の一覧（問題文の下に出す）', () => {
     const q = { text: 'テストプロセス改善の IDEAL モデルで、「診断」の次に来る段階は？', choices: ['行動', '学習', '確立', '開始'], answer: 2 };
     expect(withoutAnswerOnly(notes, q)).toEqual([]);
   });
+  // 選択肢に段階の中身を添えた形（「確立（改善の計画を立て、…）」）では、正解にひらがなが入り、注が伏せられずに順番が読めた
+  it('正解が「用語（説明）」の形でも、注の正式名に括弧の前の用語が入っていれば伏せる', () => {
+    const notes: [string, string][] = [['IDEAL', '開始・診断・確立・行動・学習']];
+    const q = { text: 'テストプロセス改善の IDEAL モデルで、「診断」（今のプロセスを評価し、改善できる所を見つける）の次に来る段階は？', choices: ['行動（計画を実装し、改善を展開する）', '学習（得られた利益を確かめて学ぶ）', '確立（改善の計画を立て、優先度を付ける）', '開始（改善の目的と範囲を合意する）'], answer: 2 };
+    expect(withoutAnswerOnly(notes, q)).toEqual([]);
+  });
+  it('括弧の前の用語が、正式名の熟語の一部（評価 と 重要業績評価指標）なら、注は伏せない', () => {
+    const notes: [string, string][] = [['KPI', '重要業績評価指標']];
+    const q = { text: 'MBT を組織に導入する段階で、「試用」（KPI を決め、パイロットで改善を測る）の直前に来るのは？', choices: ['興味（MBT の考え方を詳しく学ぶ）', '評価（自分たちのプロジェクトに合うか分析する）', '採用（スキルと働き方を組織に根付かせる）'], answer: 1 };
+    expect(withoutAnswerOnly(notes, q)).toEqual(notes);
+  });
 
   it('斜線で並べた略語（LLM/SLM）も説明し、MSE・XP にも注がある', () => {
     expect(abbrNotes('LLM/SLM を評価するベンチマーク', 'ai').map(n => n[0])).toEqual(['LLM', 'SLM']);
