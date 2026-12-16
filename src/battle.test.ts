@@ -1611,6 +1611,20 @@ describe('決着の一問（言い負かす問題）', () => {
     expect(['1', '2', '3']).toContain(next.current.question.id);
   });
 
+  // 63回目のプレイテスト：最後のルートコーズを 0.8% まで削って外し、2割戻されて負けた。負けると最初からなので、最後の戦いだけ戻さない
+  it('戻りを0にした敵は、まちがえても HP1 のまま。次のふつうの問題に正解すると、反撃なしで次の言い負かす問題が出る', () => {
+    const t = answerWrongly(proceed(answerCorrectly(fight({ finisherRegain: 0 }))));
+    expect(t.lastResult!.damageToPlayer).toBe(25);
+    expect(t.lastResult!.insisted).toBeUndefined();
+    expect(t.enemyHp).toBe(1);
+    const next = proceed(t);
+    expect(next.current.finisher).toBeFalsy();
+    const s = answerCorrectly(withIntent(next, 'heavy'));
+    expect(s.lastResult!.stood).toBe(true);
+    expect(s.lastResult!.damageToPlayer).toBe(0);
+    expect(proceed(s).current.question.id).toBe('f2');
+  });
+
   it('時間切れも、まちがえたのと同じ', () => {
     const t = timeoutQuestion(proceed(answerCorrectly(fight())));
     expect(t.lastResult!.insisted).toBe(2);

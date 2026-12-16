@@ -1668,10 +1668,11 @@ async function playOutcome() {
     await wait(400);
     return;
   }
-  // 言い負かす問題をまちがえた：敵は勝ち誇って、言い張ったぶん HP を戻す
-  speech.textContent = r.insisted && opts.retort ? opts.retort.gloat : pick(opts.taunts);
+  // 言い負かす問題をまちがえた：敵は勝ち誇って、言い張ったぶん HP を戻す（最後のルートコーズは戻さない）
+  const retorted = !!state?.current.finisher;
+  speech.textContent = retorted && opts.retort ? opts.retort.gloat : pick(opts.taunts);
   speech.hidden = false;
-  if (r.insisted) await enemyStrike(r.damageToPlayer, `${quoted(opts.enemy)}の 言い張り！`, r.insisted, '言い張った');
+  if (retorted) await enemyStrike(r.damageToPlayer, `${quoted(opts.enemy)}の 言い張り！`, r.insisted, '言い張った');
   else await enemyStrike(r.damageToPlayer, `${quoted(opts.enemy)}の 開き直り！`, r.regen);
   speech.hidden = true;
   if (r.canary) fireRelic('canary', 'ダメージ半分');
@@ -1964,7 +1965,8 @@ function showFeedback() {
   // 言い張られたときは、敵の HP が戻ったことを数で出す（バーでしか分からなかった。51回目のプレイテスト）
   const retort = r.stood ? '<span class="verdict held">言い張っている！ 次の作戦なしの一問で言い負かせ！</span>'
     : r.finished ? '<span class="verdict held">言い負かした！</span>'
-    : r.insisted ? `<span class="verdict held">言い張られた…… 敵のHP +${r.insisted + (r.regen ?? 0)}</span>` : '';
+    : r.insisted ? `<span class="verdict held">言い張られた…… 敵のHP +${r.insisted + (r.regen ?? 0)}</span>`
+    : !r.correct && state.current.finisher ? '<span class="verdict held">言い張られた……</span>' : '';
   setMessage(`<div class="answer-line">${verdict}${held}${retort}${answerLines()}</div>
     <div class="explain">${withTerms(q.explain, termsFor(q as QuizQuestion, true))}</div>${abbrLine(q as QuizQuestion, q.explain, true)}
     <div class="source">出典：${sourceLink(q)}${reportButton(q.id)}</div>`);

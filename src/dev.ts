@@ -1,5 +1,6 @@
 // 開発中の確認用：URL の #guild などでその画面から始める（DEV_JUMP）・?seed で途中まで進めた記録を入れる（devSeed）
 import { DEFAULT_CONFIG } from './battle';
+import { RETORTS, withRetort } from './retorts';
 import { wantedArtId } from './enemyArt';
 import { REGIONS, FINAL_BOSS, FINAL_PHASE2, FINAL_BG, battleConfigFor, regionOf } from './content';
 import { ALL_QUESTIONS, questionOf, questionsFor } from './pool';
@@ -57,6 +58,13 @@ export const DEV_JUMP: Record<string, () => void> = {
   final2: () => void fight({
     kind: 'final', questions: ALL_QUESTIONS.filter(q => q.figure), inOrder: true,
     config: { ...battleConfigFor('final'), rule: FINAL_BOSS.rule, enemyMaxHp: 1 },
+    enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, phase2: { art: FINAL_PHASE2.art, from: FINAL_PHASE2.from, music: 'finalBoss2' }, taunts: FINAL_BOSS.taunts, bg: FINAL_BG, bgFilter: 'brightness(.6)',
+  }).then(() => guild()),
+  // 最後のルートコーズ：1問正解で第2形態、もう1問正解で言い張り、次が言い負かす一問（外したときの言い張りの確認用。記録は変えない）
+  'final-retort': () => void fight({
+    kind: 'final', questions: questionsFor('basic'),
+    config: withRetort(FINAL_BOSS.id, { ...battleConfigFor('final'), rule: FINAL_BOSS.rule, enemyMaxHp: 1, phase2: { ...battleConfigFor('final').phase2!, hp: 1 } }, {}),
+    retort: RETORTS[FINAL_BOSS.id],
     enemy: FINAL_BOSS.name, art: FINAL_BOSS.id, phase2: { art: FINAL_PHASE2.art, from: FINAL_PHASE2.from, music: 'finalBoss2' }, taunts: FINAL_BOSS.taunts, bg: FINAL_BG, bgFilter: 'brightness(.6)',
   }).then(() => guild()),
   // 図のある問題ばかりの昇格試験（図の窓と「第N問」の紙の重なりの確認用。記録は変えない）

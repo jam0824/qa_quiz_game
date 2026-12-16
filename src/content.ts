@@ -239,7 +239,8 @@ export function battleConfigFor(kind: 'quest' | 'boss' | 'final', stars: number 
   // どの敵も次の行動を予告する。ボスのルールは、戦うときにボスのデータから足す
   if (kind === 'final') {
     const { hp, heal, attack, rules, attackCounter } = FINAL_PHASE2;
-    return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 80, enemyAttack: 30, clearBonus: 300, phase2: { hp, heal, attack, rules, attackCounter } };
+    // 言い負かす一問をまちがえても戻らない（負けると最初からなので、勝つ直前に2割取り上げない。63回目のプレイテスト）
+    return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 80, enemyAttack: 30, clearBonus: 300, phase2: { hp, heal, attack, rules, attackCounter }, finisherRegain: 0 };
   }
   // 地域のクエストとボスは連戦でHPが回復しない（最後のルートコーズは満タンから1戦だけ）
   if (kind === 'boss') return { ...DEFAULT_CONFIG, intents: true, enemyMaxHp: 90, enemyAttack: ATTACK[level].boss, clearBonus: 100 };

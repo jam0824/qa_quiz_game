@@ -205,6 +205,12 @@ describe('戦闘の強さ', () => {
     expect('cap' in p2).toBe(false);
   });
 
+  it('最後のルートコーズだけ、言い負かす一問をまちがえても敵は戻らない（負けると最初からなので。63回目のプレイテスト）', () => {
+    expect(battleConfigFor('final').finisherRegain).toBe(0);
+    expect(battleConfigFor('boss', 4, '上級').finisherRegain).toBeUndefined();
+    expect(battleConfigFor('quest', 4, '上級').finisherRegain).toBeUndefined();
+  });
+
   it('クエストは★が多いほど敵が硬く、ボーナスも多い', () => {
     expect(battleConfigFor('quest', 2).enemyMaxHp).toBeGreaterThan(battleConfigFor('quest', 1).enemyMaxHp);
     expect(battleConfigFor('quest', 2).clearBonus).toBeGreaterThan(battleConfigFor('quest', 1).clearBonus);

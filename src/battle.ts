@@ -121,9 +121,14 @@ export type BattleConfig = {
   extraTime?: number;
   /**
    * 決着の一問（言い負かす問題）。あれば、HPが0になる一撃を受けても敵は言い張って HP1 で踏みとどまり、
-   * 次にこの問題を順に1つ出す。正解すると倒れ、まちがえると敵は FINISHER_REGAIN だけ戻ってふつうの問題に戻る（2026-12-12）
+   * 次にこの問題を順に1つ出す。正解すると倒れ、まちがえると敵は finisherRegain（無ければ FINISHER_REGAIN）だけ戻ってふつうの問題に戻る（2026-12-12）
    */
   finisher?: Question[];
+  /**
+   * 言い負かす問題をまちがえたときに戻すHPの割合（無ければ FINISHER_REGAIN）。最後のルートコーズは0で、HP1 のまま
+   * （負けると最初からなので。63回目のプレイテストで、0.8% まで削って外し、2割戻されて負けた）
+   */
+  finisherRegain?: number;
 };
 
 /** 言い負かす問題をまちがえたときに、敵が言い張って戻すHP（最大HPに対する割合） */
@@ -588,7 +593,7 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
     const q = state.current.question;
     const rest = state.queue.length ? state.queue : shuffle(state.pool.filter(x => x.id !== q.id), state.rng);
     // 言い負かす問題をまちがえた：敵は言い張って少し戻り、ふつうの問題に戻る（すぐ次の言い負かす問題を出すと、いま読んだ解説が答えになるため）
-    const insisted = state.current.finisher ? Math.min(Math.round(c.enemyMaxHp * FINISHER_REGAIN), c.enemyMaxHp - state.enemyHp) : 0;
+    const insisted = state.current.finisher ? Math.min(Math.round(c.enemyMaxHp * (c.finisherRegain ?? FINISHER_REGAIN)), c.enemyMaxHp - state.enemyHp) : 0;
     return {
       ...state,
       ...(echo ? { queue: [...rest.slice(0, 1), q, ...rest.slice(1)] } : {}),
