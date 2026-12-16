@@ -288,6 +288,9 @@ button { font: inherit; color: inherit; }
 .term { cursor: pointer; text-decoration: underline dotted #b07a2a; text-decoration-thickness: .12em; text-underline-offset: .22em; border-radius: 3px; }
 /* 押せる範囲を上下に広げる（字の並びは動かさない）。高さ 15px ほどで押しにくかった（押す所は 24px 以上。docs/game_uiux.md、2026-12-08） */
 .term, .message .source a { padding: .35em 0; margin: -.35em 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+/* 広げた範囲は行の高さから少しはみ出すので、窓の最後の段落の下に同じだけ余白を取る
+   （最後の行に用語があると、窓が 0.8〜1.4px はみ出してスクロールバーが出ていた。61回目のプレイテスト） */
+.message .window-body > :last-child { padding-bottom: .15em; }
 .term:hover, .term.open { background: #fff0b8; }
 .term:focus-visible { outline: 2px solid #e0a21c; outline-offset: 1px; }
 /* 用語の1行の意味の吹き出し。位置は termTip.ts の showTermTip で、押した用語の上（入らなければ下）に決める */

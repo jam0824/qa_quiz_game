@@ -30,6 +30,18 @@ const LEVEL_NOTE: Record<Region['level'], string> = {
   用語: '用語（入門と同じ強さ。いつでも挑める）',
 };
 
+/**
+ * ギルドから地図を開くときに選んでおく場所。前に選んでいた地域のボスを倒し終えていて、次の昇格試験のボスに数える地域（王冠）があれば、そこを選ぶ。
+ * スマホの地図は選んだ場所へ流して開くので、倒し終えた地域を選んだままだと、王冠の地域が画面の外にあって見えなかった（61回目のプレイテスト）。
+ * 倒していない地域を選んでいたら（周回・寄り道の途中）、そのまま
+ */
+export function guildMapPin(): MapPin {
+  const last = mapSelected;
+  const done = last !== 'final' && last !== 'dungeon' && last !== 'abyss' && save.bosses.includes(last);
+  const next = REGIONS.find(r => regionOpen(save, r.genre) && bossCountsForExam(save, r.genre) === true);
+  return done && next ? next.genre : last;
+}
+
 export function worldMap(selected: MapPin = mapSelected) {
   mapSelected = selected;
   const bossState = (r: Region) => (save.bosses.includes(r.genre) ? 'cleared' : 'locked');
@@ -150,21 +162,28 @@ export function worldMap(selected: MapPin = mapSelected) {
 function mapMore(scroller: HTMLElement) {
   const arrows = { left: screen.querySelector<HTMLButtonElement>('.m-map-more.left')!, right: screen.querySelector<HTMLButtonElement>('.m-map-more.right')! };
   const update = () => {
+    // 地図を閉じたら、大きさの見張りもやめる
+    if (!scroller.isConnected) return void watch.disconnect();
     const view = scroller.getBoundingClientRect();
-    const xs = [...scroller.querySelectorAll<HTMLElement>('.m-pin')].map(p => {
+    const pins = [...scroller.querySelectorAll<HTMLElement>('.m-pin')].map(p => {
       const r = p.getBoundingClientRect();
-      return r.left + r.width / 2;
+      return { x: r.left + r.width / 2, crown: !!p.querySelector('.m-pin-crown') };
     });
-    const left = xs.filter(x => x < view.left).length;
-    const right = xs.filter(x => x > view.right).length;
-    arrows.left.hidden = !left;
-    arrows.right.hidden = !right;
-    arrows.left.textContent = `◀ ${left}か所`;
-    arrows.right.textContent = `${right}か所 ▶`;
+    const left = pins.filter(p => p.x < view.left);
+    const right = pins.filter(p => p.x > view.right);
+    arrows.left.hidden = !left.length;
+    arrows.right.hidden = !right.length;
+    // 昇格試験のボスに数える地域（王冠）が画面の外にあれば、その向きの案内にも王冠を付ける（61回目のプレイテスト）
+    const crown = (ps: typeof pins) => (ps.some(p => p.crown) ? mark('crown') : '');
+    arrows.left.innerHTML = `◀ ${crown(left)}${left.length}か所`;
+    arrows.right.innerHTML = `${crown(right)}${right.length}か所 ▶`;
   };
   arrows.left.onclick = () => scroller.scrollBy({ left: -scroller.clientWidth * 0.8, behavior: 'smooth' });
   arrows.right.onclick = () => scroller.scrollBy({ left: scroller.clientWidth * 0.8, behavior: 'smooth' });
   scroller.addEventListener('scroll', update, { passive: true });
+  // 画面の大きさが変わったら（縦持ち・横持ちの切り替えなど）数え直す。開いたときの大きさのまま、外にある場所の案内が出なかった（61回目のプレイテスト）
+  const watch = new ResizeObserver(update);
+  watch.observe(scroller);
   update();
 }
 

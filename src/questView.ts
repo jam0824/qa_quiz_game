@@ -222,7 +222,9 @@ async function questBattle(r: Region, run: Run, first = false, resume?: BattleSa
       notes: pity,
       hp: next.hp,
       more: [
-        ['拾ったカード', `${pending.length}枚`, 'cards'], ['預かりの賞金', `${gold(next.money)}（+${gold(bounty)}）`, 'coin'],
+        ['拾ったカード', `${pending.length}枚`, 'cards'],
+        // 増えた額は小さい字にして、317 幅でも見出しを1行に収める（「120G（+45G）」で「預かりの賞金」が2行に折れ、表が流れた。61回目のプレイテスト）
+        ['預かりの賞金', `${gold(next.money)}<small class="m-stat-sub">（+${gold(bounty)}）</small>`, 'coin'],
       ],
       ...(first ? {} : { path: routePath(next.stage, runStages(r.genre).length, bossNext ? `【ボス】${r.boss.name}` : r.quests[next.stage].name) }),
       line: bossNext ? bossNextLine(next.hp) : line,

@@ -14,6 +14,7 @@ import { wrapChunks } from './wordWrap';
 import { ANNOUNCER, ANNOUNCER_FACES, ANNOUNCER_STANDS, fill, chooseReaction, lastQuestionLine, speaker, finalEndScene, prelimEndScene, marginTier, tieBreakBy, CLOSE_GAP, waitingCheer, type Cheer, type Line } from './arenaLines';
 import { asset, esc } from './html';
 import { relayoutBattle } from './battleView';
+import { placeFigure } from './battleLayout';
 import { DEFAULT_CONFIG, isOxQuestion } from './battle';
 import type { QuizQuestion } from './questions';
 import { countAnswers, recordAnswers } from './progress';
@@ -349,7 +350,11 @@ function seatsOverlay(t: Tournament, kind: 'prelim' | 'final'): Seats {
     // 大会が終わって席を外したら、見張りもやめる（次の大会の席の測りを、外した席の 0 で上書きしないように）
     if (!el.isConnected) return void watch.disconnect();
     const seatsBottom = row.offsetTop + row.offsetHeight;
+    const moved = field.style.getPropertyValue('--seats-bottom') !== `${seatsBottom}px`;
     field.style.setProperty('--seats-bottom', `${seatsBottom}px`);
+    // 席の段が高くなると（名前が2行に折れたなど）、図の上の端が下がる。戦場の大きさは変わらないので図の見張りは気づかず、
+    // 字を縮め直さないまま表の最後の行が切れた（PC 1280×800。61回目のプレイテスト）。ここで置き直す
+    if (moved) placeFigure();
     // 札（何問目か）は戦いが始まってから出るので、出たときにも測り直す
     if (!sheet.classList.contains('m-arena-sheet')) return;
     field.style.setProperty('--sheet-right', `${sheet.offsetLeft + sheet.offsetWidth}px`);

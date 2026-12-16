@@ -142,7 +142,7 @@ const wonCheck = (next: number, hunt = false, heavy = false) => {
   const r = REGIONS[0];
   result({ won: true, points: 60, answers: heavy ? [{ id: 'fl-1', correct: true }, { id: 'fl-2', correct: false }] : [], hunted: hunt ? [{ id: 'basic-1', bounty: 30, kind: 'own' }] : [], nearly: hunt ? ['basic-2'] : [], state: { correctCount: 4, answeredCount: 5, maxCombo: 3, maxStreak: boss ? 8 : 3, playerHp: 70, config: DEFAULT_CONFIG } } as unknown as Fought, {
     head: '討伐成功！', notes: heavy ? ['次にまぼろし「完了の定義？」を倒せば、<br>カードを必ず落とす！'] : [], hp: 70,
-    more: [['拾ったカード', `${next - 1}枚`, 'cards'], ['預かりの賞金', '40G（+15G）', 'coin']],
+    more: [['拾ったカード', `${next - 1}枚`, 'cards'], ['預かりの賞金', '120G<small class="m-stat-sub">（+45G）</small>', 'coin']],
     path: routePath(next, runStages(r.genre).length, next >= r.quests.length ? `【ボス】${r.boss.name}` : r.quests[next].name),
     line: heavy ? ['やった！ 手配書のバグも片づいたね。この調子で、次の相手もどんどん倒して、草原を静かにしていこうね〜。', 'point'] : boss ? ['次はボスのルートコーズだよ！<br>帰ると次は1体目から。スナップショットを残して帰れば、ボスの前から出発できるよ。', 'explain'] : ['やった！ この調子で、ほかのバグもよろしくね〜。', 'point'],
     tools: [['aid', `${ITEMS.firstaid.name}を使う<span class="m-nowrap">（HP +${FIRST_AID_HP}）</span>`, () => {}], ...(boss ? [['snap', `${ITEMS.snapshot.name}を残して帰る`, () => {}] as const] : [])],

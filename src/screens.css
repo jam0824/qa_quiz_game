@@ -1638,9 +1638,14 @@ div.m-shop-icon img { width: 100%; height: 100%; object-fit: contain; filter: dr
 /* 遺物を選ぶ */
 .m-relic-choices { display: grid; grid-template-columns: 1fr 1fr; gap: .6em; margin: .4em 0; }
 /* 強敵の遺物は3つから選ぶので、横長の画面では3列に並べる */
-@media (orientation: landscape) { .m-relic-choices:has(> :nth-child(3)) { grid-template-columns: repeat(3, 1fr); } }
+@media (orientation: landscape) {
+  .m-relic-choices:has(> :nth-child(3)) { grid-template-columns: repeat(3, 1fr); }
+  /* 3つ並べるときは窓を広げ、札の説明の折り返しを減らす（1250×705 で、組の説明が5行に折れて札が高くなり、下の「遺物 4/8」の行が切れた。61回目のプレイテスト） */
+  .m-result-card.m-relic-pick:has(.m-relic-choices > :nth-child(3)) { width: min(94%, 56em); }
+}
 .m-relic-choice {
-  display: grid; justify-items: center; gap: .25em; padding: .6em .5em .7em; font: inherit; cursor: pointer;
+  /* 中身は上に詰める（隣の札が高いと、絵・名前・説明が上下に離れて間延びした。61回目のプレイテスト） */
+  display: grid; justify-items: center; align-content: start; gap: .25em; padding: .6em .5em .7em; font: inherit; cursor: pointer;
   color: #3b2a12; background: #f4efff; border: 2px solid #8a6ac9; border-radius: 8px; box-shadow: 0 3px 0 #4a3480;
 }
 .m-relic-choice:hover { filter: brightness(1.04); }

@@ -433,6 +433,9 @@
      図は答えるのに要る。相手の○×は答えたあとの解説で全員分めくるので、そこで席の段に戻す（「2つ選ぶ」で、コード7行のうち2〜3行しか見えなかった。60回目のプレイテスト） */
   .game:has(.answers:not(.feedback)) .field.has-figure.figure-first > .a-seats { visibility: hidden; }
   .game:has(.answers:not(.feedback)) .field.has-figure.figure-first:has(> .a-seats) .figure { top: calc(3% + env(safe-area-inset-top)); }
+  /* 横に広い表は、札の右に入らないので、答えるあいだだけ「第N問」の札も引っこめ、時計の下から横いっぱいに出す（src/battleLayout.ts。61回目のプレイテスト） */
+  .game:has(.answers:not(.feedback)) .field.has-figure.figure-wide:has(> .a-seats) .figure { left: 50%; right: auto; width: max-content; max-width: 97%; transform: translateX(-50%); }
+  .game:has(.answers:not(.feedback)) .field.has-figure.figure-wide:has(> .a-seats) #examSheet { visibility: hidden; }
 }
 /* 闘技場の「第N問 / 8」の札は図と重ならない所にあるので、図を先に出すときも出したままにする */
 .field.has-figure.figure-first:has(> .a-seats) #examSheet { visibility: visible; }

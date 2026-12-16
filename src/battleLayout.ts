@@ -19,8 +19,9 @@ export function placeFigure() {
   arrangeFigure();
   if (inner && !figureEl.hidden) shrinkFigure(inner);
 }
-/** 図の字を小さくする下限（これより小さいと読めない。入りきらなければ図の中を流す） */
+/** 図の字を小さくする下限（元の大きさの8割、ただし 10.4px より小さくしない。これより小さいと読めない。入りきらなければ図の中を流す） */
 const FIGURE_MIN_SCALE = 0.8;
+const FIGURE_MIN_PX = 10.4;
 /**
  * 置き方を工夫しても図が切れるときは、字を少しずつ小さくして収める
  * （317×625 で手札の列が出ると戦場が低くなり、答えを決めるのに要る表の最後の行が切れて、図の中を流さないと見えなかった。57回目のプレイテスト）
@@ -30,19 +31,30 @@ function shrinkFigure(inner: HTMLElement) {
   if (inner.scrollHeight > inner.clientHeight + 1) inner.style.paddingBlock = '.2em';
   // 次に行の間を詰める（字を縮めるより読みやすい。縦持ちの「2つ選ぶ」で、コード7行のうち5行しか見えなかった。61回目のプレイテスト）
   if (inner.scrollHeight > inner.clientHeight + 1) inner.style.lineHeight = '1.25';
-  for (let s = 0.95; inner.scrollHeight > inner.clientHeight + 1 && s >= FIGURE_MIN_SCALE - 0.001; s -= 0.05) inner.style.fontSize = `${s.toFixed(2)}em`;
+  // 元の字の大きさ（CSS の .q-figure）から縮める。em で付けると親（図の枠）の字が基準になり、PC では縮めるつもりで大きくなっていた
+  // （15px の表が 15.9px になり、闘技場で最後の行が切れたまま。61回目のプレイテスト）
+  const base = parseFloat(getComputedStyle(inner).fontSize);
+  for (let s = 0.95; inner.scrollHeight > inner.clientHeight + 1 && s >= FIGURE_MIN_SCALE - 0.001 && base * s >= FIGURE_MIN_PX; s -= 0.05) inner.style.fontSize = `${(base * s).toFixed(1)}px`;
 }
 function arrangeFigure() {
   fitTags();
   Object.assign(figureEl.style, { left: '', top: '', maxWidth: '' });
-  field.classList.remove('figure-first');
+  field.classList.remove('figure-first', 'figure-wide');
   const inner = figureEl.firstElementChild;
   if (figureEl.hidden || !inner) return;
   // 闘技場の大会は、席の段の下（縦持ちは問題の札の右）に図の場所を arena.css で決めてある。
   // そこで切れるなら、答えるあいだは席の段を引っこめて、戦場の上から出す（arena.css の .figure-first。解説では席に戻す）。
   // 縦持ちの「2つ選ぶ」で戦場が低くなり、コード7行のうち2〜3行しか見えなかった（60回目のプレイテスト）
   if (field.querySelector(':scope > .a-seats')) {
-    if (inner.scrollHeight > inner.clientHeight) field.classList.add('figure-first');
+    // 横に広い表が札の右に入らないときは、答えるあいだだけ札も引っこめ、時計の下から横いっぱいに出す（arena.css の .figure-wide）。
+    // 縦持ちで4列の表が札の右の枠からはみ出し、右の列が画面の外で切れ、左は「第N問」の札に重なった（61回目のプレイテスト）
+    const wide = inner.getBoundingClientRect().width > figureEl.getBoundingClientRect().width + 1;
+    if (wide && portrait() && !answersEl.classList.contains('feedback') && !timerBox.hidden) {
+      field.classList.add('figure-first', 'figure-wide');
+      // 闘技場の縦持ちでは、時計の下に音のボタンがある
+      const above = [timerBox, document.getElementById('soundCorner')].filter(el => el && el.getClientRects().length > 0).map(el => el!.getBoundingClientRect().bottom);
+      figureEl.style.top = `${Math.max(...above) - field.getBoundingClientRect().top + FIGURE_GAP}px`;
+    } else if (inner.scrollHeight > inner.clientHeight) field.classList.add('figure-first');
     return;
   }
   const f = field.getBoundingClientRect();

@@ -20,7 +20,7 @@ import { save, persist, toasts, screen, cardPops } from './app';
 import { render, inertBehind } from './screen';
 import { mark, soundBtn, nameplate, rankBadge, coin, clerkSay, clerkStand, clerk, dimBg, backBtn } from './parts';
 import { openReview } from './reviewView';
-import { worldMap } from './mapView';
+import { worldMap, guildMapPin } from './mapView';
 import { examConfirm } from './examView';
 import { showTrueEnding } from './endingView';
 import { shop, itemsView } from './shopView';
@@ -154,7 +154,7 @@ export function guild(said?: string | ClerkLine, calm = false) {
     ${/* 遊び方の本は何度も見返すものではないので、メニューには並べず、受付の会話の窓の右上の隅に小さく置く */ ''}
     ${clerk(text, howtoOpen(save).length ? `<button class="m-howto-open" data-act="howto"><img src="${asset(MENU_ICONS.howto)}" alt="">遊び方</button>` : '', mood)}`, {
     exam: examConfirm,
-    map: () => worldMap(),
+    map: () => worldMap(guildMapPin()),
     roster: () => roster(),
     book: () => {
       playSe('book');
