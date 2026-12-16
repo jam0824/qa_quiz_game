@@ -210,11 +210,12 @@ const EASY = [
   'rt-basic-bossb', 'rt-basic-bossc', 'rt-design-bossb', 'rt-domain-bossb', 'rt-domain-bossc',
   'rt-final-bossa', 'rt-mgmt-bossa', 'rt-mgmt-bossb', 'rt-mgmt-bossc', 'rt-tech-bossb', 'rt-tech-bossc',
   'rt-terms-bossa', 'rt-terms-bossb', 'rt-terms-bossc',
+  'atlas-5',
 ];
 
 const NORMAL = [
   'tae-6', 'etm-94', 'etm-77', 'etm-89', 'etm-61', 'tm-62', 'ta-16', 'etm-m9', 'cai-m4', 'pt-m2', 'game-57',
-  'tae-m4', 'agile-4', 'at-12', 'at-21', 'at-24', 'at-26', 'at-34', 'atlas-5', 'att-22', 'att-23', 'att-31',
+  'tae-m4', 'agile-4', 'at-12', 'at-21', 'at-24', 'at-26', 'at-34', 'att-22', 'att-23', 'att-31',
   'att-44', 'att-60', 'att-m1', 'aut-12', 'aut-35', 'aut-38', 'aut-40', 'aut-45', 'aut-50', 'aut-51', 'aut-52',
   'aut-55', 'aut-60', 'aut-71', 'cai-3', 'cai-4', 'cai-6', 'cai-9', 'cai-10', 'cai-20', 'cai-29', 'cai-31',
   'cai-33', 'cai-34', 'cai-35', 'cai-40', 'cai-45', 'cai-60', 'cai-61', 'cai-69', 'cai-70', 'cai-94',
@@ -349,19 +350,21 @@ const ARENA_NORMAL = [
   'arena-om-321',
   'arena-mp-119',
   'arena-ex-18',
+  'arena-om-412',
+  'arena-om-125',
+  'arena-ex-6',
 ];
 const ARENA_HARD = [
-  'arena-ex-6', 'arena-ex-112', 'arena-gd-12', 'arena-gl-16',
+  'arena-ex-112', 'arena-gd-12', 'arena-gl-16',
   'arena-gm-2', 'arena-gm-14', 'arena-gm-23', 'arena-gr-9', 'arena-gr-10', 'arena-gr-21', 'arena-gu-11',
   'arena-gu-19', 'arena-mp-3', 'arena-mp-5', 'arena-mp-8', 'arena-mp-109', 'arena-mp-110',
   'arena-mp-113', 'arena-mp-118', 'arena-om-6', 'arena-om-9', 'arena-om-11',
   'arena-om-16', 'arena-om-21', 'arena-om-116', 'arena-om-120',
   'arena-om-213',
   'arena-om-325', 'arena-om-402',
-  'arena-om-412', 'arena-tr-24', 'arena-tr-202',
+  'arena-tr-24', 'arena-tr-202',
   'arena-ex-211', 'arena-mp-17', 'arena-gd-17', 'arena-om-13', 'arena-om-421', 'arena-ex-3', 'arena-mp-6',
-  'arena-gr-13', 'arena-om-309', 'arena-ex-105', 'arena-gm-16', 'arena-mp-112', 'arena-gm-19', 'arena-om-125',
-  'arena-mp-106', 'arena-gr-25', 'arena-om-312', 'arena-om-417', 'arena-gr-12', 'arena-ex-208',
+  'arena-gr-13', 'arena-om-309', 'arena-ex-105', 'arena-gm-16', 'arena-mp-112', 'arena-gm-19',   'arena-mp-106', 'arena-gr-25', 'arena-om-312', 'arena-om-417', 'arena-gr-12', 'arena-ex-208',
   'arena-gl-6', 'arena-om-320',
   // 2026-12-13（B8）：書き直して測り直したら、常識では外し、詳しい人が筋道で解いた
   'arena-om-119',

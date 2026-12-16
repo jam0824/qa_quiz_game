@@ -65,10 +65,10 @@ export const GLOSSARY_DATA: GlossaryQuestion[] = [
     source: `${GL} バイブテスト`, sourceUrl: `${GL_URL}-143`,
   },
   {
-    id: 'arena-gd-12', genre: 'terms', shelf: 'ai', type: 'choice', terms: ['機能適応性'],
+    id: 'arena-gd-12', genre: 'terms', shelf: 'ai', type: 'choice', terms: ['機能適応性'], apart: ['term-ai-13'],
     text: 'データや過去のアクションから情報を得て、AIベースのシステムが将来の予測に生かせる度合いは？',
-    choices: ['柔軟性', '機能適応性', '自律性', '適応性'], answer: 1,
-    explain: '機能適応性は、データや過去のアクションから得た情報を、将来の予測に使える度合い。適応性は、新しい状況や異なる環境に合わせてシステムを変えられる度合いで、情報を得て予測に生かすことは指さない。',
+    choices: ['柔軟性', '機能適応性', '自律性', '堅牢性'], answer: 1,
+    explain: '機能適応性は、データや過去のアクションから得た情報を、将来の予測に使える度合い。柔軟性は当初の仕様に無かった状況でも動作できること、適応性はハードや運用環境の変化に合わせ容易に変更できることで、学んで予測に生かすことは指さない。',
     source: `${GL} 機能適応性`, sourceUrl: `${GL_URL}-135`,
   },
   // ===== tech =====
