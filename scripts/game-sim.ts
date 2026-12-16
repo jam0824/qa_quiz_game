@@ -1,16 +1,20 @@
 // ゲーム全体の試算を表で出す。使い方: node scripts/run-ts.mjs scripts/game-sim.ts [回数] [遊び手の名前,…] [答える数の上限] [昇格に要るボスの数を変える]
 // 例: node scripts/run-ts.mjs scripts/game-sim.ts 40 7割,9割 8000
 // 例: node scripts/run-ts.mjs scripts/game-sim.ts 30 7割 8000 D:4,C:5,B:6 （2026-12-15 より前の決まり：上級を D→C で2体まとめて求める）
+// 例: node scripts/run-ts.mjs scripts/game-sim.ts 30 7割 8000 - firstaid:28,snapshot:16 （束の出やすさを変えて試す。- は昇格の条件を変えない）
 import { SIM_PLAYERS, summarizeGame } from '../src/gameSim';
 import { seededRng } from '../src/shared/rng';
 import { EXAM_BOSSES, type Rank } from '../src/progress';
 import { REGIONS } from '../src/content';
+import { ITEMS, ITEM_IDS, type ItemId } from '../src/items';
+// 束の出やすさを変えて試す（例：firstaid:28,snapshot:16）
+const weights: Partial<Record<ItemId, number>> = Object.fromEntries((process.argv[7] ?? '').split(',').filter(Boolean).map(kv => { const [k, v] = kv.split(':'); return [k, Number(v)]; }));
 
 const runs = Number(process.argv[3] ?? 30);
 const names = (process.argv[4] ?? '7割').split(',');
 const max = Number(process.argv[5] ?? 8000);
 // 試しに昇格の条件を変える（ゲームの決まりの表をこの実行の中だけ書きかえる）
-for (const kv of (process.argv[6] ?? '').split(',').filter(Boolean)) {
+for (const kv of (process.argv[6] ?? '').split(',').filter(x => x && x !== '-')) {
   const [k, v] = kv.split(':');
   EXAM_BOSSES[k as Rank] = Number(v);
 }
@@ -27,10 +31,13 @@ for (const name of names) {
   const p = SIM_PLAYERS.find(x => x.name === name);
   if (!p) throw new Error(`遊び手が無い：${name}`);
   const t = Date.now();
-  const s = summarizeGame(p, runs, max, make);
+  const s = summarizeGame(p, runs, max, make, 1, weights);
   console.log(`\n■ ${name}（${runs}回、上限 ${max}問。正答率 ${Math.round(s.accuracy * 100)}%、${((Date.now() - t) / 1000).toFixed(0)}秒）`);
   console.log(`昇格に要る本筋のボス：${(['E', 'D', 'C', 'B', 'A'] as const).map(k => `${k}→${k === 'A' ? 'S' : String.fromCharCode(k.charCodeAt(0) - 1)} ${EXAM_BOSSES[k]}`).join('・')}`);
   console.log('数は「中央値（10%〜90%）」。届いた割合が100%でなければ後ろに出す');
+  console.log(`束の出やすさ：${ITEM_IDS.map(id => `${ITEMS[id].name} ${weights[id] ?? ITEMS[id].weight}`).join('・')}`);
+  const midTool = (k: 'firstaid' | 'snapshot') => [...s.runs.map(r => r.tools[k])].sort((a, b) => a - b)[Math.floor(s.runs.length / 2)];
+  console.log(`使った数（中央値）：応急手当 ${midTool('firstaid')}・スナップショット ${midTool('snapshot')}`);
   console.log('ランク | 上がったときに答えていた数 | カードの枚数');
   for (const k of ['E', 'D', 'C', 'B', 'A', 'S'] as const) console.log(`${k} | ${fmt(s.rankAt[k])} | ${fmt(s.cardsAtRank[k])}`);
   // そのランクにいた問題数（回ごとに、次のランクに上がった数との差をとった中央値）
@@ -41,7 +48,7 @@ for (const name of names) {
   });
   console.log(`そのランクにいた問題数：${stay.join('・')}`);
   // 地域ごとの、ボスを初めて倒すまで（中央値。勝率は全部の回を合わせた、ボスに挑んだうち勝った割合）
-  console.log('地域（ボスを初めて倒すまで） | 出発 | クエストで負け（1〜4体目） | ボスの前で帰った | ボスに挑んだ | ボスの勝率 | この地域で答えた数 | 倒したときの全体の数');
+  console.log('地域（ボスを初めて倒すまで） | 出発 | 続きから | クエストで負け（1〜4体目） | ボスの前で帰った | ボスに挑んだ | ボスの勝率 | この地域で答えた数 | 倒したときの全体の数');
   const midOf = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : '-');
   for (const g of ['basic', 'agile', 'mgmt', 'design', 'tech', 'auto', 'ai', 'domain', 'terms', 'final'] as const) {
     const logs = s.runs.map(r => r.regions[g]).filter((x): x is NonNullable<typeof x> => !!x && x.runs > 0);
@@ -50,7 +57,7 @@ for (const name of names) {
     const lost = [0, 1, 2, 3].map(i => midOf(logs.map(l => l.questLost[i]))).join('/');
     const tries = logs.reduce((n, l) => n + l.bossTries, 0);
     const wins = logs.filter(l => l.wonAt !== null).length;
-    console.log(`${label} | ${midOf(logs.map(l => l.runs))} | ${lost} | ${midOf(logs.map(l => l.wentHome))} | ${midOf(logs.map(l => l.bossTries))} | ${tries ? Math.round((wins / tries) * 100) : '-'}% | ${midOf(logs.map(l => l.questions))} | ${midOf(logs.filter(l => l.wonAt !== null).map(l => l.wonAt!))}`);
+    console.log(`${label} | ${midOf(logs.map(l => l.runs))} | ${midOf(logs.map(l => l.resumed))} | ${lost} | ${midOf(logs.map(l => l.wentHome))} | ${midOf(logs.map(l => l.bossTries))} | ${tries ? Math.round((wins / tries) * 100) : '-'}% | ${midOf(logs.map(l => l.questions))} | ${midOf(logs.filter(l => l.wonAt !== null).map(l => l.wonAt!))}`);
   }
   console.log(`最後のルートコーズ | ${fmt(s.finalAt)}`);
   console.log(`正解のカード39枚 | ${fmt(s.allAnswerAt)}`);

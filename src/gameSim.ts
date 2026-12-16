@@ -13,11 +13,11 @@ import { examLevelOk, finalOrder, freshOrder, mastery, pickQuestions, questPool,
 import { openToPlayer, runQuestions } from './forms';
 import {
   EXAM_MIX, MAIN_REGIONS, applyBattle, applyExam, applyFinal, bankRun, canTakeExam, countAnswers, defeatEnemy, examGenres, examNeeds, examOf, finalUnlocked,
-  newSave, nextRank, recordAnswers, runStages, startRun, tallyBattle, type Rank, type Run, type Save,
+  clearResume, healRun, newSave, nextRank, recordAnswers, resumeRun, runStages, snapshotRun, startRun, tallyBattle, type Rank, type Run, type Save,
 } from './progress';
 import { CARDS, CARD_TOTAL, earnCards, ownedCards, vowCard, type Card } from './cards';
 import { buyClue, buyCrowCard, cluePrice, postOwnClue, settleClues } from './clues';
-import { buyPack, buySlot, fallWithInsurance, sellItems, useItem } from './items';
+import { FIRST_AID_HP, ITEMS, buyPack, buySlot, fallWithInsurance, sellItems, useItem, type ItemId } from './items';
 import { buyInvite, buyMap, dungeonOpen, openShelves, regionOpen, shelfQuestions, specialQuestions, specialsOpen, winSpecial } from './unlock';
 import { defeatBounty, ownWanted, payBounties, refillGuildWanted } from './wanted';
 import { deferNear, pendingNear, withRetort } from './retorts';
@@ -82,6 +82,8 @@ export type SimResult = {
   dungeonQuestions: number;
   /** 地域ごとの、ボスを初めて倒すまでの道のり（最後のルートコーズは final） */
   regions: Partial<Record<GenreId | 'final', RegionLog>>;
+  /** 回復の道具を使った数（応急手当・スナップショット） */
+  tools: { firstaid: number; snapshot: number };
 };
 
 /** ボスを初めて倒すまでの、その地域での記録（倒したあとは数えない） */
@@ -92,6 +94,8 @@ export type RegionLog = {
   questLost: number[];
   /** HPが減って、ボスの前で持ち帰った回数 */
   wentHome: number;
+  /** スナップショットで、続きの敵から出発した回数 */
+  resumed: number;
   /** ボスに挑んだ回数（勝った1回を含む） */
   bossTries: number;
   /** この地域で答えた数 */
@@ -113,7 +117,28 @@ const fountain = CARDS.find(c => c.name === '満ちる知恵の泉')!;
 /** 地下迷宮の潜りに渡す遊び手（同じ腕前・作戦。賭けには乗らない） */
 const delvePlayer = (p: SimPlayer): DelvePlayer => ({ name: p.name, accuracy: p.accuracy, critical: p.critical, tactic: p.tactic, bold: false });
 
-export function simulateGame(p: SimPlayer, rng: () => number, o: { maxQuestions: number }): SimResult {
+/** 応急手当を使う HP（敵と敵のあいだで、これ以下なら使う。63回目のプレイテストのテスターは HP 28〜38 で使った） */
+export const FIRST_AID_AT = 50;
+/**
+ * スナップショットを持っていれば、HP がこれだけ多くても帰る（帰っても進みを失わないので、早めに帰って満タンで出直す。
+ * 63回目のプレイテストのテスターは HP 26〜54 で残して帰った）
+ */
+export const SNAP_HOME_EXTRA = 20;
+
+/**
+ * 1回の試算。weights を渡すと、そのあいだだけ束の出やすさ（ITEMS の weight）を書きかえて試す（終われば元に戻す）
+ */
+export function simulateGame(p: SimPlayer, rng: () => number, o: { maxQuestions: number; weights?: Partial<Record<ItemId, number>> }): SimResult {
+  const saved = Object.fromEntries((Object.keys(ITEMS) as ItemId[]).map(id => [id, ITEMS[id].weight]));
+  for (const [id, w] of Object.entries(o.weights ?? {})) ITEMS[id as ItemId].weight = w!;
+  try {
+    return playGame(p, rng, o.maxQuestions);
+  } finally {
+    for (const [id, w] of Object.entries(saved)) ITEMS[id as ItemId].weight = w;
+  }
+}
+
+function playGame(p: SimPlayer, rng: () => number, maxQuestions: number): SimResult {
   let s: Save = newSave('試算');
   let answered = 0;
   let correct = 0;
@@ -122,7 +147,7 @@ export function simulateGame(p: SimPlayer, rng: () => number, o: { maxQuestions:
   const today = () => startDay + Math.floor(answered / p.perDay);
   const res: SimResult = {
     player: p.name, answered: 0, correct: 0, rankAt: {}, cardsAtRank: {}, finalAt: null, allAnswerAt: null, halfMoonAt: null, fountainAt: null, completeAt: null,
-    cards: 0, missing: [], lastCards: [], timeline: [], dungeonQuestions: 0, regions: {},
+    cards: 0, missing: [], lastCards: [], timeline: [], dungeonQuestions: 0, regions: {}, tools: { firstaid: 0, snapshot: 0 },
   };
   const owned = () => ownedCards(s);
   /** 地域ごとの、倒れた・力尽きた回数（昇格に要るボスの地域が複数あれば、負けの少ない地域から回る） */
@@ -191,10 +216,10 @@ export function simulateGame(p: SimPlayer, rng: () => number, o: { maxQuestions:
   const applied = (b: Battle, genre: GenreId) =>
     applyBattle(s, { genre, won: b.won, points: b.points, answered: b.state.answeredCount, correct: b.state.correctCount });
 
-  /** 戦いの前に、道具のカードを1枚使う（効き目は数えず、使った数だけ数える） */
+  /** 戦いの前に、戦闘の道具のカードを1枚使う（効き目は数えず、使った数だけ数える） */
   const useOne = () => {
-    // 保険は倒れたときにひとりでに使われるので、ここでは使わない
-    const id = s.items.find(i => i !== 'insurance');
+    // 保険は倒れたときにひとりでに使われる。応急手当とスナップショットは効き目を数えて、敵と敵のあいだで使う
+    const id = s.items.find(i => i !== 'insurance' && i !== 'firstaid' && i !== 'snapshot');
     if (id && rng() < 0.5) s = useItem(s, id);
   };
 
@@ -202,12 +227,16 @@ export function simulateGame(p: SimPlayer, rng: () => number, o: { maxQuestions:
   /** ボスをまだ倒していない地域の記録（倒したあとは数えないので、undefined を返す） */
   const logOf = (g: GenreId | 'final'): RegionLog | undefined => {
     if (g === 'final' ? s.finalDefeated : s.bosses.includes(g)) return undefined;
-    return (res.regions[g] ??= { runs: 0, questLost: [0, 0, 0, 0], wentHome: 0, bossTries: 0, questions: 0, wonAt: null });
+    return (res.regions[g] ??= { runs: 0, questLost: [0, 0, 0, 0], wentHome: 0, resumed: 0, bossTries: 0, questions: 0, wonAt: null });
   };
   const regionRun = (r: Region, vows: VowId[] = [], shelves?: ShelfId[], first = false) => {
-    let run: Run = startRun(r.genre, 0, vows, shelves);
+    // スナップショットを残していれば、その続きの敵から出発する（誓約・棚の連戦と最初の依頼は最初から）
+    const resume = !first && !vows.length && !shelves && s.resume[r.genre] !== undefined;
+    let run: Run = resume ? resumeRun(s, r.genre) : startRun(r.genre, 0, vows, shelves);
+    if (resume) s = clearResume(s, r.genre);
     const log = first ? undefined : logOf(r.genre);
     if (log) log.runs++;
+    if (log && resume) log.resumed++;
     const stageQs = () => (r.genre === 'terms' ? shelfQuestions(s, run.shelves) : questionsFor(r.genre));
     for (;;) {
       useOne();
@@ -239,9 +268,21 @@ export function simulateGame(p: SimPlayer, rng: () => number, o: { maxQuestions:
         if (boss && log) log.wonAt = answered;
         return settle();
       }
+      // 敵と敵のあいだ：HP が減っていれば応急手当を使う
+      while (run.hp <= FIRST_AID_AT && s.items.includes('firstaid')) {
+        s = useItem(s, 'firstaid');
+        run = healRun(run, FIRST_AID_HP);
+        res.tools.firstaid++;
+      }
       const bossNext = run.stage >= r.quests.length;
-      if (run.hp <= p.homeHp || (bossNext && run.hp < p.bossHomeHp)) {
+      const snap = s.items.includes('snapshot') && !first && !vows.length && !shelves ? SNAP_HOME_EXTRA : 0;
+      if (run.hp <= p.homeHp + snap || (bossNext && run.hp < p.bossHomeHp + snap)) {
         if (log) log.wentHome++;
+        if (snap) {
+          // スナップショットを残して帰る：次の出発はこの続きの敵から
+          s = snapshotRun(useItem(s, 'snapshot'), run);
+          res.tools.snapshot++;
+        }
         s = bankRun(s, run);
         return settle();
       }
@@ -378,7 +419,7 @@ export function simulateGame(p: SimPlayer, rng: () => number, o: { maxQuestions:
   // 最初の依頼（草原の1体目だけ）
   regionRun(regionOf('basic'), [], undefined, true);
   guildVisit();
-  while (answered < o.maxQuestions && owned().length < CARD_TOTAL) {
+  while (answered < maxQuestions && owned().length < CARD_TOTAL) {
     nextTrip();
     guildVisit();
   }
@@ -394,8 +435,8 @@ export function simulateGame(p: SimPlayer, rng: () => number, o: { maxQuestions:
 }
 
 /** 何回も回して、中央値と幅（10%・90%）をまとめる */
-export function summarizeGame(p: SimPlayer, runs: number, maxQuestions: number, make: (seed: number) => () => number, seed = 1) {
-  const all = Array.from({ length: runs }, (_, i) => simulateGame(p, make(seed + i), { maxQuestions }));
+export function summarizeGame(p: SimPlayer, runs: number, maxQuestions: number, make: (seed: number) => () => number, seed = 1, weights?: Partial<Record<ItemId, number>>) {
+  const all = Array.from({ length: runs }, (_, i) => simulateGame(p, make(seed + i), { maxQuestions, weights }));
   const q = (xs: (number | null | undefined)[]) => {
     const v = xs.filter((x): x is number => typeof x === 'number').sort((a, b) => a - b);
     if (!v.length) return null;

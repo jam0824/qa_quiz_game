@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { simulateGame, SIM_PLAYERS, type SimPlayer } from './gameSim';
 import { seededRng } from './shared/rng';
 import { CARD_TOTAL } from './cards';
+import { ITEMS } from './items';
 
 const player = (name: string): SimPlayer => SIM_PLAYERS.find(p => p.name === name)!;
 
@@ -33,6 +34,30 @@ describe('ゲーム全体の試算（まっさらから真のエンディング�
     const lo = simulateGame(player('7割'), seededRng(4), { maxQuestions: 1500 });
     expect(lo.rankAt.D ?? Infinity).toBeGreaterThan(hi.rankAt.D!);
   }, 120_000);
+
+  describe('回復の道具（応急手当・スナップショット）', () => {
+    const regions = (r: ReturnType<typeof simulateGame>) => Object.values(r.regions);
+
+    it('応急手当は、連戦の敵と敵のあいだで使い、使った数を数える', () => {
+      const r = simulateGame(player('7割'), seededRng(6), { maxQuestions: 1500 });
+      expect(r.tools.firstaid).toBeGreaterThan(0);
+    }, 120_000);
+
+    it('スナップショットを残して帰ると、次の出発はその続きの敵から始まる', () => {
+      const r = simulateGame(player('7割'), seededRng(6), { maxQuestions: 1500 });
+      const resumed = regions(r).reduce((n, l) => n + l!.resumed, 0);
+      expect(r.tools.snapshot).toBeGreaterThan(0);
+      expect(resumed).toBeGreaterThan(0);
+      expect(resumed).toBeLessThanOrEqual(r.tools.snapshot);
+    }, 120_000);
+
+    it('束の重みを変えて試せる（応急手当を出やすくすると、使う数が増える）。試算のあとは元の重みに戻す', () => {
+      const base = simulateGame(player('7割'), seededRng(7), { maxQuestions: 1000 });
+      const more = simulateGame(player('7割'), seededRng(7), { maxQuestions: 1000, weights: { firstaid: 200 } });
+      expect(more.tools.firstaid).toBeGreaterThan(base.tools.firstaid);
+      expect(ITEMS.firstaid.weight).toBe(16);
+    }, 120_000);
+  });
 
   it('7割の遊び手の正答率は、だいたい7割になる', () => {
     const r = simulateGame(player('7割'), seededRng(5), { maxQuestions: 1000 });
