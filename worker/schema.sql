@@ -67,5 +67,8 @@ CREATE TABLE IF NOT EXISTS playlog (
   -- 記録の行の JSON の配列
   body       TEXT NOT NULL,
   n          INTEGER NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  -- この端末から受け取った行の通し番号のいちばん大きいもの（送り直された行を捨てるため。前の版の行は NULL）
+  last_seq   INTEGER
 );
+CREATE INDEX IF NOT EXISTS playlog_device_seq ON playlog (device, last_seq);

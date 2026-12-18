@@ -326,6 +326,34 @@ describe('テストプレイの記録（/playlog）', () => {
     await env.DB.prepare("INSERT INTO playlog (id, device, build, ua, body, n, created_at) VALUES (?1, 'd', 'b', '', '[]', 0, 0)").bind(PLAYLOG_ROWS_MAX).run();
     expect((await post()).json).toEqual({ ok: false, reason: 'full' });
   });
+
+  // ページを閉じるときの送り（keepalive）は、置き場が受け取っても端末が返事を受けられず、次に開いたときに同じ行を送り直す
+  const seqd = (...seqs: number[]) => seqs.map(seq => ({ t: 'memo', at: seq, text: `m${seq}`, seq }));
+  const rowsOf = async () => (await read()).json.rows.map((r: { device: string; entries: { seq?: number }[] }) => r.entries.map(e => e.seq));
+  it('送り直された行（その端末から受け取り済みの通し番号）は捨て、新しい行だけ残す', async () => {
+    await post({ entries: seqd(1, 2) });
+    expect((await post({ entries: seqd(1, 2, 3) })).json).toEqual({ ok: true });
+    expect(await rowsOf()).toEqual([[1, 2], [3]]);
+  });
+  it('全部受け取り済みなら何も残さずに ok を返す（端末は送る箱から消せる）', async () => {
+    await post({ entries: seqd(1, 2) });
+    expect((await post({ entries: seqd(1, 2) })).json).toEqual({ ok: true });
+    expect(await rowsOf()).toEqual([[1, 2]]);
+  });
+  it('通し番号は端末ごとに見る', async () => {
+    await post({ entries: seqd(1, 2) });
+    await post({ device: '1f8fad5b-d9cb-469f-a165-70867728950e', entries: seqd(1) });
+    expect(await rowsOf()).toEqual([[1, 2], [1]]);
+  });
+  it('通し番号の無い行（前の版のゲーム）は、これまでどおり全部残す', async () => {
+    await post({ entries: seqd(1, 2) });
+    await post();
+    await post();
+    expect((await read()).json.rows).toHaveLength(3);
+  });
+  it('通し番号が正の整数でなければはじく', async () => {
+    for (const seq of [0, -1, 1.5, '1']) expect((await post({ entries: [{ t: 'memo', at: 1, seq }] })).status).toBe(400);
+  });
 });
 
 describe('CORS と止めるとき', () => {

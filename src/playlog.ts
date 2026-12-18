@@ -15,6 +15,11 @@ const DROPPED_KEY = 'qa-isekai-quest/playlog-dropped';
 export const OUTBOX_KEY = 'qa-isekai-quest/playlog-outbox';
 /** 端末の印（置き場で、どの端末の記録か分ける） */
 export const DEVICE_KEY = 'qa-isekai-quest/playlog-device';
+/**
+ * 最後に付けた行の通し番号。ページを閉じるときの送り（keepalive）は、置き場が受け取っても返事を受けられず、次に開いたときに
+ * 同じ行を送り直す。置き場は端末ごとに受け取り済みの番号を覚えていて、送り直された行を捨てる（Worker の postPlaylog）
+ */
+export const SEQ_KEY = 'qa-isekai-quest/playlog-seq';
 /** 送る箱の大きさの上限（文字数）。つながらないまま溜まったら、古い行から消す */
 const OUTBOX_MAX_CHARS = 400_000;
 /**
@@ -32,12 +37,12 @@ type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export type BattleCtx = { kind: BattleKind; enemy: string };
 
 /**
- * 1行ぶんの記録。at はミリ秒の時刻。
+ * 1行ぶんの記録。at はミリ秒の時刻。seq は端末の中の通し番号（書き足すときに付ける。前の版の行には無い）。
  * answer：q 問題の ID・ok 正解か・to 時間切れか・sec かかった秒・lim 本当の制限時間・pace ふつうの時間・tac 作戦・
  *   hp と ehp 答えたあとの自分と敵の HP・dmg 受けたダメージ・streak 連続正解・vows 誓約・res 選んだ答え（時間切れは無い）
  * battle：n 答えた数・ok 正解数
  */
-export type LogEntry = { at: number } & (
+export type LogEntry = { at: number; seq?: number } & (
   | { t: 'open'; build: string; view: string }
   | ({ t: 'answer'; q: string; ok: boolean; to: boolean; sec: number; lim: number; pace: number; tac: string; hp: number; dmg: number; ehp: number; streak: number; vows?: string[]; res?: Response } & BattleCtx)
   | ({ t: 'battle'; won: boolean; hp: number; n: number; ok: number } & BattleCtx)
@@ -64,11 +69,13 @@ export function setLogOn(store: Store, on: boolean) {
 
 export const droppedCount = (store: Store): number => Number(store.getItem(DROPPED_KEY)) || 0;
 
-/** 1行書き足す。オフ・古いページ（src/stale.ts）・置き場がいっぱいのときは書かずに false。上限を超えたら古い行から消す */
+/** 1行書き足す（通し番号を付ける）。オフ・古いページ（src/stale.ts）・置き場がいっぱいのときは書かずに false。上限を超えたら古い行から消す */
 export function appendLog(store: Store, entry: LogEntry, max = LOG_MAX_CHARS): boolean {
   if (!logOn(store) || writesFrozen()) return false;
   try {
-    const line = JSON.stringify(entry) + '\n';
+    const seq = (Number(store.getItem(SEQ_KEY)) || 0) + 1;
+    store.setItem(SEQ_KEY, String(seq));
+    const line = JSON.stringify({ ...entry, seq }) + '\n';
     const box = capped((store.getItem(OUTBOX_KEY) ?? '') + line, OUTBOX_MAX_CHARS);
     store.setItem(OUTBOX_KEY, box.text);
     const log = capped((store.getItem(LOG_KEY) ?? '') + line, max);

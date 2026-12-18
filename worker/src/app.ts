@@ -289,6 +289,8 @@ export const PLAYLOG_BATCH_MAX = 200;
 export const PLAYLOG_ROWS_MAX = 50_000;
 /** 読む口が一度に返す束の数 */
 const PLAYLOG_PAGE = 500;
+/** 同じ端末の送りが重なって入れられなかったときに読み直す回数 */
+const PLAYLOG_TRIES = 3;
 const DEVICE = /^[0-9a-f-]{36}$/;
 const UA_MAX = 200;
 
@@ -298,16 +300,35 @@ async function postPlaylog(req: Request, env: Env, now: number, reply: Reply): P
   const body = await readBody(req);
   if (body === null) return reply(413, { ok: false, reason: 'too-large' });
   const { device, build, ua, entries } = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
-  const okEntry = (e: unknown) => !!e && typeof e === 'object' && typeof (e as { t?: unknown }).t === 'string' && Number.isFinite((e as { at?: unknown }).at);
+  const okEntry = (e: unknown) => {
+    if (!e || typeof e !== 'object') return false;
+    const { t, at, seq } = e as { t?: unknown; at?: unknown; seq?: unknown };
+    return typeof t === 'string' && Number.isFinite(at) && (seq === undefined || (Number.isSafeInteger(seq) && (seq as number) > 0));
+  };
   if (typeof device !== 'string' || !DEVICE.test(device) || typeof build !== 'string' || !BUILD.test(build) || typeof ua !== 'string'
     || !Array.isArray(entries) || !entries.length || entries.length > PLAYLOG_BATCH_MAX || !entries.every(okEntry)) {
     return reply(400, { ok: false, reason: 'shape' });
   }
   const last = await env.DB.prepare('SELECT MAX(id) AS id FROM playlog').first<{ id: number | null }>();
   if ((last?.id ?? 0) >= PLAYLOG_ROWS_MAX) return reply(503, { ok: false, reason: 'full' });
-  await env.DB.prepare('INSERT INTO playlog (device, build, ua, body, n, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)')
-    .bind(device, build, ua.slice(0, UA_MAX), JSON.stringify(entries), entries.length, now).run();
-  return reply(200, { ok: true });
+  const seqOf = (e: unknown) => (e as { seq?: number }).seq;
+  if (!entries.some(e => seqOf(e) !== undefined)) {
+    await env.DB.prepare('INSERT INTO playlog (device, build, ua, body, n, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)')
+      .bind(device, build, ua.slice(0, UA_MAX), JSON.stringify(entries), entries.length, now).run();
+    return reply(200, { ok: true });
+  }
+  // 端末が返事を受けられずに送り直した行（受け取り済みの通し番号）を捨てる。読んだあとにほかの送りが入っていたら入れず、読み直す
+  for (let i = 0; i < PLAYLOG_TRIES; i++) {
+    const had = (await env.DB.prepare('SELECT COALESCE(MAX(last_seq), 0) AS s FROM playlog WHERE device = ?1').bind(device).first<{ s: number }>())!.s;
+    const fresh = entries.filter(e => (seqOf(e) ?? Infinity) > had);
+    if (!fresh.length) return reply(200, { ok: true });
+    const lastSeq = Math.max(had, ...fresh.map(e => seqOf(e) ?? 0));
+    const r = await env.DB.prepare(`INSERT INTO playlog (device, build, ua, body, n, created_at, last_seq)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE (SELECT COALESCE(MAX(last_seq), 0) FROM playlog WHERE device = ?1) = ?8`)
+      .bind(device, build, ua.slice(0, UA_MAX), JSON.stringify(fresh), fresh.length, now, lastSeq, had).run();
+    if (r.meta.changes) return reply(200, { ok: true });
+  }
+  return reply(503, { ok: false, reason: 'busy' });
 }
 
 /** 束を古い順に返す（合言葉は報告の読む口と同じ）。?after=ID でその後から。中身の JSON は D1 の中で組む（Worker の CPU を使わない） */

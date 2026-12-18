@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-  LOG_KEY, LOG_ON_KEY, OUTBOX_KEY, DEVICE_KEY, logOn, setLogOn, appendLog, readLog, clearLog, droppedCount, exportLog,
+  LOG_KEY, LOG_ON_KEY, OUTBOX_KEY, DEVICE_KEY, SEQ_KEY, logOn, setLogOn, appendLog, readLog, clearLog, droppedCount, exportLog,
   answerEntry, battleEntry, steps, summarize, takeBatch, dropSent, deviceId, pendingCount, logNow, type LogEntry,
 } from './playlog';
 import { answerQuestion, chooseTactic, createBattle, timeoutQuestion, DEFAULT_CONFIG } from './battle';
@@ -69,7 +69,7 @@ describe('記録を書き足す・読む', () => {
   it('上限を超えたら古いものから消し、消した数を覚える', () => {
     const s = memStore();
     setLogOn(s, true);
-    const one = JSON.stringify(memo(1)).length + 1;
+    const one = JSON.stringify({ ...memo(1), seq: 1 }).length + 1;
     for (let i = 1; i <= 5; i++) appendLog(s, memo(i), one * 3);
     expect(readLog(s).map(e => e.at)).toEqual([3, 4, 5]);
     expect(droppedCount(s)).toBe(2);
@@ -98,7 +98,7 @@ describe('記録を書き足す・読む', () => {
     setLogOn(s, true);
     appendLog(s, memo(1));
     const out = JSON.parse(exportLog(s, 'abc123', 99));
-    expect(out).toEqual({ build: 'abc123', exportedAt: 99, dropped: 0, entries: [memo(1)] });
+    expect(out).toEqual({ build: 'abc123', exportedAt: 99, dropped: 0, entries: [{ ...memo(1), seq: 1 }] });
   });
 });
 
@@ -148,6 +148,26 @@ describe('置き場へ送る箱（端末ごとにまとめて D1 へ送る）', 
 
   it('送る箱の置き場は遊びの状態として扱わない', () => {
     expect(isGameStateKey(OUTBOX_KEY)).toBe(false);
+    expect(isGameStateKey(SEQ_KEY)).toBe(false);
+  });
+
+  it('行ごとに通し番号を付け、送れたと分からずに送り直すときも同じ番号のまま（置き場が重なりを捨てられる）', () => {
+    const s = memStore();
+    setLogOn(s, true);
+    appendLog(s, memo(1));
+    appendLog(s, memo(2));
+    expect(takeBatch(s).entries.map(e => e.seq)).toEqual([1, 2]);
+    appendLog(s, memo(3));
+    expect(takeBatch(s).entries.map(e => e.seq)).toEqual([1, 2, 3]);
+  });
+
+  it('端末で記録を消しても、通し番号は1に戻らない', () => {
+    const s = memStore();
+    setLogOn(s, true);
+    appendLog(s, memo(1));
+    clearLog(s);
+    appendLog(s, memo(2));
+    expect(readLog(s).map(e => e.seq)).toEqual([2]);
   });
 });
 

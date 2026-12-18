@@ -310,7 +310,7 @@ describe('テストプレイの記録を置き場へ送る（統合テスト：�
     expect(calls[0].url).toBe('https://api.test/playlog');
     expect(calls[0].init?.method).toBe('POST');
     expect((calls[0].init?.headers as Record<string, string>)['Content-Type']).toBe('text/plain');
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ device: deviceId(net.store), build: 'abc1234', ua: 'Android Chrome', entries: [memo(1), memo(2)] });
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ device: deviceId(net.store), build: 'abc1234', ua: 'Android Chrome', entries: [{ ...memo(1), seq: 1 }, { ...memo(2), seq: 2 }] });
     expect(pendingCount(net.store)).toBe(0);
   });
   it('版が無いとき（手元で動かしたとき）は dev として送る', async () => {
