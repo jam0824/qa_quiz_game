@@ -755,7 +755,7 @@ function showIntent() {
 /** いまその道具を使えるか */
 function canUse(id: ItemId): boolean {
   if (!state) return false;
-  // 応急手当（最後のルートコーズだけ）は、作戦を選ぶあいだも問題が出ているあいだも使える。HPが満タンなら使わない
+  // 応急手当は、作戦を選ぶあいだも問題が出ているあいだも使える。HPが満タンなら使わない
   if (id === 'firstaid') return state.phase === 'question' && state.playerHp < state.config.playerMaxHp;
   // 背水だけは、作戦を選ぶあいだ（問題文の前）に使う。HPが3割以下のとき
   if (id === 'laststand') return !!tacticPick && canLastStand(state);

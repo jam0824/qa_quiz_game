@@ -7,7 +7,10 @@ export { SLOTS, SELL_PRICE };
 
 export type ItemId = 'cut' | 'debugger' | 'retry' | 'laststand' | 'firstaid' | 'insurance' | 'snapshot';
 
-/** 使う場面：battle 戦闘中に問題が出ているとき、between 連戦で敵を倒したあと、home 連戦の途中でギルドへ帰るとき、passive 持っているだけで効く */
+/**
+ * 使う場面：battle 戦闘中に問題が出ているとき、between 戦闘中と、連戦で敵を倒したあと（応急手当）、
+ * home 連戦の途中でギルドへ帰るとき、passive 持っているだけで効く
+ */
 export type ItemTiming = 'battle' | 'between' | 'home' | 'passive';
 
 export type Item = {
@@ -42,7 +45,7 @@ export const ITEMS: Record<ItemId, Item> = {
   },
   firstaid: {
     name: '応急手当', timing: 'between', weight: 24, image: 'items/firstaid.webp',
-    effect: 'HPが30回復する。最後のルートコーズとの戦いでは、戦いの中で使える',
+    effect: 'HPが30回復する',
   },
   insurance: {
     name: '保険', timing: 'passive', weight: 12, image: 'items/insurance.webp',
@@ -56,11 +59,15 @@ export const ITEMS: Record<ItemId, Item> = {
 
 export const ITEM_IDS = Object.keys(ITEMS) as ItemId[];
 
+/** 応急手当を戦いの中で使える戦い：HP を持ち越す地域の連戦と迷宮（クエスト・ボス）と、最後のルートコーズ。手配書の1問勝負と闘技場では使わない */
+const FIRST_AID_KINDS = ['quest', 'boss', 'final'];
 /**
- * 戦いの中で手札として使えるか。戦闘中のカードに加えて、最後のルートコーズ（満タンから1戦だけで「倒したあと」が無い）では応急手当も使える。
- * 地域の連戦では使えない（HPが戦いをまたいで回復しないので「帰るか進むか」を迷う。どの戦いでも回復できると、その迷いが薄くなる）。38回目のプレイテスト
+ * 戦いの中で手札として使えるか。戦闘中のカードと、応急手当（HP を持ち越す戦いだけ）。
+ * 応急手当ははじめ最後のルートコーズだけだった（38回目のプレイテスト）。地域の連戦でも使えるようにした（2026-12-19、ユーザー）：
+ * 手当を使いきれば「帰るか進むか」の迷いは戻り、持っていても「今使うか、もう1問耐えるか」で迷う。
+ * 試算（7割、100回）では上級のボスの勝率が 4〜13 ポイント上がり、S までに答える数は変わらなかった
  */
-export const usableInBattle = (id: ItemId, kind: string) => ITEMS[id].timing === 'battle' || (id === 'firstaid' && kind === 'final');
+export const usableInBattle = (id: ItemId, kind: string) => ITEMS[id].timing === 'battle' || (id === 'firstaid' && FIRST_AID_KINDS.includes(kind));
 /**
  * 戦闘の手札の並び：使えるカードを、同じ種類は1つのボタンにまとめる（i は最初の1枚の位置、n は枚数）。
  * 1枚ずつ並べると、持ち枠6つで縦持ちの手札が2段になり、そのぶん戦場が低くなって、答えに要る図が切れた（60回目のプレイテスト）

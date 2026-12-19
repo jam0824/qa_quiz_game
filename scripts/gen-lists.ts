@@ -140,7 +140,7 @@ writeFileSync(OUT + 'treasures.html', treasures);
 
 // ===== アイテム一覧 =====
 const total = ITEM_IDS.reduce((n, id) => n + ITEMS[id].weight, 0);
-const TIMING: Record<string, string> = { battle: '戦闘中', between: '連戦で敵を倒したあと', home: '連戦の途中で帰るとき', passive: '持っているだけ' };
+const TIMING: Record<string, string> = { battle: '戦闘中', between: '戦闘中と、連戦で敵を倒したあと', home: '連戦の途中で帰るとき', passive: '持っているだけ' };
 const prices = Array.from({ length: SLOTS.max - SLOTS.start }, (_, i) => gold(slotPrice(SLOTS.start + i)!)).join(' → ');
 const items = page('アイテム一覧', 'items', '', `
   <p>コードのデータ（src/items.ts・src/dungeon.ts）から書き出した一覧。数字はどれも仮。道具のカードは、コレクションのカード（お宝）とは別のもので、使うとなくなる。</p>

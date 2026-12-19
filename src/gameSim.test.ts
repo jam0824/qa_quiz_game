@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { simulateGame, SIM_PLAYERS, type SimPlayer } from './gameSim';
+import { simulateGame, aidsBetween, SIM_PLAYERS, type SimPlayer } from './gameSim';
 import { seededRng } from './shared/rng';
 import { CARD_TOTAL } from './cards';
 import { ITEMS } from './items';
@@ -51,13 +51,23 @@ describe('ゲーム全体の試算（まっさらから真のエンディング�
       expect(resumed).toBeLessThanOrEqual(r.tools.snapshot);
     }, 120_000);
 
-    it('戦闘中にも使える設定では、連戦の戦いの中で HP が減ったときにも応急手当を使う。設定が無ければ戦いの中では使わない', () => {
-      const off = simulateGame(player('7割'), seededRng(6), { maxQuestions: 1500 });
-      const on = simulateGame(player('7割'), seededRng(6), { maxQuestions: 1500, firstAidInBattle: true });
+    it('ゲームと同じく、連戦の戦いの中で HP が減ったときにも応急手当を使う。敵と敵のあいだだけの決まり（12-19 より前）も試せる', () => {
+      const off = simulateGame(player('7割'), seededRng(6), { maxQuestions: 1500, firstAidInBattle: false });
+      const on = simulateGame(player('7割'), seededRng(6), { maxQuestions: 1500 });
       expect(off.tools.firstaidInBattle).toBe(0);
       expect(on.tools.firstaidInBattle).toBeGreaterThan(0);
       expect(on.tools.firstaidInBattle).toBeLessThanOrEqual(on.tools.firstaid);
     }, 120_000);
+
+    it('敵と敵のあいだの応急手当は、使っても帰ることになるなら使わない（帰るのに手当を無駄にしない）', () => {
+      // ボスの手前で、HP 55 未満なら帰る遊び手（スナップショットを持っている）：HP 20 → 50 でも帰るので使わない
+      expect(aidsBetween(20, 2, hp => hp < 55)).toBe(0);
+      // HP 25 以下なら帰る遊び手：HP 20 → 50 で進めるので1枚使う（50 は使う目安の 30 より上なので2枚目は使わない）
+      expect(aidsBetween(20, 2, hp => hp <= 25)).toBe(1);
+      // 手当が無ければ使わない。HP が目安より上なら使わない
+      expect(aidsBetween(20, 0, hp => hp <= 25)).toBe(0);
+      expect(aidsBetween(40, 2, () => false)).toBe(0);
+    });
 
     it('束の重みを変えて試せる（応急手当を出やすくすると、使う数が増える）。試算のあとは元の重みに戻す', () => {
       const base = simulateGame(player('7割'), seededRng(7), { maxQuestions: 1000 });

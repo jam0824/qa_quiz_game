@@ -2,7 +2,7 @@
 // 例: node scripts/run-ts.mjs scripts/game-sim.ts 40 7割,9割 8000
 // 例: node scripts/run-ts.mjs scripts/game-sim.ts 30 7割 8000 D:4,C:5,B:6 （2026-12-15 より前の決まり：上級を D→C で2体まとめて求める）
 // 例: node scripts/run-ts.mjs scripts/game-sim.ts 30 7割 8000 - firstaid:28,snapshot:16 （束の出やすさを変えて試す。- は昇格の条件を変えない）
-// 例: node scripts/run-ts.mjs scripts/game-sim.ts 30 7割 8000 - - inbattle （地域の連戦の戦いの中でも応急手当を使えるとして試す）
+// 例: node scripts/run-ts.mjs scripts/game-sim.ts 30 7割 8000 - - between （応急手当を敵と敵のあいだだけで使う、12-19 より前の決まりで試す）
 import { FIRST_AID_AT, SIM_PLAYERS, summarizeGame } from '../src/gameSim';
 import { seededRng } from '../src/shared/rng';
 import { EXAM_BOSSES, type Rank } from '../src/progress';
@@ -11,7 +11,7 @@ import { ITEMS, ITEM_IDS, type ItemId } from '../src/items';
 // 束の出やすさを変えて試す（例：firstaid:28,snapshot:16）
 const weights: Partial<Record<ItemId, number>> = Object.fromEntries((process.argv[7] ?? '').split(',').filter(x => x && x !== '-').map(kv => { const [k, v] = kv.split(':'); return [k, Number(v)]; }));
 
-const firstAidInBattle = process.argv[8] === 'inbattle';
+const firstAidInBattle = process.argv[8] !== 'between';
 const runs = Number(process.argv[3] ?? 30);
 const names = (process.argv[4] ?? '7割').split(',');
 const max = Number(process.argv[5] ?? 8000);

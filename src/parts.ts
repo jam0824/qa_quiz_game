@@ -79,9 +79,9 @@ export const skipBtn = () => `<button class="m-skip" data-act="skip">スキッ�
 export const LEVEL_CLASS: Record<Region['level'], string> = { 入門: 'easy', 中級: 'mid', 上級: 'hard', 用語: 'word' };
 
 // ===== 道具のカード（交換所・持ち物） =====
-export const TIMING_LABEL: Record<ItemTiming, string> = { battle: '戦闘中に使う', between: '敵を倒したあと', home: '帰るときに使う', passive: '持つだけで効く' };
+export const TIMING_LABEL: Record<ItemTiming, string> = { battle: '戦闘中に使う', between: '戦闘中・敵を倒したあと', home: '帰るときに使う', passive: '持つだけで効く' };
 /** カードの札に書く使う場面。札は小さいので4文字までにする（くわしくは押したときの TIMING_LABEL） */
-const TIMING_TAG: Record<ItemTiming, string> = { battle: '戦闘中', between: '倒した後', home: '帰るとき', passive: '持つだけ' };
+const TIMING_TAG: Record<ItemTiming, string> = { battle: '戦闘中', between: '戦闘中も', home: '帰るとき', passive: '持つだけ' };
 /** 道具のカード1枚の見た目。長い名前（スナップショット）は字を詰めて枠に収める */
 export const itemCard = (id: ItemId, attrs = '', tag: 'div' | 'button' = 'div', cls = '') =>
   `<${tag} class="m-item t-${ITEMS[id].timing} ${cls}" title="${esc(ITEMS[id].effect)}" ${attrs}><img src="${asset(ITEMS[id].image)}" alt=""><b${ITEMS[id].name.length > 5 ? ' class="long"' : ''}>${ITEMS[id].name}</b><small>${TIMING_TAG[ITEMS[id].timing]}</small></${tag}>`;

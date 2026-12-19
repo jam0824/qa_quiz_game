@@ -228,18 +228,19 @@ describe('束を開けたあと：持ち枠・置き場・捨てる枠へ入れ�
   });
 });
 
-describe('最後のルートコーズでは、応急手当を戦いの中で使える（38回目のプレイテスト）', () => {
-  it('戦いの中で使えるのは、戦闘中のカードと、最後のルートコーズのときの応急手当', () => {
-    expect(usableInBattle('cut', 'quest')).toBe(true);
+describe('応急手当は、HP を持ち越す戦いの中でも使える（2026-12-19）', () => {
+  it('地域の連戦・迷宮（クエストとボス）・最後のルートコーズでは、戦いの中で使える', () => {
+    expect(usableInBattle('firstaid', 'quest')).toBe(true);
+    expect(usableInBattle('firstaid', 'boss')).toBe(true);
     expect(usableInBattle('firstaid', 'final')).toBe(true);
-    expect(usableInBattle('firstaid', 'quest')).toBe(false);
-    expect(usableInBattle('firstaid', 'boss')).toBe(false);
-    expect(usableInBattle('insurance', 'final')).toBe(false);
   });
 
-  it('応急手当の説明に、最後のルートコーズでは戦いの中で使えることを書く', () => {
-    expect(ITEMS.firstaid.effect).toContain('最後のルートコーズ');
-    expect(ITEMS.firstaid.effect).toContain('戦いの中');
+  it('手配書の1問勝負と闘技場では使えない。戦闘中のカードはこれまでどおり、保険とスナップショットは戦いの中では使えない', () => {
+    expect(usableInBattle('firstaid', 'wanted')).toBe(false);
+    expect(usableInBattle('firstaid', 'arena')).toBe(false);
+    expect(usableInBattle('cut', 'quest')).toBe(true);
+    expect(usableInBattle('insurance', 'final')).toBe(false);
+    expect(usableInBattle('snapshot', 'quest')).toBe(false);
   });
 });
 
@@ -251,13 +252,15 @@ describe('battleHand（戦闘の手札の並び）', () => {
       { id: 'retry', i: 2, n: 2 },
     ]);
   });
-  it('戦闘で使えないカードは並べない（応急手当は最後のルートコーズだけ）', () => {
-    expect(battleHand(['insurance', 'firstaid', 'cut'], 'quest')).toEqual([{ id: 'cut', i: 2, n: 1 }]);
-    expect(battleHand(['insurance', 'firstaid', 'cut'], 'final')).toEqual([{ id: 'firstaid', i: 1, n: 1 }, { id: 'cut', i: 2, n: 1 }]);
+  it('戦闘で使えないカードは並べない（応急手当は並べる。手配書では並べない）', () => {
+    expect(battleHand(['insurance', 'firstaid', 'cut'], 'quest')).toEqual([{ id: 'firstaid', i: 1, n: 1 }, { id: 'cut', i: 2, n: 1 }]);
+    expect(battleHand(['insurance', 'firstaid', 'cut'], 'wanted')).toEqual([{ id: 'cut', i: 2, n: 1 }]);
   });
   it('持ち枠が6つでも、並ぶボタンは戦闘で使える種類の数（5つ）までになる', () => {
-    const kinds = ITEM_IDS.filter(id => usableInBattle(id, 'final'));
-    expect(kinds.length).toBeLessThanOrEqual(5);
-    expect(battleHand([...kinds, ...kinds].slice(0, SLOTS.max), 'final').length).toBeLessThanOrEqual(5);
+    for (const kind of ['quest', 'boss', 'final']) {
+      const kinds = ITEM_IDS.filter(id => usableInBattle(id, kind));
+      expect(kinds.length).toBeLessThanOrEqual(5);
+      expect(battleHand([...kinds, ...kinds].slice(0, SLOTS.max), kind).length).toBeLessThanOrEqual(5);
+    }
   });
 });

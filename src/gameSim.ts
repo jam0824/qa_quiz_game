@@ -129,14 +129,28 @@ export const FIRST_AID_AT = 30;
 export const SNAP_HOME_EXTRA = 20;
 
 /**
+ * 敵と敵のあいだで使う応急手当の枚数。HP が FIRST_AID_AT 以下のあいだ使うが、使っても帰ることになるなら使わない
+ * （ボスの手前で HP 20 → 50 にしてもスナップショットを残して帰るなら、手当は次に取っておく）。goesHome はその HP で帰るか
+ */
+export function aidsBetween(hp: number, have: number, goesHome: (hp: number) => boolean): number {
+  let used = 0;
+  while (hp <= FIRST_AID_AT && used < have && !goesHome(hp + FIRST_AID_HP)) {
+    hp += FIRST_AID_HP;
+    used++;
+  }
+  return used;
+}
+
+/**
  * 1回の試算。weights を渡すと、そのあいだだけ束の出やすさ（ITEMS の weight）を書きかえて試す（終われば元に戻す）。
- * firstAidInBattle を立てると、地域の連戦の戦いの中でも、HP が FIRST_AID_AT 以下なら応急手当を使う（今のゲームには無い決まりを試す）
+ * 応急手当は、ゲームと同じく地域の連戦の戦いの中でも、HP が FIRST_AID_AT 以下なら使う。
+ * firstAidInBattle: false で、敵と敵のあいだだけ使う 12-19 より前の決まりを試す
  */
 export function simulateGame(p: SimPlayer, rng: () => number, o: { maxQuestions: number; weights?: Partial<Record<ItemId, number>>; firstAidInBattle?: boolean }): SimResult {
   const saved = Object.fromEntries((Object.keys(ITEMS) as ItemId[]).map(id => [id, ITEMS[id].weight]));
   for (const [id, w] of Object.entries(o.weights ?? {})) ITEMS[id as ItemId].weight = w!;
   try {
-    return playGame(p, rng, o.maxQuestions, !!o.firstAidInBattle);
+    return playGame(p, rng, o.maxQuestions, o.firstAidInBattle ?? true);
   } finally {
     for (const [id, w] of Object.entries(saved)) ITEMS[id as ItemId].weight = w;
   }
@@ -199,7 +213,7 @@ function playGame(p: SimPlayer, rng: () => number, maxQuestions: number, firstAi
     });
     const answers: Answer[] = [];
     while (b.phase === 'question' && answers.length < 300) {
-      // 戦いの中の応急手当（試すときだけ）：作戦を選ぶ前に、HP が減っていれば使う
+      // 戦いの中の応急手当：作戦を選ぶ前に、HP が減っていれば使う
       while (opt.firstAid && b.playerHp <= FIRST_AID_AT && s.items.includes('firstaid')) {
         s = useItem(s, 'firstaid');
         b = healPlayer(b, FIRST_AID_HP);
@@ -280,15 +294,16 @@ function playGame(p: SimPlayer, rng: () => number, maxQuestions: number, firstAi
         if (boss && log) log.wonAt = answered;
         return settle();
       }
-      // 敵と敵のあいだ：HP が減っていれば応急手当を使う
-      while (run.hp <= FIRST_AID_AT && s.items.includes('firstaid')) {
+      const bossNext = run.stage >= r.quests.length;
+      const snap = s.items.includes('snapshot') && !first && !vows.length && !shelves ? SNAP_HOME_EXTRA : 0;
+      const goesHome = (hp: number) => hp <= p.homeHp + snap || (bossNext && hp < p.bossHomeHp + snap);
+      // 敵と敵のあいだ：HP が減っていれば応急手当を使う（使っても帰るなら使わない）
+      for (let n = aidsBetween(run.hp, s.items.filter(i => i === 'firstaid').length, goesHome); n > 0; n--) {
         s = useItem(s, 'firstaid');
         run = healRun(run, FIRST_AID_HP);
         res.tools.firstaid++;
       }
-      const bossNext = run.stage >= r.quests.length;
-      const snap = s.items.includes('snapshot') && !first && !vows.length && !shelves ? SNAP_HOME_EXTRA : 0;
-      if (run.hp <= p.homeHp + snap || (bossNext && run.hp < p.bossHomeHp + snap)) {
+      if (goesHome(run.hp)) {
         if (log) log.wentHome++;
         if (snap) {
           // スナップショットを残して帰る：次の出発はこの続きの敵から
@@ -447,7 +462,7 @@ function playGame(p: SimPlayer, rng: () => number, maxQuestions: number, firstAi
 }
 
 /** 何回も回して、中央値と幅（10%・90%）をまとめる */
-export function summarizeGame(p: SimPlayer, runs: number, maxQuestions: number, make: (seed: number) => () => number, seed = 1, weights?: Partial<Record<ItemId, number>>, firstAidInBattle = false) {
+export function summarizeGame(p: SimPlayer, runs: number, maxQuestions: number, make: (seed: number) => () => number, seed = 1, weights?: Partial<Record<ItemId, number>>, firstAidInBattle = true) {
   const all = Array.from({ length: runs }, (_, i) => simulateGame(p, make(seed + i), { maxQuestions, weights, firstAidInBattle }));
   const q = (xs: (number | null | undefined)[]) => {
     const v = xs.filter((x): x is number => typeof x === 'number').sort((a, b) => a - b);
