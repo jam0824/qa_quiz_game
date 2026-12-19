@@ -51,6 +51,14 @@ describe('ゲーム全体の試算（まっさらから真のエンディング�
       expect(resumed).toBeLessThanOrEqual(r.tools.snapshot);
     }, 120_000);
 
+    it('戦闘中にも使える設定では、連戦の戦いの中で HP が減ったときにも応急手当を使う。設定が無ければ戦いの中では使わない', () => {
+      const off = simulateGame(player('7割'), seededRng(6), { maxQuestions: 1500 });
+      const on = simulateGame(player('7割'), seededRng(6), { maxQuestions: 1500, firstAidInBattle: true });
+      expect(off.tools.firstaidInBattle).toBe(0);
+      expect(on.tools.firstaidInBattle).toBeGreaterThan(0);
+      expect(on.tools.firstaidInBattle).toBeLessThanOrEqual(on.tools.firstaid);
+    }, 120_000);
+
     it('束の重みを変えて試せる（応急手当を出やすくすると、使う数が増える）。試算のあとは元の重みに戻す', () => {
       const base = simulateGame(player('7割'), seededRng(7), { maxQuestions: 1000 });
       const more = simulateGame(player('7割'), seededRng(7), { maxQuestions: 1000, weights: { firstaid: 200 } });

@@ -2,14 +2,16 @@
 // 例: node scripts/run-ts.mjs scripts/game-sim.ts 40 7割,9割 8000
 // 例: node scripts/run-ts.mjs scripts/game-sim.ts 30 7割 8000 D:4,C:5,B:6 （2026-12-15 より前の決まり：上級を D→C で2体まとめて求める）
 // 例: node scripts/run-ts.mjs scripts/game-sim.ts 30 7割 8000 - firstaid:28,snapshot:16 （束の出やすさを変えて試す。- は昇格の条件を変えない）
-import { SIM_PLAYERS, summarizeGame } from '../src/gameSim';
+// 例: node scripts/run-ts.mjs scripts/game-sim.ts 30 7割 8000 - - inbattle （地域の連戦の戦いの中でも応急手当を使えるとして試す）
+import { FIRST_AID_AT, SIM_PLAYERS, summarizeGame } from '../src/gameSim';
 import { seededRng } from '../src/shared/rng';
 import { EXAM_BOSSES, type Rank } from '../src/progress';
 import { REGIONS } from '../src/content';
 import { ITEMS, ITEM_IDS, type ItemId } from '../src/items';
 // 束の出やすさを変えて試す（例：firstaid:28,snapshot:16）
-const weights: Partial<Record<ItemId, number>> = Object.fromEntries((process.argv[7] ?? '').split(',').filter(Boolean).map(kv => { const [k, v] = kv.split(':'); return [k, Number(v)]; }));
+const weights: Partial<Record<ItemId, number>> = Object.fromEntries((process.argv[7] ?? '').split(',').filter(x => x && x !== '-').map(kv => { const [k, v] = kv.split(':'); return [k, Number(v)]; }));
 
+const firstAidInBattle = process.argv[8] === 'inbattle';
 const runs = Number(process.argv[3] ?? 30);
 const names = (process.argv[4] ?? '7割').split(',');
 const max = Number(process.argv[5] ?? 8000);
@@ -31,13 +33,14 @@ for (const name of names) {
   const p = SIM_PLAYERS.find(x => x.name === name);
   if (!p) throw new Error(`遊び手が無い：${name}`);
   const t = Date.now();
-  const s = summarizeGame(p, runs, max, make, 1, weights);
+  const s = summarizeGame(p, runs, max, make, 1, weights, firstAidInBattle);
   console.log(`\n■ ${name}（${runs}回、上限 ${max}問。正答率 ${Math.round(s.accuracy * 100)}%、${((Date.now() - t) / 1000).toFixed(0)}秒）`);
   console.log(`昇格に要る本筋のボス：${(['E', 'D', 'C', 'B', 'A'] as const).map(k => `${k}→${k === 'A' ? 'S' : String.fromCharCode(k.charCodeAt(0) - 1)} ${EXAM_BOSSES[k]}`).join('・')}`);
   console.log('数は「中央値（10%〜90%）」。届いた割合が100%でなければ後ろに出す');
   console.log(`束の出やすさ：${ITEM_IDS.map(id => `${ITEMS[id].name} ${weights[id] ?? ITEMS[id].weight}`).join('・')}`);
-  const midTool = (k: 'firstaid' | 'snapshot') => [...s.runs.map(r => r.tools[k])].sort((a, b) => a - b)[Math.floor(s.runs.length / 2)];
-  console.log(`使った数（中央値）：応急手当 ${midTool('firstaid')}・スナップショット ${midTool('snapshot')}`);
+  const midTool = (k: 'firstaid' | 'snapshot' | 'firstaidInBattle') => [...s.runs.map(r => r.tools[k])].sort((a, b) => a - b)[Math.floor(s.runs.length / 2)];
+  console.log(`応急手当：${firstAidInBattle ? '連戦の戦いの中でも' : '敵と敵のあいだだけ'}、HP ${FIRST_AID_AT} 以下で使う`);
+  console.log(`使った数（中央値）：応急手当 ${midTool('firstaid')}（うち戦いの中 ${midTool('firstaidInBattle')}）・スナップショット ${midTool('snapshot')}`);
   console.log('ランク | 上がったときに答えていた数 | カードの枚数');
   for (const k of ['E', 'D', 'C', 'B', 'A', 'S'] as const) console.log(`${k} | ${fmt(s.rankAt[k])} | ${fmt(s.cardsAtRank[k])}`);
   // そのランクにいた問題数（回ごとに、次のランクに上がった数との差をとった中央値）

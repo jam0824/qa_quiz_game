@@ -6,7 +6,7 @@
 //   昇格試験、特別依頼、言の葉の書庫の棚、誓約、自分とギルドと手がかりの手配書、情報屋の手がかり、交換所、最後のルートコーズ、条件つきのカードの判定。
 // 雑に済ませるもの：地下迷宮（dungeonSim の潜りで数え、答えた問題は記録に入れない）、道具のカードの効き目（使った数だけ数える）、
 //   闘技場と奈落（カードが無いので遊ばない。招待状は買う）、時間切れ、地図や画面の案内を読み違えること
-import { answerQuestion, chooseTactic, createBattle, proceed, isExhausted, calcRewards, bitingVows, VOW_IDS, DEFAULT_CONFIG, type BattleConfig, type BattleState, type Tactic, type VowId } from './battle';
+import { answerQuestion, chooseTactic, createBattle, proceed, isExhausted, healPlayer, calcRewards, bitingVows, VOW_IDS, DEFAULT_CONFIG, type BattleConfig, type BattleState, type Tactic, type VowId } from './battle';
 import { difficulty, type Difficulty } from './difficulty';
 import { FINAL_BOSS, REGIONS, battleConfigFor, type Region } from './content';
 import { examLevelOk, finalOrder, freshOrder, mastery, pickQuestions, questPool, questionOf, questionsFor } from './pool';
@@ -82,8 +82,8 @@ export type SimResult = {
   dungeonQuestions: number;
   /** 地域ごとの、ボスを初めて倒すまでの道のり（最後のルートコーズは final） */
   regions: Partial<Record<GenreId | 'final', RegionLog>>;
-  /** 回復の道具を使った数（応急手当・スナップショット） */
-  tools: { firstaid: number; snapshot: number };
+  /** 回復の道具を使った数（応急手当・スナップショット）。firstaidInBattle は応急手当のうち連戦の戦いの中で使った数 */
+  tools: { firstaid: number; snapshot: number; firstaidInBattle: number };
 };
 
 /** ボスを初めて倒すまでの、その地域での記録（倒したあとは数えない） */
@@ -117,8 +117,11 @@ const fountain = CARDS.find(c => c.name === '満ちる知恵の泉')!;
 /** 地下迷宮の潜りに渡す遊び手（同じ腕前・作戦。賭けには乗らない） */
 const delvePlayer = (p: SimPlayer): DelvePlayer => ({ name: p.name, accuracy: p.accuracy, critical: p.critical, tactic: p.tactic, bold: false });
 
-/** 応急手当を使う HP（敵と敵のあいだで、これ以下なら使う。63回目のプレイテストのテスターは HP 28〜38 で使った） */
-export const FIRST_AID_AT = 50;
+/**
+ * 応急手当を使う HP（敵と敵のあいだで、これ以下なら使う。63回目のプレイテストのテスターは HP 28〜38 で使った）。
+ * 50 は高すぎるので 30 にした（2026-12-19、ユーザー）
+ */
+export const FIRST_AID_AT = 30;
 /**
  * スナップショットを持っていれば、HP がこれだけ多くても帰る（帰っても進みを失わないので、早めに帰って満タンで出直す。
  * 63回目のプレイテストのテスターは HP 26〜54 で残して帰った）
@@ -126,19 +129,20 @@ export const FIRST_AID_AT = 50;
 export const SNAP_HOME_EXTRA = 20;
 
 /**
- * 1回の試算。weights を渡すと、そのあいだだけ束の出やすさ（ITEMS の weight）を書きかえて試す（終われば元に戻す）
+ * 1回の試算。weights を渡すと、そのあいだだけ束の出やすさ（ITEMS の weight）を書きかえて試す（終われば元に戻す）。
+ * firstAidInBattle を立てると、地域の連戦の戦いの中でも、HP が FIRST_AID_AT 以下なら応急手当を使う（今のゲームには無い決まりを試す）
  */
-export function simulateGame(p: SimPlayer, rng: () => number, o: { maxQuestions: number; weights?: Partial<Record<ItemId, number>> }): SimResult {
+export function simulateGame(p: SimPlayer, rng: () => number, o: { maxQuestions: number; weights?: Partial<Record<ItemId, number>>; firstAidInBattle?: boolean }): SimResult {
   const saved = Object.fromEntries((Object.keys(ITEMS) as ItemId[]).map(id => [id, ITEMS[id].weight]));
   for (const [id, w] of Object.entries(o.weights ?? {})) ITEMS[id as ItemId].weight = w!;
   try {
-    return playGame(p, rng, o.maxQuestions);
+    return playGame(p, rng, o.maxQuestions, !!o.firstAidInBattle);
   } finally {
     for (const [id, w] of Object.entries(saved)) ITEMS[id as ItemId].weight = w;
   }
 }
 
-function playGame(p: SimPlayer, rng: () => number, maxQuestions: number): SimResult {
+function playGame(p: SimPlayer, rng: () => number, maxQuestions: number, firstAidInBattle: boolean): SimResult {
   let s: Save = newSave('試算');
   let answered = 0;
   let correct = 0;
@@ -147,7 +151,7 @@ function playGame(p: SimPlayer, rng: () => number, maxQuestions: number): SimRes
   const today = () => startDay + Math.floor(answered / p.perDay);
   const res: SimResult = {
     player: p.name, answered: 0, correct: 0, rankAt: {}, cardsAtRank: {}, finalAt: null, allAnswerAt: null, halfMoonAt: null, fountainAt: null, completeAt: null,
-    cards: 0, missing: [], lastCards: [], timeline: [], dungeonQuestions: 0, regions: {}, tools: { firstaid: 0, snapshot: 0 },
+    cards: 0, missing: [], lastCards: [], timeline: [], dungeonQuestions: 0, regions: {}, tools: { firstaid: 0, snapshot: 0, firstaidInBattle: 0 },
   };
   const owned = () => ownedCards(s);
   /** 地域ごとの、倒れた・力尽きた回数（昇格に要るボスの地域が複数あれば、負けの少ない地域から回る） */
@@ -186,7 +190,7 @@ function playGame(p: SimPlayer, rng: () => number, maxQuestions: number): SimRes
   };
 
   /** 1回の戦いを最後まで戦い、ゲームの fight と同じく手配書・答えた記録・戦いの記録を足す */
-  const battle = (kind: Kind, questions: QuizQuestion[], config: BattleConfig, opt: { playerHp?: number; streak?: number; ramp?: boolean; asked?: string[]; fixedFirst?: boolean } = {}): Battle => {
+  const battle = (kind: Kind, questions: QuizQuestion[], config: BattleConfig, opt: { playerHp?: number; streak?: number; ramp?: boolean; asked?: string[]; fixedFirst?: boolean; firstAid?: boolean } = {}): Battle => {
     const open = questions.filter(q => openToPlayer(s, q));
     const pool = open.length ? open : questions;
     let b = createBattle(pool, config, rng, {
@@ -195,6 +199,13 @@ function playGame(p: SimPlayer, rng: () => number, maxQuestions: number): SimRes
     });
     const answers: Answer[] = [];
     while (b.phase === 'question' && answers.length < 300) {
+      // 戦いの中の応急手当（試すときだけ）：作戦を選ぶ前に、HP が減っていれば使う
+      while (opt.firstAid && b.playerHp <= FIRST_AID_AT && s.items.includes('firstaid')) {
+        s = useItem(s, 'firstaid');
+        b = healPlayer(b, FIRST_AID_HP);
+        res.tools.firstaid++;
+        res.tools.firstaidInBattle++;
+      }
       b = chooseTactic(b, p.tactic(b));
       const q = b.current.question as QuizQuestion;
       const ok = rng() < chance(q);
@@ -246,6 +257,7 @@ function playGame(p: SimPlayer, rng: () => number, maxQuestions: number): SimRes
       const base = boss ? { ...battleConfigFor('boss', 4, r.level), rule: r.boss.rule, vows: run.vows } : first ? firstQuestConfig(battleConfigFor('quest', enemy.stars, r.level)) : { ...battleConfigFor('quest', enemy.stars, r.level), vows: run.vows };
       const b = battle(boss ? 'boss' : 'quest', deferNear(ord.questions, enemy.id, s.seen, ord.fixedFirst), withRetort(enemy.id, base, s.seen), {
         playerHp: run.hp, streak: run.streak, ramp: !first, asked: [...(run.asked ?? []), ...pendingNear(enemy.id, s.seen)], fixedFirst: ord.fixedFirst,
+        firstAid: firstAidInBattle,
       });
       s = applied(b, r.genre);
       if (log) {
@@ -435,8 +447,8 @@ function playGame(p: SimPlayer, rng: () => number, maxQuestions: number): SimRes
 }
 
 /** 何回も回して、中央値と幅（10%・90%）をまとめる */
-export function summarizeGame(p: SimPlayer, runs: number, maxQuestions: number, make: (seed: number) => () => number, seed = 1, weights?: Partial<Record<ItemId, number>>) {
-  const all = Array.from({ length: runs }, (_, i) => simulateGame(p, make(seed + i), { maxQuestions, weights }));
+export function summarizeGame(p: SimPlayer, runs: number, maxQuestions: number, make: (seed: number) => () => number, seed = 1, weights?: Partial<Record<ItemId, number>>, firstAidInBattle = false) {
+  const all = Array.from({ length: runs }, (_, i) => simulateGame(p, make(seed + i), { maxQuestions, weights, firstAidInBattle }));
   const q = (xs: (number | null | undefined)[]) => {
     const v = xs.filter((x): x is number => typeof x === 'number').sort((a, b) => a - b);
     if (!v.length) return null;
