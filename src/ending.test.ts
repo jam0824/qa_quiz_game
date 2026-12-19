@@ -28,7 +28,7 @@ describe('エンディングの絵', () => {
 describe('再発防止策', () => {
   it('倒したルートコーズ1体に1行ずつ、地域の順に並べる（倒していない地域の行は書かない）', () => {
     const lines = preventionLines(['agile', 'basic']);
-    expect(lines.slice(0, 2).map(l => l.cause)).toEqual(['確認したつもり', '品質はQAの担当']);
+    expect(lines.slice(0, 2).map(l => l.cause)).toEqual(['確認したつもり', 'ベロシティを上げろ']);
     expect(lines.some(l => l.cause === '計画は頭の中')).toBe(false);
   });
 

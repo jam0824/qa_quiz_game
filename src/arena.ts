@@ -95,7 +95,7 @@ export const SHORT_NAMES: Record<string, string> = {
   npc_explorer: '旅人', npc_nanashi: '名無し', npc_pairwise: 'ペア', npc_sa_ojisan: '静的', npc_ponzu: 'ぽんず', npc_mikan: 'みかん',
   npc_hajimete: 'はじめ', npc_yakin: '夜勤', npc_checklist: 'チェック', npc_logyomi: 'ログ', npc_minarai: '見習い', npc_tenseitate: '転生',
   npc_hiyoko: 'ひよこ', root_basic: 'つもり', root_mgmt: '頭の中', root_design: 'ベース', root_tech: '性能', root_auto: '自動化',
-  root_agile: '品質', root_ai: 'AI', root_domain: '実機', root_terms: '言葉', final: 'あとで',
+  root_agile: '上げろ', root_ai: 'AI', root_domain: '実機', root_terms: '言葉', final: 'あとで',
 };
 
 /** 難しさごとの、正解の見込みの上げ下げ */
@@ -140,7 +140,7 @@ export const CONTESTANTS: Contestant[] = [
   root('root_design', 'テストベースはどこ', 0.79, 0.35, ['design'], 'テストベースを探して三千里！ 分析・設計で勝負だ！', { weak: ['basic'] }),
   root('root_tech', '性能はリリース後に', 0.68, 0.2, ['tech'], '速さだけなら世界一！ ……正確さはリリース後に！', { jitter: 0.3 }),
   root('root_auto', '自動化すれば全部解決', 0.8, 0.34, ['auto'], '毎回きっかり同じ速さ！ 機械仕掛けのルートコーズ！', { jitter: 0 }),
-  root('root_agile', '品質はQAの担当', 0.78, 0.35, ['agile'], '品質はQAに丸投げ！ でもクイズは自分で答えるらしい！', { weak: ['mgmt'] }),
+  root('root_agile', 'ベロシティを上げろ', 0.78, 0.35, ['agile'], 'もっと速く！ 自分の答えより、相手をせかすのが得意！', { weak: ['mgmt'] }),
   root('root_ai', 'AIが言うなら正しい', 0.74, 0.23, ['ai'], 'AIの答えを即コピペ！ その答え、確かめた！？'),
   root('root_domain', '実機は使っていません', 0.79, 0.36, ['domain'], 'エミュレーターで鍛えた反射神経！ 実機の問題は苦手！？'),
   root('root_terms', '言葉がそろっていない', 0.8, 0.34, ['terms'], '同じものを別の名前で呼ぶ男！ 用語の問題なら負けない！'),

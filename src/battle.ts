@@ -171,14 +171,14 @@ export function pickIntent(rng: () => number, without: IntentId[] = []): IntentI
 }
 
 // ===== ボスのルール：ボスの名前に合わせた、そのボスだけの決まり。戦う前に女神が教える =====
-export type BossRule = 'revive' | 'hidden' | 'blind' | 'hurry' | 'regen' | 'streak' | 'liar' | 'armor' | 'echo' | 'enrage';
+export type BossRule = 'revive' | 'hidden' | 'blind' | 'hurry' | 'regen' | 'velocity' | 'liar' | 'armor' | 'echo' | 'enrage';
 export const BOSS_RULES: Record<BossRule, { tag: string; line: string }> = {
   revive: { tag: '一度だけ起き上がる', line: 'そいつは倒しても1回だけ「直りました！」って起き上がってくるよ！ 本当に直ったか、最後まで確認してね！' },
   hidden: { tag: '予告が見えない', line: 'そいつの次の行動は、そいつの頭の中にしか無いの！ 予告が見えないから、作戦は読みで選んでね！' },
   blind: { tag: '次の問題の札が見えない', line: 'そいつの前だと、何を元にするか分からないまま動くことになるよ！ 次の問題の難しさも答え方も見えないまま、作戦を決めなきゃいけないの！' },
   hurry: { tag: '制限時間が6割', line: 'そいつの前だと、何をするにも時間が足りないよ！ 制限時間はいつもの6割だから、急いでね！' },
   regen: { tag: 'まちがえると敵が回復', line: 'そいつは、まちがえるたびに自動で直ってHPが回復しちゃうよ！ まちがえないのが一番、自信がなければ守ってね！' },
-  streak: { tag: '2問続けて正解でダメージ', line: 'そいつは1問の正解じゃびくともしないよ！ 2問続けて正解して、やっとダメージが通るの！' },
+  velocity: { tag: '正解が続くと時間が短い', line: 'そいつは「もっと速く！」って急かしてくるよ！ 続けて正解するほど制限時間が短くなるけど、まちがえると元に戻るからね！' },
   liar: { tag: '予告がときどきウソ', line: 'そいつの予告は、ときどきウソなの！ AIの言うことと同じで、うのみにしちゃダメだよ！' },
   armor: { tag: 'クリティカルでないと半減', line: 'そいつは硬くて、ふつうに答えてもダメージが半分しか通らないよ！ 制限時間の4割より早く正解すればクリティカルで、全部通るよ！' },
   echo: { tag: 'まちがえた問題をまた聞く', line: 'そいつは、言葉がそろうまで同じことを聞き返してくるよ！ まちがえた問題は少しあとにもう一度出るから、次こそ正解してね！' },
@@ -222,6 +222,11 @@ const REGEN_HP = 12;
 const LIE_RATIO = 0.35;
 /** 制限時間が6割のボスの、時間の割合（予告の「せかす」の割合は INTENTS.rush.time） */
 const HURRY_RATIO = 0.6;
+// 「ベロシティを上げろ」：この戦いで続けて正解した数だけ、考える時間を1割ずつ縮める（6割まで）。まちがえると元に戻る。
+// よく正解する人ほどきつく、まちがえやすい人にはふつうの戦いに近い（2026-12-19、ユーザー。前の「2問続けて正解でダメージ」は正答率の低い人ほどきつかった）
+const VELOCITY_STEP = 0.1;
+const VELOCITY_FLOOR = 0.6;
+export const velocityRatio = (combo: number) => Math.max(VELOCITY_FLOOR, Math.round((1 - VELOCITY_STEP * combo) * 10) / 10);
 /**
  * 本当の制限時間は、ふつうの時間（読む時間＋考える時間）の何倍か。読むのが遅い人・操作に手間取る人も、
  * 答えが分かっていれば間に合うように延ばす。せかす・時間の誓約・急ぐボスは、ふつうの時間の考える時間を縮める
@@ -311,8 +316,10 @@ export type AnswerResult = {
   streak: number;
   damageToEnemy: number;
   damageToPlayer: number;
-  /** 2問続けて正解しないと通らないボスに、ダメージが通らなかった */
-  blocked?: boolean;
+  /** 「ベロシティを上げろ」で、次の問題の考える時間が縮んだ（縮んだあとの割合） */
+  hastened?: number;
+  /** 「ベロシティを上げろ」で、まちがえて考える時間が元に戻った */
+  paceReset?: boolean;
   /** ボスが一度だけ起き上がった */
   revived?: boolean;
   /** 最後のルートコーズが第2形態になった。数はそのときにプレイヤーが回復したHP（満タンなら0） */
@@ -404,8 +411,8 @@ export const isOxQuestion = (question: Question): boolean =>
 function decideIntent(config: BattleConfig, enemyHp: number, rng: () => number, question: Question, rule = config.rule): Pick<PresentedQuestion, 'intent' | 'shownIntent' | 'revealed'> {
   if (!config.intents) return { intent: 'strike', shownIntent: 'strike' };
   if (rule === 'enrage' && enemyHp * 2 <= config.enemyMaxHp) return { intent: 'heavy', shownIntent: 'heavy' };
-  // 急ぐボスは、いつも時間が短いので「せかす」を重ねない。計算問題にも出さない
-  const noRush = rule === 'hurry' || (question.type === 'choice' && question.calc);
+  // 急ぐボスと「ベロシティを上げろ」は、ボスの決まりで時間が縮むので「せかす」を重ねない。計算問題にも出さない
+  const noRush = rule === 'hurry' || rule === 'velocity' || (question.type === 'choice' && question.calc);
   const intent = pickIntent(rng, noRush ? ['rush'] : []);
   // 自分で立てた誓約「予告が見えない」は、遺物「モニタリングの灯」でも見えない（灯で消せると、難しさは戻るのに賞金の倍率だけ残っていた。22回目のプレイテスト）
   if (hasVow(config, 'dark')) return { intent, shownIntent: 'unknown' };
@@ -430,13 +437,13 @@ export function partialResponse(question: Question, picked: string[], links: [st
   return null;
 }
 
-/** phaseRule：第2形態で、この問題に使うルール */
-function present(question: Question, config: BattleConfig, rng: () => number, enemyHp: number, phaseRule?: BossRule): PresentedQuestion {
+/** phaseRule：第2形態で、この問題に使うルール。combo：この戦いで続けて正解した数（「ベロシティを上げろ」が使う） */
+function present(question: Question, config: BattleConfig, rng: () => number, enemyHp: number, phaseRule?: BossRule, combo = 0): PresentedQuestion {
   const rule = phaseRule ?? config.rule;
   const { intent, shownIntent, revealed } = decideIntent(config, enemyHp, rng, question, rule);
   // 制限時間は読む時間＋考える時間。せかす・急ぐボス・時間の誓約で縮めるのは考える時間だけで、重なっても強いほうだけかける
   // 呪いの遺物「デスマーチ」は、それとは別にいつも8割にする（遺物の損なので、ほかの縮みとも重ねる）
-  const ratio = Math.min(INTENTS[intent].time, rule === 'hurry' ? HURRY_RATIO : 1, hasVow(config, 'quick') ? QUICK_RATIO : 1) * (config.relics?.deathmarch ? (config.relics.sets?.includes('blaze') ? BLAZE_TIME : DEATHMARCH_TIME) : 1);
+  const ratio = Math.min(INTENTS[intent].time, rule === 'hurry' ? HURRY_RATIO : 1, rule === 'velocity' ? velocityRatio(combo) : 1, hasVow(config, 'quick') ? QUICK_RATIO : 1) * (config.relics?.deathmarch ? (config.relics.sets?.includes('blaze') ? BLAZE_TIME : DEATHMARCH_TIME) : 1);
   // 作戦は問題文の前に選び、時計は問題文が出てから動くので、作戦を選ぶ時間は足さない
   const paceLimit = Math.ceil(readSeconds(question) + thinkSeconds(question, config) * ratio);
   const timeLimit = Math.ceil(paceLimit * GRACE_RATIO) + (config.extraTime ?? 0);
@@ -590,6 +597,7 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
     // 聞き返すボス：まちがえた問題を、1問はさんでもう一度出す（山が空なら、作り直した山に入れる）。
     // 言い負かす問題は聞き返さない（ふつうの問題の山に入れると、言い負かす問題がふつうの問題として出てしまう）
     const echo = rule === 'echo' && !state.current.finisher;
+    const paceReset = c.rule === 'velocity' && velocityRatio(state.combo) < 1;
     const q = state.current.question;
     const rest = state.queue.length ? state.queue : shuffle(state.pool.filter(x => x.id !== q.id), state.rng);
     // 言い負かす問題をまちがえた：敵は言い張って少し戻り、ふつうの問題に戻る（すぐ次の言い負かす問題を出すと、いま読んだ解説が答えになるため）
@@ -604,14 +612,14 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
       streak: 0,
       answeredCount: state.answeredCount + 1,
       ...(gated ? { gated } : {}),
-      lastResult: { correct: false, timedOut, critical: false, combo: 0, streak: 0, damageToEnemy: 0, damageToPlayer, ...(regen ? { regen } : {}), ...(lied ? { lied } : {}), ...(echo ? { echo } : {}), ...(heldOn ? { heldOn } : {}), ...(insisted ? { insisted } : {}), ...(canary ? { canary } : {}), ...(gated ? { gated } : {}) },
+      lastResult: { correct: false, timedOut, critical: false, combo: 0, streak: 0, damageToEnemy: 0, damageToPlayer, ...(regen ? { regen } : {}), ...(lied ? { lied } : {}), ...(echo ? { echo } : {}), ...(paceReset ? { paceReset } : {}), ...(heldOn ? { heldOn } : {}), ...(insisted ? { insisted } : {}), ...(canary ? { canary } : {}), ...(gated ? { gated } : {}) },
     };
   }
   const combo = state.combo + 1;
   // 言い負かす問題に正解したら、残りの HP1 を削って倒す（クリティカルやアサーションは数えない）
   const finished = !!state.current.finisher;
   const critical = !finished && elapsedSec <= state.current.timeLimit * c.criticalRatio;
-  const { damage: damageToEnemy, assertion, blocked, rca } = finished ? { damage: state.enemyHp, assertion: 0, blocked: false, rca: false } : hitOf(state, state.tactic, state.current.intent, critical);
+  const { damage: damageToEnemy, assertion, rca } = finished ? { damage: state.enemyHp, assertion: 0, rca: false } : hitOf(state, state.tactic, state.current.intent, critical);
   let enemyHp = Math.max(0, state.enemyHp - damageToEnemy);
   // 一度だけ起き上がるボス
   const revived = rule === 'revive' && enemyHp <= 0 && !state.revived;
@@ -645,6 +653,8 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
   const ci = Math.min(relicHeal.ci, gained - healed);
   const incident = Math.min(relicHeal.incident, gained - healed - ci);
   const awakeHeal = gained - healed - ci - incident;
+  // 「ベロシティを上げろ」：次もふつうの問題が出るなら、縮んだ時間を知らせる
+  const hastened = c.rule === 'velocity' && !finished && !stood && enemyHp > 0 && hpAfter > 0 && velocityRatio(combo) < velocityRatio(combo - 1) ? velocityRatio(combo) : 0;
   const hp = hpAfter + damageToPlayer;
   return {
     ...state,
@@ -663,10 +673,10 @@ function resolve(state: BattleState, correct: boolean, timedOut: boolean, elapse
     answeredCount: state.answeredCount + 1,
     lastResult: {
       correct: true, timedOut: false, critical, combo, streak: state.streak + 1, damageToEnemy, damageToPlayer,
-      ...(blocked ? { blocked } : {}), ...(revived ? { revived } : {}), ...(awakened ? { awakened, awakeHeal } : {}), ...(lied ? { lied } : {}), ...(exhausted ? { exhausted } : {}), ...(heldOn ? { heldOn } : {}),
-      ...(healed > 0 ? { healed } : {}), ...(harnessed ? { harnessed } : {}), ...(assertion > 0 && !blocked ? { assertion } : {}),
-      ...(stood ? { stood } : {}), ...(finished ? { finished } : {}),
-      ...(ci > 0 ? { ci } : {}), ...(incident > 0 ? { incident } : {}), ...(gated ? { gated } : {}), ...(rca && !blocked ? { rca } : {}),
+      ...(revived ? { revived } : {}), ...(awakened ? { awakened, awakeHeal } : {}), ...(lied ? { lied } : {}), ...(exhausted ? { exhausted } : {}), ...(heldOn ? { heldOn } : {}),
+      ...(healed > 0 ? { healed } : {}), ...(harnessed ? { harnessed } : {}), ...(assertion > 0 ? { assertion } : {}),
+      ...(stood ? { stood } : {}), ...(finished ? { finished } : {}), ...(hastened ? { hastened } : {}),
+      ...(ci > 0 ? { ci } : {}), ...(incident > 0 ? { incident } : {}), ...(gated ? { gated } : {}), ...(rca ? { rca } : {}),
     },
   };
 }
@@ -775,9 +785,9 @@ const ruleOf = (state: BattleState) => (state.current.finisher ? undefined : sta
 
 /**
  * 正解したときに与えるダメージ（答えたときと、作戦の印の見込みで同じ式を使う）。
- * assertion はアサーションで足したぶん、blocked は「2問続けて正解でダメージ」で通らなかったか
+ * assertion はアサーションで足したぶん
  */
-function hitOf(state: BattleState, tactic: Tactic, intentId: IntentId, critical: boolean): { damage: number; assertion: number; blocked: boolean; rca: boolean } {
+function hitOf(state: BattleState, tactic: Tactic, intentId: IntentId, critical: boolean): { damage: number; assertion: number; rca: boolean } {
   const c = state.config;
   const rule = ruleOf(state);
   const combo = state.combo + 1;
@@ -799,9 +809,7 @@ function hitOf(state: BattleState, tactic: Tactic, intentId: IntentId, critical:
   damage += assertion;
   // 硬いボスは、クリティカルでないと半分しか通らない
   if (rule === 'armor' && !critical) damage = Math.floor(damage / 2);
-  // 2問続けて正解しないと通らないボス
-  const blocked = rule === 'streak' && combo < 2;
-  return { damage: blocked ? 0 : damage, assertion, blocked, rca };
+  return { damage, assertion, rca };
 }
 
 /**
@@ -866,13 +874,8 @@ const READ_MS_PER_CHAR = 80;
  */
 export const readMs = (text: string, base: number) => Math.max(base, 300 + text.length * READ_MS_PER_CHAR);
 
-/**
- * 正解したときの解説の行に足す、連続正解の書き方。
- * 「2問続けて正解でダメージ」のボスに効かなかったときは、前の戦いから続く連続正解を書かず、あと何問かを書く
- * （ボスの決まりはこの戦いの中の連続で数えるので、「7問連続正解！」と「効いてない！」が並んだ。59回目のプレイテスト）
- */
-export function correctStreakNote(r: { streak: number; blocked?: boolean }): string {
-  if (r.blocked) return 'この相手には、もう1問続けて正解でダメージ';
+/** 正解したときの解説の行に足す、連続正解の書き方 */
+export function correctStreakNote(r: { streak: number }): string {
   return r.streak >= 2 ? `${r.streak}問連続正解！` : '';
 }
 
@@ -951,7 +954,7 @@ function nextQuestion(state: BattleState): BattleState {
   const { question, queue, ramped } = drawNext(state.pool, state.queue, state.current.question.id, state.rng, state.streak, { difficultyOf: state.difficultyOf, solved: state.solved, asked: state.asked, window: state.rampWindow });
   const p2 = state.config.phase2;
   const phaseRule = p2 && state.awakenAt !== undefined ? p2.rules[(state.answeredCount - state.awakenAt) % p2.rules.length] : undefined;
-  const presented = present(question, state.config, state.rng, state.enemyHp, phaseRule);
+  const presented = present(question, state.config, state.rng, state.enemyHp, phaseRule, state.combo);
   // 遺物「ログ」：まちがえた（時間切れも）次の問題は、制限時間をのばす
   const afterMiss = !!state.lastResult && !state.lastResult.correct;
   const logged = !!state.config.relics?.log && afterMiss;

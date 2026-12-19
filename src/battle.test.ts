@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  velocityRatio,
   createBattle,
   ASSERTION_MAX,
   assertionBonus,
@@ -749,13 +750,36 @@ describe('ボスのルール', () => {
     expect(r.lastResult!.regen).toBe(12);
   });
 
-  it('品質はQAの担当：2問続けて正解しないとダメージが通らない', () => {
-    let s = answerCorrectly(withIntent(boss('streak'), 'strike'));
-    expect(s.lastResult!.damageToEnemy).toBe(0);
-    expect(s.lastResult!.blocked).toBe(true);
-    s = answerCorrectly(withIntent(proceed(s), 'strike'));
+  it('ベロシティを上げろ：この戦いで続けて正解するほど制限時間が縮み、まちがえると元に戻る（せかすは出ない）', () => {
+    const q = choiceQ('1');
+    let s = boss('velocity');
+    expect(s.current.paceLimit).toBe(shrunk(q, 1));
+    s = proceed(answerCorrectly(s));
+    expect(s.current.paceLimit).toBe(shrunk(q, 0.9));
+    s = proceed(answerCorrectly(s));
+    expect(s.current.paceLimit).toBe(shrunk(q, 0.8));
+    s = proceed(answerWrongly(s));
+    expect(s.current.paceLimit).toBe(shrunk(q, 1));
+    for (let i = 0; i < 20; i++) expect(createBattle([q], { ...config, intents: true, rule: 'velocity' }, fixedRng(i / 20)).current.intent).not.toBe('rush');
+  });
+
+  it('ベロシティを上げろ：縮むのは1問ごとに1割ずつで、6割より短くはならない', () => {
+    expect([0, 1, 2, 3, 4, 5, 9].map(velocityRatio)).toEqual([1, 0.9, 0.8, 0.7, 0.6, 0.6, 0.6]);
+  });
+
+  it('ベロシティを上げろ：時間が縮んだときと、元に戻ったときを結果に残す（画面で知らせる）', () => {
+    let s = answerCorrectly(boss('velocity'));
+    expect(s.lastResult!.hastened).toBe(0.9);
+    s = answerWrongly(proceed(s));
+    expect(s.lastResult!.paceReset).toBe(true);
+    s = answerWrongly(proceed(s));
+    expect(s.lastResult!.paceReset).toBeFalsy();
+    expect(answerCorrectly(boss('hurry')).lastResult!.hastened).toBeUndefined();
+  });
+
+  it('ベロシティを上げろ：1問目の正解からダメージが通る', () => {
+    const s = answerCorrectly(withIntent(boss('velocity'), 'strike'));
     expect(s.lastResult!.damageToEnemy).toBeGreaterThan(0);
-    expect(s.lastResult!.blocked).toBeFalsy();
   });
 
   it('AIが言うなら正しい：ときどき予告がウソになる。ウソだったことは答えたあとに分かる', () => {
@@ -1879,10 +1903,7 @@ describe('言い負かした敵の最後の台詞を読む時間', () => {
 
 describe('正解したときの連続正解の書き方', () => {
   it('2問以上続けて正解したら「N問連続正解！」と書く', () => {
-    expect(correctStreakNote({ streak: 3, blocked: false })).toBe('3問連続正解！');
-    expect(correctStreakNote({ streak: 1, blocked: false })).toBe('');
-  });
-  it('2問続けて正解でダメージのボスに効かなかったときは、前の戦いからの連続正解を書かず、あと何問かを書く（「7問連続正解！」と「効いてない！」が並んだ。59回目）', () => {
-    expect(correctStreakNote({ streak: 7, blocked: true })).toBe('この相手には、もう1問続けて正解でダメージ');
+    expect(correctStreakNote({ streak: 3 })).toBe('3問連続正解！');
+    expect(correctStreakNote({ streak: 1 })).toBe('');
   });
 });

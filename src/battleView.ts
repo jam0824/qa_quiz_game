@@ -1596,11 +1596,8 @@ async function playOutcome() {
     if (!r.finished) popText(pops, String(r.damageToEnemy), e.x + e.width * 0.14, e.y - e.height * 0.1, `damage big${r.critical ? ' critical' : ''}`);
     if (r.assertion) fireRelic('assertion', `ダメージ+${r.assertion}`);
     if (r.rca) fireRelic('rca', 'ダメージ2倍');
-    if (state.config.relics?.smoke && state.correctCount === 1 && !r.finished && !r.blocked) fireRelic('smoke', 'ダメージ2倍');
-    if (r.blocked) {
-      playSe('guard');
-      popText(pops, '効いてない！ もう1問続けて正解しよう', e.x, e.y + e.height * 0.12, 'rule-pop');
-    }
+    if (state.config.relics?.smoke && state.correctCount === 1 && !r.finished) fireRelic('smoke', 'ダメージ2倍');
+    if (r.hastened) popText(pops, `もっと速く！ 次は時間${Math.round(r.hastened * 10)}割`, e.x, e.y + e.height * 0.12, 'rule-pop');
     // 一度だけ起き上がるボス・第2形態になるボスは、いったんHPを0まで減らして見せてから起き上がらせる
     if (r.revived || r.awakened) setBar('enemyFill', 'enemyLag', 0);
     else updateBars();
@@ -1617,8 +1614,7 @@ async function playOutcome() {
       if (r.ci) fireRelic('ci', `HP+${r.ci}`);
       if (r.incident) fireSet('incident', `HP+${r.incident}`);
     }
-    // 2問続けて正解でダメージのボスに効かなかったときは、前の戦いからの連続正解（COMBO）を出さない（「7 COMBO!」と「効いてない！」が並んだ。59回目）
-    showCombo(r.blocked ? 0 : r.streak);
+    showCombo(r.streak);
     if (r.revived) {
       await Promise.all([attackLine, verdictDone, wait(big ? 500 : 250)]);
       await reviveBoss();
@@ -1688,6 +1684,12 @@ async function playOutcome() {
   if (r.echo) {
     const plate = centerOf(enemyPlate);
     popText(pops, 'この問題、あとでまた聞かれる！', plate.x, plate.y + plate.height * 1.6, 'rule-pop');
+    await wait(500);
+  }
+  // ベロシティを上げろ：まちがえて、縮んでいた時間が元に戻った
+  if (r.paceReset) {
+    const plate = centerOf(enemyPlate);
+    popText(pops, '時間が元に戻った', plate.x, plate.y + plate.height * 1.6, 'rule-pop');
     await wait(500);
   }
 }

@@ -50,6 +50,7 @@ export const DEV_JUMP: Record<string, () => void> = {
   library: () => route(LIBRARY), libquest: () => nextStage(LIBRARY, startRun('terms', 0, [], [])),
   libboss: () => bossIntro(LIBRARY, { ...startRun('terms', 0, [], []), stage: 4, hp: 60 }),
   boss: () => bossIntro(REGIONS[0], { ...startRun('basic'), stage: 4, hp: 60 }),
+  agileboss: () => bossIntro(REGIONS.find(r => r.genre === 'agile')!, { ...startRun('agile'), stage: 4, hp: 60 }),
   // ふつうの戦いで、決まった問題を出す（?q=問題のID。図が戦場に収まるかの確認用。記録は変えない）
   figq: () => void fight({
     kind: 'quest', questions: [questionOf(QUERY.get('q') ?? '') ?? ALL_QUESTIONS.find(q => q.figure)!], config: { ...DEFAULT_CONFIG, enemyMaxHp: 1 }, enemy: '確認用', taunts: [],

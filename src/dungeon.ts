@@ -360,7 +360,7 @@ export const eventsFor = (d: Delve): DungeonEvent[] => [
 ];
 
 /** 強敵に付けるボスのルール（1問ずつの戦いで効くもの） */
-const ELITE_RULES: BossRule[] = (['armor', 'streak', 'regen', 'liar', 'hurry', 'echo', 'enrage'] as BossRule[]).filter(r => r in BOSS_RULES);
+const ELITE_RULES: BossRule[] = (['armor', 'velocity', 'regen', 'liar', 'hurry', 'echo', 'enrage'] as BossRule[]).filter(r => r in BOSS_RULES);
 /**
  * 遺物を全部持っているときの、強敵のごほうび（遺物のかわり）：HP がこれだけ回復する（最大HPまで）。
  * 遺物がそろうと、強敵はいちばんきついのに見返りの無い部屋になっていた（46回目のプレイテスト）。深い階では賞金に使い道が無いので HP にした
