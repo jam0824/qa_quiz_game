@@ -132,6 +132,9 @@
 .m-install p { margin: 0 1em; padding: .3em .9em; border-radius: 999px; background: rgba(20, 14, 32, .62); font-size: .82em; font-weight: 800; line-height: 1.35; color: #fff; text-wrap: balance; }
 .m-install .m-tool-btn { font-size: .85em; min-height: 40px; }
 .m-install[hidden] { display: none; }
+/* 人かどうかの判定（src/turnstile.ts）。操作が要るときだけ場所をとる */
+.m-turnstile { display: none; width: 300px; max-width: 100%; margin: .5em auto 0; }
+.m-turnstile.shown { display: block; }
 /* 追加の確認を出せないとき（iPhone など）は、1行を押すと手順の窓を出す */
 .m-install-line { margin: 0 1em; padding: .35em 1em; min-height: 40px; line-height: 1.35; text-wrap: balance; border: 1.5px solid rgba(255, 232, 160, .7); border-radius: 999px; background: rgba(20, 14, 32, .7); font: inherit; font-size: .82em; font-weight: 800; color: #fff; cursor: pointer; }
 .m-install-line span { margin-left: .5em; color: #ffd76b; }

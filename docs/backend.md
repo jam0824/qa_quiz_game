@@ -150,6 +150,17 @@ CREATE TABLE board (
 
 置き場所は `https://qa-isekai.<workers.dev のサブドメイン>.workers.dev`。ゲームはビルドのときの `VITE_API` でこの URL を知る。空ならどこにも通信せず、いまと同じNPCだけで動く。
 
+### ヘッドレスのブラウザを記録から外す：`POST /verify` と通行証
+
+ヘッドレスのブラウザ（Puppeteer・Playwright など）で遊ばせた記録を、名簿・石碑・闘技場に載せないための仕組み。ゲームは GitHub Pages で配っているので、遊ぶこと自体は止められない。止めるのは記録を載せるところだけ。自分のブラウザで AI を動かす遊び方は、人と見分けられないので止めない。
+
+- **判定はタイトル画面で1回だけ**：タイトルを出したときに Cloudflare Turnstile を裏で動かす（`src/turnstile.ts`、`appearance: 'interaction-only'`）。ふつうは何も出ない。操作が要るときだけ、ボタンの下にチェックが出る。遊んでいる途中には出さない
+- 通ったら、トークンを `POST /verify`（`{ "id", "secret", "token" }`）に送る。Worker は Cloudflare の siteverify に確かめて、その ID の**通行証**（`"<期限>.<署名>"`、期限は7日）を返す。署名は `TURNSTILE_SECRET` から作る HMAC-SHA256 で、表には残さない（D1 に書く行を増やさない）
+- `POST /me` は体の `pass` に通行証を付けて送る。Worker は `TURNSTILE_SECRET` があるとき、通行証が無い・期限切れ・ほかの ID のものなら 403（`"reason": "pass"`）
+- ゲームは通行証が無ければ記録を送らない（`nopass`）。期限まで3日を切ったら、次にタイトルを出したときに判定し直す。判定に落ちても、通信できなくても、遊ぶのは変わらない
+- 有効にする手順：Cloudflare のダッシュボードで Turnstile のウィジェットを作る（ホスト名 `jam0824.github.io`、ローカルで試すなら `localhost` も）→ サイトキーをリポジトリの Variables の `VITE_TURNSTILE_SITEKEY` に入れる → `cd worker && npx wrangler secret put TURNSTILE_SECRET` でシークレットキーを置いて `wrangler deploy`。どちらも空なら判定しない
+- 順番：先にサイトキー入りのゲームを出してから、Worker に鍵を置く（逆だと、そのあいだ記録が載らない）
+
 ### 記録を送る：`POST /me`
 
 ```json

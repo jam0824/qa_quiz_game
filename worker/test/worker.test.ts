@@ -1,9 +1,9 @@
 // 記録の置き場の統合テスト：手元の D1（wrangler の getPlatformProxy）に表を作り、Worker の入り口から SQL まで通す
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { getPlatformProxy } from 'wrangler';
-import { handle, GHOST_SQL, GHOST_FILL_SQL, REPORT_OPEN_MAX, PLAYLOG_ROWS_MAX, type Env } from '../src/app';
+import { handle, GHOST_SQL, GHOST_FILL_SQL, REPORT_OPEN_MAX, PLAYLOG_ROWS_MAX, PASS_TTL, type Env } from '../src/app';
 import { HIDDEN_NAME, type Upload } from '../../src/shared/record';
 
 const PAGES = 'https://jam0824.github.io';
@@ -353,6 +353,73 @@ describe('テストプレイの記録（/playlog）', () => {
   });
   it('通し番号が正の整数でなければはじく', async () => {
     for (const seq of [0, -1, 1.5, '1']) expect((await post({ entries: [{ t: 'memo', at: 1, seq }] })).status).toBe(400);
+  });
+});
+
+describe('ヘッドレスのブラウザを記録から外す（POST /verify と、POST /me の通行証）', () => {
+  const SECRET = 'test-turnstile-secret';
+  /** Cloudflare の確かめ口（siteverify）の偽物。送られた中身を覚え、token が "good" なら通す */
+  let asked: URLSearchParams[] = [];
+  beforeEach(() => {
+    env = { ...env, TURNSTILE_SECRET: SECRET };
+    asked = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      expect(url).toBe('https://challenges.cloudflare.com/turnstile/v0/siteverify');
+      const form = new URLSearchParams(String(init.body));
+      asked.push(form);
+      return new Response(JSON.stringify({ success: form.get('response') === 'good' }));
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const verify = (n: number, token = 'good', now = 1_000_000) => call('POST', '/verify', { body: { id: idOf(n), secret: secretOf(n), token }, now });
+  const sendWith = (n: number, pass: unknown, now = 1_000_000) => call('POST', '/me', { body: { ...upload(n), pass }, now });
+
+  it('判定に通ったら、その ID の通行証と期限を返す。確かめ口には鍵とトークンと IP を渡す', async () => {
+    const r = await verify(1);
+    expect(r.status).toBe(200);
+    expect(typeof r.json.pass).toBe('string');
+    expect(r.json.until).toBe(1_000_000 + PASS_TTL);
+    expect(asked[0].get('secret')).toBe(SECRET);
+    expect(asked[0].get('response')).toBe('good');
+    expect(asked[0].get('remoteip')).toBe('203.0.113.1');
+  });
+  it('判定に落ちたら通行証を出さない', async () => {
+    const r = await verify(1, 'bad');
+    expect(r.status).toBe(403);
+    expect(r.json).toEqual({ ok: false, reason: 'token' });
+  });
+  it('通行証があれば記録を受け取る', async () => {
+    const { pass } = (await verify(1)).json;
+    expect((await sendWith(1, pass)).status).toBe(200);
+  });
+  it('通行証が無い・期限切れ・ほかの人の・書きかえたものなら受け取らない', async () => {
+    const { pass } = (await verify(1)).json;
+    const other = (await verify(2)).json.pass;
+    const [until, sig] = String(pass).split('.');
+    for (const p of [undefined, '', other, `${Number(until) + 1}.${sig}`, 'x.y']) {
+      const r = await sendWith(1, p);
+      expect(r.status).toBe(403);
+      expect(r.json.reason).toBe('pass');
+    }
+    expect((await sendWith(1, pass, 1_000_000 + PASS_TTL)).status).toBe(403);
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM players').first('n')).toBe(0);
+  });
+  it('鍵（TURNSTILE_SECRET）を置いていなければ、通行証なしで受け取り、/verify は閉じている', async () => {
+    env = { ...env, TURNSTILE_SECRET: '' };
+    expect((await send(1)).status).toBe(200);
+    expect((await verify(1)).status).toBe(404);
+    expect(asked).toHaveLength(0);
+  });
+  it('ほかの人の ID には、鍵が合わなければ通行証を出さない', async () => {
+    await verify(1).then(r => sendWith(1, r.json.pass));
+    const r = await call('POST', '/verify', { body: { id: idOf(1), secret: secretOf(2), token: 'good' } });
+    expect(r.status).toBe(403);
+    expect(r.json.reason).toBe('secret');
+  });
+  it('ID か鍵の形がおかしければ、確かめ口に問い合わせない', async () => {
+    const r = await call('POST', '/verify', { body: { id: 'x', secret: secretOf(1), token: 'good' } });
+    expect(r.status).toBe(400);
+    expect(asked).toHaveLength(0);
   });
 });
 

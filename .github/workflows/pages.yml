@@ -34,6 +34,9 @@ jobs:
           VITE_API: ${{ vars.VITE_API }}
           # まちがいの報告に添えるゲームの版（docs/backend.md の「問題のまちがいの報告」）
           VITE_BUILD: ${{ github.sha }}
+          # Cloudflare Turnstile のサイトキー（公開してよいほう）。Variables の VITE_TURNSTILE_SITEKEY に入れる。
+          # 空なら判定しない（docs/backend.md の「ヘッドレスのブラウザを記録から外す」）
+          VITE_TURNSTILE_SITEKEY: ${{ vars.VITE_TURNSTILE_SITEKEY }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

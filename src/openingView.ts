@@ -22,6 +22,7 @@ import { nextStage } from './questView';
 import { resumeJourney } from './resumeView';
 import { showEnding, showTrueEnding } from './endingView';
 import { installEnv, installHint, installSteps, installStepsBody, promptInstall } from './install';
+import { startGate } from './turnstile';
 
 // ===== 1 タイトル =====
 export function title() {
@@ -35,6 +36,7 @@ export function title() {
       <div class="m-title-buttons">
         ${hasSave ? btn('cont', 'つづきから', 'big-button', 'data-focus') + btn('new', 'はじめから', 'big-button sub') : btn('new', 'はじめから', 'big-button', 'data-focus')}
       </div>
+      <div class="m-turnstile"></div>
       <div class="m-install" aria-live="polite"></div>
     </div>
     ${soundBtn()}
@@ -52,7 +54,11 @@ export function title() {
       else guild();
     },
     new: () => (hasSave ? confirmNew() : prologue()),
-  }, fillInstall);
+  }, () => {
+    fillInstall();
+    // 記録をランキングに載せるための判定（ふつうは何も出ない。src/turnstile.ts）
+    startGate(document.querySelector<HTMLElement>('#screen .m-turnstile'));
+  });
 }
 
 /**

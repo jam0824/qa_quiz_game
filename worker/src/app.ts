@@ -14,6 +14,8 @@ export interface Env {
   REPORT_TOKEN?: string;
   /** テストプレイの記録を受け取る期限（ISO 8601 の時刻）。空・過ぎたら受け取らない */
   PLAYLOG_UNTIL?: string;
+  /** Cloudflare Turnstile の鍵（wrangler secret put TURNSTILE_SECRET）。置いたら、通行証のない記録を受け取らない。空なら通行証を見ない */
+  TURNSTILE_SECRET?: string;
 }
 /** 返したあとの仕事を頼む先（ExecutionContext の waitUntil だけを使う） */
 export type Ctx = { waitUntil(p: Promise<unknown>): void };
@@ -60,6 +62,7 @@ export async function handle(req: Request, env: Env, ctx: Ctx, now: number): Pro
         headers: { ...cors, 'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' },
       });
     }
+    if (route === 'POST /verify') return await postVerify(req, env, now, reply);
     if (route === 'POST /me') return await postMe(req, env, now, reply);
     if (route === 'DELETE /me') return await deleteMe(req, env, reply);
     if (route === 'GET /board') return await getBoard(env, ctx, now, reply);
@@ -109,6 +112,7 @@ async function postMe(req: Request, env: Env, now: number, reply: Reply): Promis
   const check = checkUpload(body);
   if (!check.ok) return reply(400, { ok: false, reason: check.reason });
   const u = check.value;
+  if (env.TURNSTILE_SECRET && !(await passOk(env.TURNSTILE_SECRET, u.id, (body as { pass?: unknown }).pass, now))) return reply(403, { ok: false, reason: 'pass' });
   const hash = await sha256(u.secret);
   const old = await env.DB.prepare('SELECT secret_hash, updated_at, league, pick FROM players WHERE id = ?1').bind(u.id).first<Existing>();
   if (old && old.secret_hash !== hash) return reply(403, { ok: false, reason: 'secret' });
@@ -117,6 +121,48 @@ async function postMe(req: Request, env: Env, now: number, reply: Reply): Promis
   if (!old) await insert(env, u, hash, nameShown, now);
   else await update(env, u, old, nameShown, now);
   return reply(200, { ok: true, nameShown });
+}
+
+// ===== ヘッドレスのブラウザを記録から外す（docs/backend.md「ヘッドレスのブラウザを記録から外す」） =====
+/** 通行証の期限。タイトルで判定してから、この長さは判定なしで記録を送れる */
+export const PASS_TTL = 7 * 24 * 60 * 60 * 1000;
+const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+const ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const SECRET_SHAPE = /^[0-9a-f]{64}$/;
+const TOKEN_MAX = 2048;
+
+/** 通行証の署名：Turnstile の鍵で、ID と期限に HMAC-SHA256 をかける（表に残さないので、D1 に書く行が増えない） */
+async function passSig(key: string, id: string, until: number): Promise<string> {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(`pass:${key}`), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(`${id}.${until}`));
+  return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function passOk(key: string, id: string, pass: unknown, now: number): Promise<boolean> {
+  if (typeof pass !== 'string') return false;
+  const m = /^(\d{1,16})\.([0-9a-f]{64})$/.exec(pass);
+  if (!m || Number(m[1]) <= now) return false;
+  return (await passSig(key, id, Number(m[1]))) === m[2];
+}
+
+/** タイトルで受けた Turnstile のトークンを Cloudflare に確かめ、通ったらその ID の通行証を返す */
+async function postVerify(req: Request, env: Env, now: number, reply: Reply): Promise<Response> {
+  if (!env.TURNSTILE_SECRET) return reply(404, { ok: false, reason: 'off' });
+  const body = await readBody(req);
+  if (body === null) return reply(413, { ok: false, reason: 'too-large' });
+  const { id, secret, token } = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  if (typeof id !== 'string' || !ID_SHAPE.test(id) || typeof secret !== 'string' || !SECRET_SHAPE.test(secret)) return reply(400, { ok: false, reason: 'shape' });
+  if (typeof token !== 'string' || !token || token.length > TOKEN_MAX) return reply(400, { ok: false, reason: 'shape' });
+  // ほかの人の ID に通行証を取らせない（その ID の行があれば、鍵が合うときだけ）
+  const old = await env.DB.prepare('SELECT secret_hash FROM players WHERE id = ?1').bind(id).first<{ secret_hash: string }>();
+  if (old && old.secret_hash !== (await sha256(secret))) return reply(403, { ok: false, reason: 'secret' });
+  const form = new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: token });
+  const ip = req.headers.get('CF-Connecting-IP');
+  if (ip) form.set('remoteip', ip);
+  const res = await fetch(SITEVERIFY, { method: 'POST', body: form });
+  const out = (await res.json().catch(() => ({}))) as { success?: unknown };
+  if (out.success !== true) return reply(403, { ok: false, reason: 'token' });
+  const until = now + PASS_TTL;
+  return reply(200, { ok: true, pass: `${until}.${await passSig(env.TURNSTILE_SECRET, id, until)}`, until });
 }
 
 /** 共通の列（名簿と石碑・確かめに使う） */

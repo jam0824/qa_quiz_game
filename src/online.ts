@@ -17,6 +17,8 @@ export type Net = {
   fetch: (url: string, init?: RequestInit) => Promise<Response>;
   store: Store;
   now: () => number;
+  /** Turnstile のサイトキー（ビルドのときの VITE_TURNSTILE_SITEKEY）。あれば、通行証が無いと記録を送らない */
+  sitekey?: string;
 };
 
 export const defaultNet = (): Net => ({
@@ -24,6 +26,7 @@ export const defaultNet = (): Net => ({
   fetch: (url, init) => fetch(url, init),
   store: localStorage,
   now: () => Date.now(),
+  sitekey: String(import.meta.env.VITE_TURNSTILE_SITEKEY ?? ''),
 });
 
 /** 返事を待つ長さ（闘技場の入場の演出のあいだに待つ） */
@@ -48,6 +51,9 @@ export type MeState = {
   nameShown: boolean;
   /** 「見せない」にしたが、置き場からまだ消してもらえていない（次の機会に消し直す） */
   unshare: boolean;
+  /** 置き場がくれた通行証と、その期限（ヘッドレスのブラウザを記録から外すため。タイトルで判定して取る） */
+  pass: string;
+  passUntil: number;
 };
 
 const hex = (bytes: Uint8Array) => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -59,12 +65,13 @@ export function meState(store: Store): MeState {
       return {
         id: d.id, secret: d.secret, share: d.share !== false, sentAt: Number(d.sentAt) || 0, sent: typeof d.sent === 'string' ? d.sent : '',
         nameShown: d.nameShown !== false, unshare: d.unshare === true,
+        pass: typeof d.pass === 'string' ? d.pass : '', passUntil: Number(d.passUntil) || 0,
       };
     }
   } catch {
     // 読めなければ作り直す
   }
-  const me: MeState = { id: crypto.randomUUID(), secret: hex(crypto.getRandomValues(new Uint8Array(32))), share: true, sentAt: 0, sent: '', nameShown: true, unshare: false };
+  const me: MeState = { id: crypto.randomUUID(), secret: hex(crypto.getRandomValues(new Uint8Array(32))), share: true, sentAt: 0, sent: '', nameShown: true, unshare: false, pass: '', passUntil: 0 };
   saveMe(store, me);
   return me;
 }
@@ -115,8 +122,31 @@ async function request(net: Net, path: string, init: RequestInit = {}): Promise<
   }
 }
 
+// ===== 通行証（docs/backend.md「ヘッドレスのブラウザを記録から外す」） =====
+/** 期限までこれを切ったら、次にタイトルを出したときに判定し直す（遊んでいる途中で期限が切れないように） */
+export const PASS_RENEW = 3 * 24 * 60 * 60 * 1000;
+
+/** タイトルで Turnstile の判定をするか：サイトキーのあるビルドで、記録を見せる設定で、通行証が無いか期限が近いとき */
+export function needsPass(net: Net = defaultNet()): boolean {
+  if (!net.api || !net.sitekey) return false;
+  const me = meState(net.store);
+  return me.share && me.passUntil - net.now() <= PASS_RENEW;
+}
+
+/** Turnstile のトークンを置き場に確かめてもらい、通行証を覚える。もらえなければ false（記録が載らないだけで、遊ぶのは変わらない） */
+export async function fetchPass(token: string, net: Net = defaultNet()): Promise<boolean> {
+  if (!net.api) return false;
+  const me = meState(net.store);
+  const res = await request(net, '/verify', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ id: me.id, secret: me.secret, token }) });
+  if (!res?.ok) return false;
+  const body = (await res.json().catch(() => ({}))) as { pass?: unknown; until?: unknown };
+  if (typeof body.pass !== 'string' || typeof body.until !== 'number') return false;
+  saveMe(net.store, { ...meState(net.store), pass: body.pass, passUntil: body.until });
+  return true;
+}
+
 let sending = false;
-export type SyncResult = 'off' | 'same' | 'wait' | 'sent' | 'failed' | 'busy';
+export type SyncResult = 'off' | 'same' | 'wait' | 'sent' | 'failed' | 'busy' | 'nopass';
 /**
  * 記録を送る：名簿・石碑・闘技場に出る値が前に送ったときから変わっていて、前に送ってから SEND_GAP たっていれば。
  * 送れなかったら、次に呼ばれたときに送り直す（ギルドに戻ったとき・闘技場の大会を終えたとき）
@@ -135,10 +165,17 @@ export async function syncRecord(s: Save, net: Net = defaultNet()): Promise<Sync
   if (net.now() - me.sentAt < SEND_GAP) return 'wait';
   // 置き場ではじかれる記録は送らない（数を仮に決めた境目に、まともな人がかかったときも通信を増やさない）
   if (!checkUpload(u).ok) return 'same';
+  // 通行証が無ければ送らない（置き場ではじかれるだけなので）。判定は次にタイトルを出したとき
+  const gated = !!net.sitekey;
+  if (gated && me.passUntil <= net.now()) return 'nopass';
   if (sending) return 'busy';
   sending = true;
   try {
-    const res = await request(net, '/me', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(u) });
+    const res = await request(net, '/me', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(gated ? { ...u, pass: me.pass } : u) });
+    if (res?.status === 403) {
+      const why = (await res.json().catch(() => ({}))) as { reason?: unknown };
+      if (why.reason === 'pass') saveMe(net.store, { ...meState(net.store), pass: '', passUntil: 0 });
+    }
     if (!res?.ok) return 'failed';
     const body = (await res.json().catch(() => ({}))) as { nameShown?: unknown };
     saveMe(net.store, { ...meState(net.store), sentAt: net.now(), sent, nameShown: body.nameShown !== false });

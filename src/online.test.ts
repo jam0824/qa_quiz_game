@@ -4,7 +4,7 @@ import { newArena, arenaOf } from './arena';
 import { rankingRows } from './arenaRanking';
 import { OTHERS, rosterRows, rosterTop, type Member } from './roster';
 import { CARD_TOTAL } from './cards';
-import { boardOthers, boardRankers, fetchGhosts, meState, refreshBoard, sendPlaylog, sendReport, setShare, syncRecord, uploadOf, type Net } from './online';
+import { boardOthers, boardRankers, fetchGhosts, fetchPass, meState, needsPass, PASS_RENEW, refreshBoard, sendPlaylog, sendReport, setShare, syncRecord, uploadOf, type Net } from './online';
 import { appendLog, deviceId, pendingCount, setLogOn } from './playlog';
 import { checkUpload, REPORT_TEXT_MAX, type BoardRow } from './shared/record';
 
@@ -125,6 +125,65 @@ describe('記録を送る', () => {
     await syncRecord(cleared(), net);
     expect(calls.filter(c => c.init?.method === 'DELETE')).toHaveLength(2);
     expect(calls.some(c => c.init?.method === 'POST')).toBe(false);
+  });
+});
+
+describe('通行証（ヘッドレスのブラウザを記録から外す）', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  /** Turnstile のサイトキーを入れたビルド。/verify には 7 日の通行証を返す */
+  function gated(meReply: () => Response = () => new Response('{"ok":true,"nameShown":true}')) {
+    const f = fakeNet(c => (c.url.endsWith('/verify') ? new Response(JSON.stringify({ ok: true, pass: 'P1', until: 1_000_000 + 7 * DAY })) : meReply()));
+    return { ...f, net: { ...f.net, sitekey: 'site-key' } };
+  }
+  it('サイトキーが無いビルドでは判定せず、通行証なしで送る', async () => {
+    const { net, calls } = fakeNet();
+    expect(needsPass(net)).toBe(false);
+    expect(await syncRecord(cleared(), net)).toBe('sent');
+    expect(JSON.parse(String(calls[0].init?.body)).pass).toBeUndefined();
+  });
+  it('通行証が無ければ判定が要り、記録は送らない', async () => {
+    const { net, calls } = gated();
+    expect(needsPass(net)).toBe(true);
+    expect(await syncRecord(cleared(), net)).toBe('nopass');
+    expect(calls).toHaveLength(0);
+  });
+  it('トークンを ID と鍵と一緒に /verify へ送って通行証を覚え、以後の記録に付ける', async () => {
+    const { net, calls } = gated();
+    expect(await fetchPass('tok', net)).toBe(true);
+    const me = meState(net.store);
+    expect(calls[0].url).toBe('https://api.test/verify');
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ id: me.id, secret: me.secret, token: 'tok' });
+    expect(needsPass(net)).toBe(false);
+    expect(await syncRecord(cleared(), net)).toBe('sent');
+    expect(JSON.parse(String(calls[1].init?.body)).pass).toBe('P1');
+  });
+  it('期限まで PASS_RENEW を切ったら、次のタイトルで判定し直す（送るのは期限まで続ける）', async () => {
+    const { net, now } = gated();
+    await fetchPass('tok', net);
+    now.t = 1_000_000 + 7 * DAY - PASS_RENEW - 1;
+    expect(needsPass(net)).toBe(false);
+    now.t += 2;
+    expect(needsPass(net)).toBe(true);
+    expect(await syncRecord(cleared(), net)).toBe('sent');
+    now.t = 1_000_000 + 7 * DAY;
+    expect(await syncRecord({ ...cleared(), points: 5100 }, net)).toBe('nopass');
+  });
+  it('置き場に通行証をはじかれたら捨てて、次のタイトルで判定し直す', async () => {
+    const { net } = gated(() => new Response('{"ok":false,"reason":"pass"}', { status: 403 }));
+    await fetchPass('tok', net);
+    expect(await syncRecord(cleared(), net)).toBe('failed');
+    expect(needsPass(net)).toBe(true);
+  });
+  it('判定に落ちたり通信できなかったりしたら、通行証は無いまま', async () => {
+    const { net } = fakeNet(() => new Response('{"ok":false,"reason":"token"}', { status: 403 }));
+    const n = { ...net, sitekey: 'site-key' };
+    expect(await fetchPass('tok', n)).toBe(false);
+    expect(needsPass(n)).toBe(true);
+  });
+  it('記録を見せない設定なら判定しない', async () => {
+    const { net } = gated();
+    await setShare(false, net);
+    expect(needsPass(net)).toBe(false);
   });
 });
 
