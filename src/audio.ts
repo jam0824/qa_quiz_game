@@ -378,6 +378,13 @@ function playUp(el: HTMLAudioElement, id: MusicId) {
   );
 }
 
+/**
+ * 曲を鳴らし始める音量（ここから決めた大きさまで上げる）。0 にすると、WebKit は「音を出せない曲」として扱う（computeCanProduceAudio）。
+ * iPad では、勝ったあとの結果の曲が鳴り始めたのに聞こえないままだった（2026-12-21、ユーザー。iPhone は音量を変えられず、
+ * 最初から1で鳴るので鳴っていた）。聞き分けられないほど小さい音量から鳴らし始めて、iPhone と同じ「音を出せる曲」にする
+ */
+const START_VOLUME = 0.01;
+
 function startWanted() {
   if (!unlocked || hidden || !prefsNow().bgm || !wanted || typeof Audio === 'undefined') return;
   if (playing?.id === wanted && !playing.el.paused) return;
@@ -386,7 +393,7 @@ function startWanted() {
   const m = MUSIC[id];
   const el = new Audio(asset(m.file));
   el.loop = m.loop;
-  el.volume = 0;
+  el.volume = START_VOLUME;
   // こちらが止めていないのに止まった（流れ終わった1回だけの曲は除く）・読めない、を記録へ
   el.addEventListener('pause', () => {
     if (!el.ended && !stoppedByUs.has(el)) note({ what: 'paused', id, sec: Math.round(el.currentTime * 10) / 10, ...activation() });

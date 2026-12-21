@@ -1,6 +1,7 @@
 // 音の様子をテストプレイの記録に残す（2026-12-21、ユーザー）。iPad で、勝ったあとの結果の曲が鳴らないことがあり、
 // play() の失敗は捨てていて手がかりが無かったので、断られた・鳴り始めた・勝手に止まった・効果音の AudioContext の状態を残す。
-// ブラウザの Audio と AudioContext は偽物にして、こちらが止めたのか・ブラウザが止めたのかを見分けられるかを見る
+// ブラウザの Audio と AudioContext は偽物にして、こちらが止めたのか・ブラウザが止めたのかを見分けられるかを見る。
+// 同じ偽物で、曲を鳴らし始める音量（iPad で、鳴り始めたのに聞こえなかった件）も見る
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { AudioNote } from './audio';
 
@@ -180,6 +181,22 @@ describe('曲の様子', () => {
     await tick();
     FakeAudio.made.at(-1)!.fail(4);
     expect(notes).toContainEqual({ what: 'mediaError', id: 'battle', code: 4 });
+  });
+});
+
+describe('曲の鳴らし始め（iPad の WebKit）', () => {
+  it('音量0ではなく聞き分けられないほど小さい音量から鳴らし始め、鳴り始めたら決めた大きさまで上げる', async () => {
+    // 音量0の曲は、WebKit が「音を出せない曲」と扱う。iPad では、鳴り始めたのに聞こえないままだった（iPhone は音量を変えられず、最初から1で鳴る）
+    nextPlay = 'hang';
+    A.playMusic('victory');
+    const waiting = FakeAudio.made.at(-1)!;
+    expect(waiting.volume).toBeGreaterThan(0);
+    expect(waiting.volume).toBeLessThanOrEqual(0.02);
+
+    nextPlay = 'ok';
+    A.playMusic('map');
+    await tick(700);
+    expect(FakeAudio.made.at(-1)!.volume).toBeCloseTo(A.MUSIC.map.volume);
   });
 });
 
