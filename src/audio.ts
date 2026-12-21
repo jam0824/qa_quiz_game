@@ -167,6 +167,49 @@ let hidden = false;
 let pausedByHide: HTMLAudioElement | null = null;
 /** 小さくしながら止めている途中の曲（隠れたらその場で止める。裏では fade が進まず、鳴り続けた。58回目のプレイテスト） */
 const fadingOut = new Set<HTMLAudioElement>();
+/** こちらが止めた曲（ブラウザが止めた曲と見分ける。また鳴らすときに外す） */
+const stoppedByUs = new WeakSet<HTMLAudioElement>();
+
+// ===== 音の様子をテストプレイの記録へ（src/playlogView.ts がつなぐ） =====
+/**
+ * 音が鳴らなかった・止まったときの様子。iPad で、勝ったあとの結果の曲が鳴らないことがあり（2026-12-21、ユーザー）、
+ * play() の失敗は捨てていて手がかりが残らなかったので、テストプレイの記録（?playlog）に残す。
+ * blocked 曲の play() が断られた・played 曲が鳴り始めた（ms は play() から鳴り始めるまで）・cut 鳴り始める前にこちらが止めた（画面を移った・隠れた）・
+ * paused こちらが止めていないのに曲が止まった（sec はどこまで流れていたか）・mediaError 曲を読めない・鳴らせない（code は MediaError の番号）・
+ * ctx 効果音の AudioContext の状態が変わった（hidden はゲームが見えていないとき）・
+ * seStopped 効果音を鳴らそうとしたとき AudioContext が動いていなかった（状態が変わるまで1回だけ）・seLoad 効果音を読めなかった。
+ * act は、そのとき押した直後とみなされていたか（navigator.userActivation。無いブラウザでは付けない）
+ */
+export type AudioNote =
+  | { what: 'blocked'; id: MusicId; err: string; act?: boolean }
+  | { what: 'played'; id: MusicId; ms: number }
+  | { what: 'cut'; id: MusicId; ms: number }
+  | { what: 'paused'; id: MusicId; sec: number; act?: boolean }
+  | { what: 'mediaError'; id: MusicId; code: number }
+  | { what: 'ctx'; state: string; hidden?: true }
+  | { what: 'seStopped'; id: SoundId; state: string }
+  | { what: 'seLoad'; id: SoundId; err: string };
+
+let noteTo: ((n: AudioNote) => void) | null = null;
+/** 音の様子を受け取る先を決める（src/playlogView.ts から1回だけ呼ぶ） */
+export function onAudioNote(fn: (n: AudioNote) => void) {
+  noteTo = fn;
+}
+function note(n: AudioNote) {
+  try {
+    noteTo?.(n);
+  } catch {
+    // 記録のせいで音を止めない
+  }
+}
+/** そのとき押した直後とみなされていたか（ブラウザが play() を断る・止めるかの分かれ目） */
+function activation(): { act?: boolean } {
+  const u = typeof navigator === 'undefined' ? undefined : navigator.userActivation;
+  return u ? { act: u.isActive } : {};
+}
+const errName = (e: unknown) => String((e as { name?: unknown } | null)?.name || e).slice(0, 100);
+/** 効果音を鳴らせなかったことを、AudioContext の状態が変わるまでに残したか */
+let seStoppedNoted = false;
 
 export const audioPrefs = () => prefsNow();
 export const audioOn = () => prefsNow().bgm || prefsNow().se;
@@ -191,7 +234,14 @@ export function setAudioPrefs(p: AudioPrefs) {
 }
 
 function context(): AudioContext | null {
-  if (!ctx && typeof AudioContext !== 'undefined') ctx = new AudioContext();
+  if (!ctx && typeof AudioContext !== 'undefined') {
+    const c = new AudioContext();
+    c.onstatechange = () => {
+      seStoppedNoted = false;
+      note({ what: 'ctx', state: c.state, ...(hidden ? { hidden: true as const } : {}) });
+    };
+    ctx = c;
+  }
   return ctx;
 }
 
@@ -200,7 +250,10 @@ function load(id: SoundId): Promise<AudioBuffer | null> {
   if (!b) {
     const c = context();
     b = c
-      ? fetch(asset(SOUNDS[id].file)).then(r => r.arrayBuffer()).then(a => c.decodeAudioData(a)).catch(() => null)
+      ? fetch(asset(SOUNDS[id].file)).then(r => r.arrayBuffer()).then(a => c.decodeAudioData(a)).catch((e: unknown) => {
+          note({ what: 'seLoad', id, err: errName(e) });
+          return null;
+        })
       : Promise.resolve(null);
     buffers.set(id, b);
   }
@@ -232,6 +285,10 @@ export function playSe(id: SoundId) {
   if (!prefsNow().se || !unlocked || hidden) return;
   const c = context();
   if (!c) return;
+  if (c.state !== 'running' && !seStoppedNoted) {
+    seStoppedNoted = true;
+    note({ what: 'seStopped', id, state: c.state });
+  }
   void load(id).then(buf => {
     if (!buf) return;
     const src = c.createBufferSource();
@@ -289,8 +346,14 @@ function fadeOut() {
   fadingOut.add(old.el);
   fade(old.el, 0, FADE_MS, () => {
     fadingOut.delete(old.el);
-    old.el.pause();
+    stop(old.el);
   });
+}
+
+/** 曲を止める（ブラウザが止めたのと見分けられるよう、こちらが止めたことを覚えておく） */
+function stop(el: HTMLAudioElement) {
+  stoppedByUs.add(el);
+  el.pause();
 }
 
 /**
@@ -299,19 +362,38 @@ function fadeOut() {
  * （続きから鳴らすだけだと、音量0のまま流れた。58回目のプレイテスト）
  */
 function playUp(el: HTMLAudioElement, id: MusicId) {
-  void el.play().then(() => fade(el, musicLevel(MUSIC[id].volume, performance.now(), duckUntil), FADE_MS)).catch(() => undefined);
+  stoppedByUs.delete(el);
+  const from = performance.now();
+  const act = activation();
+  void el.play().then(
+    () => {
+      note({ what: 'played', id, ms: Math.round(performance.now() - from) });
+      fade(el, musicLevel(MUSIC[id].volume, performance.now(), duckUntil), FADE_MS);
+    },
+    (e: unknown) => {
+      const ms = Math.round(performance.now() - from);
+      if (stoppedByUs.has(el)) note({ what: 'cut', id, ms });
+      else note({ what: 'blocked', id, err: errName(e), ...act });
+    },
+  );
 }
 
 function startWanted() {
   if (!unlocked || hidden || !prefsNow().bgm || !wanted || typeof Audio === 'undefined') return;
   if (playing?.id === wanted && !playing.el.paused) return;
   fadeOut();
-  const m = MUSIC[wanted];
+  const id = wanted;
+  const m = MUSIC[id];
   const el = new Audio(asset(m.file));
   el.loop = m.loop;
   el.volume = 0;
-  playing = { id: wanted, el };
-  playUp(el, wanted);
+  // こちらが止めていないのに止まった（流れ終わった1回だけの曲は除く）・読めない、を記録へ
+  el.addEventListener('pause', () => {
+    if (!el.ended && !stoppedByUs.has(el)) note({ what: 'paused', id, sec: Math.round(el.currentTime * 10) / 10, ...activation() });
+  });
+  el.addEventListener('error', () => note({ what: 'mediaError', id, code: el.error?.code ?? 0 }));
+  playing = { id, el };
+  playUp(el, id);
 }
 
 /**
@@ -327,8 +409,8 @@ export function setPageHidden(h: boolean) {
   hidden = h;
   if (h) {
     pausedByHide = playing && !playing.el.paused ? playing.el : null;
-    playing?.el.pause();
-    for (const el of fadingOut) el.pause();
+    if (playing) stop(playing.el);
+    for (const el of fadingOut) stop(el);
     fadingOut.clear();
     void ctx?.suspend();
     return;

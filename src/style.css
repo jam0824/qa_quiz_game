@@ -73,7 +73,9 @@ button { font: inherit; color: inherit; }
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
   animation: idle 2.4s ease-in-out infinite;
   transform-origin: 50% 90%;
-  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .22));
+  /* brightness(1) は見た目を変えない。iPad・iPhone の WebKit は、動いている（合成レイヤーの）絵の filter が drop-shadow だけに戻ると、
+     前の色のフィルター（当たったときの白 .hit）を外さずに残すので、色のフィルターを1つ置いておく（敵が白いまま残った。2026-12-21、ユーザー） */
+  filter: brightness(1) drop-shadow(0 6px 8px rgba(0, 0, 0, .22));
 }
 .enemy.hidden-enemy { opacity: 0; animation: none; }
 /* 問題の図（字下げしたコード・表）：敵の絵のところに羊皮紙の札で出し、敵は薄くする。戦場が縮んでも、札の中だけ流せば読める */

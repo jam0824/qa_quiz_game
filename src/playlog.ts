@@ -4,6 +4,7 @@
 // 端末の中にも同じ記録を残し、?playlog の画面（src/playlogView.ts）で数と書き出しを見られる。?playlog で開くとオンになり、オフのあいだは何も書かない
 import type { BattleState, Response } from './battle';
 import type { BattleKind } from './battleView';
+import type { AudioNote } from './audio';
 import type { Save } from './progress';
 import { ownedCards } from './cards';
 import { writesFrozen } from './stale';
@@ -41,6 +42,7 @@ export type BattleCtx = { kind: BattleKind; enemy: string };
  * answer：q 問題の ID・ok 正解か・to 時間切れか・sec かかった秒・lim 本当の制限時間・pace ふつうの時間・tac 作戦・
  *   hp と ehp 答えたあとの自分と敵の HP・dmg 受けたダメージ・streak 連続正解・vows 誓約・res 選んだ答え（時間切れは無い）
  * battle：n 答えた数・ok 正解数
+ * audio：音が鳴らなかった・止まったときの様子（中身は src/audio.ts の AudioNote）。screen はそのときの画面
  */
 export type LogEntry = { at: number; seq?: number } & (
   | { t: 'open'; build: string; view: string }
@@ -49,6 +51,7 @@ export type LogEntry = { at: number; seq?: number } & (
   | ({ t: 'step' } & Step)
   | { t: 'error'; msg: string; where?: string; stack?: string; screen?: string }
   | { t: 'memo'; text: string; screen?: string; q?: string; rank?: string; points?: number; cards?: number }
+  | ({ t: 'audio'; screen?: string } & AudioNote)
 );
 
 /** 節目：ランクが上がった・地域のボスを倒した・最後のルートコーズを倒した・真のエンディングを見た・カードの枚数・ギルドへ帰った */
@@ -150,6 +153,22 @@ export function logNow(make: LogEntry | (() => LogEntry | LogEntry[])) {
   } catch {
     // localStorage が使えないブラウザでは記録しない
   }
+}
+
+/** 1回の読み込みで残す音の様子の数（鳴らない状態が続いても、記録が埋まらないように） */
+export const AUDIO_NOTES_MAX = 100;
+
+/**
+ * 音の様子（src/audio.ts の onAudioNote）を記録へ書く受け取り手。そのときの画面を付ける。記録をとっているあいだに、1回の読み込みで max 件まで
+ * （iPad で、勝ったあとの結果の曲が鳴らないことがあり、手がかりを残すため。2026-12-21、ユーザー）
+ */
+export function audioLogger(screen: () => string | undefined, max = AUDIO_NOTES_MAX): (n: AudioNote) => void {
+  let count = 0;
+  return n => logNow(() => {
+    if (++count > max) return [];
+    const s = screen();
+    return { t: 'audio', at: Date.now(), ...n, ...(s ? { screen: s } : {}) };
+  });
 }
 
 /** 貯めた記録を古い順に。壊れた行は飛ばす */

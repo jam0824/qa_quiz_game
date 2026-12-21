@@ -1,13 +1,13 @@
 // テストプレイの記録の画面（?playlog で開く）・その場のメモの窓・画面のエラーの記録・置き場へ送る間合い（記録の中身は src/playlog.ts）。
 // メモは、記録をとっているあいだ、右上の音のボタンを長押し（PC は F2）で開く。いまの画面と、戦いの中なら問題の ID を付けて残す
-import { LOG_MAX_CHARS, LOG_KEY, clearLog, exportLog, logNow, logOn, readLog, setLogOn, summarize, droppedCount, pendingCount } from './playlog';
+import { LOG_MAX_CHARS, LOG_KEY, audioLogger, clearLog, exportLog, logNow, logOn, readLog, setLogOn, summarize, droppedCount, pendingCount } from './playlog';
 import { BUILD, defaultNet, sendPlaylog } from './online';
 import { save } from './app';
 import { currentScreen } from './screen';
 import { battleQuestionId } from './battleView';
 import { pauseScreen, type Choice } from './resultView';
 import { ownedCards } from './cards';
-import { playSe } from './audio';
+import { onAudioNote, playSe } from './audio';
 import { esc } from './html';
 
 /** 記録の時刻を日本の時刻で「12/16 20:05」の形に */
@@ -165,6 +165,8 @@ export function installPlaylog(soundCorner: HTMLElement, query: URLSearchParams)
     const r = e.reason;
     logError(r instanceof Error ? r.message : String(r), r instanceof Error ? r.stack : undefined);
   });
+  // 音が鳴らなかった・止まったときの様子（曲の play() が断られた・勝手に止まった・効果音の AudioContext の状態など。src/audio.ts）
+  onAudioNote(audioLogger(() => currentScreen));
 
   // 置き場へ送る：一定の間合いと、ページが隠れる（ほかのアプリへ切りかえる・閉じる）とき。受け取りの期限が過ぎていたら、この読み込みのあいだは送らない
   let closed = false;

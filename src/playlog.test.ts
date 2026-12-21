@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   LOG_KEY, LOG_ON_KEY, OUTBOX_KEY, DEVICE_KEY, SEQ_KEY, logOn, setLogOn, appendLog, readLog, clearLog, droppedCount, exportLog,
-  answerEntry, battleEntry, steps, summarize, takeBatch, dropSent, deviceId, pendingCount, logNow, type LogEntry,
+  answerEntry, battleEntry, steps, summarize, takeBatch, dropSent, deviceId, pendingCount, logNow, audioLogger, type LogEntry,
 } from './playlog';
 import { answerQuestion, chooseTactic, createBattle, timeoutQuestion, DEFAULT_CONFIG } from './battle';
 import { newSave } from './progress';
@@ -269,5 +269,43 @@ describe('ゲームの中から書く（logNow）', () => {
     expect(() => logNow(() => { throw new Error('こわれた'); })).not.toThrow();
     logNow(() => [memo(1), memo(2)]);
     expect(readLog(s).map(e => e.at)).toEqual([1, 2]);
+  });
+});
+
+describe('音の様子（src/audio.ts の AudioNote）', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('そのときの画面を付けて書く。画面が無ければ付けない', () => {
+    const s = memStore();
+    setLogOn(s, true);
+    vi.stubGlobal('localStorage', s);
+    let screen: string | undefined = 'result';
+    const log = audioLogger(() => screen);
+    log({ what: 'blocked', id: 'victory', err: 'NotAllowedError' });
+    screen = undefined;
+    log({ what: 'ctx', state: 'interrupted' });
+    const got = readLog(s);
+    expect(got[0]).toMatchObject({ t: 'audio', what: 'blocked', id: 'victory', err: 'NotAllowedError', screen: 'result' });
+    expect(got[1]).toMatchObject({ t: 'audio', what: 'ctx', state: 'interrupted' });
+    expect(got[1]).not.toHaveProperty('screen');
+  });
+
+  it('1回の読み込みで残すのは決めた数まで（鳴らない状態が続いても、記録が埋まらないように）', () => {
+    const s = memStore();
+    setLogOn(s, true);
+    vi.stubGlobal('localStorage', s);
+    const log = audioLogger(() => undefined, 2);
+    for (let i = 0; i < 5; i++) log({ what: 'ctx', state: 'suspended' });
+    expect(readLog(s)).toHaveLength(2);
+  });
+
+  it('記録をとっていないあいだは数えない（あとでオンにしても、決めた数まで残せる）', () => {
+    const s = memStore();
+    vi.stubGlobal('localStorage', s);
+    const log = audioLogger(() => undefined, 2);
+    for (let i = 0; i < 5; i++) log({ what: 'ctx', state: 'suspended' });
+    setLogOn(s, true);
+    for (let i = 0; i < 5; i++) log({ what: 'ctx', state: 'running' });
+    expect(readLog(s)).toHaveLength(2);
   });
 });

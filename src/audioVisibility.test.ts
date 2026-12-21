@@ -2,13 +2,14 @@
 // ブラウザの Audio と AudioContext は偽物にして、止めたか・続きから鳴らしたかを見る
 import { describe, it, expect, beforeAll } from 'vitest';
 
-class FakeAudio {
+class FakeAudio extends EventTarget {
   static made: FakeAudio[] = [];
   paused = true;
   volume = 1;
   loop = false;
   plays = 0;
   constructor(public src: string) {
+    super();
     FakeAudio.made.push(this);
   }
   /** 鳴り始める前に pause されると、本物と同じく play() の約束が破れる（AbortError） */
