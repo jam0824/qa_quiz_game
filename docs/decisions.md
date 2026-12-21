@@ -1042,9 +1042,9 @@ Kレベルは学習目標の理解の深さで、解くときの難しさとは�
 - 止めるのは音だけ。戦闘の制限時間は、閉じているあいだも進む決まりのまま（「連戦の途中から再開」の節）
 
 ## iPad（WebKit）で敵が白いまま残る・結果の曲が鳴らない（2026-12-21、ユーザー）
-- iPad の Chrome（中身は WebKit）で、攻撃が当たったときの白（.enemy.hit）が外れずに残った。待機の揺れで動いている敵の絵は合成レイヤーになり、WebKit は filter が drop-shadow だけに戻ると、前の色のフィルターを外さない（WebKit の PlatformCAFiltersCocoa.mm の setFiltersOnLayer）。敵の絵のふだんの filter に見た目を変えない brightness(1) を置き、色のフィルターがいつも1つある形にした（src/style.css。src/enemyFilter.test.ts で見張る）。Windows のブラウザでは再現しないので、実機ではまだ確かめていない
+- iPad の Chrome（中身は WebKit）で、攻撃が当たったときの白（.enemy.hit）が外れずに残った。待機の揺れで動いている敵の絵は合成レイヤーになり、WebKit は filter が drop-shadow だけに戻ると、前の色のフィルターを外さない（WebKit の PlatformCAFiltersCocoa.mm の setFiltersOnLayer）。敵の絵のふだんの filter に見た目を変えない brightness(1) を置き、色のフィルターがいつも1つある形にした（src/style.css。src/enemyFilter.test.ts で見張る）。Windows のブラウザでは再現しない。iPad の実機で、白が残らなくなったのを確かめた（2026-12-21、ユーザー）
 - 勝ったあとの結果の曲が鳴らないことがある件は、コードとテストプレイの記録からは原因を決めきれなかった（結果の曲は「結果へ」を押した流れの中で鳴らしていて、曲のファイルもほかと同じ形式）。手がかりを残すため、テストプレイの記録（?playlog）に音の様子（t: 'audio'）を足した：曲の play() が断られた・鳴り始めた（かかった時間）・鳴り始める前にこちらが止めた・勝手に止まった・読めない、効果音の AudioContext の状態・動いていないときに効果音を鳴らそうとした・効果音を読めない（src/audio.ts の AudioNote、src/playlog.ts の audioLogger）
-- 記録をとって遊んでもらうと、iPad では結果の曲が毎回「鳴り始めた」（played、68〜276ms）まで進み、止められてもいないのに聞こえなかった。iPhone では鳴った。iPhone は JS から音量を変えられず最初から音量1で鳴るので、「音量0で鳴らし始めて0.5秒で上げる」を本当に通るのは iPad だけ。WebKit は音量0の曲を「音を出せない曲」と扱い（computeCanProduceAudio）、鳴らし始めのオーディオセッションの判断から外す。そこで、曲を 0 ではなく聞き分けられないほど小さい音量（0.01）から鳴らし始め、iPhone と同じ条件にした（src/audio.ts の START_VOLUME）。iPad で鳴るかはまだ確かめていない（推測の直し）
+- 記録をとって遊んでもらうと、iPad では結果の曲が毎回「鳴り始めた」（played、68〜276ms）まで進み、止められてもいないのに聞こえなかった。iPhone では鳴った。iPhone は JS から音量を変えられず最初から音量1で鳴るので、「音量0で鳴らし始めて0.5秒で上げる」を本当に通るのは iPad だけ。WebKit は音量0の曲を「音を出せない曲」と扱い（computeCanProduceAudio）、鳴らし始めのオーディオセッションの判断から外す。そこで、曲を 0 ではなく聞き分けられないほど小さい音量（0.01）から鳴らし始め、iPhone と同じ条件にした（src/audio.ts の START_VOLUME）。iPad の実機で、結果の曲が聞こえるようになったのを確かめた（2026-12-21、ユーザー。記録でも played 185ms）
 
 ## まだ決まっていないこと
 ゲームの仕組みの案（戦闘の駆け引き・成長のごほうびなど）は [ideas.md](ideas.md) にまとめている
